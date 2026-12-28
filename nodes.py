@@ -151,30 +151,31 @@ class MAGI2BlockSwap:
     RETURN_TYPES = ("MAGI2_SWAP",)
     RETURN_NAMES = ("swap",)
     FUNCTION = "settings"
-    DESCRIPTION = "Stream expert batches from disk. Smaller batches and token chunks reduce peak memory."
+    DESCRIPTION = "Automatically fit packed weights and expert batches to the available memory. Set smaller limits to leave more room for other tasks."
 
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "experts_per_batch": ("INT", {"default": 16, "min": 1, "max": 128,
-                "tooltip": "Number of experts to unpack at once. Lower this if the sampler runs out of VRAM."}),
-            "token_chunk": ("INT", {"default": 512, "min": 32, "max": 16384, "step": 32,
-                "tooltip": "Rows processed together in memory-intensive operations."}),
+            "experts_per_batch": ("INT", {"default": 0, "min": 0, "max": 128,
+                "tooltip": "Zero selects the batch size automatically. A positive value caps the number of experts loaded together."}),
+            "token_chunk": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 32,
+                "tooltip": "Zero selects a chunk size automatically. A positive value caps rows processed together."}),
             "prefetch": ("BOOLEAN", {"default": True,
                 "tooltip": "Read the next batch into pinned host memory during GPU work. Disable to save RAM."}),
             "fast_grouped_mm": ("BOOLEAN", {"default": True,
                 "tooltip": "Use grouped expert multiplication when supported. Disable to force the PyTorch fallback."}),
         }, "optional": {
-            "ram_cache_gb": ("INT", {"default": 0, "min": 0, "max": 512, "step": 1,
-                "tooltip": "Keep up to this many GiB of packed weights in system RAM. Leaves 8 GiB of RAM free. Zero uses only the OS file cache."}),
-            "vram_cache_gb": ("INT", {"default": 0, "min": 0, "max": 256, "step": 1,
-                "tooltip": "Keep packed weights in spare GPU memory. Leave zero on smaller cards. Allow at least 8 GiB for inference."}),
+            "ram_cache_gb": ("INT", {"default": -1, "min": -1, "max": 512, "step": 1,
+                "tooltip": "−1 selects a RAM budget automatically. Zero uses only the OS file cache. Positive values set an upper bound in GiB."}),
+            "vram_cache_gb": ("INT", {"default": -1, "min": -1, "max": 256, "step": 1,
+                "tooltip": "−1 selects a VRAM budget automatically and skips caching on small GPUs. Zero disables caching. Positive values are limits in GiB."}),
         }}
 
     def settings(self, experts_per_batch, token_chunk, prefetch, fast_grouped_mm, ram_cache_gb=0, vram_cache_gb=0):
-        from .backend.weights import Swap
+        from .backend.memory import requested_limits
 
-        return (Swap(experts_per_batch, token_chunk, prefetch, fast_grouped_mm, ram_cache_gb, vram_cache_gb),)
+        return (requested_limits(experts_per_batch, token_chunk, prefetch, fast_grouped_mm,
+                                 ram_cache_gb, vram_cache_gb),)
 
 
 class MAGI2ModelLoader:
@@ -197,12 +198,13 @@ class MAGI2ModelLoader:
         return _check_paths(model=model)
 
     def load(self, model, swap=None, keep_cache=False):
-        from .backend.weights import Swap, inspect_checkpoint
+        from .backend.weights import inspect_checkpoint
+        from .backend.memory import requested_limits
 
         root = _path("model", model)
         if not (root / "audio_latent_stats.safetensors").is_file():
             raise FileNotFoundError(f"Missing audio_latent_stats.safetensors in {root}")
-        swap = swap or Swap()
+        swap = swap or requested_limits()
         loaded = (root, swap, inspect_checkpoint(root))
         if keep_cache and (swap.ram_cache_gb or swap.vram_cache_gb):
             from .backend.session import WeightSession
@@ -293,7 +295,8 @@ class MAGI2Sampler:
 
     def run(self, model, text, width, height, seconds, fps, steps, seed, first_frame=None):
         from comfy.utils import ProgressBar
-        from .backend.sampler import sample
+        from .backend.sampler import lengths, sample
+        from .backend.memory import activation_reserve, plan_clip
 
         root, swap, files = model[:3]
         session = model[3] if len(model) > 3 else None
@@ -303,8 +306,10 @@ class MAGI2Sampler:
             h, w = first_frame.shape[-2:]
             raise ValueError(f"First frame is {16*w} × {16*h}, sampler is {width} × {height}. "
                              "Use matching dimensions in Encode First Frame and Sampler.")
-        retained = session.retained_vram_gib if session else 0
-        device, interrupt = _prepare(8 + max(0, swap.vram_cache_gb - retained))
+        t, a = lengths(seconds, fps)
+        tokens = t * (height // 16) * (width // 16) + a + len(text)
+        device, interrupt = _prepare(activation_reserve(tokens))
+        swap = plan_clip(swap, tokens, device, session)
         bar = ProgressBar(40 * steps)
         video, audio = sample(
             root, swap, text, width, height, seconds, fps, steps, seed, device,

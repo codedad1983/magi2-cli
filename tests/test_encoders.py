@@ -51,7 +51,9 @@ class EncoderTests(unittest.TestCase):
         with patch("_magi2_test.backend.weights.inspect_checkpoint", return_value=[]):
             swap, = self.nodes.MAGI2BlockSwap().settings(8, 256, True, True, 1, 0)
             self.assertEqual(len(loader.load(path.name, swap)[0]), 3)
-            self.assertEqual(len(loader.load(path.name, keep_cache=True)[0]), 3)
+            off, = self.nodes.MAGI2BlockSwap().settings(8, 256, True, True, 0, 0)
+            self.assertEqual(len(loader.load(path.name, off, keep_cache=True)[0]), 3)
+            self.assertEqual(len(loader.load(path.name, keep_cache=True)[0]), 4)
             first, = loader.load(path.name, swap, keep_cache=True)
             second, = loader.load(path.name, swap, keep_cache=True)
             self.assertEqual(first[:3], second[:3])

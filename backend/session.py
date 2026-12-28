@@ -23,9 +23,11 @@ class WeightSession:
         self._key = None
         self._packed = None
 
-    @property
-    def retained_vram_gib(self):
-        return self._packed[0].vram_used / _GIB if self._packed else 0
+    def retained_gib(self, device):
+        packed = self._packed
+        if packed is None or self._key[1] != device:
+            return 0, 0
+        return packed[0].used_gib()
 
     @contextmanager
     def open(self, root, swap, device, on_layer, interrupt, cfg, *, files):
