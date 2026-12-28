@@ -15,10 +15,10 @@ From your ComfyUI directory, run
 ```bash
 git clone https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper custom_nodes/ComfyUI-MAGI2Wrapper
 python -m pip install -r custom_nodes/ComfyUI-MAGI2Wrapper/requirements.txt
-python custom_nodes/ComfyUI-MAGI2Wrapper/download.py --format int4 --i2v
+python custom_nodes/ComfyUI-MAGI2Wrapper/download.py --format int4 --i2v --dry-run
 ```
 
-The example setup takes about **305 GB**. Omit `--i2v` if you only need text to video. Use `--components-only` if you already have the transformer. You can put the models on another SSD with `--models-dir` and register the same directory as `magi2` in ComfyUI's extra model paths.
+The last command checks sizes using Hub metadata only. **Remove `--dry-run` to download** the files. The example setup takes about **305 GB**. Omit `--i2v` if you only need text to video. Use `--components-only` if you already have the transformer. You can put the models on another SSD with `--models-dir` and register the same directory as `magi2` in ComfyUI's extra model paths.
 
 Restart ComfyUI and drag [t2v.json](examples/t2v.json) or [i2v.json](examples/i2v.json) onto the canvas. For image to video, choose your photo in Load Image and match the encoder and sampler dimensions. Describe motion, camera movement and sound in the prompt. Save Video writes an MP4 under `output/video/MAGI-2`. For the HTTP API, use [t2v_api.json](examples/t2v_api.json) or [i2v_api.json](examples/i2v_api.json) as the `prompt` object.
 
