@@ -1,0 +1,80 @@
+"""Small full-model checks. No external weights, ComfyUI or GPU needed."""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import torch
+from safetensors.torch import save_file
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from backend import magi2 as m
+from backend.magi2_config import ModelConfig, MoEConfig
+from backend.sampler import lengths
+from backend.stream import StreamingTransformer
+from backend.weights import Swap, inspect_checkpoint, unpack, rotate
+
+
+class StreamTest(unittest.TestCase):
+    def test_schedule(self):
+        self.assertEqual(lengths(5, 12.5), (17, 224))
+        self.assertEqual(lengths(10, 25), (63, 431))
+
+    def test_packing(self):
+        x = torch.randn(4, 512)
+        torch.testing.assert_close(x, rotate(rotate(x)), atol=3e-6, rtol=2e-6)
+        payload = torch.tensor([[-15, 103]], dtype=torch.int8)
+        out = unpack('convrot_w4a4', [payload, torch.tensor([2.])])
+        self.assertEqual(out.tolist(), [[2, -2, 14, 12]])
+        code = torch.full((2,128,32), 0x2a, dtype=torch.uint8)
+        scale = torch.ones(2,128,4).to(torch.float8_e4m3fn)
+        nv = unpack("nvfp4",[code, scale, torch.tensor([1.,2.])])
+        self.assertEqual(nv[1,0,:4].tolist(), [2.,-2.,2.,-2.])
+        code = torch.full((2,128,32), 0x31, dtype=torch.int8)
+        w4 = unpack("asym_w4a8_int8",[code,scale,torch.ones(2,128),torch.arange(16).float()])
+        self.assertEqual(w4[1,0,:4].tolist(), [1.,3.,1.,3.])
+
+    @torch.inference_mode()
+    def test_forward(self):
+        torch.manual_seed(55)
+        cfg = ModelConfig(num_layers=2, hidden_size=64, head_dim=16,
+                          num_heads_q=4, num_heads_kv=2, text_in_channels=32,
+                          intermediate_size=128, mm_layers=[0],
+                          moe_config=MoEConfig(num_experts=5, top_k=2, num_heads=2,
+                                              moe_layers=[1], expert_intermediate_size=32,
+                                              shared_expert_intermediate_size=128,
+                                              modality_specific_expert_intermediate_size=96))
+        model = m.Magi2Transformer(cfg).eval()
+        for name, v in model.named_parameters():
+            if 'norm' not in name:
+                v.normal_(0, .04)
+        data = model.state_dict()
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            index = {}
+            for i in range(-1, 2):
+                keep = {k:v for k,v in data.items() if k.startswith(
+                    ('pre_adapter.', 'post_adapter.') if i == -1 else f'block.layers.{i}.')}
+                file = f'weights-{i+1}.safetensors'
+                save_file(keep, root / file)
+                index.update(dict.fromkeys(keep, file))
+            (root/'model.safetensors.index.json').write_text(json.dumps({'weight_map': index}))
+            steps = []
+            swap = Swap(3, 5, False, False)
+            streamed = StreamingTransformer(root, swap, 'cpu', lambda:steps.append(1), lambda:None, cfg)
+            n = 21
+            mods = torch.tensor([0,2,1]*7)
+            args = (torch.randn(n,64),torch.randn(7,32),torch.ones(n,10),
+                    mods,torch.randn(n,16),n)
+            reference = model(*args)
+            got = streamed(*args)
+            self.assertEqual(len(steps), 2)
+            torch.testing.assert_close(got, reference, rtol=.025, atol=.02)
+            (root/file).unlink()
+            with self.assertRaises(FileNotFoundError):
+                inspect_checkpoint(root, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
