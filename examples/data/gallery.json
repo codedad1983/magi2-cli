@@ -593,6 +593,24 @@
       "mode": "t2v",
       "seed": 8317,
       "base": "examples/media/switchyard"
+    },
+    {
+      "id": "lagoon",
+      "title": "Lagoon",
+      "format": "int8",
+      "gpu": "pro6000",
+      "width": 1280,
+      "height": 720,
+      "fps": 12.5,
+      "frames": 65,
+      "steps": 16,
+      "elapsed": 2347.847,
+      "denoise": 2120.5,
+      "resumed": false,
+      "qwen": "BF16",
+      "mode": "t2v",
+      "seed": 4382,
+      "base": "examples/media/lagoon"
     }
   ]
 }
