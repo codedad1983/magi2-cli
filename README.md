@@ -66,7 +66,7 @@ Each clip in this gallery ran on one **RTX PRO 6000 Blackwell 96 GB** with a lar
 
 The original [Aviator opening image](examples/media/aviator.png) was made with OpenAI image generation using [this prompt](examples/media/aviator-prompt.txt). MAGI-2 generated the motion, speech and ambient sound together.
 
-**The render workflows use large caches.** For smaller GPUs, start with the workflows above. Set both caches to zero and use 8 experts per batch, 256 tokens per chunk and 256 px decode tiles.
+**On a smaller GPU**, the wrapper can scale down server cache sizes when you open a render workflow. To let it choose all four limits, set experts and tokens to `0` and both cache sizes to `-1` in Block Swap. See [memory settings](#working-with-limited-vram) for troubleshooting.
 
 ## Get started
 

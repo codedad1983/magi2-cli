@@ -87,6 +87,20 @@ A separate [40-layer test](tests/results/int8-cache-reuse.json) on an RTX PRO 60
 
 In this test, keeping the loader alive saved **223 seconds** on the first pass of another clip. Ordinary sampling already reuses the weights between steps of one clip. Both passes used two background file readers. They exclude text encoding, decoding and video export. Holding weights beyond the sampling stage also reduces memory for other models.
 
+### Reading the next shard while the GPU works
+
+In a [six-layer storage test](tests/results/int8-read-ahead.json), the wrapper ran real INT8 ConvRot layers 24–29 on synthetic 480p activations. Each pass began with cold files, 16 experts per batch, 512 tokens per chunk and no packed weight cache. Pinned transfers were enabled in every pass. The read-ahead runs also asked Linux to discard finished pages.
+
+| Background file readers | Storage read | Elapsed | Peak allocated VRAM |
+| ---: | ---: | ---: | ---: |
+| 0 | 74.27 GiB | 107.37 s | 4.02 GiB |
+| 2 | 74.55 GiB | 60.70 s | 5.27 GiB |
+| 8 | 74.55 GiB | 50.68 s | 5.27 GiB |
+
+These timings cover six uncached layers on one RTX PRO 6000 host. A full render also spends time on cached layers, prompt encoding and decoding. The wrapper selects one or two background readers on smaller Linux hosts. Eight readers require at least 16 available CPU cores, 48 GiB of GPU memory and 128 GiB of system memory available to the planner, including reusable packed caches.
+
+**Repeatability.** With deterministic PyTorch operations enabled, every layer returned bit-for-bit identical values for synchronous transfers, pinned staging alone and pinned staging with eight file readers. With ordinary CUDA settings, even two passes with the same code and no file readers diverged by 0.130 relative L2 distance over six layers. A fixed seed alone does not guarantee identical frames across runs.
+
 ## Audio export check
 
 For [ten INT8 ConvRot renders](tests/results/int8-audio-export.json), we saved the stereo waveform from ComfyUI before video export and compared it with the AAC track decoded from each published MP4. All ten aligned at zero sample offset. No samples exceeded full scale. The waveform correlation ranged from 0.99871 to 0.99956. Export changed the RMS level by less than 0.04 dB in every clip.
