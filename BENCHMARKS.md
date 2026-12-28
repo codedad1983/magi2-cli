@@ -51,3 +51,27 @@ The following logs show the actual packed cache sizes after the first step, in *
 “Outside both” subtracts the two measured caches from the total shard size. It includes adapters, small tensors and file headers. The OS may keep some of these pages in memory, so the difference is an estimate of potential traffic. The process read counters above show actual storage activity. Different prompts, host storage and cache budgets affect the timings. Leave room for activations, the OS, ComfyUI and transfer buffers when sizing a cache.
 
 The INT8 run spent **41m 30s denoising**. The first step took just over seven minutes. The final four averaged **116.6 seconds** as storage throughput improved. This run used an external file reader to prefetch upcoming shards, so the ComfyUI process alone accounts for only part of its storage traffic. These numbers describe the tested host and wrapper revision, including its initial cache fill.
+
+## INT8 kernel and memory checks
+
+[Raw measurements](tests/results/int8-rtx-pro-6000.json) · [Tested code](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/tree/175c5fb)
+
+These tests use real INT8 ConvRot weights from transformer layer 2, synthetic inputs and one RTX PRO 6000 Blackwell 96 GB. The GPU held 12.41 GiB of packed weights for that layer. Each number is the median of three runs after warmup. The control disables the grouped INT8 kernel, fused activation and rotation, and multi-head scheduling. Both paths use the same inputs and caching code.
+
+| Input shape | Tokens | Experts / chunk | Control | Optimized | Time saved | Output cosine |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 848 × 480, 65 frames | 27,391 | 128 / 4096 | 435.5 ms | 381.0 ms | 12.5% | 0.9999891 |
+| 1280 × 720, 125 frames | 115,768 | 64 / 2048 | 2696.8 ms | 2564.1 ms | 4.9% | 0.9999884 |
+
+The optimized kernel applies each INT8 row scale after the dot product, which changes BF16 rounding. The cosine measures agreement with the control for this layer. Longer runs also depend on storage, routing, prompt length and codec costs.
+
+A separate check asked for a large server configuration with 128 experts per batch, 4,096 tokens per chunk and 76 GiB of VRAM cache. The planner used the effective PyTorch allocator limit on the same GPU. To isolate temporary allocations the test ran the layer **without allocating the planned caches**.
+
+| Allocator limit | Input | Selected experts / chunk | VRAM cache ceiling | Peak allocated | Peak reserved |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 5 GiB | 480p, 65 frames | 8 / 256 | 0 GiB | 2.61 GiB | 2.82 GiB |
+| 8 GiB | 720p, 65 frames | 8 / 256 | 0 GiB | 5.78 GiB | 6.01 GiB |
+| 24 GiB | 480p, 65 frames | 32 / 1024 | 11 GiB | 3.17 GiB | 3.87 GiB |
+| 32 GiB | 480p, 65 frames | 32 / 1024 | 15 GiB | 3.17 GiB | 3.87 GiB |
+
+All four cases returned finite tensors. The two smallest caps selected one-head-at-a-time routing. These checks cover one layer. For complete renders on physical desktop cards see the [4090 and 5090 results above](#magi-2-on-desktop-gpus).
