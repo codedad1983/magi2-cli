@@ -1,5 +1,6 @@
 """Cache budgets, sampler diagnostics and checkpoint path reuse without a GPU."""
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -8,12 +9,26 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend import sampler, stream
-from backend.weights import HostCache, Swap
+from backend.weights import HostCache, Swap, _container_available, _host_headroom
 
 GIB = 1024**3
 
 
 class CacheTest(unittest.TestCase):
+    def test_pod_limits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertIsNone(_container_available(root))
+            (root / "memory.max").write_text("max")
+            self.assertIsNone(_container_available(root))
+            (root / "memory.max").write_text(str(60 * GIB))
+            (root / "memory.current").write_text(str(56 * GIB))
+            (root / "memory.stat").write_text(f"inactive_file {16 * GIB}\n")
+            self.assertEqual(_container_available(root), 20 * GIB)
+        with (patch("psutil.virtual_memory", return_value=Mock(available=384 * GIB)),
+              patch("backend.weights._container_available", return_value=20 * GIB)):
+            self.assertEqual(_host_headroom(), 12 * GIB)
+
     def test_host_pressure_leaves_room_for_smaller_gpu_tensors(self):
         cache = HostCache(16)
         cache.device = torch.device("cuda")

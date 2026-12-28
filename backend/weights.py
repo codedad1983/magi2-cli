@@ -17,10 +17,38 @@ _GIB = 1024**3
 _MIN_CACHE_BYTES = 1024**2
 
 
+def _container_available(root=Path("/sys/fs/cgroup")):
+    """Bound cache growth by the pod's memory limit, including reclaimable cache."""
+    if not root.is_dir():
+        return None
+    try:
+        # Docker with a private cgroup namespace exposes this process's limits
+        # at the mount root. Honour v1 mounts on older Linux hosts as well.
+        if (root / "memory.max").is_file():
+            limit = (root / "memory.max").read_text().strip()
+            if limit == "max":
+                return None
+            used = int((root / "memory.current").read_text())
+            reclaimable = "inactive_file"
+        else:
+            root = root / "memory"
+            limit = (root / "memory.limit_in_bytes").read_text()
+            used = int((root / "memory.usage_in_bytes").read_text())
+            reclaimable = "total_inactive_file"
+        stats = dict(row.split() for row in (root / "memory.stat").read_text().splitlines())
+        return max(0, int(limit) - used + min(used, int(stats.get(reclaimable, 0))))
+    except (OSError, ValueError):
+        return None
+
+
 def _host_headroom():
     import psutil
+    available = psutil.virtual_memory().available
+    pod = _container_available()
+    if pod is not None:
+        available = min(available, pod)
     # Leave space for the OS, file cache, transient pinned batches and other apps.
-    return max(0, psutil.virtual_memory().available - 8 * _GIB)
+    return max(0, available - 8 * _GIB)
 
 
 @dataclass(frozen=True)
