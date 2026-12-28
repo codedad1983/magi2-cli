@@ -44,6 +44,24 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(cold.vram_cache_gb - warm.vram_cache_gb, 4)
         self.assertEqual(fit_limits(opts, 118_000, 60, 16, retain=True).vram_cache_gb, 0)
 
+    def test_reader_count_respects_cpu_and_memory_caps(self):
+        from backend.weights import readahead_workers
+        from unittest.mock import Mock
+        with (patch("os.sched_getaffinity", create=True, return_value=set(range(24))) as cpus,
+              patch("backend.weights._readahead_capacity", return_value=200 * _GIB) as ram,
+              patch("backend.weights._cuda_headroom", return_value=24 * _GIB) as gpu):
+            self.assertEqual(readahead_workers("cuda", None), 2)
+            gpu.return_value = 90 * _GIB
+            self.assertEqual(readahead_workers("cuda", None), 8)
+            ram.return_value = 32 * _GIB
+            self.assertEqual(readahead_workers("cuda", None), 2)
+            gpu.return_value = 15 * _GIB
+            cache = Mock()
+            cache.used_gib.return_value = (180, 76)
+            self.assertEqual(readahead_workers("cuda", cache), 8)
+            cpus.return_value = {0, 1}
+            self.assertEqual(readahead_workers("cuda", cache), 1)
+
     def test_device_cap_and_other_processes(self):
         with (patch("backend.memory._available_ram", return_value=11 * _GIB),
               patch("torch.cuda.mem_get_info", return_value=(93*_GIB, 96*_GIB)),

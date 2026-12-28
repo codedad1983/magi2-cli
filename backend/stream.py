@@ -30,6 +30,7 @@ from .weights import (
     _GIB,
     _readahead_capacity,
     supports_readahead,
+    readahead_workers,
     _cuda_headroom,
     inspect_checkpoint,
     rotate,
@@ -431,13 +432,14 @@ class StreamingTransformer:
     def _run_layers(self, hidden, rope, ctx):
         layer_files = self.files[1:]
         warm_enabled = self.options.prefetch and hidden.is_cuda and supports_readahead()
+        workers = readahead_workers(hidden.device, self.cache) if warm_enabled else 1
         if self._disk_plan is None:
             step_ranges = [uncached_file_ranges(f) for f in layer_files] if warm_enabled else [[] for _ in layer_files]
             step_bytes = [sum(b - a for a, b in r) for r in step_ranges]
             total_bytes = sum(step_bytes)
             evict_uncached = bool(warm_enabled and total_bytes
                                   and total_bytes > max(0, _readahead_capacity() - _EVICT_RESERVE_BYTES))
-            with ShardWarmer(warm_enabled and bool(total_bytes)) as warmer:
+            with ShardWarmer(warm_enabled and bool(total_bytes), workers=workers) as warmer:
                 for i, file in enumerate(layer_files):
                     if i + 1 < len(layer_files) and step_ranges[i + 1]:
                         warmer.schedule(layer_files[i + 1], step_ranges[i + 1], current_bytes=step_bytes[i])
@@ -461,7 +463,7 @@ class StreamingTransformer:
         total_disk = sum(b for _, b in self._disk_plan)
         evict_uncached = bool(warm_enabled and total_disk
                               and total_disk > max(0, _readahead_capacity() - _EVICT_RESERVE_BYTES))
-        with ShardWarmer(warm_enabled and bool(disk_indices)) as warmer:
+        with ShardWarmer(warm_enabled and bool(disk_indices), workers=workers) as warmer:
             # Start warming the first uncached shard while cached layers execute.
             if disk_indices:
                 u0 = disk_indices[0]

@@ -71,6 +71,22 @@ def supports_readahead():
     return sys.platform.startswith("linux") and hasattr(os, "posix_fadvise")
 
 
+def readahead_workers(device, cache):
+    """Use additional sequential read streams only on roomy multi-core hosts."""
+    try:
+        cores = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        cores = os.cpu_count() or 1
+    if cores < 4:
+        return 1
+    if cores >= 16:
+        ram, vram = cache.used_gib() if cache else (0, 0)
+        if (_cuda_headroom(device) / _GIB + vram >= 48
+                and _readahead_capacity() / _GIB + ram >= 128):
+            return 8
+    return 2
+
+
 def _host_headroom():
     # Leave space for the OS, file cache, transient pinned batches and other apps.
     return max(0, _available_ram() - 8 * _GIB)
@@ -410,12 +426,7 @@ def _split_ranges(ranges, parts, limit):
 
 
 class ShardWarmer:
-    """Bounded two-worker buffered file read-ahead for uncached safetensors shards.
-
-    Each worker holds one 4 MiB scratch buffer (8 MiB total) so the OS page
-    cache stays populated at multi-stream SSD bandwidth without blind re-reads
-    of HostCache-resident layers or memory overrun.
-    """
+    """Read ahead into the OS page cache using one 4 MiB buffer per worker."""
     def __init__(self, enabled, *, workers=2, chunk_bytes=_WARM_CHUNK_BYTES,
                  reserve_bytes=_WARM_RESERVE_BYTES, min_bytes=_MIN_WARM_BYTES,
                  available_fn=_readahead_capacity):
