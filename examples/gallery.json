@@ -521,6 +521,24 @@
       "mode": "t2v",
       "seed": 384170,
       "base": "examples/media/crossfire"
+    },
+    {
+      "id": "vaultbreak",
+      "title": "Vaultbreak",
+      "format": "int8",
+      "gpu": "pro6000",
+      "width": 1280,
+      "height": 720,
+      "fps": 12.5,
+      "frames": 125,
+      "steps": 16,
+      "elapsed": 2850.352,
+      "denoise": 2799.2,
+      "resumed": false,
+      "qwen": "BF16",
+      "mode": "t2v",
+      "seed": 331402,
+      "base": "examples/media/vaultbreak"
     }
   ]
 }

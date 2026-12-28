@@ -1,0 +1,116 @@
+{
+  "1": {
+    "inputs": {
+      "experts_per_batch": 64,
+      "token_chunk": 2048,
+      "prefetch": true,
+      "fast_grouped_mm": true,
+      "ram_cache_gb": 180,
+      "vram_cache_gb": 72
+    },
+    "class_type": "MAGI2BlockSwap",
+    "_meta": {
+      "title": "MAGI-2  ·  Memory settings"
+    }
+  },
+  "2": {
+    "inputs": {
+      "model": "MAGI-2-INT8-ConvRot",
+      "swap": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "MAGI2ModelLoader",
+    "_meta": {
+      "title": "MAGI-2  ·  Load transformer"
+    }
+  },
+  "3": {
+    "inputs": {
+      "text_encoder": "text_encoder",
+      "prompt": "# global_layer\n\ncontext:A spectacular live-action heist inside a bank vault hanging from a pair of steel cables high over a city. A thief and a detective are fighting over a single red velvet diamond pouch when one of the cables snaps.\ndescription:Four hard cuts, all on motion. A close-quarters fight becomes a wild gravity stunt as the whole room rotates ninety degrees. Gold bars rain sideways. The thief dives out through the round vault door after the pouch and catches a passing window-washing platform by one hand. Her prize lands in the detective's palm. Each impact moves both bodies and the surrounding objects. Cut on movement. No pauses, dialogue, titles, text, watermarks, gore or music.\n\n## aesthetics\n\nstyle:A photoreal large-format stunt sequence on a rotating practical set. Fast responsive camera, textured skin and visible exertion. Complex body movement, contrasting close and wide shots. Each changing force has a clear point of origin.\ncontrast:Strong silhouettes, high contrast with readable detail.\ncolor_scheme:Deep navy tailoring, a white tuxedo, brass fittings, flecks of red and hard blue daylight.\nvisual_effects:Practical spinning set, real gravity and heavy impacts. Crisp close objects and directional blur on the backdrop. A little camera vibration as metal comes under strain.\n\n## audio_baseline\n\nambience:Precise sound effects, a clear foreground and a much quieter environment. Synchronized location sound only. No music, speech or narration.\n\n## video_metadata\n\nduration:10.0\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Daylight from the bright circular door sweeps over the ceiling and the two faces as the steel room tips. Hard glittering sunlight outside.\n\n## environment_baseline\n\nbackground_setting:A steel cube hung from a construction crane beside a mirrored skyscraper. Inside, bare metal floor and waist-high shelves of gold bullion, a wide circular open doorway high over traffic. Outside a narrow yellow window-washing platform is suspended a few feet below.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:An acrobatic adult woman thief aged 32 in an ivory tuxedo jacket, black slacks and worn black shoes. Long dark hair tied in a swinging high ponytail. Black leather gloves.\nposition:Inside the vault at the left of the round opening.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:An athletic adult male detective aged 38 with close-cropped hair, dark brown skin, a fitted navy suit with rolled sleeves and loosened tie. Bare hands.\nposition:To the right, gripping the same palm-sized red velvet pouch as the thief.\n\n## camera_cinematography\n\noverall_camera_style:Daring wide-angle cinematography, clear physical geography, dynamic bursts of speed. One continuous camera move within each shot. Hard cuts only on the indicated action beats.\ndefault_depth_of_field:Strong separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:02.2\nsegment_description:A black-gloved fist and a bare hand wrench a red pouch back and forth. She pulls him hard into an elbow block. He reverses the throw. A steel cable snaps just outside the door.\n\n##### camera_delta\n\nfocus:One suspension cable whips past the bright open door\ncamera_position:Inside the room, right against the red pouch between their hands.\ncomposition:Start on the two grips then pull into a waist-up view of the fighters. The open doorway hangs behind them.\n\n###### camera_movement\n\ntype:Snap back and orbit with the rotation of the throw.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:02.2\n\n###### action\n\nprimary_action:The thief traps his wrist, drives her shoulder into his chest and twists under his arm. She braces for the counter with a wide staggered stance.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:02.2\n\n###### action\n\nprimary_action:The detective folds his elbow to check her shoulder, catches the lapel of her white jacket, pivots on his heel and yanks her off balance.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:02.2\ntrigger:One suspension cable whips past the bright open door\neffect_outcome:The floor suddenly tips. Both faces jerk toward the opening. The red pouch flies free between them.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:01.9\nsound_description:A sharp twang of splitting steel and one startled breath.\nvisual_sync:One suspension cable whips past the bright open door\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:02.2-00:05.0\nsegment_description:HARD CUT wide. The room swings through ninety degrees. Both fighters and a cascade of gold bars tumble sideways toward the round opening.\n\n##### camera_delta\n\nfocus:The shelf of gold empties sideways\ncamera_position:The camera is bolted into the far upper corner inside the vault.\ncomposition:Show the whole tilted interior. Buildings outside rotate while the walls stay fixed around frame.\n\n###### camera_movement\n\ntype:A fast inward push follows the flying red pouch as the room tips around it.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:02.2-00:05.0\n\n###### action\n\nprimary_action:She cartwheels against the wall, lands feet first on the side of a steel shelf, and jumps after the pouch, fingers stretched forward.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:02.2-00:05.0\n\n###### action\n\nprimary_action:The detective slides shoulder first into a handrail and catches it with both hands. A heavy gold bar spins just past his nose.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:02.2-00:05.0\ntrigger:The shelf of gold empties sideways\neffect_outcome:The bars collide heavily, knock a metal shelf loose and tumble through the round door with the little red pouch leading the way.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:03.8\nsound_description:A rapid cascade of solid metal clunks growing louder.\nvisual_sync:The shelf of gold empties sideways\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:05.0-00:07.8\nsegment_description:MATCH CUT TO EXTERIOR. The woman dives through the open circle in a shower of tumbling gold. The pouch shoots upward past her face as she drops toward a tiny yellow platform hundreds of feet above traffic.\n\n##### camera_delta\n\nfocus:Her gloved hand catches the yellow rail\ncamera_position:Outside at the door, looking down the mirrored tower into the street.\ncomposition:Start with her reaching hand gigantic in the foreground. Pull wide to reveal altitude and the yellow platform sweeping under her.\n\n###### camera_movement\n\ntype:Fall with her, rolling out of the rotation into a straight vertical drop.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:05.0-00:07.8\n\n###### action\n\nprimary_action:She swipes once for the tumbling pouch. It slips through her fingertips. She twists her torso, looks down sharply and hooks her right hand over the platform rail.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:05.0-00:07.8\n\n###### action\n\nprimary_action:The detective leans into the open circle far above and stretches out one hand for the red pouch blown back by the updraft.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:05.0-00:07.8\ntrigger:Her gloved hand catches the yellow rail\neffect_outcome:Her entire body snaps into a swinging arc below the rail. The platform pitches toward the glass and showering gold sails on past.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:07.4\nsound_description:Rushing wind cut by a hard clank and a strained exhale.\nvisual_sync:Her gloved hand catches the yellow rail\n\n### timeline_segments4\n\n#### segment_basic_info\n\ntimestamp_range:00:07.8-00:10.0\nsegment_description:CUT on the catch. The thief dangles against the dizzying city below. Her free hand is empty. The red pouch drops neatly into the detective's bare palm above her.\n\n##### camera_delta\n\nfocus:The velvet pouch lands in the detective's hand\ncamera_position:Just outside the suspension platform, looking up along the glass facade.\ncomposition:Her empty glove and incredulous face fill the foreground. Finish looking into the tilted round door at the detective in his navy suit.\n\n###### camera_movement\n\ntype:Start close on the hanging woman and whip tilt up her eyeline to the swinging vault.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:07.8-00:10.0\n\n###### action\n\nprimary_action:She swings forward, opens her empty fist, glances up with shocked amusement and kicks both shoes toward the wall to regain purchase.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:07.8-00:10.0\n\n###### action\n\nprimary_action:The detective plucks the red pouch out of the air, gives a short surprised laugh and tucks it inside his jacket as the vault keeps swinging.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 4\ntimestamp_range:00:07.8-00:10.0\ntrigger:The velvet pouch lands in the detective's hand\neffect_outcome:The sudden quiet catch contrasts with the swinging steel wreckage. End with the skyline still sliding past him.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:09.2\nsound_description:A tiny velvet slap, a breathy chuckle and the last groan of the suspension cable.\nvisual_sync:The velvet pouch lands in the detective's hand"
+    },
+    "class_type": "MAGI2TextEncode",
+    "_meta": {
+      "title": "MAGI-2  ·  Describe motion and sound"
+    }
+  },
+  "4": {
+    "inputs": {
+      "width": 1280,
+      "height": 720,
+      "seconds": 10.0,
+      "fps": 12.5,
+      "steps": 16,
+      "seed": 331402,
+      "model": [
+        "2",
+        0
+      ],
+      "text": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "MAGI2Sampler",
+    "_meta": {
+      "title": "MAGI-2  ·  Sample video and audio"
+    }
+  },
+  "5": {
+    "inputs": {
+      "video_decoder": "turbo_vae",
+      "audio_decoder": "ear_vae.pyt",
+      "tile_size": 512,
+      "samples": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "MAGI2Decode",
+    "_meta": {
+      "title": "MAGI-2  ·  Decode picture and sound"
+    }
+  },
+  "6": {
+    "inputs": {
+      "fps": [
+        "5",
+        2
+      ],
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
+      "images": [
+        "5",
+        0
+      ],
+      "audio": [
+        "5",
+        1
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Combine frames and audio"
+    }
+  },
+  "7": {
+    "inputs": {
+      "filename_prefix": "video/MAGI-2/vaultbreak",
+      "format": "mp4",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Preview and save MP4"
+    }
+  }
+}
