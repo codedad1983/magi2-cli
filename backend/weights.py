@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
@@ -10,6 +11,8 @@ from pathlib import Path
 import torch
 from safetensors import safe_open
 
+from .unpack import fast_unpack
+
 
 @dataclass(frozen=True)
 class Swap:
@@ -17,8 +20,11 @@ class Swap:
     token_chunk: int = 512
     prefetch: bool = True
     fast_grouped_mm: bool = True
+    ram_cache_gb: int = 0
 
     def __post_init__(self):
+        if self.ram_cache_gb < 0:
+            raise ValueError("RAM cache size cannot be negative")
         if not 1 <= self.experts_per_batch <= 128 or self.token_chunk < 1:
             raise ValueError("Invalid expert batch or token chunk size")
 
@@ -83,6 +89,9 @@ def unpack(fmt, data):
     q, *aux = data
     if fmt == "bf16":
         return q
+    fused = fast_unpack(fmt, data)
+    if fused is not None:
+        return fused
     if fmt == "int8_tensorwise":
         return (q.float() * aux[0]).bfloat16()
     if fmt == "convrot_w4a4":
@@ -106,9 +115,39 @@ def unpack(fmt, data):
     raise ValueError(f"Unsupported MAGI-2 format {fmt}")
 
 
+class HostCache:
+    """Hold packed tensors across steps without pinning the whole model or retaining GPU data.
+
+    Use a fixed set of weights, as rotating LRU caches have no hits with
+    repeated sequential passes over a model larger than host RAM.
+    """
+    def __init__(self, budget_gb):
+        self.remaining = int(budget_gb * 1024**3)
+        self.tensors = {}
+        self.frozen = False
+
+    def get(self, handle, key):
+        if key in self.tensors:
+            return self.tensors[key]
+        value = handle.get_tensor(key)
+        if self.frozen or value.nbytes > self.remaining or value.nbytes < 1024**2:
+            return value
+        import psutil
+        free = psutil.virtual_memory().available
+        # The user sets an upper bound. Leave working space for the OS, file
+        # cache, transient pinned batches, and other running applications.
+        if free < value.nbytes + 8 * 1024**3:
+            logging.getLogger(__name__).warning("Stopping MAGI-2 host cache growth to preserve free RAM")
+            self.frozen = True
+            return value
+        self.tensors[key] = value.clone()
+        self.remaining -= value.nbytes
+        return self.tensors[key]
+
+
 class Matrix:
     """Readers refer to a live CPU memory map. Slices select rows or whole experts."""
-    def __init__(self, handle, key, shape):
+    def __init__(self, handle, key, shape, cache=None):
         self.shape = tuple(shape)
         self.bank = len(shape) == 3
         prefix = key if self.bank else key.removesuffix(".weight")
@@ -124,7 +163,7 @@ class Matrix:
         else:
             self.fmt = "bf16"
             names = [key]
-        self.parts = [handle.get_tensor(name) for name in names]
+        self.parts = [cache.get(handle, name) if cache else handle.get_tensor(name) for name in names]
         packed = self.fmt in ("nvfp4", "convrot_w4a4", "asym_w4a8_int8")
         expected = (*self.shape[:-1], self.shape[-1] // (2 if packed else 1))
         if tuple(self.parts[0].shape) != expected:
@@ -157,21 +196,55 @@ class Matrix:
         return torch.nn.functional.linear(rotate(x) if self.rotated else x, w)
 
 
-def staged_banks(gate, down, spans, prefetch):
-    """Overlap the next mmap read and pinned staging copy with this batch's GEMMs."""
-    def read(span):
+class BankReader:
+    """Pipeline file reads, host-to-device transfer and expert execution.
+
+    The producer owns one copy stream for the layer. The main thread waits
+    only for the current batch, and records the consuming stream so CUDA's
+    allocator cannot reuse a buffer before the GEMM input has been decoded.
+    """
+    def __init__(self, gate, down, device, prefetch):
+        self.gate, self.down = gate, down
+        self.device = torch.device(device)
+        self.stream = torch.cuda.Stream(device=self.device) if (
+            prefetch and self.device.type == "cuda") else None
+        self.pool = None
+
+    def __enter__(self):
+        if self.stream is not None:
+            self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="magi-read")
+        return self
+
+    def __exit__(self, *exc):
+        if self.pool is not None:
+            self.pool.shutdown(wait=True, cancel_futures=True)
+
+    def _transfer(self, span):
         a, b = span
-        return gate.read(a, b, prefetch), down.read(a, b, prefetch)
-    if not prefetch:
-        for span in spans:
-            yield read(span)
-        return
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="magi-read") as pool:
-        it = iter(spans)
-        pending = pool.submit(read, next(it))
-        for span in it:
-            current = pending.result()
-            pending = pool.submit(read, span)
-            yield current
-            del current
-        yield pending.result()
+        pin = self.stream is not None
+        return tuple([t.to(self.device, non_blocking=pin) for t in bank.read(a, b, pin)]
+                     for bank in (self.gate, self.down))
+
+    @torch.inference_mode()
+    def _stage(self, span):
+        with torch.cuda.device(self.device), torch.cuda.stream(self.stream):
+            data = self._transfer(span)
+            return data, self.stream.record_event()
+
+    def batches(self, spans):
+        if self.pool is None:
+            for span in spans:
+                yield self._transfer(span)
+            return
+        consumer = torch.cuda.current_stream(self.device)
+        pending = self.pool.submit(self._stage, spans[0])
+        for i in range(len(spans)):
+            batch, ready = pending.result()
+            if i + 1 < len(spans):
+                pending = self.pool.submit(self._stage, spans[i+1])
+            consumer.wait_event(ready)
+            for group in batch:
+                for t in group:
+                    t.record_stream(consumer)
+            yield batch
+            del batch

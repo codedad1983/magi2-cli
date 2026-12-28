@@ -13,10 +13,28 @@ from backend import magi2 as m
 from backend.magi2_config import ModelConfig, MoEConfig
 from backend.sampler import lengths
 from backend.stream import StreamingTransformer
-from backend.weights import Swap, inspect_checkpoint, unpack, rotate
+from backend.weights import HostCache, Swap, inspect_checkpoint, unpack, rotate
 
 
 class StreamTest(unittest.TestCase):
+    def test_cache(self):
+        from unittest.mock import patch, Mock
+        reader = Mock()
+        reader.get_tensor.side_effect = lambda name: torch.full((512,512), float(name))
+        cache = HostCache(2 / 1024)
+        with patch("psutil.virtual_memory", return_value=Mock(available=16*1024**3)):
+            one = cache.get(reader, "1")
+            cache.get(reader, "2")
+            cache.get(reader, "3")
+            self.assertEqual(len(cache.tensors), 2)
+            self.assertIs(cache.get(reader, "1"), one)
+            self.assertEqual(cache.remaining, 0)
+        cache = HostCache(1)
+        with patch("psutil.virtual_memory", return_value=Mock(available=1024**3)):
+            cache.get(reader, "1")
+            self.assertTrue(cache.frozen)
+            self.assertFalse(cache.tensors)
+
     def test_schedule(self):
         self.assertEqual(lengths(5, 12.5), (17, 224))
         self.assertEqual(lengths(10, 25), (63, 431))

@@ -105,12 +105,15 @@ class MAGI2BlockSwap:
                 "tooltip": "Read the next batch into pinned host memory during GPU work. Disable to save RAM."}),
             "fast_grouped_mm": ("BOOLEAN", {"default": True,
                 "tooltip": "Use grouped expert multiplication when supported. Disable to force the PyTorch fallback."}),
+        }, "optional": {
+            "ram_cache_gb": ("INT", {"default": 0, "min": 0, "max": 512, "step": 1,
+                "tooltip": "Keep up to this many GiB of packed weights in system RAM for the current video. Zero uses the operating system file cache only."}),
         }}
 
-    def settings(self, experts_per_batch, token_chunk, prefetch, fast_grouped_mm):
+    def settings(self, experts_per_batch, token_chunk, prefetch, fast_grouped_mm, ram_cache_gb=0):
         from .backend.weights import Swap
 
-        return (Swap(experts_per_batch, token_chunk, prefetch, fast_grouped_mm),)
+        return (Swap(experts_per_batch, token_chunk, prefetch, fast_grouped_mm, ram_cache_gb),)
 
 
 class MAGI2ModelLoader:

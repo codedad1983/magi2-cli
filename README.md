@@ -54,6 +54,7 @@ The auxiliary models are [Qwen3.5-27B](https://huggingface.co/Qwen/Qwen3.5-27B),
 The examples start at **640 × 352, 12.5 fps, 5 seconds and 16 steps**. This resolution is experimental. Sand AI targets 540p and 720p. The VAE frame grid rounds this example up to 65 frames (5.2 seconds). A single step can test the pipeline but cannot establish visual quality.
 
 - **Block Swap** sets the number of experts decoded together. Reduce 16 to 8 or 4 if sampling runs out of memory. Token chunk controls temporary activations. Try 256 instead of 512.
+- **RAM cache** keeps up to the selected number of GiB of packed weights in host RAM during a single run, then releases them. Use this to avoid reading the same weights on every step. Zero leaves caching to the OS. Start with a conservative limit such as 8 on a machine with 32 GiB of RAM. Leave room for other applications.
 - **Prefetch** reads the next expert batch in a background thread. Turn it off to reduce pinned RAM. Fast grouped multiplication uses Triton when available and falls back to PyTorch. No separate FlashAttention build is required.
 - **Decode** uses temporal windows and overlapping spatial tiles. Lower tile size to 256 if decoding runs out of memory. Setting it to 0 requests full-frame width.
 - If memory is still tight, reduce duration or resolution. Text encoding, sampling and decoding run separately. Only the small conditioning and latent tensors pass between stages.
