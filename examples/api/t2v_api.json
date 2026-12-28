@@ -1,12 +1,12 @@
 {
   "1": {
     "inputs": {
-      "experts_per_batch": 16,
-      "token_chunk": 512,
+      "experts_per_batch": 0,
+      "token_chunk": 0,
       "prefetch": true,
       "fast_grouped_mm": true,
-      "ram_cache_gb": 0,
-      "vram_cache_gb": 0
+      "ram_cache_gb": -1,
+      "vram_cache_gb": -1
     },
     "class_type": "MAGI2BlockSwap",
     "_meta": {
@@ -19,7 +19,8 @@
       "swap": [
         "1",
         0
-      ]
+      ],
+      "keep_cache": false
     },
     "class_type": "MAGI2ModelLoader",
     "_meta": {
@@ -62,7 +63,7 @@
     "inputs": {
       "video_decoder": "turbo_vae",
       "audio_decoder": "ear_vae.pyt",
-      "tile_size": 512,
+      "tile_size": 256,
       "samples": [
         "4",
         0

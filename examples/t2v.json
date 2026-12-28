@@ -1,6 +1,6 @@
 {
   "id": "e9c7a18e-2ab9-49ed-b2f2-66c33f58c173",
-  "revision": 1,
+  "revision": 2,
   "last_node_id": 10,
   "last_link_id": 8,
   "nodes": [
@@ -34,20 +34,20 @@
         "Node name for S&R": "MAGI2BlockSwap"
       },
       "widgets_values": [
-        16,
-        512,
-        true,
-        true,
         0,
-        0
+        0,
+        true,
+        true,
+        -1,
+        -1
       ],
       "widgets_values_named": {
-        "experts_per_batch": 16,
-        "token_chunk": 512,
+        "experts_per_batch": 0,
+        "token_chunk": 0,
         "prefetch": true,
         "fast_grouped_mm": true,
-        "ram_cache_gb": 0,
-        "vram_cache_gb": 0
+        "ram_cache_gb": -1,
+        "vram_cache_gb": -1
       },
       "color": "#253c51",
       "bgcolor": "#1e2d3b"
@@ -89,10 +89,12 @@
         "Node name for S&R": "MAGI2ModelLoader"
       },
       "widgets_values": [
-        "MAGI-2-INT4-ConvRot"
+        "MAGI-2-INT4-ConvRot",
+        false
       ],
       "widgets_values_named": {
-        "model": "MAGI-2-INT4-ConvRot"
+        "model": "MAGI-2-INT4-ConvRot",
+        "keep_cache": false
       },
       "color": "#253c51",
       "bgcolor": "#1e2d3b"
@@ -258,12 +260,12 @@
       "widgets_values": [
         "turbo_vae",
         "ear_vae.pyt",
-        512
+        256
       ],
       "widgets_values_named": {
         "video_decoder": "turbo_vae",
         "audio_decoder": "ear_vae.pyt",
-        "tile_size": 512
+        "tile_size": 256
       },
       "color": "#28443e",
       "bgcolor": "#1a302c"
@@ -403,7 +405,7 @@
       "title": "Start here",
       "properties": {},
       "widgets_values": [
-        "Edit the prompt, then queue the workflow. The sampler sets the frame rate for the entire clip.\n\nIf VRAM runs low, try **8 experts per batch**, **256 tokens per chunk** and **256 px tiles**. Leave the VRAM cache at zero."
+        "Edit the prompt, then queue the workflow. The sampler sets the frame rate for the entire clip.\n\n**Memory is automatic.** For less VRAM, try 8 experts, 256 tokens and a VRAM cache of 0. Keep cache is off between clips."
       ],
       "color": "#263747",
       "bgcolor": "#1c2936"

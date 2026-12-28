@@ -34,11 +34,20 @@ def widget_order(node):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_comfyui_template_discovery(self):
+        # ComfyUI lists every top-level JSON here as a canvas template.
+        # API prompts and gallery metadata must be in subdirectories.
+        for path in EXAMPLES.glob("*.json"):
+            with self.subTest(template=path.name):
+                graph = json.loads(path.read_text(encoding="utf-8"))
+                self.assertTrue(graph.get("nodes"))
+                self.assertTrue(graph.get("links"))
+
     def test_examples(self):
         for mode in ("t2v", "i2v"):
             with self.subTest(mode=mode):
                 graph = json.loads((EXAMPLES / f"{mode}.json").read_text(encoding="utf-8"))
-                api = json.loads((EXAMPLES / f"{mode}_api.json").read_text(encoding="utf-8"))
+                api = json.loads((EXAMPLES / "api" / f"{mode}_api.json").read_text(encoding="utf-8"))
                 by_id = {n["id"]: n for n in graph["nodes"]}
                 self.assertEqual(len(by_id), len(graph["nodes"]))
                 self.assertEqual(set(api), {str(i) for i, n in by_id.items() if n["type"] != "MarkdownNote"})
@@ -46,7 +55,7 @@ class WorkflowTests(unittest.TestCase):
                 self.check_layout(by_id)
                 sampler = api["4"]["inputs"]
                 self.assertEqual((sampler["width"], sampler["height"]), (640, 352))
-                self.assertEqual(by_id[1]["widgets_values"], [16, 512, True, True, 0, 0])
+                self.assertEqual(by_id[1]["widgets_values"], [0, 0, True, True, -1, -1])
                 self.assertEqual(api["3"]["inputs"]["text_encoder"], "auto")
                 self.assertEqual(by_id[6]["widgets_values_named"]["fps"], sampler["fps"])
                 if mode == "i2v":
