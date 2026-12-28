@@ -2,9 +2,19 @@
 
 Run [Sand AI’s full 482B MAGI-2](https://huggingface.co/sand-ai/MAGI-2) on one GPU with weights streamed from a local SSD. The nodes generate video and stereo audio together from a prompt or a first frame. The sampler reads packed experts directly, so you can keep the smaller checkpoint on disk.
 
-**Experimental release.** All four checkpoints are complete. All 164 shard checksums have been checked against Hugging Face. Each format has passed a real mixture-of-experts layer test in this wrapper. Full-length sample renders are in progress.
+**Experimental release.** All four checkpoints are complete. All 164 shard checksums have been checked against Hugging Face. Each format has passed a real mixture-of-experts layer test in this wrapper. The first full 16-step ComfyUI render is available below.
 
 [Text to video workflow](examples/t2v.json) · [Image to video workflow](examples/i2v.json) · [INT4 weights](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot)
+
+## Sample renders
+
+[![Aviator speaking in an open cockpit above sunset clouds](examples/media/aviator.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/aviator.mp4)
+
+**Aviator · NVFP4 image to video**  ·  [MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/aviator.mp4)  ·  [Workflow](examples/media/aviator-workflow.json)  ·  [API](examples/media/aviator-api.json)  ·  [First frame](examples/media/aviator.png)
+
+The original [opening image](examples/media/aviator.png) was made with OpenAI image generation using [this prompt](examples/media/aviator-prompt.txt). MAGI-2 generated the motion, speech and ambient sound together.
+
+The sample used 896 × 512 at 12.5 fps, 16 steps, seed 2026 and Qwen3.5-27B BF16. ComfyUI produced a 5.2-second clip in 9 minutes 7 seconds on a 96 GB RTX PRO 6000. The sample workflow caches 74 GiB of packed weights in VRAM and up to 188 GiB in RAM. **On smaller systems use the starter workflows above**, or reset both caches to zero, use 16 experts per batch, 512 tokens per chunk and 512 px decode tiles.
 
 ## Get started
 
