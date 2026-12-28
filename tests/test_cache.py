@@ -9,7 +9,15 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend import sampler, stream
-from backend.weights import HostCache, Swap, _container_available, _host_headroom
+from backend.weights import (
+    HostCache,
+    ShardWarmer,
+    Swap,
+    _container_available,
+    _host_headroom,
+    _split_ranges,
+    uncached_file_ranges,
+)
 
 GIB = 1024**3
 
@@ -101,6 +109,141 @@ class CacheTest(unittest.TestCase):
     def test_missing_prechecked_shard(self):
         with self.assertRaisesRegex(ValueError, "layer shards"):
             stream.StreamingTransformer("unused", Swap(), "cpu", lambda: None, lambda: None, files=[])
+
+    def test_uncached_file_ranges_skips_cached_tensors(self):
+        from safetensors.torch import save_file
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "layer.safetensors"
+            save_file({
+                "block.layers.2.a": torch.zeros((256, 256), dtype=torch.int8),  # 64 KiB
+                "block.layers.2.b": torch.ones((512, 256), dtype=torch.int8),   # 128 KiB
+            }, path)
+            size = path.stat().st_size
+            # Uncached returns full file.
+            self.assertEqual(uncached_file_ranges(path, None, min_bytes=1024), [(0, size)])
+            # Fully cached returns empty (no blind re-reads).
+            self.assertEqual(
+                uncached_file_ranges(path, {"block.layers.2.a", "block.layers.2.b"}, min_bytes=1024),
+                [],
+            )
+            # Partial boundary shard returns only the uncached tensor range.
+            partial = uncached_file_ranges(path, {"block.layers.2.a"}, min_bytes=1024)
+            self.assertEqual(len(partial), 1)
+            self.assertEqual(partial[0][1] - partial[0][0], 512 * 256)
+
+    def test_shard_warmer_guards_headroom_and_evicts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = Path(tmp) / "a.bin"
+            b = Path(tmp) / "b.bin"
+            a.write_bytes(b"\x01" * (256 * 1024))
+            b.write_bytes(b"\x02" * (256 * 1024))
+
+            # Disabled warmer spawns no pool and never touches files.
+            with ShardWarmer(False, min_bytes=1024) as warmer:
+                self.assertIsNone(warmer._pool)
+                warmer.schedule(a, [(0, a.stat().st_size)])
+
+            # Tight RAM blocks warming completely (zero overrun).
+            read_calls = []
+            orig_split = _split_ranges
+
+            def spy_split(*args, **kwargs):
+                res = orig_split(*args, **kwargs)
+                read_calls.append(res)
+                return res
+
+            with patch("backend.weights._split_ranges", side_effect=spy_split):
+                with ShardWarmer(True, chunk_bytes=16 * 1024, reserve_bytes=1024**3,
+                                 min_bytes=1024, available_fn=lambda: 512 * 1024**2) as warmer:
+                    warmer.schedule(a, [(0, a.stat().st_size)], current_bytes=0)
+                self.assertEqual(read_calls, [])
+
+            # Sufficient RAM warms with 2 workers, chains queued shard, and evicts on finish.
+            evicted = []
+            with patch("backend.weights.evict_file", side_effect=evicted.append):
+                with ShardWarmer(True, workers=2, chunk_bytes=32 * 1024, reserve_bytes=0,
+                                 min_bytes=1024, available_fn=lambda: 64 * 1024**2) as warmer:
+                    warmer.schedule(a, [(0, a.stat().st_size)], current_bytes=0)
+                    warmer.schedule(b, [(0, b.stat().st_size)], current_bytes=a.stat().st_size)
+                    warmer.finish_layer(a, evict=True)
+                    warmer.finish_layer(b, evict=True)
+            self.assertEqual(evicted, [a, b])
+
+            # Budget truncation caps total read bytes to available budget.
+            buckets = _split_ranges([(0, 100 * 1024**2)], 2, 40 * 1024**2)
+            self.assertEqual(len(buckets), 2)
+            self.assertEqual(sum(hi - lo for part in buckets for lo, hi in part), 40 * 1024**2)
+
+    def test_streaming_transformer_skips_cached_shards_on_step_two(self):
+        from safetensors.torch import save_file
+        from backend.magi2_config import ModelConfig, MoEConfig
+        from backend import magi2 as m
+
+        cfg = ModelConfig(
+            num_layers=2, hidden_size=64, head_dim=16, num_heads_q=4, num_heads_kv=2,
+            text_in_channels=32, intermediate_size=128, mm_layers=[0],
+            moe_config=MoEConfig(num_experts=4, top_k=2, num_heads=2, moe_layers=[1],
+                                 expert_intermediate_size=32,
+                                 shared_expert_intermediate_size=64,
+                                 modality_specific_expert_intermediate_size=64),
+        )
+        model = m.Magi2Transformer(cfg).eval()
+        data = model.state_dict()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            index = {}
+            for i in range(-1, 2):
+                keep = {k: v for k, v in data.items() if k.startswith(
+                    ("pre_adapter.", "post_adapter.") if i == -1 else f"block.layers.{i}.")}
+                file = f"weights-{i+1}.safetensors"
+                save_file(keep, root / file)
+                index.update(dict.fromkeys(keep, file))
+            (root / "model.safetensors.index.json").write_text(
+                __import__("json").dumps({"weight_map": index})
+            )
+            layer0_matrix_bytes = sum(
+                v.nbytes for k, v in data.items()
+                if k.startswith("block.layers.0.") and v.dtype == torch.bfloat16
+            )
+            scheduled = []
+
+            class SpyWarmer(ShardWarmer):
+                def schedule(self, path, ranges, current_bytes=0):
+                    scheduled.append((Path(path).name, bool(ranges), current_bytes))
+
+                def finish_layer(self, path, *, evict=False):
+                    pass
+
+            n = 8
+            mods = torch.tensor([0, 0, 0, 0, 1, 1, 2, 2])
+            args = (torch.randn(n, 64), torch.randn(2, 32), torch.ones(n, 10),
+                    mods, torch.randn(n, 16), n)
+            layer0_fp32_bytes = sum(
+                v.nbytes for k, v in data.items()
+                if k.startswith("block.layers.0.") and v.dtype != torch.bfloat16
+            )
+            with (patch("backend.weights._MIN_CACHE_BYTES", 1024),
+                  patch("backend.weights._MIN_WARM_BYTES", layer0_fp32_bytes + 4096),
+                  patch("psutil.virtual_memory", return_value=Mock(available=64 * GIB)),
+                  patch.object(stream, "ShardWarmer", SpyWarmer)):
+                st = stream.StreamingTransformer(
+                    root, Swap(2, 4, True, False, ram_cache_gb=1), "cpu", lambda: None, lambda: None, cfg
+                )
+                # Cap cache to just fit layer 0's matrices, leaving layer 1 uncached.
+                st.cache.remaining = layer0_matrix_bytes
+                st(*args)
+                self.assertEqual(st._disk_plan[0][0], [])
+                self.assertTrue(bool(st._disk_plan[1][0]))
+                with (patch.object(torch.Tensor, "is_cuda", new_callable=lambda: property(lambda self: True)),
+                      patch.object(stream, "run_layer")):
+                    scheduled.clear()
+                    ctx = m.ForwardContext(mods, n)
+                    st._run_layers(torch.zeros((n, st.pre.width), dtype=torch.bfloat16),
+                                   torch.zeros((n, 16)), ctx)
+                # Layer 0 (cached) must never be scheduled; layer 1 (uncached) is pre-warmed early with current_bytes=0.
+                self.assertEqual(scheduled, [("weights-2.safetensors", True, 0)])
+                st.close()
 
 
 if __name__ == "__main__":
