@@ -6,6 +6,8 @@ Run [Sand AI’s full 482B MAGI-2](https://huggingface.co/sand-ai/MAGI-2) on one
 
 [Text to video workflow](examples/t2v.json) · [Image to video workflow](examples/i2v.json) · [INT4 weights](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot)
 
+[Desktop GPU render times, settings and MP4s](BENCHMARKS.md)
+
 ## Sample renders
 
 Each MP4 below includes stereo sound and its original ComfyUI workflow. Click a preview to open the full video with sound.
