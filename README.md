@@ -49,7 +49,7 @@ python -m pip install -r custom_nodes/ComfyUI-MAGI2Wrapper/requirements.txt
 python custom_nodes/ComfyUI-MAGI2Wrapper/download.py --format int4 --i2v --dry-run
 ```
 
-The last command checks sizes using Hub metadata only. **Remove `--dry-run` to download** the files. The example setup takes **304.28 GB**. Omit `--i2v` if you only need text to video. Use `--components-only` if you already have the transformer. You can put the models on another SSD with `--models-dir` and register the same directory as `magi2` in ComfyUI's extra model paths.
+The last command checks sizes using Hub metadata only. **Remove `--dry-run` to download** the files. The example setup takes **304.28 GB**. Add `--text-encoder q4_k_m` for a **265.45 GB** setup using the smaller Qwen3.5-27B GGUF. Omit `--i2v` if you only need text to video. Use `--components-only` if you already have the transformer. You can put the models on another SSD with `--models-dir` and register the same directory as `magi2` in ComfyUI's extra model paths.
 
 Restart ComfyUI and drag [t2v.json](examples/t2v.json) or [i2v.json](examples/i2v.json) onto the canvas. For the included image-to-video example, save [aviator.png](examples/media/aviator.png) in `ComfyUI/input` or upload it in Load Image. If you choose a different photo, update the prompt. The encoder center-crops to the chosen aspect ratio. Match its dimensions to the sampler. Describe motion, camera movement and sound in the prompt. Save Video writes an MP4 under `output/video/MAGI-2`. For the HTTP API, use [t2v_api.json](examples/t2v_api.json) or [i2v_api.json](examples/i2v_api.json) as the `prompt` object.
 
@@ -107,7 +107,7 @@ The auxiliary models are [Qwen3.5-27B](https://huggingface.co/Qwen/Qwen3.5-27B),
 
 Add the installer option to the command above, or add `--text-only` to change the encoder without downloading the other components. Use `--text-encoder skip` if you already have one. For each safetensors version, keep the full Hub directory together. For GGUF, use the original `Qwen3.5-27B-*.gguf` filename. Split GGUF files and vision projector files are unsupported. For offline use, run `download.py --tokenizer-only` while connected. The node can also fetch just the official tokenizer, template and configuration on first use if missing. The wrapper never downloads model weights on prompt execution.
 
-The quantized text loaders are experimental. Offline tests cover the packing layouts. Full-prompt GPU verification is in progress.
+**Use Q4_K_M for a compact installation.** It passed a full ComfyUI text-encoding test on the fox prompt, with cosine similarity 0.9972 to the original BF16 features. This measures conditioning on one prompt. **Avoid GPTQ Int4 for now.** Its output failed this comparison. The other formats are still under evaluation.
 
 ## Working with limited VRAM
 
