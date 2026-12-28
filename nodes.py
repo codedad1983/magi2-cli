@@ -108,12 +108,14 @@ class MAGI2BlockSwap:
         }, "optional": {
             "ram_cache_gb": ("INT", {"default": 0, "min": 0, "max": 512, "step": 1,
                 "tooltip": "Keep up to this many GiB of packed weights in system RAM for the current video. Zero uses the operating system file cache only."}),
+            "vram_cache_gb": ("INT", {"default": 0, "min": 0, "max": 256, "step": 1,
+                "tooltip": "Keep packed weights in spare GPU memory during sampling. Leave zero on smaller cards. Allow at least 8 GiB for inference."}),
         }}
 
-    def settings(self, experts_per_batch, token_chunk, prefetch, fast_grouped_mm, ram_cache_gb=0):
+    def settings(self, experts_per_batch, token_chunk, prefetch, fast_grouped_mm, ram_cache_gb=0, vram_cache_gb=0):
         from .backend.weights import Swap
 
-        return (Swap(experts_per_batch, token_chunk, prefetch, fast_grouped_mm, ram_cache_gb),)
+        return (Swap(experts_per_batch, token_chunk, prefetch, fast_grouped_mm, ram_cache_gb, vram_cache_gb),)
 
 
 class MAGI2ModelLoader:
@@ -209,7 +211,7 @@ class MAGI2Sampler:
             raise ValueError("Choose 12.5 or 25 fps.")
         if first_frame is not None and tuple(first_frame.shape[-2:]) != (height // 16, width // 16):
             raise ValueError("Match the width and height in MAGI-2 Encode First Frame and MAGI-2 Sampler.")
-        device, interrupt = _prepare(8)
+        device, interrupt = _prepare(8 + swap.vram_cache_gb)
         bar = ProgressBar(40 * steps)
         video, audio = sample(
             root, swap, text, width, height, seconds, fps, steps, seed, device,

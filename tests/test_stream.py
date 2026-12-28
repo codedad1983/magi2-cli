@@ -35,6 +35,47 @@ class StreamTest(unittest.TestCase):
             self.assertTrue(cache.frozen)
             self.assertFalse(cache.tensors)
 
+    def test_vram_cache_limits(self):
+        from unittest.mock import patch, Mock
+        with self.assertRaises(ValueError):
+            Swap(vram_cache_gb=-1)
+        self.assertEqual(HostCache(0, 8, "cpu").vram_remaining, 0)
+        gib = 1024**3
+        with (patch("torch.cuda.mem_get_info", return_value=(18*gib, 24*gib)),
+              patch("torch.cuda.memory_reserved", return_value=4*gib),
+              patch("torch.cuda.memory_allocated", return_value=3*gib),
+              patch("torch.cuda.get_per_process_memory_fraction", return_value=1, create=True)):
+            cache = HostCache(0, 24, "cuda")
+            self.assertEqual(cache.vram_remaining, 11*gib)
+            value = Mock(nbytes=gib)
+            handle = Mock()
+            handle.get_tensor.return_value = value
+            cached = cache.get(handle, "weights")
+            self.assertIs(cached, cache.get(handle, "weights"))
+            self.assertEqual(cache.vram_remaining, 10*gib)
+            value.to.side_effect = torch.cuda.OutOfMemoryError()
+            self.assertIs(cache.get(handle, "other"), value)
+            self.assertEqual(cache.vram_remaining, 0)
+
+    @unittest.skipUnless(torch.cuda.is_available(), "CUDA unavailable")
+    def test_cached_device_banks(self):
+        from unittest.mock import Mock
+        from backend.weights import _copy_stream
+        handle = Mock()
+        handle.keys.return_value = ["bank"]
+        values = torch.randn(4, 512, 512, dtype=torch.bfloat16)
+        handle.get_tensor.return_value = values
+        cache = HostCache(0)
+        cache.device = torch.device("cuda:0")
+        cache.vram_remaining = values.nbytes
+        matrix = Matrix(handle, "bank", values.shape, cache)
+        self.assertTrue(matrix.parts[0].is_cuda)
+        with BankReader(matrix, matrix, cache.device, True) as reader:
+            self.assertIs(reader.stream, _copy_stream(cache.device))
+            for i, (g, d) in enumerate(reader.batches([(0,2), (2,4)])):
+                torch.testing.assert_close(g[0].cpu(), values[2*i:2*i+2])
+                torch.testing.assert_close(d[0], g[0])
+
     def test_int8_modality_and_empty_bank(self):
         # The published INT8 files have one scale per output row.
         from unittest.mock import Mock

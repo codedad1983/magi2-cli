@@ -2,7 +2,7 @@
 
 Run [Sand AI’s full 482B MAGI-2](https://huggingface.co/sand-ai/MAGI-2) on one GPU with weights streamed from a local SSD. The nodes generate video and stereo audio together from a prompt or a first frame. The sampler reads packed experts directly, so you can keep the smaller checkpoint on disk.
 
-**Experimental release.** The individual components and a reduced transformer have passed tests. Verification of both complete workflows is in progress. A checkpoint is ready to download when its model card says **Upload complete** and its index is present.
+**Experimental release.** All four checkpoints are complete. All 164 shard checksums have been checked against Hugging Face. Each format has passed a real mixture-of-experts layer test in this wrapper. Full-length sample renders are in progress.
 
 [Text to video workflow](examples/t2v.json) · [Image to video workflow](examples/i2v.json) · [INT4 weights](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot)
 
@@ -18,21 +18,21 @@ python -m pip install -r custom_nodes/ComfyUI-MAGI2Wrapper/requirements.txt
 python custom_nodes/ComfyUI-MAGI2Wrapper/download.py --format int4 --i2v --dry-run
 ```
 
-The last command checks sizes using Hub metadata only. **Remove `--dry-run` to download** the files. The example setup takes about **305 GB**. Omit `--i2v` if you only need text to video. Use `--components-only` if you already have the transformer. You can put the models on another SSD with `--models-dir` and register the same directory as `magi2` in ComfyUI's extra model paths.
+The last command checks sizes using Hub metadata only. **Remove `--dry-run` to download** the files. The example setup takes **304.28 GB**. Omit `--i2v` if you only need text to video. Use `--components-only` if you already have the transformer. You can put the models on another SSD with `--models-dir` and register the same directory as `magi2` in ComfyUI's extra model paths.
 
 Restart ComfyUI and drag [t2v.json](examples/t2v.json) or [i2v.json](examples/i2v.json) onto the canvas. For image to video, choose your photo in Load Image and match the encoder and sampler dimensions. Describe motion, camera movement and sound in the prompt. Save Video writes an MP4 under `output/video/MAGI-2`. For the HTTP API, use [t2v_api.json](examples/t2v_api.json) or [i2v_api.json](examples/i2v_api.json) as the `prompt` object.
 
 ## Model files
 
-Pick **one** transformer, keep its original filenames and select its folder in MAGI-2 Load Model. These are estimated transformer sizes before the separate text and media models.
+Pick **one** transformer, keep its original filenames and select its folder in MAGI-2 Load Model. Sizes cover all 41 transformer shards in decimal GB. The shared text encoder and decoders add 56.61 GB. The optional first-frame encoder adds 2.82 GB.
 
 | Download | Disk | Download flag |
 | --- | ---: | --- |
-| [INT4 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot) | 245 GB | `--format int4` |
-| [NVFP4](https://huggingface.co/mesmertech/MAGI-2-NVFP4) | 272 GB | `--format nvfp4` |
-| [W4A8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-W4A8-ConvRot) | 275 GB | `--format w4a8` |
-| [INT8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT8-ConvRot) | 486 GB | `--format int8` |
-| [Official BF16](https://huggingface.co/sand-ai/MAGI-2) | 965 GB | `--format bf16` |
+| [INT4 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot) | 244.85 GB | `--format int4` |
+| [NVFP4](https://huggingface.co/mesmertech/MAGI-2-NVFP4) | 272.25 GB | `--format nvfp4` |
+| [W4A8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-W4A8-ConvRot) | 274.98 GB | `--format w4a8` |
+| [INT8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT8-ConvRot) | 485.84 GB | `--format int8` |
+| [Official BF16](https://huggingface.co/sand-ai/MAGI-2) | 965.09 GB | `--format bf16` |
 
 For manual installation, use this layout under `ComfyUI/models/magi2/`.
 
@@ -55,11 +55,12 @@ The examples start at **640 × 352, 12.5 fps, 5 seconds and 16 steps**. This res
 
 - **Block Swap** sets the number of experts decoded together. Reduce 16 to 8 or 4 if sampling runs out of memory. Token chunk controls temporary activations. Try 256 instead of 512.
 - **RAM cache** keeps up to the selected number of GiB of packed weights in host RAM during a single run, then releases them. Use this to avoid reading the same weights on every step. Zero leaves caching to the OS. Start with a conservative limit such as 8 on a machine with 32 GiB of RAM. Leave room for other applications.
+- **VRAM cache** can keep packed weights on the GPU between steps if you have spare memory. Leave it at zero on low-memory cards. The cache reserves at least 8 GiB of headroom at startup, and larger videos may need more.
 - **Prefetch** reads the next expert batch in a background thread. Turn it off to reduce pinned RAM. Fast grouped multiplication uses Triton when available and falls back to PyTorch. No separate FlashAttention build is required.
 - **Decode** uses temporal windows and overlapping spatial tiles. Lower tile size to 256 if decoding runs out of memory. Setting it to 0 requests full-frame width.
 - If memory is still tight, reduce duration or resolution. Text encoding, sampling and decoding run separately. Only the small conditioning and latent tensors pass between stages.
 
-**Disk speed matters.** Different tokens use different experts. A full denoising step can read nearly all 245 GB of the INT4 checkpoint. Sixteen cold passes can transfer about 3.9 TB. An NVMe drive and spare system RAM for the filesystem cache help. The wrapper keeps weights packed during transfer and performs matrix multiplication in BF16. No native FP4 hardware is needed to read the NVFP4 files.
+**Disk speed matters.** Different tokens use different experts. A full denoising step can read nearly all 245 GB of the INT4 checkpoint. Sixteen cold passes can transfer about 3.9 TB. An NVMe drive and spare system RAM for the filesystem cache help. The wrapper keeps weights packed during transfer and performs matrix multiplication in BF16. The format names describe checkpoint storage. In particular, W4A8 does not force 8-bit activations here. No native FP4 hardware is needed to read the NVFP4 files.
 
 ## Credits and terms
 

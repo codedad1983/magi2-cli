@@ -255,7 +255,8 @@ def run_layer(path, i, hidden, rope, ctx, cfg, options=Swap(), interrupt=lambda:
 class StreamingTransformer:
     def __init__(self, root, options, device, on_layer, interrupt, cfg=None):
         self.cfg = cfg or config().arch_config
-        self.cache = HostCache(options.ram_cache_gb) if options.ram_cache_gb else None
+        self.cache = (HostCache(options.ram_cache_gb, options.vram_cache_gb, device)
+                      if options.ram_cache_gb or options.vram_cache_gb else None)
         self.files = inspect_checkpoint(root, self.cfg.num_layers)
         self.options, self.on_layer, self.interrupt = options, on_layer, interrupt
         with safe_open(self.files[0], framework="pt", device="cpu") as f:

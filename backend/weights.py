@@ -21,10 +21,11 @@ class Swap:
     prefetch: bool = True
     fast_grouped_mm: bool = True
     ram_cache_gb: int = 0
+    vram_cache_gb: int = 0
 
     def __post_init__(self):
-        if self.ram_cache_gb < 0:
-            raise ValueError("RAM cache size cannot be negative")
+        if min(self.ram_cache_gb, self.vram_cache_gb) < 0:
+            raise ValueError("Cache sizes cannot be negative")
         if not 1 <= self.experts_per_batch <= 128 or self.token_chunk < 1:
             raise ValueError("Invalid expert batch or token chunk size")
 
@@ -116,13 +117,21 @@ def unpack(fmt, data):
 
 
 class HostCache:
-    """Hold packed tensors across steps without pinning the whole model or retaining GPU data.
+    """Hold packed tensors across steps in optional VRAM and host memory budgets.
 
     Use a fixed set of weights, as rotating LRU caches have no hits with
     repeated sequential passes over a model larger than host RAM.
     """
-    def __init__(self, budget_gb):
+    def __init__(self, budget_gb, vram_gb=0, device="cpu"):
         self.remaining = int(budget_gb * 1024**3)
+        self.device = torch.device(device)
+        self.vram_remaining = 0
+        if vram_gb and self.device.type == "cuda":
+            free, total = torch.cuda.mem_get_info(self.device)
+            fraction = getattr(torch.cuda, "get_per_process_memory_fraction", lambda d: 1.0)(self.device)
+            headroom = min(free + torch.cuda.memory_reserved(self.device), total * fraction)
+            headroom -= torch.cuda.memory_allocated(self.device) + 8 * 1024**3
+            self.vram_remaining = int(max(0, min(vram_gb * 1024**3, headroom)))
         self.tensors = {}
         self.frozen = False
 
@@ -130,7 +139,17 @@ class HostCache:
         if key in self.tensors:
             return self.tensors[key]
         value = handle.get_tensor(key)
-        if self.frozen or value.nbytes > self.remaining or value.nbytes < 1024**2:
+        if self.frozen or value.nbytes < 1024**2:
+            return value
+        if value.nbytes <= self.vram_remaining:
+            try:
+                self.tensors[key] = value.to(self.device)
+                self.vram_remaining -= value.nbytes
+                return self.tensors[key]
+            except torch.cuda.OutOfMemoryError:
+                self.vram_remaining = 0
+                logging.getLogger(__name__).warning("Stopping MAGI-2 VRAM cache growth")
+        if value.nbytes > self.remaining:
             return value
         import psutil
         free = psutil.virtual_memory().available
@@ -176,7 +195,7 @@ class Matrix:
             shared = (self.fmt == "asym_w4a8_int8" and i == 3) or (
                 self.fmt == "nvfp4" and i == 2 and not self.bank)
             part = t if shared else t[begin:end]
-            result.append(part.pin_memory() if pin else part)
+            result.append(part.pin_memory() if pin and part.device.type == "cpu" else part)
         return result
 
     def materialize(self, start, end, device):
@@ -196,6 +215,12 @@ class Matrix:
         return torch.nn.functional.linear(rotate(x) if self.rotated else x, w)
 
 
+@lru_cache(maxsize=8)
+def _copy_stream(device):
+    # Reuse the same CUDA allocator pool for all heads, layers and steps.
+    return torch.cuda.Stream(device=device)
+
+
 class BankReader:
     """Pipeline file reads, host-to-device transfer and expert execution.
 
@@ -206,7 +231,7 @@ class BankReader:
     def __init__(self, gate, down, device, prefetch):
         self.gate, self.down = gate, down
         self.device = torch.device(device)
-        self.stream = torch.cuda.Stream(device=self.device) if (
+        self.stream = _copy_stream(self.device) if (
             prefetch and self.device.type == "cuda") else None
         self.pool = None
 
