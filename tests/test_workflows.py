@@ -52,6 +52,26 @@ class WorkflowTests(unittest.TestCase):
                     self.assertEqual(sampler["seed"], 2026)
                     self.assertTrue((EXAMPLES / "media" / api["8"]["inputs"]["image"]).is_file())
 
+    def test_published_renders(self):
+        for video in EXAMPLES.rglob("*.mp4"):
+            with self.subTest(video=video.relative_to(EXAMPLES)):
+                workflow = video.with_name(video.stem + "-workflow.json")
+                payload = video.with_name(video.stem + "-api.json")
+                graph = json.loads(workflow.read_text(encoding="utf-8"))
+                api = json.loads(payload.read_text(encoding="utf-8"))
+                by_id = {node["id"]: node for node in graph["nodes"]}
+                self.assertEqual(len(by_id), len(graph["nodes"]))
+                self.assertEqual(set(api), {str(i) for i, n in by_id.items() if n["type"] != "MarkdownNote"})
+                self.check_links(graph, by_id, api)
+                self.check_layout(by_id)
+                sampler = api["4"]["inputs"]
+                self.assertEqual(sampler["steps"], 16)
+                self.assertEqual(sampler["fps"], by_id[6]["widgets_values_named"]["fps"])
+                if "9" in api:
+                    frame = api["9"]["inputs"]
+                    self.assertEqual((frame["width"], frame["height"]), (sampler["width"], sampler["height"]))
+                    self.assertTrue((EXAMPLES / "media" / api["8"]["inputs"]["image"]).is_file())
+
     def check_links(self, graph, by_id, api):
         links = {link[0]: link[1:] for link in graph["links"]}
         self.assertEqual(len(links), len(graph["links"]))
