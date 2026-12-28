@@ -29,6 +29,18 @@ class _PixelStub:
 
 
 class MediaTests(unittest.TestCase):
+    def test_balanced_tiles(self):
+        for length in (32, 352, 480, 640, 720, 848, 1280, 2048):
+            for limit in (32, 96, 256, 512):
+                tiles = list(media._tiles(length, limit))
+                cover = torch.zeros(length)
+                for sl, mask in tiles:
+                    self.assertEqual(sl.start % 16, 0)
+                    self.assertLessEqual(len(mask), limit)
+                    cover[sl].add_(mask)
+                self.assertTrue((cover > 0).all())
+        self.assertEqual([len(mask) for _, mask in media._tiles(640, 512)], [384, 384])
+
     def test_temporal_context_and_padding(self):
         mean, inv_std = (t[:, None, None, None] for t in turbo_vaed.latent_stats())
         for n in (1, 6, 7, 8, 14, 17, 21, 22):

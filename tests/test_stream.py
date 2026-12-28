@@ -13,7 +13,7 @@ from backend import magi2 as m
 from backend.magi2_config import ModelConfig, MoEConfig
 from backend.sampler import lengths
 from backend.stream import StreamingTransformer
-from backend.weights import HostCache, Swap, inspect_checkpoint, unpack, rotate
+from backend.weights import BankReader, HostCache, Matrix, Swap, inspect_checkpoint, unpack, rotate
 
 
 class StreamTest(unittest.TestCase):
@@ -34,6 +34,22 @@ class StreamTest(unittest.TestCase):
             cache.get(reader, "1")
             self.assertTrue(cache.frozen)
             self.assertFalse(cache.tensors)
+
+    def test_int8_modality_and_empty_bank(self):
+        # The published INT8 files have one scale per output row.
+        from unittest.mock import Mock
+        handle = Mock()
+        codes = torch.randint(-127, 128, (768, 256), dtype=torch.int8)
+        scales = torch.rand(768, 1)
+        data = {"proj.weight": codes, "proj.weight_scale": scales,
+                "proj.comfy_quant": torch.tensor(list(b'{"format":"int8_tensorwise"}'))}
+        handle.keys.return_value = data.keys()
+        handle.get_tensor.side_effect = data.__getitem__
+        matrix = Matrix(handle, "proj.weight", codes.shape)
+        torch.testing.assert_close(matrix.materialize(512, 768, "cpu"),
+                                   (codes[512:].float() * scales[512:]).bfloat16())
+        with BankReader(matrix, matrix, "cpu", True) as reader:
+            self.assertEqual(list(reader.batches([])), [])
 
     def test_schedule(self):
         self.assertEqual(lengths(5, 12.5), (17, 224))

@@ -232,6 +232,8 @@ class BankReader:
             return data, self.stream.record_event()
 
     def batches(self, spans):
+        if not spans:
+            return
         if self.pool is None:
             for span in spans:
                 yield self._transfer(span)

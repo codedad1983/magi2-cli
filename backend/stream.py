@@ -9,7 +9,7 @@ import torch.nn.functional as F
 from safetensors import safe_open
 
 from . import magi2 as m
-from .grouped import grouped_mm
+from .grouped import grouped_mm, prepare_groups, swiglu7
 from .magi2_config import load_config
 from .weights import BankReader, HostCache, Matrix, Swap, inspect_checkpoint, rotate, unpack
 
@@ -70,16 +70,19 @@ def _load(handle, module, prefix, device, cache=None):
         v = handle.get_tensor(prefix + name)
         if v.dtype != param.dtype or v.shape != param.shape:
             raise ValueError(f"Unexpected tensor {prefix}{name}, got {v.dtype} {list(v.shape)}")
-        v = v.to(device)
+        # Only used while preparing a step. Keep the 480 MiB text projection
+        # on its CPU mapping across the 40 transformer layers.
+        if not (isinstance(module, m.PreAdapter) and parent == "text_embedder"):
+            v = v.to(device)
         if isinstance(param, torch.nn.Parameter):
             v = torch.nn.Parameter(v, requires_grad=False)
         setattr(obj, attr, v)
     return module.eval()
 
 
-def _ffn(x, gate_up, down, sizes, options):
+def _ffn(x, gate_up, down, sizes, options, add_to=None):
     """Reuse the active modality's two matrices across bounded token chunks."""
-    result = torch.empty_like(x)
+    result = torch.empty_like(x) if add_to is None else add_to
     g, p = gate_up.matrix, down.matrix
     for i, (rows, dst) in enumerate(zip(x.split(sizes), result.split(sizes))):
         if not len(rows):
@@ -88,8 +91,15 @@ def _ffn(x, gate_up, down, sizes, options):
         left = g.materialize(i*n, (i+1)*n, x.device)
         right = p.materialize(i*d, (i+1)*d, x.device)
         for a, b in zip(rows.split(options.token_chunk), dst.split(options.token_chunk)):
-            h = m.swiglu7(F.linear(rotate(a) if g.rotated else a, left)).to(x.dtype)
-            torch.mm(rotate(h) if p.rotated else h, right.T, out=b)
+            pair = F.linear(rotate(a) if g.rotated else a, left)
+            h = swiglu7(pair, fast=options.fast_grouped_mm)
+            del pair
+            projected = rotate(h) if p.rotated else h
+            if add_to is None:
+                torch.mm(projected, right.T, out=b)
+            else:
+                b.add_(torch.mm(projected, right.T))
+            del projected
             del h
         del left, right
     return result
@@ -149,11 +159,12 @@ def _heads(moe, options, interrupt, reader, src, out, routing, bias):
                     for n in lengths:
                         size.append(max(0, min(cursor+n, offset+limit) - max(cursor, offset)))
                         cursor += n
-                pair = grouped_mm(head.index_select(0, take), wg, size, fast=options.fast_grouped_mm)
-                hidden = m.swiglu7(pair).to(src.dtype)
+                groups = prepare_groups(size)
+                pair = grouped_mm(head.index_select(0, take), wg, groups, fast=options.fast_grouped_mm)
+                hidden = swiglu7(pair, fast=options.fast_grouped_mm)
                 del pair
                 args = rotate(hidden) if down.rotated else hidden
-                y = grouped_mm(args, wd, size, fast=options.fast_grouped_mm)
+                y = grouped_mm(args, wd, groups, fast=options.fast_grouped_mm)
                 scale = weights[begin+offset:begin+offset+len(take)]
                 acc.index_add_(0, take, y.float().mul_(scale[:, None]))
                 del hidden, args, y
@@ -174,8 +185,8 @@ def _mlp(module, x, ctx, options, interrupt):
     routed = _experts(module.moe_mlp, module.split_linear(x, options.token_chunk), options, interrupt)
     routed = module.merge_linear(routed, options.token_chunk)
     shared = _ffn(x, module.shared_gate_up_proj, module.shared_down_proj, [len(x)], options)
-    specific = _ffn(x, module.modality_gate_up_proj, module.modality_down_proj, ctx.sizes, options)
-    return routed.add_(shared.add_(specific))
+    _ffn(x, module.modality_gate_up_proj, module.modality_down_proj, ctx.sizes, options, add_to=shared)
+    return routed.add_(shared)
 
 
 def _attention(a, x, rope, ctx, options):
@@ -263,7 +274,14 @@ class StreamingTransformer:
         for sl, kind, sizes in chunks(ctx.sizes, size):
             idx = ctx.perm[sl]
             n = sizes[m.TEXT]
-            hidden[sl] = self.pre(x[idx], text[p:p+n], modality[idx])
+            # Each token interval has one modality. Avoid nonzero() and
+            # device synchronizations for the two empty modalities.
+            if kind == m.TEXT:
+                emb = self.pre.text_embedder
+                hidden[sl] = F.linear(text[p:p+n].float(), emb.weight.to(x.device), emb.bias.to(x.device))
+            else:
+                emb = self.pre.video_embedder if kind == m.VIDEO else self.pre.audio_embedder
+                hidden[sl] = emb(x[idx, :emb.in_features].float())
             hidden[sl, :time_features.shape[1]] = time_features[idx]
             p += n
         for i, file in enumerate(self.files[1:]):
@@ -271,8 +289,11 @@ class StreamingTransformer:
             self.on_layer()
         if self.cache:
             self.cache.frozen = True
-        out = x.new_empty(len(x), self.post.out_dim)
-        for sl, _, _ in chunks(ctx.sizes, size):
-            idx = ctx.perm[sl]
-            out[idx] = self.post(hidden[sl], modality[idx])
+        out = x.new_zeros(len(x), self.post.out_dim)
+        for sl, kind, _ in chunks(ctx.sizes, size):
+            if kind == m.TEXT:
+                continue
+            linear = self.post.final_linear_video if kind == m.VIDEO else self.post.final_linear_audio
+            normed = m.rms_norm(hidden[sl], None, [], 1e-6, torch.float32)
+            out[ctx.perm[sl], :linear.out_features] = linear(normed).to(out.dtype)
         return out

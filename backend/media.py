@@ -15,7 +15,10 @@ def _tiles(length, size):
         return
     overlap = max(16, min(192, (size // 64) * 16))
     step = size - overlap
-    starts = list(range(0, length - size, step)) + [length - size]
+    # Balance the tiles instead of decoding a nearly duplicate final tile.
+    count = (length - overlap + step - 1) // step
+    size = ((length + (count - 1) * overlap + 16 * count - 1) // (16 * count)) * 16
+    starts = [16 * (i * (length - size) // (16 * (count - 1))) for i in range(count)]
     for start in starts:
         stop = start + size
         weights = torch.ones(size, device="cpu")

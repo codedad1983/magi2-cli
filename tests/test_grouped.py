@@ -40,6 +40,44 @@ class GroupedTest(unittest.TestCase):
         actual = grouped.grouped_mm(x, w, [1, 0, 2])
         torch.testing.assert_close(actual, torch.cat([x[:1] @ w[0].T, x[1:] @ w[2].T]))
 
+    def check_swiglu(self, device):
+        x = torch.linspace(-12, 12, 3 * 410, device=device, dtype=torch.bfloat16).reshape(3, 410)
+        g, u = x.float().chunk(2, -1)
+        g = g.clamp(max=7)
+        ref = (g * torch.sigmoid(1.702 * g) * (u.clamp(-7, 7) + 1)).bfloat16()
+        torch.testing.assert_close(grouped.swiglu7(x, fast=False), ref, rtol=0, atol=0)
+        # A different FP32 sigmoid implementation can round to a neighboring BF16.
+        torch.testing.assert_close(grouped.swiglu7(x), ref, rtol=0.008, atol=1e-8)
+
+    def check_chain(self, device):
+        counts = [2, 0, 61, 8]
+        groups = grouped.prepare_groups(counts)
+        x = torch.randn(sum(counts), 128, device=device, dtype=torch.bfloat16)
+        gw = torch.randn(4, 512, 128, device=device, dtype=x.dtype) * 0.1
+        dw = torch.randn(4, 128, 256, device=device, dtype=x.dtype) * 0.1
+        pair = grouped.grouped_mm(x, gw, groups)
+        table = groups.table
+        hidden = grouped.swiglu7(pair)
+        out = grouped.grouped_mm(hidden, dw, groups)
+        self.assertIs(groups.table, table)
+        if device == "cpu":
+            self.assertIsNone(table)
+        elif grouped.triton is not None and torch.cuda.get_device_capability()[0] >= 8:
+            self.assertIsNotNone(table)
+            self.assertFalse(grouped._failed_swiglu)
+        torch.testing.assert_close(out, grouped.grouped_mm(hidden, dw, counts), rtol=0, atol=0)
+
+    def test_swiglu_portable(self):
+        self.check_swiglu("cpu")
+        self.check_chain("cpu")
+        with self.assertRaises(ValueError):
+            grouped.swiglu7(torch.empty(2, 3))
+
+    @unittest.skipUnless(torch.cuda.is_available(), "CUDA unavailable")
+    def test_swiglu_cuda(self):
+        self.check_swiglu("cuda")
+        self.check_chain("cuda")
+
     @unittest.skipUnless(torch.cuda.is_available(), "CUDA unavailable")
     def test_cuda(self):
         for n, k in [(4096, 512), (512, 2048)]:

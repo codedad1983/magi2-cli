@@ -63,8 +63,13 @@ def rms_norm(
         return t.to(out_dtype)
     w = weight.float().view(-1, x.shape[-1])
     if w.shape[0] > 1:
-        w = w.repeat_interleave(torch.tensor(sizes, device=x.device), dim=0, output_size=x.shape[0])
-        w = w.view(x.shape[0], *([1] * (x.dim() - 2)), x.shape[-1])
+        # Streaming sends a single modality per chunk. A broadcast scale
+        # avoids expanding a full FP32 weight matrix for every normalization.
+        if x.shape[0] in sizes:
+            w = w[sizes.index(x.shape[0])]
+        else:
+            w = w.repeat_interleave(torch.tensor(sizes, device=x.device), dim=0, output_size=x.shape[0])
+            w = w.view(x.shape[0], *([1] * (x.dim() - 2)), x.shape[-1])
     return (t * w).to(out_dtype)
 
 
