@@ -1,0 +1,530 @@
+{
+  "id": "4c7ebb06-4df2-5460-bece-be89bd99901b",
+  "revision": 1,
+  "last_node_id": 10,
+  "last_link_id": 8,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MAGI2BlockSwap",
+      "pos": [
+        26,
+        96
+      ],
+      "size": [
+        308,
+        222
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "slot_index": 0,
+          "links": [
+            1
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Memory settings",
+      "properties": {
+        "Node name for S&R": "MAGI2BlockSwap"
+      },
+      "widgets_values": [
+        64,
+        2048,
+        true,
+        true,
+        180,
+        76
+      ],
+      "widgets_values_named": {
+        "experts_per_batch": 64,
+        "token_chunk": 2048,
+        "prefetch": true,
+        "fast_grouped_mm": true,
+        "ram_cache_gb": 180,
+        "vram_cache_gb": 76
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 2,
+      "type": "MAGI2ModelLoader",
+      "pos": [
+        400,
+        96
+      ],
+      "size": [
+        350,
+        116
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "link": 1,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "slot_index": 0,
+          "links": [
+            2
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Load transformer",
+      "properties": {
+        "Node name for S&R": "MAGI2ModelLoader"
+      },
+      "widgets_values": [
+        "MAGI-2-INT8-ConvRot"
+      ],
+      "widgets_values_named": {
+        "model": "MAGI-2-INT8-ConvRot"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 3,
+      "type": "MAGI2TextEncode",
+      "pos": [
+        400,
+        280
+      ],
+      "size": [
+        350,
+        334
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "slot_index": 0,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Describe motion and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2TextEncode"
+      },
+      "widgets_values": [
+        "text_encoder",
+        "# global_layer\n\ncontext:A blazing sword meets an ice mage's bare palm in a glass-clear frozen palace. Fire and frost reflect in two adult faces inches apart.\ndescription:Two shots. The mage freezes the flaming blade in a massive ice gauntlet. The duelist turns the captive blade like a lever, flips the mage over her shoulder and shatters the frozen throne. Each impact moves both bodies and the surrounding objects. Cut on movement. No pauses, dialogue, titles, text, watermarks, gore or music.\n\n## aesthetics\n\nstyle:Hand-inked fantasy anime. Strong 2D cel shapes, expressive eyes and sweeping cloth. Draw the throw in full with a clear planted foot.\ncontrast:Strong silhouettes, high contrast with readable detail.\ncolor_scheme:Scarlet and molten gold against prismatic blue and white.\nvisual_effects:Forked black fracture lines race through blue ice. Amber sparks hang inside each flying shard.\n\n## audio_baseline\n\nambience:Precise sound effects, a clear foreground and a much quieter environment. Synchronized location sound only. No music, speech or narration.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Orange sword light rises from below. Cold skylight pours through the broken arch.\n\n## environment_baseline\n\nbackground_setting:An empty ice hall. A high-backed throne carved from one slab of blue ice stands directly behind the duelist on the left.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:Rin, a 31-year-old woman with a short auburn ponytail, scarlet lamellar armor and a straight sword wreathed in gold fire.\nposition:Left, thrusting her sword to the right.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:Vey, a tall 40-year-old man with silver hair, a long navy coat and one frost-covered right hand.\nposition:Right, reaching left to catch the sword.\n\n## camera_cinematography\n\noverall_camera_style:Daring wide-angle cinematography, clear physical geography, dynamic bursts of speed. One continuous camera move within each shot. Hard cuts only on the indicated action beats.\ndefault_depth_of_field:Strong separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:02.2\nsegment_description:SHOT 1. The blade stops between their faces. Blue ice grows out of Vey's palm over the blade. Rin sees the trap and grins.\n\n##### camera_delta\n\nfocus:The ice fist closes around the sword\ncamera_position:At blade height, just beside the crossed wrists.\ncomposition:Two close profiles reflected in the spreading ice. Finish on Rin's turning shoulder.\n\n###### camera_movement\n\ntype:Run along the blade to the catch, then hook around the hilt.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:02.2\n\n###### action\n\nprimary_action:Rin drives forward, recoils at the sudden stop and drops her hips low, twisting her back underneath his trapped arm.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:02.2\n\n###### action\n\nprimary_action:Vey clamps his palm shut in a giant ice fist. He braces and pulls hard toward himself.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:02.2\ntrigger:The ice fist closes around the sword\neffect_outcome:The outer flames go dark. A bright seam of gold remains inside the blue fist.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:01.1\nsound_description:A ringing steel note cut short by fast brittle freezing.\nvisual_sync:The ice fist closes around the sword\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:02.2-00:05.2\nsegment_description:HARD CUT on the pivot. Rin throws Vey over her shoulder from right to left. He crashes back first into the throne.\n\n##### camera_delta\n\nfocus:Vey strikes the frozen throne\ncamera_position:Low beside Rin's planted boot.\ncomposition:A wide profile shows the complete throw, the throne and the arc of the sword.\n\n###### camera_movement\n\ntype:Tilt up with Vey and sweep left into the collision.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:02.2-00:05.2\n\n###### action\n\nprimary_action:Rin grips the hilt with both hands and straightens her legs. As the ice bursts she whips her freed blade around in a roaring gold crescent.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:02.2-00:05.2\n\n###### action\n\nprimary_action:Vey tips over her back, coat snapping overhead. He hits the throne and slides down its collapsing steps.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:02.2-00:05.2\ntrigger:Vey strikes the frozen throne\neffect_outcome:The throne explodes into blue prisms. The ice gauntlet splits and fire pours through the widening cracks.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:04.1\nsound_description:A deep crystalline boom followed by a rolling hiss of flame.\nvisual_sync:Vey strikes the frozen throne"
+      ],
+      "widgets_values_named": {
+        "text_encoder": "text_encoder",
+        "prompt": "# global_layer\n\ncontext:A blazing sword meets an ice mage's bare palm in a glass-clear frozen palace. Fire and frost reflect in two adult faces inches apart.\ndescription:Two shots. The mage freezes the flaming blade in a massive ice gauntlet. The duelist turns the captive blade like a lever, flips the mage over her shoulder and shatters the frozen throne. Each impact moves both bodies and the surrounding objects. Cut on movement. No pauses, dialogue, titles, text, watermarks, gore or music.\n\n## aesthetics\n\nstyle:Hand-inked fantasy anime. Strong 2D cel shapes, expressive eyes and sweeping cloth. Draw the throw in full with a clear planted foot.\ncontrast:Strong silhouettes, high contrast with readable detail.\ncolor_scheme:Scarlet and molten gold against prismatic blue and white.\nvisual_effects:Forked black fracture lines race through blue ice. Amber sparks hang inside each flying shard.\n\n## audio_baseline\n\nambience:Precise sound effects, a clear foreground and a much quieter environment. Synchronized location sound only. No music, speech or narration.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Orange sword light rises from below. Cold skylight pours through the broken arch.\n\n## environment_baseline\n\nbackground_setting:An empty ice hall. A high-backed throne carved from one slab of blue ice stands directly behind the duelist on the left.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:Rin, a 31-year-old woman with a short auburn ponytail, scarlet lamellar armor and a straight sword wreathed in gold fire.\nposition:Left, thrusting her sword to the right.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:Vey, a tall 40-year-old man with silver hair, a long navy coat and one frost-covered right hand.\nposition:Right, reaching left to catch the sword.\n\n## camera_cinematography\n\noverall_camera_style:Daring wide-angle cinematography, clear physical geography, dynamic bursts of speed. One continuous camera move within each shot. Hard cuts only on the indicated action beats.\ndefault_depth_of_field:Strong separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:02.2\nsegment_description:SHOT 1. The blade stops between their faces. Blue ice grows out of Vey's palm over the blade. Rin sees the trap and grins.\n\n##### camera_delta\n\nfocus:The ice fist closes around the sword\ncamera_position:At blade height, just beside the crossed wrists.\ncomposition:Two close profiles reflected in the spreading ice. Finish on Rin's turning shoulder.\n\n###### camera_movement\n\ntype:Run along the blade to the catch, then hook around the hilt.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:02.2\n\n###### action\n\nprimary_action:Rin drives forward, recoils at the sudden stop and drops her hips low, twisting her back underneath his trapped arm.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:02.2\n\n###### action\n\nprimary_action:Vey clamps his palm shut in a giant ice fist. He braces and pulls hard toward himself.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:02.2\ntrigger:The ice fist closes around the sword\neffect_outcome:The outer flames go dark. A bright seam of gold remains inside the blue fist.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:01.1\nsound_description:A ringing steel note cut short by fast brittle freezing.\nvisual_sync:The ice fist closes around the sword\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:02.2-00:05.2\nsegment_description:HARD CUT on the pivot. Rin throws Vey over her shoulder from right to left. He crashes back first into the throne.\n\n##### camera_delta\n\nfocus:Vey strikes the frozen throne\ncamera_position:Low beside Rin's planted boot.\ncomposition:A wide profile shows the complete throw, the throne and the arc of the sword.\n\n###### camera_movement\n\ntype:Tilt up with Vey and sweep left into the collision.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:02.2-00:05.2\n\n###### action\n\nprimary_action:Rin grips the hilt with both hands and straightens her legs. As the ice bursts she whips her freed blade around in a roaring gold crescent.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:02.2-00:05.2\n\n###### action\n\nprimary_action:Vey tips over her back, coat snapping overhead. He hits the throne and slides down its collapsing steps.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:02.2-00:05.2\ntrigger:Vey strikes the frozen throne\neffect_outcome:The throne explodes into blue prisms. The ice gauntlet splits and fire pours through the widening cracks.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:04.1\nsound_description:A deep crystalline boom followed by a rolling hiss of flame.\nvisual_sync:Vey strikes the frozen throne"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 4,
+      "type": "MAGI2Sampler",
+      "pos": [
+        851,
+        130
+      ],
+      "size": [
+        320,
+        314
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "link": 2
+        },
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "link": 3
+        },
+        {
+          "name": "first_frame",
+          "type": "MAGI2_FRAME",
+          "link": null,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "slot_index": 0,
+          "links": [
+            4
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Sample video and audio",
+      "properties": {
+        "Node name for S&R": "MAGI2Sampler"
+      },
+      "widgets_values": [
+        1280,
+        720,
+        5.0,
+        12.5,
+        16,
+        42196,
+        "fixed"
+      ],
+      "widgets_values_named": {
+        "width": 1280,
+        "height": 720,
+        "seconds": 5.0,
+        "fps": 12.5,
+        "steps": 16,
+        "seed": 42196,
+        "control_after_generate": "fixed"
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 5,
+      "type": "MAGI2Decode",
+      "pos": [
+        1246,
+        130
+      ],
+      "size": [
+        310,
+        185
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "slot_index": 1,
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "slot_index": 2,
+          "links": [
+            7
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Decode picture and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2Decode"
+      },
+      "widgets_values": [
+        "turbo_vae",
+        "ear_vae.pyt",
+        512
+      ],
+      "widgets_values_named": {
+        "video_decoder": "turbo_vae",
+        "audio_decoder": "ear_vae.pyt",
+        "tile_size": 512
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 6,
+      "type": "CreateVideo",
+      "pos": [
+        1657,
+        130
+      ],
+      "size": [
+        280,
+        216
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 5
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 6,
+          "shape": 7
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "link": 7,
+          "widget": {
+            "name": "fps"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": [
+            8
+          ]
+        }
+      ],
+      "title": "Combine frames and audio",
+      "properties": {
+        "Node name for S&R": "CreateVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        12.5,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 12.5,
+        "bit_depth": "auto",
+        "color_space": "sRGB",
+        "chroma_subsampling": "auto",
+        "codec": "none"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 7,
+      "type": "SaveVideo",
+      "pos": [
+        2010,
+        130
+      ],
+      "size": [
+        410,
+        420
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": null
+        }
+      ],
+      "title": "Preview and save MP4",
+      "properties": {
+        "Node name for S&R": "SaveVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        "video/MAGI-2/inferno",
+        "mp4",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "video/MAGI-2/inferno",
+        "format": "mp4",
+        "format.codec": "auto",
+        "codec": "auto"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 10,
+      "type": "MarkdownNote",
+      "pos": [
+        26,
+        390
+      ],
+      "size": [
+        308,
+        224
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Start here",
+      "properties": {},
+      "widgets_values": [
+        "This workflow uses an RTX PRO 6000 high-memory preset. For smaller cards, set both memory caches to zero and reduce the expert batch size to 16 and the token chunk to 512."
+      ],
+      "color": "#263747",
+      "bgcolor": "#1c2936"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "MAGI2_SWAP"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      0,
+      "MAGI2_MODEL"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      1,
+      "MAGI2_TEXT"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      0,
+      "MAGI2_SAMPLES"
+    ],
+    [
+      5,
+      5,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      6,
+      5,
+      1,
+      6,
+      1,
+      "AUDIO"
+    ],
+    [
+      7,
+      5,
+      2,
+      6,
+      2,
+      "FLOAT"
+    ],
+    [
+      8,
+      6,
+      0,
+      7,
+      0,
+      "VIDEO"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "01   Model and prompt",
+      "bounding": [
+        0,
+        0,
+        777,
+        642
+      ],
+      "color": "#446a88",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "02   Sampling and decoding",
+      "bounding": [
+        824,
+        0,
+        759,
+        642
+      ],
+      "color": "#407e70",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "03   Video output",
+      "bounding": [
+        1630,
+        0,
+        817,
+        642
+      ],
+      "color": "#826292",
+      "font_size": 23,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.51,
+      "offset": [
+        90,
+        135
+      ]
+    }
+  },
+  "version": 0.4
+}

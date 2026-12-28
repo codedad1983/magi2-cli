@@ -1,0 +1,116 @@
+{
+  "1": {
+    "inputs": {
+      "experts_per_batch": 64,
+      "token_chunk": 2048,
+      "prefetch": true,
+      "fast_grouped_mm": true,
+      "ram_cache_gb": 180,
+      "vram_cache_gb": 76
+    },
+    "class_type": "MAGI2BlockSwap",
+    "_meta": {
+      "title": "MAGI-2  ·  Memory settings"
+    }
+  },
+  "2": {
+    "inputs": {
+      "model": "MAGI-2-INT8-ConvRot",
+      "swap": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "MAGI2ModelLoader",
+    "_meta": {
+      "title": "MAGI-2  ·  Load transformer"
+    }
+  },
+  "3": {
+    "inputs": {
+      "text_encoder": "text_encoder",
+      "prompt": "# global_layer\n\ncontext:A blazing sword meets an ice mage's bare palm in a glass-clear frozen palace. Fire and frost reflect in two adult faces inches apart.\ndescription:Two shots. The mage freezes the flaming blade in a massive ice gauntlet. The duelist turns the captive blade like a lever, flips the mage over her shoulder and shatters the frozen throne. Each impact moves both bodies and the surrounding objects. Cut on movement. No pauses, dialogue, titles, text, watermarks, gore or music.\n\n## aesthetics\n\nstyle:Hand-inked fantasy anime. Strong 2D cel shapes, expressive eyes and sweeping cloth. Draw the throw in full with a clear planted foot.\ncontrast:Strong silhouettes, high contrast with readable detail.\ncolor_scheme:Scarlet and molten gold against prismatic blue and white.\nvisual_effects:Forked black fracture lines race through blue ice. Amber sparks hang inside each flying shard.\n\n## audio_baseline\n\nambience:Precise sound effects, a clear foreground and a much quieter environment. Synchronized location sound only. No music, speech or narration.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Orange sword light rises from below. Cold skylight pours through the broken arch.\n\n## environment_baseline\n\nbackground_setting:An empty ice hall. A high-backed throne carved from one slab of blue ice stands directly behind the duelist on the left.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:Rin, a 31-year-old woman with a short auburn ponytail, scarlet lamellar armor and a straight sword wreathed in gold fire.\nposition:Left, thrusting her sword to the right.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:Vey, a tall 40-year-old man with silver hair, a long navy coat and one frost-covered right hand.\nposition:Right, reaching left to catch the sword.\n\n## camera_cinematography\n\noverall_camera_style:Daring wide-angle cinematography, clear physical geography, dynamic bursts of speed. One continuous camera move within each shot. Hard cuts only on the indicated action beats.\ndefault_depth_of_field:Strong separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:02.2\nsegment_description:SHOT 1. The blade stops between their faces. Blue ice grows out of Vey's palm over the blade. Rin sees the trap and grins.\n\n##### camera_delta\n\nfocus:The ice fist closes around the sword\ncamera_position:At blade height, just beside the crossed wrists.\ncomposition:Two close profiles reflected in the spreading ice. Finish on Rin's turning shoulder.\n\n###### camera_movement\n\ntype:Run along the blade to the catch, then hook around the hilt.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:02.2\n\n###### action\n\nprimary_action:Rin drives forward, recoils at the sudden stop and drops her hips low, twisting her back underneath his trapped arm.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:02.2\n\n###### action\n\nprimary_action:Vey clamps his palm shut in a giant ice fist. He braces and pulls hard toward himself.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:02.2\ntrigger:The ice fist closes around the sword\neffect_outcome:The outer flames go dark. A bright seam of gold remains inside the blue fist.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:01.1\nsound_description:A ringing steel note cut short by fast brittle freezing.\nvisual_sync:The ice fist closes around the sword\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:02.2-00:05.2\nsegment_description:HARD CUT on the pivot. Rin throws Vey over her shoulder from right to left. He crashes back first into the throne.\n\n##### camera_delta\n\nfocus:Vey strikes the frozen throne\ncamera_position:Low beside Rin's planted boot.\ncomposition:A wide profile shows the complete throw, the throne and the arc of the sword.\n\n###### camera_movement\n\ntype:Tilt up with Vey and sweep left into the collision.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:02.2-00:05.2\n\n###### action\n\nprimary_action:Rin grips the hilt with both hands and straightens her legs. As the ice bursts she whips her freed blade around in a roaring gold crescent.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:02.2-00:05.2\n\n###### action\n\nprimary_action:Vey tips over her back, coat snapping overhead. He hits the throne and slides down its collapsing steps.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:02.2-00:05.2\ntrigger:Vey strikes the frozen throne\neffect_outcome:The throne explodes into blue prisms. The ice gauntlet splits and fire pours through the widening cracks.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:04.1\nsound_description:A deep crystalline boom followed by a rolling hiss of flame.\nvisual_sync:Vey strikes the frozen throne"
+    },
+    "class_type": "MAGI2TextEncode",
+    "_meta": {
+      "title": "MAGI-2  ·  Describe motion and sound"
+    }
+  },
+  "4": {
+    "inputs": {
+      "width": 1280,
+      "height": 720,
+      "seconds": 5.0,
+      "fps": 12.5,
+      "steps": 16,
+      "seed": 42196,
+      "model": [
+        "2",
+        0
+      ],
+      "text": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "MAGI2Sampler",
+    "_meta": {
+      "title": "MAGI-2  ·  Sample video and audio"
+    }
+  },
+  "5": {
+    "inputs": {
+      "video_decoder": "turbo_vae",
+      "audio_decoder": "ear_vae.pyt",
+      "tile_size": 512,
+      "samples": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "MAGI2Decode",
+    "_meta": {
+      "title": "MAGI-2  ·  Decode picture and sound"
+    }
+  },
+  "6": {
+    "inputs": {
+      "fps": [
+        "5",
+        2
+      ],
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
+      "images": [
+        "5",
+        0
+      ],
+      "audio": [
+        "5",
+        1
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Combine frames and audio"
+    }
+  },
+  "7": {
+    "inputs": {
+      "filename_prefix": "video/MAGI-2/inferno",
+      "format": "mp4",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Preview and save MP4"
+    }
+  }
+}
