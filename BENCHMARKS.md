@@ -52,6 +52,22 @@ The following logs show the actual packed cache sizes after the first step, in *
 
 The INT8 run spent **41m 30s denoising**. The first step took just over seven minutes. The final four averaged **116.6 seconds** as storage throughput improved. This run used an external file reader to prefetch upcoming shards, so the ComfyUI process alone accounts for only part of its storage traffic. These numbers describe the tested host and wrapper revision, including its initial cache fill.
 
+### Full INT8 render with automatic settings
+
+[ComfyUI workflow](examples/media/lagoon-workflow.json) · [Per-step measurements](tests/results/int8-automatic-720p.json) · [Play Lagoon](https://mesmer.tools/blog/magi-2#clip-lagoon)
+
+On one **RTX PRO 6000 Blackwell 96 GB**, a five-second request at 1280 × 720 and 12.5 fps produced 65 frames and stereo sound in **39m 08s**. The [tested wrapper](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/commit/5f0f470) used the original BF16 Qwen, 16 sampling steps and the built-in file readers. All four memory controls were automatic. Cross-prompt cache retention was off.
+
+The sampler saw 94.3 GiB of available VRAM. It selected 32 experts per batch, 1,024 tokens per chunk and eight file readers. The packed caches filled to **178 GiB in RAM and 78 GiB in VRAM**. The highest driver reading was 85.54 GiB, sampled every 200 ms.
+
+| Sampling phase | Time | ComfyUI storage reads |
+| --- | ---: | ---: |
+| Step 1, filling the caches | 251.6 s | 491.42 GB |
+| Median of steps 2–16 | 124.3 s | 210.12 GB |
+| All 16 steps | 35m 21s | 3.64 TB |
+
+Cold text encoding and loading took about 214 seconds before sampling began. This run used a different prompt and host configuration from the earlier clips. It verifies the complete automatic path, including the final video export. It does not isolate a speedup over manual tuning.
+
 ## INT8 kernel and memory checks
 
 [Raw measurements](tests/results/int8-rtx-pro-6000.json) · [Tested code](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/tree/175c5fb)

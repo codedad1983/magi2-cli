@@ -605,7 +605,7 @@
       "frames": 65,
       "steps": 16,
       "elapsed": 2347.847,
-      "denoise": 2120.5,
+      "denoise": 2120.625,
       "resumed": false,
       "qwen": "BF16",
       "mode": "t2v",

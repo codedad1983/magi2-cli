@@ -69,7 +69,7 @@ Each clip in this gallery ran on one **RTX PRO 6000 Blackwell 96 GB** with a lar
 | Catamaran | INT8 ConvRot | BF16 | 1280 × 720 | 10827 | 47 min 20 sec | 46 min 33 sec |
 | Skyfall | INT8 ConvRot | BF16 | 1280 × 720 | 59320 | 40 min 26 sec | 39 min 46 sec |
 | Belltower | INT8 ConvRot | BF16 | 1280 × 720 | 98516 | 37 min 01 sec | 36 min 19 sec |
-| Lagoon | INT8 ConvRot | BF16 | 1280 × 720 | 4382 | 39 min 08 sec | 35 min 20 sec |
+| Lagoon | INT8 ConvRot | BF16 | 1280 × 720 | 4382 | 39 min 08 sec | 35 min 21 sec |
 
 † Total elapsed time includes a spot instance interruption and recovery from a saved step. Denoising counts only the 16 completed steps.
 
