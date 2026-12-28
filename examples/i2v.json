@@ -1,6 +1,6 @@
 {
   "id": "13399526-67d4-4541-9e73-4ca23c1d47a9",
-  "revision": 0,
+  "revision": 1,
   "last_node_id": 10,
   "last_link_id": 10,
   "nodes": [
@@ -13,7 +13,7 @@
       ],
       "size": [
         308,
-        172
+        222
       ],
       "flags": {},
       "order": 0,
@@ -37,13 +37,17 @@
         16,
         512,
         true,
-        true
+        true,
+        0,
+        0
       ],
       "widgets_values_named": {
         "experts_per_batch": 16,
         "token_chunk": 512,
         "prefetch": true,
-        "fast_grouped_mm": true
+        "fast_grouped_mm": true,
+        "ram_cache_gb": 0,
+        "vram_cache_gb": 0
       },
       "color": "#253c51",
       "bgcolor": "#1e2d3b"
@@ -102,7 +106,7 @@
       ],
       "size": [
         350,
-        260
+        368
       ],
       "flags": {},
       "order": 2,
@@ -123,12 +127,12 @@
         "Node name for S&R": "MAGI2TextEncode"
       },
       "widgets_values": [
-        "text_encoder",
-        "The fox steps gently forward. Its paws compress the fresh snow and leave a trail. A soft breeze lifts the fur along its back as its ears turn toward the pine trees. The camera tracks alongside in one smooth shot, preserving the light and colors of the first frame. Quiet wind and the soft crunch of each step. No music or speech."
+        "auto",
+        "A continuous cinematic close-up of a female pilot in the open cockpit of a red biplane flying above a sea of clouds at sunset. The camera rides with the plane. Wind whips her yellow silk scarf and lifts loose curls around her face. She glances toward the camera, breaks into a delighted smile and says clearly in English, \"You should see the view from up here.\" Then she looks back toward the horizon. The plane banks gently as glowing clouds drift behind her. Warm sunlight skims her cheek. Her voice is close and clear above the steady low rumble of a propeller engine and the rush of wind. No music, no captions."
       ],
       "widgets_values_named": {
-        "text_encoder": "text_encoder",
-        "prompt": "The fox steps gently forward. Its paws compress the fresh snow and leave a trail. A soft breeze lifts the fur along its back as its ears turn toward the pine trees. The camera tracks alongside in one smooth shot, preserving the light and colors of the first frame. Quiet wind and the soft crunch of each step. No music or speech."
+        "text_encoder": "auto",
+        "prompt": "A continuous cinematic close-up of a female pilot in the open cockpit of a red biplane flying above a sea of clouds at sunset. The camera rides with the plane. Wind whips her yellow silk scarf and lifts loose curls around her face. She glances toward the camera, breaks into a delighted smile and says clearly in English, \"You should see the view from up here.\" Then she looks back toward the horizon. The plane banks gently as glowing clouds drift behind her. Warm sunlight skims her cheek. Her voice is close and clear above the steady low rumble of a propeller engine and the rush of wind. No music, no captions."
       },
       "color": "#253c51",
       "bgcolor": "#1e2d3b"
@@ -138,11 +142,11 @@
       "type": "LoadImage",
       "pos": [
         26,
-        343
+        390
       ],
       "size": [
         308,
-        392
+        472
       ],
       "flags": {},
       "order": 3,
@@ -170,11 +174,11 @@
         "cnr_id": "comfy-core"
       },
       "widgets_values": [
-        "example.png",
+        "aviator.png",
         "image"
       ],
       "widgets_values_named": {
-        "image": "example.png",
+        "image": "aviator.png",
         "upload": "image"
       },
       "color": "#253c51",
@@ -185,11 +189,11 @@
       "type": "MAGI2EncodeFrame",
       "pos": [
         400,
-        603
+        716
       ],
       "size": [
         350,
-        132
+        146
       ],
       "flags": {},
       "order": 4,
@@ -280,7 +284,7 @@
         5.0,
         12.5,
         16,
-        42,
+        2026,
         "fixed"
       ],
       "widgets_values_named": {
@@ -289,7 +293,7 @@
         "seconds": 5.0,
         "fps": 12.5,
         "steps": 16,
-        "seed": 42,
+        "seed": 2026,
         "control_after_generate": "fixed"
       },
       "color": "#28443e",
@@ -480,21 +484,21 @@
       "type": "MarkdownNote",
       "pos": [
         851,
-        570
+        592
       ],
       "size": [
-        320,
-        165
+        705,
+        270
       ],
       "flags": {},
       "order": 9,
       "mode": 0,
       "inputs": [],
       "outputs": [],
-      "title": "Match your image",
+      "title": "Set up the first frame",
       "properties": {},
       "widgets_values": [
-        "Choose a photo and adjust the prompt to match it. Describe what moves and what you hear.\n\nKeep **width** and **height** identical in Encode first frame and Sample video and audio."
+        "Copy `examples/media/aviator.png` into `ComfyUI/input/` and select **aviator.png** in Load Image. To use your own photo, choose it there and edit the prompt.\n\nThe encoder center-crops your image to fit. Keep **width** and **height** the same in both the first-frame encoder and the sampler.\n\nIf VRAM runs low, try **8 experts per batch**, **256 tokens per chunk** and **256 px tiles**. Leave the VRAM cache at zero."
       ],
       "color": "#263747",
       "bgcolor": "#1c2936"
@@ -590,7 +594,7 @@
         0,
         0,
         777,
-        763
+        890
       ],
       "color": "#446a88",
       "font_size": 23,
@@ -603,7 +607,7 @@
         824,
         0,
         759,
-        763
+        890
       ],
       "color": "#407e70",
       "font_size": 23,
@@ -616,7 +620,7 @@
         1630,
         0,
         817,
-        763
+        890
       ],
       "color": "#826292",
       "font_size": 23,

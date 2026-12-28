@@ -1,6 +1,6 @@
 {
   "id": "e9c7a18e-2ab9-49ed-b2f2-66c33f58c173",
-  "revision": 0,
+  "revision": 1,
   "last_node_id": 10,
   "last_link_id": 8,
   "nodes": [
@@ -13,7 +13,7 @@
       ],
       "size": [
         308,
-        172
+        222
       ],
       "flags": {},
       "order": 0,
@@ -37,13 +37,17 @@
         16,
         512,
         true,
-        true
+        true,
+        0,
+        0
       ],
       "widgets_values_named": {
         "experts_per_batch": 16,
         "token_chunk": 512,
         "prefetch": true,
-        "fast_grouped_mm": true
+        "fast_grouped_mm": true,
+        "ram_cache_gb": 0,
+        "vram_cache_gb": 0
       },
       "color": "#253c51",
       "bgcolor": "#1e2d3b"
@@ -102,7 +106,7 @@
       ],
       "size": [
         350,
-        260
+        334
       ],
       "flags": {},
       "order": 2,
@@ -123,11 +127,11 @@
         "Node name for S&R": "MAGI2TextEncode"
       },
       "widgets_values": [
-        "text_encoder",
+        "auto",
         "A red fox walks from left to right across fresh snow at the edge of a pine forest. The camera tracks alongside at the height of its eyes in one continuous shot. Low morning sunlight catches the orange guard hairs on its back. Each paw sinks into the snow and lifts a little spray of powder. Dark pine trunks slide past in the background. Natural wildlife photography. A faint breeze moves through the pines, with a soft crunch in time with each footfall. No music or speech."
       ],
       "widgets_values_named": {
-        "text_encoder": "text_encoder",
+        "text_encoder": "auto",
         "prompt": "A red fox walks from left to right across fresh snow at the edge of a pine forest. The camera tracks alongside at the height of its eyes in one continuous shot. Low morning sunlight catches the orange guard hairs on its back. Each paw sinks into the snow and lifts a little spray of powder. Dark pine trunks slide past in the background. Natural wildlife photography. A faint breeze moves through the pines, with a soft crunch in time with each footfall. No music or speech."
       },
       "color": "#253c51",
@@ -385,11 +389,11 @@
       "type": "MarkdownNote",
       "pos": [
         26,
-        343
+        390
       ],
       "size": [
         308,
-        197
+        224
       ],
       "flags": {},
       "order": 7,
@@ -399,7 +403,7 @@
       "title": "Start here",
       "properties": {},
       "widgets_values": [
-        "Edit the prompt, then queue the workflow. The sampler controls the frame rate for the entire clip.\n\nIf GPU memory runs low, try **8 experts per batch** and **256 tokens**. For a smaller decode, set **tile_size** to **256**."
+        "Edit the prompt, then queue the workflow. The sampler sets the frame rate for the entire clip.\n\nIf VRAM runs low, try **8 experts per batch**, **256 tokens per chunk** and **256 px tiles**. Leave the VRAM cache at zero."
       ],
       "color": "#263747",
       "bgcolor": "#1c2936"
@@ -479,7 +483,7 @@
         0,
         0,
         777,
-        577
+        642
       ],
       "color": "#446a88",
       "font_size": 23,
@@ -492,7 +496,7 @@
         824,
         0,
         759,
-        577
+        642
       ],
       "color": "#407e70",
       "font_size": 23,
@@ -505,7 +509,7 @@
         1630,
         0,
         817,
-        577
+        642
       ],
       "color": "#826292",
       "font_size": 23,

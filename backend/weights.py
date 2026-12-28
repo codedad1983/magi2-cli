@@ -13,6 +13,15 @@ from safetensors import safe_open
 
 from .unpack import fast_unpack
 
+_GIB = 1024**3
+_MIN_CACHE_BYTES = 1024**2
+
+
+def _host_headroom():
+    import psutil
+    # Leave space for the OS, file cache, transient pinned batches and other apps.
+    return max(0, psutil.virtual_memory().available - 8 * _GIB)
+
 
 @dataclass(frozen=True)
 class Swap:
@@ -123,44 +132,54 @@ class HostCache:
     repeated sequential passes over a model larger than host RAM.
     """
     def __init__(self, budget_gb, vram_gb=0, device="cpu"):
-        self.remaining = int(budget_gb * 1024**3)
+        self.remaining = int(budget_gb * _GIB)
         self.device = torch.device(device)
         self.vram_remaining = 0
         if vram_gb and self.device.type == "cuda":
             free, total = torch.cuda.mem_get_info(self.device)
             fraction = getattr(torch.cuda, "get_per_process_memory_fraction", lambda d: 1.0)(self.device)
             headroom = min(free + torch.cuda.memory_reserved(self.device), total * fraction)
-            headroom -= torch.cuda.memory_allocated(self.device) + 8 * 1024**3
-            self.vram_remaining = int(max(0, min(vram_gb * 1024**3, headroom)))
+            headroom -= torch.cuda.memory_allocated(self.device) + 8 * _GIB
+            self.vram_remaining = int(max(0, min(vram_gb * _GIB, headroom)))
         self.tensors = {}
         self.frozen = False
+        self.ram_used = self.vram_used = 0
+
+    def limits_gib(self):
+        """Effective startup budgets. Host headroom is also checked on every insertion."""
+        ram = min(self.remaining, _host_headroom()) if self.remaining else 0
+        return ram / _GIB, self.vram_remaining / _GIB
+
+    def used_gib(self):
+        # A safety stop can zero a remaining budget without using it.
+        return self.ram_used / _GIB, self.vram_used / _GIB
 
     def get(self, handle, key):
         if key in self.tensors:
             return self.tensors[key]
         value = handle.get_tensor(key)
-        if self.frozen or value.nbytes < 1024**2:
+        if self.frozen or value.nbytes < _MIN_CACHE_BYTES:
             return value
         if value.nbytes <= self.vram_remaining:
             try:
                 self.tensors[key] = value.to(self.device)
                 self.vram_remaining -= value.nbytes
+                self.vram_used += value.nbytes
                 return self.tensors[key]
             except torch.cuda.OutOfMemoryError:
                 self.vram_remaining = 0
                 logging.getLogger(__name__).warning("Stopping MAGI-2 VRAM cache growth")
         if value.nbytes > self.remaining:
             return value
-        import psutil
-        free = psutil.virtual_memory().available
-        # The user sets an upper bound. Leave working space for the OS, file
-        # cache, transient pinned batches, and other running applications.
-        if free < value.nbytes + 8 * 1024**3:
+        if _host_headroom() < value.nbytes:
             logging.getLogger(__name__).warning("Stopping MAGI-2 host cache growth to preserve free RAM")
-            self.frozen = True
+            # A later, smaller tensor can still fit in the GPU cache.
+            self.remaining = 0
+            self.frozen = self.vram_remaining < _MIN_CACHE_BYTES
             return value
         self.tensors[key] = value.clone()
         self.remaining -= value.nbytes
+        self.ram_used += value.nbytes
         return self.tensors[key]
 
 

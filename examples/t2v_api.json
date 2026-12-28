@@ -4,7 +4,9 @@
       "experts_per_batch": 16,
       "token_chunk": 512,
       "prefetch": true,
-      "fast_grouped_mm": true
+      "fast_grouped_mm": true,
+      "ram_cache_gb": 0,
+      "vram_cache_gb": 0
     },
     "class_type": "MAGI2BlockSwap",
     "_meta": {
@@ -26,7 +28,7 @@
   },
   "3": {
     "inputs": {
-      "text_encoder": "text_encoder",
+      "text_encoder": "auto",
       "prompt": "A red fox walks from left to right across fresh snow at the edge of a pine forest. The camera tracks alongside at the height of its eyes in one continuous shot. Low morning sunlight catches the orange guard hairs on its back. Each paw sinks into the snow and lifts a little spray of powder. Dark pine trunks slide past in the background. Natural wildlife photography. A faint breeze moves through the pines, with a soft crunch in time with each footfall. No music or speech."
     },
     "class_type": "MAGI2TextEncode",

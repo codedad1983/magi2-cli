@@ -6,6 +6,7 @@ import time
 
 import torch
 
+from . import grouped
 from .data_proxy import References, Sequence
 from .stream import StreamingTransformer, config
 
@@ -32,7 +33,7 @@ def _noise(shape, seed, stream, device):
 
 @torch.inference_mode()
 def sample(root, swap, text, width, height, seconds, fps, steps, seed, device,
-           first_frame=None, progress=lambda done, total: None, interrupt=lambda: None):
+           first_frame=None, progress=lambda done, total: None, interrupt=lambda: None, *, files=None):
     """Joint audio and video denoising with optional clean first-frame conditioning."""
     if width % 16 or height % 16 or min(width, height) < 32 or steps < 1:
         raise ValueError("Width and height must be multiples of 16, and steps must be positive")
@@ -62,8 +63,21 @@ def sample(root, swap, text, width, height, seconds, fps, steps, seed, device,
         done += 1
         progress(done, steps*layers)
 
-    model = StreamingTransformer(root, swap, device, advance, interrupt, cfg.arch_config)
+    model = StreamingTransformer(root, swap, device, advance, interrupt, cfg.arch_config, files=files)
     log.info("MAGI-2 sampling %d tokens, %d video latents and %d audio latents", seq.valid, t, a)
+    limits = model.cache.limits_gib() if model.cache else (0, 0)
+    log.info("MAGI-2 initial cache limits are %.2f GiB of RAM and %.2f GiB of VRAM", *limits)
+    if swap.fast_grouped_mm:
+        if grouped.triton is None:
+            reason = "Triton is unavailable"
+        elif video.device.type != "cuda" or torch.cuda.get_device_capability(video.device)[0] < 8:
+            reason = "fast grouped multiplication requires a CUDA device with compute capability 8.0+"
+        elif video.device in grouped._failed_devices:
+            reason = "the Triton kernel previously failed on this device"
+        else:
+            reason = None
+        if reason:
+            log.warning("MAGI-2 using PyTorch expert projections because %s. Sampling may be slower.", reason)
     for i in range(steps):
         start = time.perf_counter()
         times = vt[i].repeat(t)
@@ -77,5 +91,8 @@ def sample(root, swap, text, width, height, seconds, fps, steps, seed, device,
             video[:, :1].copy_(first_frame)
         if not (torch.isfinite(video).all() & torch.isfinite(audio).all()).item():
             raise FloatingPointError(f"Nonfinite MAGI-2 latents after step {i+1}")
+        if i == 0:
+            used = model.cache.used_gib() if model.cache else (0, 0)
+            log.info("MAGI-2 cached %.2f GiB in RAM and %.2f GiB in VRAM after step 1", *used)
         log.info("MAGI-2 step %d/%d in %.1f s", i+1, steps, time.perf_counter()-start)
     return video.cpu(), audio.cpu()

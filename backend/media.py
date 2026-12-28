@@ -30,14 +30,14 @@ def _tiles(length, size):
         yield slice(start, stop), weights
 
 
-def _render(model, video, fps, device, dtype, tile_size, interrupt):
+def _render(model, video, fps, device, dtype, rows, columns, interrupt, on_window):
     _, t, h, w = video.shape
     frames = 1 + 4 * (t - 1)
     height, width = h * 16, w * 16
     output = torch.zeros((frames + int(fps == 25), height, width, 3), dtype=torch.float32, device="cpu")
     norm = torch.zeros((height, width, 1), dtype=torch.float32, device="cpu")
-    for y, wy in _tiles(height, tile_size):
-        for x, wx in _tiles(width, tile_size):
+    for y, wy in rows:
+        for x, wx in columns:
             weights = (wy[:, None] * wx[None, :]).unsqueeze(-1)
             norm[y, x].add_(weights)
             tile = video[None, :, :, y.start // 16:y.stop // 16, x.start // 16:x.stop // 16]
@@ -50,6 +50,8 @@ def _render(model, video, fps, device, dtype, tile_size, interrupt):
                 output[offset:offset + len(pixels), y, x].addcmul_(pixels, weights)
                 offset += len(pixels)
                 del chunk, pixels
+                if on_window:
+                    on_window()
                 if interrupt:
                     interrupt()
             if offset != frames:
@@ -61,8 +63,12 @@ def _render(model, video, fps, device, dtype, tile_size, interrupt):
 
 
 @torch.inference_mode()
-def decode_video(path, video, fps, device, tile_size=512, interrupt=None):
-    """Decode [48,T,h,w] latents to CPU Comfy IMAGE. Zero disables spatial tiling."""
+def decode_video(path, video, fps, device, tile_size=512, interrupt=None, progress=None):
+    """Decode [48,T,h,w] latents to CPU Comfy IMAGE. Zero disables spatial tiling.
+
+    progress(done, total) counts completed temporal windows across all spatial
+    tiles. The caller handles the final unit after decoding audio.
+    """
     from .turbo_vaed import load_decoder
 
     if video.ndim != 4 or video.shape[0] != 48 or min(video.shape) < 1:
@@ -78,9 +84,25 @@ def decode_video(path, video, fps, device, tile_size=512, interrupt=None):
     model = load_decoder(path, device, dtype)
     full_size = max(video.shape[-2:]) * 16
     size = min(tile_size or full_size, full_size)
+    done = 0
+
+    def on_window():
+        nonlocal done
+        done += 1
+        progress(done, total)
+
     while True:
+        rows = list(_tiles(video.shape[-2] * 16, size))
+        columns = list(_tiles(video.shape[-1] * 16, size))
+        if progress is not None:
+            remaining = max(0, video.shape[1] - model.first)
+            windows = 1 + (remaining + model.step - 1) // model.step
+            # A retry starts a new render, but previously completed work still counts.
+            total = done + len(rows) * len(columns) * windows + 1
+            progress(done, total)
         try:
-            return _render(model, video, fps, device, dtype, size, interrupt)
+            return _render(model, video, fps, device, dtype, rows, columns, interrupt,
+                           on_window if progress is not None else None)
         except torch.cuda.OutOfMemoryError:
             if device.type != "cuda" or size <= 128:
                 raise

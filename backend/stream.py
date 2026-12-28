@@ -253,11 +253,14 @@ def run_layer(path, i, hidden, rope, ctx, cfg, options=Swap(), interrupt=lambda:
 
 
 class StreamingTransformer:
-    def __init__(self, root, options, device, on_layer, interrupt, cfg=None):
+    def __init__(self, root, options, device, on_layer, interrupt, cfg=None, *, files=None):
         self.cfg = cfg or config().arch_config
         self.cache = (HostCache(options.ram_cache_gb, options.vram_cache_gb, device)
                       if options.ram_cache_gb or options.vram_cache_gb else None)
-        self.files = inspect_checkpoint(root, self.cfg.num_layers)
+        # A model loader can pass inspect_checkpoint's ordered result directly.
+        self.files = inspect_checkpoint(root, self.cfg.num_layers) if files is None else list(files)
+        if len(self.files) != self.cfg.num_layers + 1:
+            raise ValueError(f"Expected MAGI-2 adapters and {self.cfg.num_layers} layer shards")
         self.options, self.on_layer, self.interrupt = options, on_layer, interrupt
         with safe_open(self.files[0], framework="pt", device="cpu") as f:
             with torch.device("meta"):

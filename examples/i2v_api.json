@@ -4,7 +4,9 @@
       "experts_per_batch": 16,
       "token_chunk": 512,
       "prefetch": true,
-      "fast_grouped_mm": true
+      "fast_grouped_mm": true,
+      "ram_cache_gb": 0,
+      "vram_cache_gb": 0
     },
     "class_type": "MAGI2BlockSwap",
     "_meta": {
@@ -26,8 +28,8 @@
   },
   "3": {
     "inputs": {
-      "text_encoder": "text_encoder",
-      "prompt": "The fox steps gently forward. Its paws compress the fresh snow and leave a trail. A soft breeze lifts the fur along its back as its ears turn toward the pine trees. The camera tracks alongside in one smooth shot, preserving the light and colors of the first frame. Quiet wind and the soft crunch of each step. No music or speech."
+      "text_encoder": "auto",
+      "prompt": "A continuous cinematic close-up of a female pilot in the open cockpit of a red biplane flying above a sea of clouds at sunset. The camera rides with the plane. Wind whips her yellow silk scarf and lifts loose curls around her face. She glances toward the camera, breaks into a delighted smile and says clearly in English, \"You should see the view from up here.\" Then she looks back toward the horizon. The plane banks gently as glowing clouds drift behind her. Warm sunlight skims her cheek. Her voice is close and clear above the steady low rumble of a propeller engine and the rush of wind. No music, no captions."
     },
     "class_type": "MAGI2TextEncode",
     "_meta": {
@@ -36,7 +38,7 @@
   },
   "8": {
     "inputs": {
-      "image": "example.png"
+      "image": "aviator.png"
     },
     "class_type": "LoadImage",
     "_meta": {
@@ -65,7 +67,7 @@
       "seconds": 5.0,
       "fps": 12.5,
       "steps": 16,
-      "seed": 42,
+      "seed": 2026,
       "model": [
         "2",
         0

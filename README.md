@@ -8,7 +8,7 @@ Run [Sand AI’s full 482B MAGI-2](https://huggingface.co/sand-ai/MAGI-2) on one
 
 ## Get started
 
-Use a recent ComfyUI with the built-in Create Video and Save Video nodes, CUDA PyTorch 2.8+ and a BF16-capable NVIDIA GPU. Use the Python environment that runs ComfyUI. The prompt encoder uses Transformers 5.17.0, so check existing extension dependencies before installing it.
+Use a recent ComfyUI with the built-in Create Video and Save Video nodes, CUDA PyTorch 2.8+ and a BF16-capable NVIDIA GPU. Use the Python environment that runs ComfyUI. The prompt encoder was tested with Transformers 5.17.0. Use a separate ComfyUI environment if other extensions require an older release.
 
 From your ComfyUI directory, run
 
@@ -20,7 +20,17 @@ python custom_nodes/ComfyUI-MAGI2Wrapper/download.py --format int4 --i2v --dry-r
 
 The last command checks sizes using Hub metadata only. **Remove `--dry-run` to download** the files. The example setup takes **304.28 GB**. Omit `--i2v` if you only need text to video. Use `--components-only` if you already have the transformer. You can put the models on another SSD with `--models-dir` and register the same directory as `magi2` in ComfyUI's extra model paths.
 
-Restart ComfyUI and drag [t2v.json](examples/t2v.json) or [i2v.json](examples/i2v.json) onto the canvas. For image to video, choose your photo in Load Image and match the encoder and sampler dimensions. Describe motion, camera movement and sound in the prompt. Save Video writes an MP4 under `output/video/MAGI-2`. For the HTTP API, use [t2v_api.json](examples/t2v_api.json) or [i2v_api.json](examples/i2v_api.json) as the `prompt` object.
+Restart ComfyUI and drag [t2v.json](examples/t2v.json) or [i2v.json](examples/i2v.json) onto the canvas. For the included image-to-video example, save [aviator.png](examples/media/aviator.png) in `ComfyUI/input` or upload it in Load Image. If you choose a different photo, update the prompt. The encoder center-crops to the chosen aspect ratio. Match its dimensions to the sampler. Describe motion, camera movement and sound in the prompt. Save Video writes an MP4 under `output/video/MAGI-2`. For the HTTP API, use [t2v_api.json](examples/t2v_api.json) or [i2v_api.json](examples/i2v_api.json) as the `prompt` object.
+
+To use an external SSD, set `--models-dir` to the parent folder containing your checkpoints and add that same folder to `extra_model_paths.yaml`. For example
+
+```yaml
+video_models:
+    base_path: /mnt/ssd/
+    magi2: models/magi2/
+```
+
+Local symlinks work too. The first-frame encoder uses the original `Wan2.2_VAE.pth`. A renamed safetensors file will not work.
 
 ## Model files
 
@@ -49,15 +59,34 @@ Wan2.2_VAE.pth                       (first-frame input only)
 
 The auxiliary models are [Qwen3.5-27B](https://huggingface.co/Qwen/Qwen3.5-27B), [Turbo-VAED](https://huggingface.co/sand-ai/MAGI-2-TurboVAED), [EAR VAE 44 kHz](https://huggingface.co/earlab/EAR_VAE/blob/main/pretrained_weight/ear_vae_44k.pyt) and [Wan 2.2 VAE](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B/blob/main/Wan2.2_VAE.pth).
 
+## Smaller prompt encoders
+
+**MAGI-2 Text Encode** accepts multiple formats of the same Qwen3.5-27B model. Its **auto** option looks in `models/magi2` and ComfyUI's `text_encoders` paths. It prefers a complete `text_encoder` directory, then the first complete checkpoint sorted by name. Select a filename or folder to override it. The node detects the format and unpacks a single decoder layer at a time. MAGI-2 needs the 5,120 channels from layer 61. Smaller Qwen models have incompatible features.
+
+| Existing Qwen3.5-27B checkpoint | Size | Installer option |
+| --- | ---: | --- |
+| [Unsloth GGUF](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) | 16.74 GB | `--text-encoder q4_k_m` |
+| [Unsloth GGUF](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) | 19.61 GB | `--text-encoder q5_k_m` |
+| [QuantTrio AWQ](https://huggingface.co/QuantTrio/Qwen3.5-27B-AWQ) | 21.88 GB | `--text-encoder awq` |
+| [Unsloth GGUF](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) | 22.45 GB | `--text-encoder q6_k` |
+| [Unsloth GGUF](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) | 28.60 GB | `--text-encoder q8_0` |
+| [Qwen GPTQ Int4](https://huggingface.co/Qwen/Qwen3.5-27B-GPTQ-Int4) | 30.26 GB | `--text-encoder gptq` |
+| [Qwen FP8](https://huggingface.co/Qwen/Qwen3.5-27B-FP8) | 30.89 GB | `--text-encoder fp8` |
+| [Qwen BF16](https://huggingface.co/Qwen/Qwen3.5-27B) | 55.59 GB | `--text-encoder bf16` (default) |
+
+Add the installer option to the command above, or add `--text-only` to change the encoder without downloading the other components. Use `--text-encoder skip` if you already have one. For each safetensors version, keep the full Hub directory together. For GGUF, use the original `Qwen3.5-27B-*.gguf` filename. Split GGUF files and vision projector files are unsupported. For offline use, run `download.py --tokenizer-only` while connected. The node can also fetch just the official tokenizer, template and configuration on first use if missing. The wrapper never downloads model weights on prompt execution.
+
+The quantized text loaders are experimental. Offline tests cover the packing layouts. Full-prompt GPU verification is in progress.
+
 ## Working with limited VRAM
 
-The examples start at **640 × 352, 12.5 fps, 5 seconds and 16 steps**. This resolution is experimental. Sand AI targets 540p and 720p. The VAE frame grid rounds this example up to 65 frames (5.2 seconds). A single step can test the pipeline but cannot establish visual quality.
+The examples start at **640 × 352, 12.5 fps, 5 seconds and 16 steps**. This resolution is experimental. Sand AI’s 16:9 presets use 896 × 512 and 1280 × 720. Both dimensions must be multiples of 16. The VAE frame grid rounds this example up to 65 frames (5.2 seconds). A single step can test the pipeline but cannot establish visual quality.
 
 - **Block Swap** sets the number of experts decoded together. Reduce 16 to 8 or 4 if sampling runs out of memory. Token chunk controls temporary activations. Try 256 instead of 512.
-- **RAM cache** keeps up to the selected number of GiB of packed weights in host RAM during a single run, then releases them. Use this to avoid reading the same weights on every step. Zero leaves caching to the OS. Start with a conservative limit such as 8 on a machine with 32 GiB of RAM. Leave room for other applications.
+- **RAM cache** keeps up to the selected number of GiB of packed weights in host RAM during a single run, then releases them. Use this to avoid reading the same weights on every step. Zero leaves caching to the OS. Start with a conservative limit such as 8 on a machine with 32 GiB of RAM. The cache stops growing when it would leave less than 8 GiB of free RAM.
 - **VRAM cache** can keep packed weights on the GPU between steps if you have spare memory. Leave it at zero on low-memory cards. The cache reserves at least 8 GiB of headroom at startup, and larger videos may need more.
 - **Prefetch** reads the next expert batch in a background thread. Turn it off to reduce pinned RAM. Fast grouped multiplication uses Triton when available and falls back to PyTorch. No separate FlashAttention build is required.
-- **Decode** uses temporal windows and overlapping spatial tiles. Lower tile size to 256 if decoding runs out of memory. Setting it to 0 requests full-frame width.
+- **Decode** uses temporal windows and overlapping spatial tiles. Lower tile size to 256 if decoding runs out of memory. Setting it to 0 requests full-frame decoding. If the decoder runs out of GPU memory it automatically retries smaller tiles.
 - If memory is still tight, reduce duration or resolution. Text encoding, sampling and decoding run separately. Only the small conditioning and latent tensors pass between stages.
 
 **Disk speed matters.** Different tokens use different experts. A full denoising step can read nearly all 245 GB of the INT4 checkpoint. Sixteen cold passes can transfer about 3.9 TB. An NVMe drive and spare system RAM for the filesystem cache help. The wrapper keeps weights packed during transfer and performs matrix multiplication in BF16. The format names describe checkpoint storage. In particular, W4A8 does not force 8-bit activations here. No native FP4 hardware is needed to read the NVFP4 files.

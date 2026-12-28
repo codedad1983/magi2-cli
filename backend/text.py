@@ -12,6 +12,7 @@ the same position IDs as the upstream multimodal model with no media slots.
 from __future__ import annotations
 
 import json
+import logging
 from collections import defaultdict
 from functools import partial
 from pathlib import Path
@@ -106,7 +107,7 @@ class _Weights:
         module.load_state_dict(state, strict=True, assign=True)
 
 
-def _stream(config, weights, token_ids, start, device, interrupt, feature_layer=FEATURE_LAYER):
+def _stream(config, weights, token_ids, start, device, interrupt, feature_layer=FEATURE_LAYER, progress=None):
     """Read, evaluate and release each decoder block on the selected device."""
     import torch
     from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5TextModel, Qwen3_5TextRotaryEmbedding
@@ -114,6 +115,8 @@ def _stream(config, weights, token_ids, start, device, interrupt, feature_layer=
     def load(index, layer, args):
         interrupt()
         weights.layer(index, layer, device)
+        if progress:
+            progress(index + 1, feature_layer + 1)
 
     def release(layer, args, output):
         layer.to_empty(device="meta")
@@ -142,23 +145,43 @@ def _stream(config, weights, token_ids, start, device, interrupt, feature_layer=
         return feature
 
 
-def encode_text(path, prompt, device, interrupt=lambda: None):
-    """Return CPU bfloat16 conditioning [tokens, 5120] from a local Qwen3.5-27B directory."""
-    import transformers
+def _reader(path, config):
+    from .encoders import config_for
+
+    if path.suffix.lower() == ".gguf" and path.is_file():
+        from .qwen_gguf import GGUFWeights
+        return GGUFWeights(path, config)
+    quant = config_for(path)
+    method = quant.get("quant_method")
+    if method == "fp8":
+        from .qwen_packed import PackedWeights
+        return PackedWeights(path, quant)
+    if method in {"awq", "gptq"}:
+        from .qwen_int4 import Int4Weights
+        return Int4Weights(path, quant)
+    return _Weights(path)
+
+
+def encode_text(path, prompt, device, interrupt=lambda: None, *, progress=None, roots=()):
+    """Return CPU bfloat16 conditioning [tokens, 5120] from Qwen3.5-27B."""
+    from .encoders import check_files, tokenizer_directory
 
     interrupt()
+    try:
+        import transformers
+        from transformers import AutoTokenizer, Qwen3_5TextConfig
+    except ImportError as exc:
+        raise RuntimeError(f"Install transformers=={TRANSFORMERS_VERSION} in the ComfyUI environment.") from exc
     if transformers.__version__ != TRANSFORMERS_VERSION:
-        raise RuntimeError(
-            f"MAGI-2 prompt encoding needs transformers=={TRANSFORMERS_VERSION}, "
-            f"found {transformers.__version__}. Use the matching version or precomputed text features."
-        )
-    from transformers import AutoTokenizer, Qwen3_5TextConfig
-
+        logging.getLogger(__name__).warning("Using transformers %s. MAGI-2 was tested with %s.",
+                                            transformers.__version__, TRANSFORMERS_VERSION)
     path = Path(path)
-    config = Qwen3_5TextConfig.from_pretrained(path, local_files_only=True)
-    if config.num_hidden_layers != 64 or config.hidden_size != FEATURE_WIDTH:
-        raise ValueError("MAGI-2 needs Qwen3.5-27B with 64 decoder layers and hidden size 5120.")
-    tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=True, trust_remote_code=False)
+    check_files(path)
+    assets = tokenizer_directory(path, roots)
+    config = Qwen3_5TextConfig.from_pretrained(assets, local_files_only=True)
+    weights = _reader(path, config)
+    logging.getLogger(__name__).info("MAGI-2 text encoder %s (%s)", path.name, type(weights).__name__)
+    tokenizer = AutoTokenizer.from_pretrained(assets, local_files_only=True, trust_remote_code=False)
     token_ids, start = _tokens(tokenizer, prompt)
     del tokenizer
-    return _stream(config, _Weights(path), token_ids, start, device, interrupt)
+    return _stream(config, weights, token_ids, start, device, interrupt, progress=progress)
