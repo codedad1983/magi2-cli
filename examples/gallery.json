@@ -467,6 +467,24 @@
       "mode": "t2v",
       "seed": 10827,
       "base": "examples/media/catamaran"
+    },
+    {
+      "id": "crashcut",
+      "title": "Crashcut",
+      "format": "int8",
+      "gpu": "pro6000",
+      "width": 1280,
+      "height": 720,
+      "fps": 12.5,
+      "frames": 65,
+      "steps": 16,
+      "elapsed": 2193.223,
+      "denoise": 2151,
+      "resumed": false,
+      "qwen": "BF16",
+      "mode": "t2v",
+      "seed": 54039,
+      "base": "examples/media/crashcut"
     }
   ]
 }
