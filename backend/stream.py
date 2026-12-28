@@ -28,7 +28,8 @@ from .weights import (
     Swap,
     _EVICT_RESERVE_BYTES,
     _GIB,
-    _available_ram,
+    _readahead_capacity,
+    supports_readahead,
     _cuda_headroom,
     inspect_checkpoint,
     rotate,
@@ -154,7 +155,7 @@ def _experts(moe, x, options, interrupt, staging=None):
     high_vram_int8 = (
         gate.fmt == "int8_tensorwise" and down.fmt == "int8_tensorwise"
         and options.fast_grouped_mm and x.is_cuda
-        and _cuda_headroom(x.device) >= _HIGH_VRAM_INT8_HEADROOM
+        and _cuda_headroom(x.device) >= max(_HIGH_VRAM_INT8_HEADROOM, rows * 96 * 1024 + 2 * _GIB)
     )
     with BankReader(gate, down, x.device, prefetch, staging=staging) as reader:
         if high_vram_int8:
@@ -286,7 +287,7 @@ def _heads_int8_high_vram(moe, options, interrupt, reader, src, out, routing, bi
             out[:, h].zero_()
 
     triton_swiglu = can_use_triton_swiglu(src.device, src.dtype)
-    limit = max(16384, options.token_chunk * 32) if triton_swiglu else max(2048, options.token_chunk * 8)
+    limit = min(16384, max(2048, options.token_chunk * (32 if triton_swiglu else 8)))
 
     raw_spans = [(lo, hi) for _, lo, hi, _, _, _ in schedule]
     cur_h = -1
@@ -429,22 +430,23 @@ class StreamingTransformer:
 
     def _run_layers(self, hidden, rope, ctx):
         layer_files = self.files[1:]
-        warm_enabled = self.options.prefetch and hidden.is_cuda
+        warm_enabled = self.options.prefetch and hidden.is_cuda and supports_readahead()
         if self._disk_plan is None:
             step_ranges = [uncached_file_ranges(f) for f in layer_files] if warm_enabled else [[] for _ in layer_files]
             step_bytes = [sum(b - a for a, b in r) for r in step_ranges]
             total_bytes = sum(step_bytes)
             evict_uncached = bool(warm_enabled and total_bytes
-                                  and total_bytes > max(0, _available_ram() - _EVICT_RESERVE_BYTES))
+                                  and total_bytes > max(0, _readahead_capacity() - _EVICT_RESERVE_BYTES))
             with ShardWarmer(warm_enabled and bool(total_bytes)) as warmer:
                 for i, file in enumerate(layer_files):
                     if i + 1 < len(layer_files) and step_ranges[i + 1]:
                         warmer.schedule(layer_files[i + 1], step_ranges[i + 1], current_bytes=step_bytes[i])
                     run_layer(file, i, hidden, rope, ctx, self.cfg, self.options, self.interrupt,
                               self.cache, staging=self._staging)
-                    cached_now = (self.cache is not None
-                                  and self.cache.prefix_bytes(f"block.layers.{i}.") > 0)
-                    warmer.finish_layer(file, evict=warm_enabled and (cached_now or evict_uncached))
+                    # Avoid evicting an uncached tail if there is room for it.
+                    fully_cached = (warm_enabled and not evict_uncached and self.cache is not None
+                                    and not uncached_file_ranges(file, self.cache.tensors))
+                    warmer.finish_layer(file, evict=evict_uncached or fully_cached)
                     self.on_layer()
             if self.cache:
                 self.cache.frozen = True
@@ -458,7 +460,7 @@ class StreamingTransformer:
         disk_indices = [i for i, (r, _) in enumerate(self._disk_plan) if r]
         total_disk = sum(b for _, b in self._disk_plan)
         evict_uncached = bool(warm_enabled and total_disk
-                              and total_disk > max(0, _available_ram() - _EVICT_RESERVE_BYTES))
+                              and total_disk > max(0, _readahead_capacity() - _EVICT_RESERVE_BYTES))
         with ShardWarmer(warm_enabled and bool(disk_indices)) as warmer:
             # Start warming the first uncached shard while cached layers execute.
             if disk_indices:

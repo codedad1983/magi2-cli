@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import struct
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -24,7 +25,7 @@ _WARM_RESERVE_BYTES = 2 * _GIB
 _EVICT_RESERVE_BYTES = 4 * _GIB
 
 
-def _container_available(root=Path("/sys/fs/cgroup")):
+def _container_available(root=Path("/sys/fs/cgroup"), *, for_readahead=False):
     """Bound cache growth by the pod's memory limit, including reclaimable cache."""
     if not root.is_dir():
         return None
@@ -43,16 +44,31 @@ def _container_available(root=Path("/sys/fs/cgroup")):
             used = int((root / "memory.usage_in_bytes").read_text())
             reclaimable = "total_inactive_file"
         stats = dict(row.split() for row in (root / "memory.stat").read_text().splitlines())
-        return max(0, int(limit) - used + min(used, int(stats.get(reclaimable, 0))))
+        file_bytes = int(stats.get(reclaimable, 0))
+        # Only the read-ahead budget subtracts the current shard explicitly.
+        # Its pages can already have moved from inactive to active on first use.
+        if for_readahead:
+            file_bytes += int(stats.get(reclaimable.replace("inactive", "active"), 0))
+        return max(0, int(limit) - used + min(used, file_bytes))
     except (OSError, ValueError):
         return None
 
 
-def _available_ram():
+def _available_ram(*, for_readahead=False):
     import psutil
     available = psutil.virtual_memory().available
-    pod = _container_available()
+    pod = _container_available(for_readahead=for_readahead)
     return min(available, pod) if pod is not None else available
+
+
+def _readahead_capacity():
+    return _available_ram(for_readahead=True)
+
+
+def supports_readahead():
+    # Keep ordinary expert prefetch on every platform. The extra disk readers
+    # depend on Linux file-cache accounting and eviction hints.
+    return sys.platform.startswith("linux") and hasattr(os, "posix_fadvise")
 
 
 def _host_headroom():
@@ -198,10 +214,6 @@ class HostCache:
     def used_gib(self):
         # A safety stop can zero a remaining budget without using it.
         return self.ram_used / _GIB, self.vram_used / _GIB
-
-    def prefix_bytes(self, prefix):
-        """Total packed bytes currently held in host or device cache under prefix."""
-        return sum(t.nbytes for k, t in self.tensors.items() if k.startswith(prefix))
 
     def get(self, handle, key):
         if key in self.tensors:
@@ -406,7 +418,7 @@ class ShardWarmer:
     """
     def __init__(self, enabled, *, workers=2, chunk_bytes=_WARM_CHUNK_BYTES,
                  reserve_bytes=_WARM_RESERVE_BYTES, min_bytes=_MIN_WARM_BYTES,
-                 available_fn=_available_ram):
+                 available_fn=_readahead_capacity):
         self.enabled = bool(enabled)
         self.workers = max(1, int(workers))
         self.chunk_bytes = int(chunk_bytes)
@@ -526,6 +538,7 @@ class PinnedStaging:
         self._slabs = [None, None]
         self._events = [None, None]
         self._next = 0
+        self._pageable = False
 
     def stage_to(self, groups, device, stream):
         slot = self._next & 1
@@ -539,9 +552,19 @@ class PinnedStaging:
                 if t.device.type == "cpu" and t.nbytes:
                     total = ((total + 255) & ~255) + t.nbytes
         slab = self._slabs[slot]
-        if total and (slab is None or slab.numel() < total):
-            slab = torch.empty(total, dtype=torch.uint8, pin_memory=True)
-            self._slabs[slot] = slab
+        if total and not self._pageable and (slab is None or slab.numel() < total):
+            try:
+                slab = torch.empty(total, dtype=torch.uint8, device='cpu', pin_memory=True)
+                self._slabs[slot] = slab
+            except (RuntimeError, MemoryError) as error:
+                self.clear()
+                self._pageable = True
+                logging.getLogger(__name__).warning(
+                    "MAGI-2 could not pin the transfer buffer. Using pageable copies: %s", error)
+        if self._pageable:
+            with torch.cuda.device(device), torch.cuda.stream(stream):
+                out = tuple([t.to(device, non_blocking=False) for t in group] for group in groups)
+                return out, stream.record_event()
         offset = 0
         staged = []
         for group in groups:

@@ -23,6 +23,24 @@ GIB = 1024**3
 
 
 class CacheTest(unittest.TestCase):
+    def test_pin_failure_falls_back_to_pageable_transfer_once(self):
+        from backend.weights import PinnedStaging
+
+        stage = PinnedStaging()
+        groups = ([torch.tensor([[2, 1]], dtype=torch.int8)], [torch.tensor([1.5])])
+        stream = Mock()
+        with (patch("torch.empty", side_effect=RuntimeError("pin failed")) as allocate,
+              patch("torch.cuda.device"), patch("torch.cuda.stream"),
+              self.assertLogs("backend.weights", level="WARNING") as messages):
+            for _ in range(3):
+                copied, ready = stage.stage_to(groups, torch.device("cpu"), stream)
+                self.assertIs(ready, stream.record_event.return_value)
+                for actual, expected in zip(copied, groups):
+                    torch.testing.assert_close(actual[0], expected[0])
+        allocate.assert_called_once()
+        self.assertEqual(len(messages.output), 1)
+        stage.clear()
+
     def test_pod_limits(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -33,6 +51,9 @@ class CacheTest(unittest.TestCase):
             (root / "memory.current").write_text(str(56 * GIB))
             (root / "memory.stat").write_text(f"inactive_file {16 * GIB}\n")
             self.assertEqual(_container_available(root), 20 * GIB)
+            (root / "memory.stat").write_text(f"inactive_file {16 * GIB}\nactive_file {10 * GIB}\n")
+            self.assertEqual(_container_available(root), 20 * GIB)
+            self.assertEqual(_container_available(root, for_readahead=True), 30 * GIB)
         with (patch("psutil.virtual_memory", return_value=Mock(available=384 * GIB)),
               patch("backend.weights._container_available", return_value=20 * GIB)):
             self.assertEqual(_host_headroom(), 12 * GIB)
@@ -226,6 +247,7 @@ class CacheTest(unittest.TestCase):
             with (patch("backend.weights._MIN_CACHE_BYTES", 1024),
                   patch("backend.weights._MIN_WARM_BYTES", layer0_fp32_bytes + 4096),
                   patch("psutil.virtual_memory", return_value=Mock(available=64 * GIB)),
+                  patch.object(stream, "supports_readahead", return_value=True),
                   patch.object(stream, "ShardWarmer", SpyWarmer)):
                 st = stream.StreamingTransformer(
                     root, Swap(2, 4, True, False, ram_cache_gb=1), "cpu", lambda: None, lambda: None, cfg

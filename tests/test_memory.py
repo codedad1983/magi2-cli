@@ -37,6 +37,13 @@ class PlanningTests(unittest.TestCase):
         self.assertLess(fit_limits(auto, 230_000, 60, 32).vram_cache_gb,
                         fit_limits(auto, 27_500, 60, 32).vram_cache_gb)
 
+    def test_reuse_reserves_room_for_decode(self):
+        opts = requested_limits()
+        cold = fit_limits(opts, 118_000, 214, 24)
+        warm = fit_limits(opts, 118_000, 214, 24, retain=True)
+        self.assertEqual(cold.vram_cache_gb - warm.vram_cache_gb, 4)
+        self.assertEqual(fit_limits(opts, 118_000, 60, 16, retain=True).vram_cache_gb, 0)
+
     def test_device_cap_and_other_processes(self):
         with (patch("backend.memory._available_ram", return_value=11 * _GIB),
               patch("torch.cuda.mem_get_info", return_value=(93*_GIB, 96*_GIB)),

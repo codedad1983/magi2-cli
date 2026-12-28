@@ -24,9 +24,9 @@ def activation_reserve(tokens):
     return max(8, 4 + math.ceil(tokens * 128 / 1024**2))
 
 
-def fit_limits(options, tokens, ram_gib, vram_gib):
+def fit_limits(options, tokens, ram_gib, vram_gib, *, retain=False):
     """Choose upper bounds from reclaimable memory, including any reusable cache."""
-    reserve = activation_reserve(tokens)
+    reserve = activation_reserve(tokens) + (4 if retain else 0)
     # Leave space for the desktop, codec and allocator fragmentation. Keep
     # two streamed shards' worth of file cache on machines which can afford it.
     ram = max(0, int(min(ram_gib * .85, ram_gib - max(12, min(ram_gib / 2, 26)))))
@@ -62,7 +62,7 @@ def plan_clip(options, tokens, device, session=None):
     cpu, gpu = session.retained_gib(target) if session else (0, 0)
     ram_gib = _available_ram() / _GIB + cpu
     vram_gib = _cuda_headroom(target) / _GIB + gpu
-    safe = fit_limits(options, tokens, ram_gib, vram_gib)
+    safe = fit_limits(options, tokens, ram_gib, vram_gib, retain=session is not None)
     log.info("MAGI-2 planned %d experts, %d tokens/chunk, RAM cache ≤ %d GiB and VRAM cache ≤ %d GiB "
              "for %d tokens with %.1f GiB available VRAM",
              safe.experts_per_batch, safe.token_chunk, safe.ram_cache_gb, safe.vram_cache_gb,
