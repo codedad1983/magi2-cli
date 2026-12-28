@@ -1,0 +1,530 @@
+{
+  "id": "e882a7be-78b0-49af-b54a-5f412f5c6f20",
+  "revision": 1,
+  "last_node_id": 10,
+  "last_link_id": 8,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MAGI2BlockSwap",
+      "pos": [
+        26,
+        62
+      ],
+      "size": [
+        308,
+        222
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "slot_index": 0,
+          "links": [
+            1
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Memory settings",
+      "properties": {
+        "Node name for S&R": "MAGI2BlockSwap"
+      },
+      "widgets_values": [
+        128,
+        4096,
+        true,
+        true,
+        180,
+        76
+      ],
+      "widgets_values_named": {
+        "experts_per_batch": 128,
+        "token_chunk": 4096,
+        "prefetch": true,
+        "fast_grouped_mm": true,
+        "ram_cache_gb": 180,
+        "vram_cache_gb": 76
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 2,
+      "type": "MAGI2ModelLoader",
+      "pos": [
+        400,
+        96
+      ],
+      "size": [
+        350,
+        116
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "link": 1,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "slot_index": 0,
+          "links": [
+            2
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Load transformer",
+      "properties": {
+        "Node name for S&R": "MAGI2ModelLoader"
+      },
+      "widgets_values": [
+        "MAGI-2-INT8-ConvRot"
+      ],
+      "widgets_values_named": {
+        "model": "MAGI-2-INT8-ConvRot"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 3,
+      "type": "MAGI2TextEncode",
+      "pos": [
+        400,
+        280
+      ],
+      "size": [
+        350,
+        334
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "slot_index": 0,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Describe motion and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2TextEncode"
+      },
+      "widgets_values": [
+        "text_encoder",
+        "# global_layer\n\ncontext:The last exchange of a spectacular live-action martial arts duel in an open mountain bell tower. An unarmed woman and an armored swordsman fight on opposite sides of a giant swinging bronze bell.\ndescription:A blade strikes bronze an inch from the woman's face. She runs two steps up the moving bell and flips over the sword. She kicks the suspended bell into her charging opponent. He is hurled through a curtain of enormous red banners. Each impact moves both bodies and the surrounding objects. Cut on movement. No pauses, dialogue, titles, text, watermarks, gore or music.\n\n## aesthetics\n\nstyle:Big-screen wire-assisted martial arts stunts on a physical set. Low wide lens, sharp expressive faces, strong follow-through. A bright metallic object wipes the frame between two distinct shots.\ncontrast:Strong silhouettes, high contrast with readable detail.\ncolor_scheme:Warm bronze, a pale ivory wrap jacket, black iron armor and massive curtains of vermilion silk against a pale mountain sky.\nvisual_effects:Brief real sparks, dust shaken loose from carvings, heavy cloth snapping overhead. Use real weight, distinct points of contact, uninterrupted momentum.\n\n## audio_baseline\n\nambience:Precise sound effects, a clear foreground and a much quieter environment. Synchronized location sound only. No music, speech or narration.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Low hard afternoon sun pours across the wooden balcony, catching airborne dust in shafts of gold.\n\n## environment_baseline\n\nbackground_setting:Open wooden pavilion hanging over a deep mountain gorge. A huge bronze bell hangs by a chain from the central beam. Tall red silk temple banners billow just behind the swordsman. No people below.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:A powerful adult woman aged 32 in an ivory wrap jacket, short black trousers over dark leggings, white cloth shoes and a single long braided ponytail. Empty hands.\nposition:Crouched on the left, back pressed against the bell.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:A broad-shouldered adult man aged 40 in weathered black lamellar armor. Hair tied in a high knot. A long plain steel saber in his right hand.\nposition:Lunging into the frame from the right.\n\n## camera_cinematography\n\noverall_camera_style:Daring wide-angle cinematography, clear physical geography, dynamic bursts of speed. One continuous camera move within each shot. Hard cuts only on the indicated action beats.\ndefault_depth_of_field:Strong separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:02.5\nsegment_description:A sword tip sparks against bronze at cheek height. The woman ducks, runs up the bell and flips backward over the next sweep.\n\n##### camera_delta\n\nfocus:The saber tip scrapes across the bronze relief\ncamera_position:Start tight beside her face at the edge of the bell.\ncomposition:A sharp blade streaks along the bottom of the frame. Pull out to a clean full-length view of both actors.\n\n###### camera_movement\n\ntype:Curve up the bell with her rising feet, continue over her tumbling silhouette. The swinging bell passes close to the lens.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:02.5\n\n###### action\n\nprimary_action:The woman snaps her head clear of the blade, plants her left foot then her right on the curved bronze wall. She drives off, tucks her knees over the sword and rotates backward to the opposite side of the bell.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:02.5\n\n###### action\n\nprimary_action:The swordsman stabs past her face into bronze, recoils at the shock then lashes a second low sweep through empty air. He rushes forward.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:02.5\ntrigger:The saber tip scrapes across the bronze relief\neffect_outcome:Bright sparks skate along the rim. The bell begins to swing from her push and her braid sweeps inches over the blade.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:00.3\nsound_description:A piercing steel scrape setting off a deep bronze ring.\nvisual_sync:The saber tip scrapes across the bronze relief\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:02.5-00:05.2\nsegment_description:CUT as the swinging bronze fills the screen. She lands on a beam and drives both heels hard into the bell. The bell body-checks her opponent through the banners.\n\n##### camera_delta\n\nfocus:The bronze rim hits the black chest plate\ncamera_position:Broadside from just outside the wooden platform, bell between both fighters.\ncomposition:The whole suspended bell and its chain form a visible pendulum between the ivory jacket on the left and the black armor on the right.\n\n###### camera_movement\n\ntype:Travel with the bell's swing to the right, ending in a rushing wall of red silk.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:02.5-00:05.2\n\n###### action\n\nprimary_action:Her landing compresses both legs on the low beam. She rebounds into a horizontal double kick. Her heels strike the bell; she recoils and lands on the platform with one palm braced on the floor.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:02.5-00:05.2\n\n###### action\n\nprimary_action:The man raises the saber. The broad bronze wall catches his armored chest, sending him flying backward into the red silk. Cloth wraps around his silhouette and pulls him to a stop.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:02.5-00:05.2\ntrigger:The bronze rim hits the black chest plate\neffect_outcome:The sword tumbles end over end onto the boards as the red banners billow outward around him. A cloud of dust drops from the rafters.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:03.9\nsound_description:A second explosive low bell note, the clatter of steel and one great snap of fabric.\nvisual_sync:The bronze rim hits the black chest plate"
+      ],
+      "widgets_values_named": {
+        "text_encoder": "text_encoder",
+        "prompt": "# global_layer\n\ncontext:The last exchange of a spectacular live-action martial arts duel in an open mountain bell tower. An unarmed woman and an armored swordsman fight on opposite sides of a giant swinging bronze bell.\ndescription:A blade strikes bronze an inch from the woman's face. She runs two steps up the moving bell and flips over the sword. She kicks the suspended bell into her charging opponent. He is hurled through a curtain of enormous red banners. Each impact moves both bodies and the surrounding objects. Cut on movement. No pauses, dialogue, titles, text, watermarks, gore or music.\n\n## aesthetics\n\nstyle:Big-screen wire-assisted martial arts stunts on a physical set. Low wide lens, sharp expressive faces, strong follow-through. A bright metallic object wipes the frame between two distinct shots.\ncontrast:Strong silhouettes, high contrast with readable detail.\ncolor_scheme:Warm bronze, a pale ivory wrap jacket, black iron armor and massive curtains of vermilion silk against a pale mountain sky.\nvisual_effects:Brief real sparks, dust shaken loose from carvings, heavy cloth snapping overhead. Use real weight, distinct points of contact, uninterrupted momentum.\n\n## audio_baseline\n\nambience:Precise sound effects, a clear foreground and a much quieter environment. Synchronized location sound only. No music, speech or narration.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Low hard afternoon sun pours across the wooden balcony, catching airborne dust in shafts of gold.\n\n## environment_baseline\n\nbackground_setting:Open wooden pavilion hanging over a deep mountain gorge. A huge bronze bell hangs by a chain from the central beam. Tall red silk temple banners billow just behind the swordsman. No people below.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:A powerful adult woman aged 32 in an ivory wrap jacket, short black trousers over dark leggings, white cloth shoes and a single long braided ponytail. Empty hands.\nposition:Crouched on the left, back pressed against the bell.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:A broad-shouldered adult man aged 40 in weathered black lamellar armor. Hair tied in a high knot. A long plain steel saber in his right hand.\nposition:Lunging into the frame from the right.\n\n## camera_cinematography\n\noverall_camera_style:Daring wide-angle cinematography, clear physical geography, dynamic bursts of speed. One continuous camera move within each shot. Hard cuts only on the indicated action beats.\ndefault_depth_of_field:Strong separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:02.5\nsegment_description:A sword tip sparks against bronze at cheek height. The woman ducks, runs up the bell and flips backward over the next sweep.\n\n##### camera_delta\n\nfocus:The saber tip scrapes across the bronze relief\ncamera_position:Start tight beside her face at the edge of the bell.\ncomposition:A sharp blade streaks along the bottom of the frame. Pull out to a clean full-length view of both actors.\n\n###### camera_movement\n\ntype:Curve up the bell with her rising feet, continue over her tumbling silhouette. The swinging bell passes close to the lens.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:02.5\n\n###### action\n\nprimary_action:The woman snaps her head clear of the blade, plants her left foot then her right on the curved bronze wall. She drives off, tucks her knees over the sword and rotates backward to the opposite side of the bell.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:02.5\n\n###### action\n\nprimary_action:The swordsman stabs past her face into bronze, recoils at the shock then lashes a second low sweep through empty air. He rushes forward.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:02.5\ntrigger:The saber tip scrapes across the bronze relief\neffect_outcome:Bright sparks skate along the rim. The bell begins to swing from her push and her braid sweeps inches over the blade.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:00.3\nsound_description:A piercing steel scrape setting off a deep bronze ring.\nvisual_sync:The saber tip scrapes across the bronze relief\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:02.5-00:05.2\nsegment_description:CUT as the swinging bronze fills the screen. She lands on a beam and drives both heels hard into the bell. The bell body-checks her opponent through the banners.\n\n##### camera_delta\n\nfocus:The bronze rim hits the black chest plate\ncamera_position:Broadside from just outside the wooden platform, bell between both fighters.\ncomposition:The whole suspended bell and its chain form a visible pendulum between the ivory jacket on the left and the black armor on the right.\n\n###### camera_movement\n\ntype:Travel with the bell's swing to the right, ending in a rushing wall of red silk.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:02.5-00:05.2\n\n###### action\n\nprimary_action:Her landing compresses both legs on the low beam. She rebounds into a horizontal double kick. Her heels strike the bell; she recoils and lands on the platform with one palm braced on the floor.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:02.5-00:05.2\n\n###### action\n\nprimary_action:The man raises the saber. The broad bronze wall catches his armored chest, sending him flying backward into the red silk. Cloth wraps around his silhouette and pulls him to a stop.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:02.5-00:05.2\ntrigger:The bronze rim hits the black chest plate\neffect_outcome:The sword tumbles end over end onto the boards as the red banners billow outward around him. A cloud of dust drops from the rafters.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:03.9\nsound_description:A second explosive low bell note, the clatter of steel and one great snap of fabric.\nvisual_sync:The bronze rim hits the black chest plate"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 4,
+      "type": "MAGI2Sampler",
+      "pos": [
+        851,
+        130
+      ],
+      "size": [
+        320,
+        314
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "link": 2
+        },
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "link": 3
+        },
+        {
+          "name": "first_frame",
+          "type": "MAGI2_FRAME",
+          "link": null,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "slot_index": 0,
+          "links": [
+            4
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Sample video and audio",
+      "properties": {
+        "Node name for S&R": "MAGI2Sampler"
+      },
+      "widgets_values": [
+        1280,
+        720,
+        5.0,
+        12.5,
+        16,
+        98516,
+        "fixed"
+      ],
+      "widgets_values_named": {
+        "width": 1280,
+        "height": 720,
+        "seconds": 5.0,
+        "fps": 12.5,
+        "steps": 16,
+        "seed": 98516,
+        "control_after_generate": "fixed"
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 5,
+      "type": "MAGI2Decode",
+      "pos": [
+        1246,
+        130
+      ],
+      "size": [
+        310,
+        185
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "slot_index": 1,
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "slot_index": 2,
+          "links": [
+            7
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Decode picture and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2Decode"
+      },
+      "widgets_values": [
+        "turbo_vae",
+        "ear_vae.pyt",
+        512
+      ],
+      "widgets_values_named": {
+        "video_decoder": "turbo_vae",
+        "audio_decoder": "ear_vae.pyt",
+        "tile_size": 512
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 6,
+      "type": "CreateVideo",
+      "pos": [
+        1657,
+        130
+      ],
+      "size": [
+        280,
+        216
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 5
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 6,
+          "shape": 7
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "link": 7,
+          "widget": {
+            "name": "fps"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": [
+            8
+          ]
+        }
+      ],
+      "title": "Combine frames and audio",
+      "properties": {
+        "Node name for S&R": "CreateVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        12.5,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 12.5,
+        "bit_depth": "auto",
+        "color_space": "sRGB",
+        "chroma_subsampling": "auto",
+        "codec": "none"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 7,
+      "type": "SaveVideo",
+      "pos": [
+        2010,
+        130
+      ],
+      "size": [
+        410,
+        420
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": null
+        }
+      ],
+      "title": "Preview and save MP4",
+      "properties": {
+        "Node name for S&R": "SaveVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        "video/MAGI-2/belltower",
+        "mp4",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "video/MAGI-2/belltower",
+        "format": "mp4",
+        "format.codec": "auto",
+        "codec": "auto"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 10,
+      "type": "MarkdownNote",
+      "pos": [
+        26,
+        390
+      ],
+      "size": [
+        308,
+        235
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Start here",
+      "properties": {},
+      "widgets_values": [
+        "**High-memory render preset**\n\nUses up to 76 GiB of VRAM and 180 GiB of system RAM for weights. On smaller systems, set both caches to **0**, use **16** experts per batch and **512** tokens, and decode with **512** pixel tiles."
+      ],
+      "color": "#263747",
+      "bgcolor": "#1c2936"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "MAGI2_SWAP"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      0,
+      "MAGI2_MODEL"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      1,
+      "MAGI2_TEXT"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      0,
+      "MAGI2_SAMPLES"
+    ],
+    [
+      5,
+      5,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      6,
+      5,
+      1,
+      6,
+      1,
+      "AUDIO"
+    ],
+    [
+      7,
+      5,
+      2,
+      6,
+      2,
+      "FLOAT"
+    ],
+    [
+      8,
+      6,
+      0,
+      7,
+      0,
+      "VIDEO"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "01   Model and prompt",
+      "bounding": [
+        0,
+        0,
+        777,
+        642
+      ],
+      "color": "#446a88",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "02   Sampling and decoding",
+      "bounding": [
+        824,
+        0,
+        759,
+        642
+      ],
+      "color": "#407e70",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "03   Video output",
+      "bounding": [
+        1630,
+        0,
+        817,
+        642
+      ],
+      "color": "#826292",
+      "font_size": 23,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.51,
+      "offset": [
+        90,
+        135
+      ]
+    }
+  },
+  "version": 0.4
+}

@@ -557,6 +557,42 @@
       "mode": "t2v",
       "seed": 59320,
       "base": "examples/media/skyfall"
+    },
+    {
+      "id": "belltower",
+      "title": "Belltower",
+      "format": "int8",
+      "gpu": "pro6000",
+      "width": 1280,
+      "height": 720,
+      "fps": 12.5,
+      "frames": 65,
+      "steps": 16,
+      "elapsed": 2221.147,
+      "denoise": 2178.9,
+      "resumed": false,
+      "qwen": "BF16",
+      "mode": "t2v",
+      "seed": 98516,
+      "base": "examples/media/belltower"
+    },
+    {
+      "id": "switchyard",
+      "title": "Switchyard",
+      "format": "int8",
+      "gpu": "pro6000",
+      "width": 1280,
+      "height": 720,
+      "fps": 12.5,
+      "frames": 65,
+      "steps": 16,
+      "elapsed": 2439.953,
+      "denoise": 2392.6,
+      "resumed": false,
+      "qwen": "BF16",
+      "mode": "t2v",
+      "seed": 8317,
+      "base": "examples/media/switchyard"
     }
   ]
 }
