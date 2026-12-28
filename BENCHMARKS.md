@@ -46,9 +46,8 @@ The following logs show the actual packed cache sizes after the first step, in *
 | INT4 ConvRot | [Leviathan](examples/media/leviathan-workflow.json) | 228.04 | 151.97 | 75.00 | 1.07 | 267.6 s | 22.8 s | 11m 57s |
 | NVFP4 | [Canyon jump](examples/media/downhill-workflow.json) | 253.55 | 178.47 | 74.00 | 1.08 | 156.6 s | 22.2 s | 8m 39s |
 | W4A8 ConvRot | [Rain courtyard duel](examples/media/duel-workflow.json) | 256.09 | 176.00 | 79.00 | 1.09 | 144.4 s | 23.8 s | 8m 53s |
-| INT8 ConvRot | [480p timing log](tests/results/int8-480p-streaming.json) | 452.47 | 180.00 | 76.00 | 196.47 | 421.1 s | 134.7 s | 42m 12s |
+| INT8 ConvRot | [480p timing log](tests/results/int8-480p-streaming.json) | 452.48 | 180.00 | 76.00 | 196.48 | 421.1 s | 134.7 s | 42m 12s |
 
 “Outside both” subtracts the two measured caches from the total shard size. It includes adapters, small tensors and file headers. The OS may keep some of these pages in memory, so the difference is an estimate of potential traffic. The process read counters above show actual storage activity. Different prompts, host storage and cache budgets affect the timings. Leave room for activations, the OS, ComfyUI and transfer buffers when sizing a cache.
-
 
 The INT8 run spent **41m 30s denoising**. The first step took just over seven minutes. The final four averaged **116.6 seconds** as storage throughput improved. This run used an external file reader to prefetch upcoming shards, so the ComfyUI process alone accounts for only part of its storage traffic. These numbers describe the tested host and wrapper revision, including its initial cache fill.
