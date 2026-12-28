@@ -503,6 +503,24 @@
       "mode": "t2v",
       "seed": 12647,
       "base": "examples/media/neonrush"
+    },
+    {
+      "id": "crossfire",
+      "title": "Crossfire",
+      "format": "int8",
+      "gpu": "pro6000",
+      "width": 1280,
+      "height": 720,
+      "fps": 12.5,
+      "frames": 125,
+      "steps": 16,
+      "elapsed": 3094.603,
+      "denoise": 3046,
+      "resumed": false,
+      "qwen": "BF16",
+      "mode": "t2v",
+      "seed": 384170,
+      "base": "examples/media/crossfire"
     }
   ]
 }
