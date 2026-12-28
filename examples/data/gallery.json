@@ -629,6 +629,24 @@
       "mode": "t2v",
       "seed": 42196,
       "base": "examples/media/inferno"
+    },
+    {
+      "id": "jetstream",
+      "title": "Jetstream",
+      "format": "int8",
+      "gpu": "pro6000",
+      "width": 1280,
+      "height": 720,
+      "fps": 12.5,
+      "frames": 65,
+      "steps": 16,
+      "elapsed": 2298.411,
+      "denoise": 2251.5,
+      "resumed": false,
+      "qwen": "BF16",
+      "mode": "t2v",
+      "seed": 30984,
+      "base": "examples/media/jetstream"
     }
   ]
 }
