@@ -449,6 +449,24 @@
       "mode": "t2v",
       "seed": 92135,
       "base": "examples/media/freight"
+    },
+    {
+      "id": "catamaran",
+      "title": "Catamaran",
+      "format": "int8",
+      "gpu": "pro6000",
+      "width": 1280,
+      "height": 720,
+      "fps": 12.5,
+      "frames": 125,
+      "steps": 16,
+      "elapsed": 2840.242,
+      "denoise": 2792.9,
+      "resumed": false,
+      "qwen": "BF16",
+      "mode": "t2v",
+      "seed": 10827,
+      "base": "examples/media/catamaran"
     }
   ]
 }
