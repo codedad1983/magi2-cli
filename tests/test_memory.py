@@ -48,17 +48,25 @@ class PlanningTests(unittest.TestCase):
         from backend.weights import readahead_workers
         from unittest.mock import Mock
         with (patch("os.sched_getaffinity", create=True, return_value=set(range(24))) as cpus,
+              patch("backend.weights._cgroup_cpu_quota", return_value=None) as quota,
               patch("backend.weights._readahead_capacity", return_value=200 * _GIB) as ram,
               patch("backend.weights._cuda_headroom", return_value=24 * _GIB) as gpu):
-            self.assertEqual(readahead_workers("cuda", None), 2)
+            # Consumer 24 GiB GPU with roomy multi-core host uses 6 readers (not 8).
+            self.assertEqual(readahead_workers("cuda", None), 6)
             gpu.return_value = 90 * _GIB
             self.assertEqual(readahead_workers("cuda", None), 8)
             ram.return_value = 32 * _GIB
+            self.assertEqual(readahead_workers("cuda", None), 4)
+            ram.return_value = 16 * _GIB
             self.assertEqual(readahead_workers("cuda", None), 2)
+            ram.return_value = 32 * _GIB
             gpu.return_value = 15 * _GIB
             cache = Mock()
             cache.used_gib.return_value = (180, 76)
             self.assertEqual(readahead_workers("cuda", cache), 8)
+            # Cgroup CPU quota caps reader count even when host affinity lists 24 CPUs.
+            quota.return_value = 6
+            self.assertEqual(readahead_workers("cuda", cache), 4)
             cpus.return_value = {0, 1}
             self.assertEqual(readahead_workers("cuda", cache), 1)
 

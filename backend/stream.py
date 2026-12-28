@@ -76,7 +76,7 @@ class Projector(torch.nn.Module):
         return out
 
 
-def _load(handle, module, prefix, device, cache=None):
+def _load(handle, module, prefix, device, cache=None, *, source=None):
     """Install small tensors directly. Large projections retain just their file views."""
     for name, old in list(module.named_modules()):
         if not isinstance(old, m.GroupedLinear) or old.weight.dtype != torch.bfloat16:
@@ -91,7 +91,7 @@ def _load(handle, module, prefix, device, cache=None):
         parent, _, attr = name.rpartition(".")
         obj = module.get_submodule(parent)
         if attr in ("W_gate_up", "W_down"):
-            setattr(obj, "source_" + attr, Matrix(handle, prefix + name, param.shape, cache))
+            setattr(obj, "source_" + attr, Matrix(handle, prefix + name, param.shape, cache, source=source))
             delattr(obj, attr)
             continue
         v = handle.get_tensor(prefix + name)
@@ -247,52 +247,12 @@ def _run_expert_batch(head, tokens, weights, begin, end, lengths, gs, ds, gate, 
         del wd
 
 
-def _heads(moe, options, interrupt, reader, src, out, routing, bias, *, limit=None):
-    """Low-VRAM one-head-at-a-time streaming path (exact default for non-INT8 and tight VRAM caps)."""
+def _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, *, limit):
+    """Upfront all-head routing, in-place rotation, and continuous cross-head BankReader pipelining."""
     rows, H, d = src.shape
     E, batch = moe.num_experts, options.experts_per_batch
     gate, down = reader.gate, reader.down
-    if limit is None:
-        limit = max(2048, options.token_chunk * 8)
-    for h in range(H):
-        interrupt()
-        head = src[:, h]
-        scores = torch.sigmoid(F.linear(head.float(), routing[h]))
-        ids = (scores + bias[h]).topk(moe.top_k, dim=-1).indices
-        weights = F.normalize(scores.gather(1, ids), p=1, dim=-1, eps=1e-12) * moe.route_scale
-        flat = ids.flatten()
-        order = flat.argsort(stable=True)
-        counts = torch.bincount(flat, minlength=E).tolist()
-        tokens, weights = order // moe.top_k, weights.flatten()[order]
-        del scores, flat, ids, order
-        if gate.rotated:
-            head = rotate(head)
-        acc = torch.zeros(rows, d, device=src.device, dtype=torch.float32)
-        spans = [(h*E+i, h*E+min(E, i+batch)) for i in range(0, E, batch) if any(counts[i:i+batch])]
-        begin = 0
-        # A small queue of CUDA events prevents an unbounded backlog of GPU staging buffers.
-        events = []
-        for (lo, hi), (gs, ds) in zip(spans, reader.batches(spans)):
-            lengths = counts[lo-h*E:hi-h*E]
-            end = begin + sum(lengths)
-            if len(events) >= 2:
-                events.pop(0).synchronize()
-            _run_expert_batch(head, tokens, weights, begin, end, lengths, gs, ds, gate, down,
-                              options, limit, acc)
-            if reader.pool is not None:
-                events.append(torch.cuda.current_stream(src.device).record_event())
-            del gs, ds
-            begin = end
-        out[:, h].copy_(acc)
-        del acc, head
-    return out.flatten(1)
-
-
-def _heads_int8_high_vram(moe, options, interrupt, reader, src, out, routing, bias):
-    """High-VRAM INT8 path: upfront all-head routing, in-place rotation, and cross-head pipelining."""
-    rows, H, d = src.shape
-    E, batch = moe.num_experts, options.experts_per_batch
-    gate, down = reader.gate, reader.down
+    sort_dtype = torch.int16 if E <= 32767 else torch.int32
     tokens_by_head, weights_by_head, count_rows = [], [], []
     for h in range(H):
         interrupt()
@@ -300,7 +260,7 @@ def _heads_int8_high_vram(moe, options, interrupt, reader, src, out, routing, bi
         ids = (scores + bias[h]).topk(moe.top_k, dim=-1).indices
         w = F.normalize(scores.gather(1, ids), p=1, dim=-1, eps=1e-12) * moe.route_scale
         flat = ids.flatten()
-        order = flat.argsort(stable=True)
+        order = flat.to(sort_dtype).argsort(stable=True)
         count_rows.append(torch.bincount(flat, minlength=E))
         tokens_by_head.append((order // moe.top_k).to(torch.int32))
         weights_by_head.append(w.flatten()[order])
@@ -327,9 +287,6 @@ def _heads_int8_high_vram(moe, options, interrupt, reader, src, out, routing, bi
                 had_any = True
         if not had_any:
             out[:, h].zero_()
-
-    triton_swiglu = can_use_triton_swiglu(src.device, src.dtype)
-    limit = min(16384, max(2048, options.token_chunk * (32 if triton_swiglu else 8)))
 
     raw_spans = [(lo, hi) for _, lo, hi, _, _, _ in schedule]
     cur_h = -1
@@ -358,6 +315,61 @@ def _heads_int8_high_vram(moe, options, interrupt, reader, src, out, routing, bi
         out[:, cur_h].copy_(acc)
         del acc
     return out.flatten(1)
+
+
+def _heads(moe, options, interrupt, reader, src, out, routing, bias, *, limit=None):
+    """Low-VRAM one-head-at-a-time streaming path; pipelines across heads when VRAM headroom allows."""
+    rows, H, d = src.shape
+    E, batch = moe.num_experts, options.experts_per_batch
+    gate, down = reader.gate, reader.down
+    if (src.is_cuda and reader.pool is not None and H > 1
+            and _cuda_headroom(src.device) >= max(4 * _GIB, rows * 64 * 1024 + 2 * _GIB)):
+        triton_swiglu = can_use_triton_swiglu(src.device, src.dtype)
+        eff_limit = (limit if limit is not None
+                     else min(16384, max(2048, options.token_chunk * (32 if triton_swiglu else 8))))
+        return _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, limit=eff_limit)
+    if limit is None:
+        limit = max(2048, options.token_chunk * 8)
+    sort_dtype = torch.int16 if E <= 32767 else torch.int32
+    for h in range(H):
+        interrupt()
+        head = src[:, h]
+        scores = torch.sigmoid(F.linear(head.float(), routing[h]))
+        ids = (scores + bias[h]).topk(moe.top_k, dim=-1).indices
+        weights = F.normalize(scores.gather(1, ids), p=1, dim=-1, eps=1e-12) * moe.route_scale
+        flat = ids.flatten()
+        order = flat.to(sort_dtype).argsort(stable=True)
+        counts = torch.bincount(flat, minlength=E).tolist()
+        tokens, weights = order // moe.top_k, weights.flatten()[order]
+        del scores, flat, ids, order
+        if gate.rotated:
+            head = rotate(head)
+        acc = torch.zeros(rows, d, device=src.device, dtype=torch.float32)
+        spans = [(h*E+i, h*E+min(E, i+batch)) for i in range(0, E, batch) if any(counts[i:i+batch])]
+        begin = 0
+        # A small queue of CUDA events prevents an unbounded backlog of GPU staging buffers.
+        events = []
+        for (lo, hi), (gs, ds) in zip(spans, reader.batches(spans)):
+            lengths = counts[lo-h*E:hi-h*E]
+            end = begin + sum(lengths)
+            if len(events) >= 2:
+                events.pop(0).synchronize()
+            _run_expert_batch(head, tokens, weights, begin, end, lengths, gs, ds, gate, down,
+                              options, limit, acc)
+            if reader.pool is not None:
+                events.append(torch.cuda.current_stream(src.device).record_event())
+            del gs, ds
+            begin = end
+        out[:, h].copy_(acc)
+        del acc, head
+    return out.flatten(1)
+
+
+def _heads_int8_high_vram(moe, options, interrupt, reader, src, out, routing, bias):
+    """High-VRAM INT8 path: upfront all-head routing, in-place rotation, and cross-head pipelining."""
+    triton_swiglu = can_use_triton_swiglu(src.device, src.dtype)
+    limit = min(16384, max(2048, options.token_chunk * (32 if triton_swiglu else 8)))
+    return _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, limit=limit)
 
 
 def _mlp(module, x, ctx, options, interrupt, staging=None):
@@ -444,7 +456,7 @@ def run_layer(path, i, hidden, rope, ctx, cfg, options=Swap(), interrupt=lambda:
     with safe_open(path, framework="pt", device="cpu") as f:
         with torch.device("meta"):
             layer = m.TransformerLayer(cfg, i)
-        _load(f, layer, f"block.layers.{i}.", hidden.device, cache)
+        _load(f, layer, f"block.layers.{i}.", hidden.device, cache, source=path)
         s = hidden.view(len(hidden), layer.n, -1)
         for is_attn, branch in ((True, layer.mhc_attn), (False, layer.mhc_mlp)):
             interrupt()
@@ -493,6 +505,8 @@ class StreamingTransformer:
             evict_uncached = bool(warm_enabled and total_bytes
                                   and total_bytes > max(0, _readahead_capacity() - _EVICT_RESERVE_BYTES))
             with ShardWarmer(warm_enabled and bool(total_bytes), workers=workers) as warmer:
+                if step_ranges and step_ranges[0]:
+                    warmer.schedule(layer_files[0], step_ranges[0], current_bytes=0)
                 for i, file in enumerate(layer_files):
                     if i + 1 < len(layer_files) and step_ranges[i + 1]:
                         warmer.schedule(layer_files[i + 1], step_ranges[i + 1], current_bytes=step_bytes[i])

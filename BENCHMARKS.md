@@ -142,7 +142,24 @@ In a [six-layer storage test](tests/results/int8-read-ahead.json), the wrapper r
 | 2 | 74.55 GiB | 60.70 s | 5.27 GiB |
 | 8 | 74.55 GiB | 50.68 s | 5.27 GiB |
 
-These timings cover six uncached layers on one RTX PRO 6000 host. A full render also spends time on cached layers, prompt encoding and decoding. The wrapper selects one or two background readers on smaller Linux hosts. Eight readers require at least 16 available CPU cores, 48 GiB of GPU memory and 128 GiB of system memory available to the planner, including reusable packed caches.
+These timings cover six uncached layers on one RTX PRO 6000 host. A full render also spends time on cached layers, prompt encoding and decoding. On multi-core Linux hosts the wrapper scales background readers by effective cgroup/affinity CPU count and available memory (up to 4 readers with ≥4 cores and ≥20 GiB, 6 readers with ≥8 cores and ≥40 GiB, and 8 readers on roomy server hosts with ≥16 cores, ≥48 GiB GPU memory and ≥128 GiB system memory).
+
+### Direct pread staging, cross-head pipelining and multi-reader scaling on RTX 4090
+
+[Raw 40-layer Step 1–2 measurements](tests/results/nvfp4-rtx4090-steps-ab.json) · [Benchmark script](tests/bench_4090.py)
+
+Measured on one **RTX 4090 24 GB** (AMD EPYC 7452 host with a 10.2-vCPU cgroup quota, 93 GiB available RAM, PCIe Gen4 x16, PyTorch 2.4.1+cu124, Triton 3.0.0) using the real public **MAGI-2-NVFP4** checkpoint (272.25 GB) and 480p 5 s synthetic prompt features (`27,286`–`27,391` tokens), comparing commit `0a2481d` against the updated staging, cgroup-aware reader scaling, async page eviction and cross-head pipelining path:
+
+| Workload (MAGI-2-NVFP4, 480p) | Settings | `0a2481d` | Updated | Speedup | Peak reserved VRAM |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 40 layers, Step 1 (cold `/workspace`, 271.7 GB) | 16 exp / 512, 24 GiB RAM, 8 GiB VRAM | 578.95 s (0.47 GB/s) | **209.22 s** (1.30 GB/s) | **2.77×** | 11.57 → 11.56 GiB |
+| 40 layers, Step 2 (warm cache, 237.3 GB) | 16 exp / 512, 24 GiB RAM, 8 GiB VRAM | 518.82 s (0.46 GB/s) | **179.84 s** (1.32 GB/s) | **2.88×** | 12.04 → 12.03 GiB |
+| 2 real MoE layers on local NVMe (`/tmp`, 14.94 GB cold) | 16 exp / 512, no cache | 10.95 s (1.36 GB/s) | **4.03 s** (3.71 GB/s) | **2.72×** | 4.13 → 4.46 GiB |
+| 2 real MoE layers on local NVMe (`/tmp`, 14.94 GB cold) | 32 exp / 1024, no cache | 10.95 s (1.36 GB/s) | **3.57 s** (4.19 GB/s) | **3.07×** | 4.13 → 4.63 GiB |
+| 2 real MoE layers in page cache (14.94 GB warm) | 16 exp / 512, no cache | 7.82 s (1.91 GB/s) | **2.71 s** (5.50 GB/s) | **2.88×** | — |
+| 2 real MoE layers in page cache (14.94 GB warm) | 32 exp / 1024, no cache | 7.82 s (1.91 GB/s) | **2.32 s** (6.43 GB/s) | **3.37×** | — |
+
+The two-step 40-layer pass produced finite outputs matching `0a2481d` with **0.9999997** video cosine (`rel_l2 = 0.00072`) and **0.9999995** audio cosine (`rel_l2 = 0.00101`). With deterministic algorithms enabled on real NVFP4 layer 4, output tensors matched **bit-for-bit** (`bitwise_equal = True`, `rel_l2 = 0.0`). On the `/workspace` network volume, Step 1 + 15 × Step 2 projects **139.35 min → 48.45 min** (90.91 min saved); on local 6.8 GB/s NVMe, steady-state uncached MoE layer latency dropped from **4.78 s → 1.57 s** (`Swap(16, 512)`) and **1.45 s** (`Swap(32, 1024)`), projecting roughly **~52–56 s/step (~14–15 min for 16 steps)** vs **77.5 s/step (~21 min)** on the earlier local-NVMe RTX 4090 benchmark.
 
 **Repeatability.** With deterministic PyTorch operations enabled, every layer returned bit-for-bit identical values for synchronous transfers, pinned staging alone and pinned staging with eight file readers. With ordinary CUDA settings, even two passes with the same code and no file readers diverged by 0.130 relative L2 distance over six layers. A fixed seed alone does not guarantee identical frames across runs.
 

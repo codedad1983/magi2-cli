@@ -46,12 +46,12 @@ def _make_moe_shard(path, *, experts=16, dim=256, fmt="nvfp4"):
         tensors["block.layers.4.mlp.moe_mlp.W_gate_up.weight"] = torch.randint(
             0, 255, (experts, dim * 2, dim // 2), dtype=torch.uint8)
         tensors["block.layers.4.mlp.moe_mlp.W_gate_up.weight_scale"] = torch.ones(
-            (experts, dim * 2, dim // 16), dtype=torch.float8_e4m3fn)
+            (experts, dim * 2, dim // 16)).to(torch.float8_e4m3fn)
         tensors["block.layers.4.mlp.moe_mlp.W_gate_up.weight_scale_2"] = torch.ones(experts)
         tensors["block.layers.4.mlp.moe_mlp.W_down.weight"] = torch.randint(
             0, 255, (experts, dim, dim // 2), dtype=torch.uint8)
         tensors["block.layers.4.mlp.moe_mlp.W_down.weight_scale"] = torch.ones(
-            (experts, dim, dim // 16), dtype=torch.float8_e4m3fn)
+            (experts, dim, dim // 16)).to(torch.float8_e4m3fn)
         tensors["block.layers.4.mlp.moe_mlp.W_down.weight_scale_2"] = torch.ones(experts)
     elif fmt == "int8_tensorwise":
         tensors["block.layers.4.mlp.moe_mlp.W_gate_up.weight"] = torch.randint(
@@ -302,7 +302,7 @@ class CoalescedStagingAndBankReaderTest(unittest.TestCase):
     def test_pinned_staging_coalesces_multiple_tensors_into_single_transfer(self):
         stage = PinnedStaging()
         g_w = torch.randint(-127, 128, (4, 32, 64), dtype=torch.int8)
-        g_s = torch.ones((4, 32, 4), dtype=torch.float8_e4m3fn)
+        g_s = torch.ones((4, 32, 4)).to(torch.float8_e4m3fn)
         g_s2 = torch.tensor([1.0, 2.0, 3.0, 4.0], dtype=torch.float32)
         d_w = torch.randint(0, 255, (4, 16, 64), dtype=torch.uint8)
         d_s = torch.randn((4, 16), dtype=torch.bfloat16)

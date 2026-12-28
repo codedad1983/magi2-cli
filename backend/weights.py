@@ -1,8 +1,11 @@
 """Read contiguous tiles of one MAGI-2 safetensors shard at a time."""
 from __future__ import annotations
 
+import ctypes
+import errno
 import json
 import logging
+import math
 import os
 import struct
 import sys
@@ -72,19 +75,101 @@ def supports_readahead():
     return sys.platform.startswith("linux") and hasattr(os, "posix_fadvise")
 
 
-def readahead_workers(device, cache):
-    """Use additional sequential read streams only on roomy multi-core hosts."""
+def _load_libc_io():
+    """Return (pread_fn, memcpy_fn) for GIL-releasing host staging without OpenMP contention."""
+    if ctypes.sizeof(ctypes.c_void_p) != 8:
+        return None, None
+    try:
+        if sys.platform == "win32":
+            mc = ctypes.cdll.msvcrt.memcpy
+            mc.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
+            mc.restype = ctypes.c_void_p
+            return None, mc
+        libc = ctypes.CDLL(None, use_errno=True)
+        mc = getattr(libc, "memcpy", None)
+        if mc is not None:
+            mc.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
+            mc.restype = ctypes.c_void_p
+        pr = getattr(libc, "pread", None)
+        if pr is not None:
+            pr.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int64]
+            pr.restype = ctypes.c_ssize_t
+        return pr, mc
+    except OSError:
+        return None, None
+
+
+_LIBC_PREAD, _LIBC_MEMCPY = _load_libc_io()
+_PARALLEL_COPY_MIN_BYTES = 2 * 1024**2
+
+
+def _cgroup_cpu_quota(root=Path("/sys/fs/cgroup")):
+    """Return effective CPU ceiling from Linux cgroup v2/v1 quota, or None if uncapped."""
+    if not root.is_dir():
+        return None
+    try:
+        v2 = root / "cpu.max"
+        if v2.is_file():
+            parts = v2.read_text().split()
+            if len(parts) >= 2 and parts[0] != "max":
+                quota, period = int(parts[0]), int(parts[1])
+                if quota > 0 and period > 0:
+                    return max(1, math.ceil(quota / period))
+            return None
+        q_file = root / "cpu" / "cpu.cfs_quota_us"
+        p_file = root / "cpu" / "cpu.cfs_period_us"
+        if q_file.is_file() and p_file.is_file():
+            quota = int(q_file.read_text().strip())
+            period = int(p_file.read_text().strip())
+            if quota > 0 and period > 0:
+                return max(1, math.ceil(quota / period))
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _effective_cpu_count():
+    """Return usable CPU count respecting both affinity masks and Linux cgroup CPU quotas."""
     try:
         cores = len(os.sched_getaffinity(0))
     except (AttributeError, OSError):
         cores = os.cpu_count() or 1
+    quota = _cgroup_cpu_quota()
+    if quota is not None:
+        cores = min(cores, quota)
+    return max(1, int(cores))
+
+
+def _staging_copy_workers():
+    """Bound host-to-pinned copy threads to avoid OpenMP/cgroup CFS throttling."""
+    return max(1, min(6, _effective_cpu_count() // 2 or 1))
+
+
+def _pread_exact(fd, dst_ptr, nbytes, offset):
+    done = 0
+    while done < nbytes:
+        r = _LIBC_PREAD(fd, dst_ptr + done, nbytes - done, offset + done)
+        if r > 0:
+            done += r
+        elif r < 0 and ctypes.get_errno() == errno.EINTR:
+            continue
+        else:
+            raise OSError(ctypes.get_errno() or errno.EIO, "Short or failed pread")
+
+
+def readahead_workers(device, cache):
+    """Choose sequential read streams from effective CPU cores and available memory."""
+    cores = _effective_cpu_count()
     if cores < 4:
         return 1
-    if cores >= 16:
-        ram, vram = cache.used_gib() if cache else (0, 0)
-        if (_cuda_headroom(device) / _GIB + vram >= 48
-                and _readahead_capacity() / _GIB + ram >= 128):
-            return 8
+    ram, vram = cache.used_gib() if cache else (0, 0)
+    total_ram = _readahead_capacity() / _GIB + ram
+    if cores >= 16 and _cuda_headroom(device) / _GIB + vram >= 48 and total_ram >= 128:
+        return 8
+    if cores >= 8 and total_ram >= 40:
+        return 6
+    if cores >= 4 and total_ram >= 20:
+        return 4
     return 2
 
 
@@ -262,15 +347,64 @@ class HostCache:
             self.remaining = 0
             self.frozen = self.vram_remaining < _MIN_CACHE_BYTES
             return value
-        self.tensors[key] = value.clone()
+        if isinstance(value, torch.Tensor) and value.device.type == "cpu" and value.is_contiguous() and _LIBC_MEMCPY is not None and value.nbytes >= _PARALLEL_COPY_MIN_BYTES:
+            dst = torch.empty_like(value)
+            nw = _staging_copy_workers()
+            if nw > 1:
+                nb = value.nbytes
+                ch = ((nb + nw - 1) // nw + 4095) & ~4095
+                src_ptr, dst_ptr = value.data_ptr(), dst.data_ptr()
+                with ThreadPoolExecutor(max_workers=nw, thread_name_prefix="magi-cache") as pool:
+                    futs = []
+                    o = 0
+                    while o < nb:
+                        sz = min(ch, nb - o)
+                        futs.append(pool.submit(_LIBC_MEMCPY, dst_ptr + o, src_ptr + o, sz))
+                        o += sz
+                    for fut in futs:
+                        fut.result()
+            else:
+                _LIBC_MEMCPY(dst.data_ptr(), value.data_ptr(), value.nbytes)
+            self.tensors[key] = dst
+        else:
+            self.tensors[key] = value.clone()
         self.remaining -= value.nbytes
         self.ram_used += value.nbytes
         return self.tensors[key]
 
 
+@lru_cache(maxsize=64)
+def _tensor_offsets(path_str, size, mtime_ns):
+    """Cached safetensors key -> (abs_start, abs_end) map for direct pread staging."""
+    try:
+        with open(path_str, "rb") as f:
+            raw_len = f.read(8)
+            if len(raw_len) < 8:
+                return None
+            header_len, = struct.unpack("<Q", raw_len)
+            if header_len > min(size - 8, 100_000_000):
+                return None
+            header = json.loads(f.read(header_len).decode("utf-8"))
+    except (OSError, ValueError, struct.error):
+        return None
+    if not isinstance(header, dict):
+        return None
+    base = 8 + header_len
+    out = {}
+    for k, info in header.items():
+        if k == "__metadata__" or not isinstance(info, dict):
+            continue
+        offs = info.get("data_offsets")
+        if offs and len(offs) == 2:
+            a, b = base + int(offs[0]), base + int(offs[1])
+            if 0 <= a <= b <= size:
+                out[k] = (a, b)
+    return out
+
+
 class Matrix:
     """Readers refer to a live CPU memory map. Slices select rows or whole experts."""
-    def __init__(self, handle, key, shape, cache=None):
+    def __init__(self, handle, key, shape, cache=None, *, source=None):
         self.shape = tuple(shape)
         self.bank = len(shape) == 3
         prefix = key if self.bank else key.removesuffix(".weight")
@@ -292,6 +426,48 @@ class Matrix:
         if tuple(self.parts[0].shape) != expected:
             raise ValueError(f"Incorrect shape in {key}: expected {expected}")
         self.rotated = self.fmt in ("convrot_w4a4", "int8_tensorwise", "asym_w4a8_int8")
+        self._file_parts = None
+        if source is not None and self.bank and _LIBC_PREAD is not None:
+            path = Path(source)
+            try:
+                st = path.stat()
+                offsets = _tensor_offsets(str(path), st.st_size, st.st_mtime_ns)
+            except OSError:
+                offsets = None
+            if offsets:
+                cached = cache.tensors if cache is not None else ()
+                specs = []
+                any_file = False
+                for i, (name, t) in enumerate(zip(names, self.parts)):
+                    shared = self.fmt == "asym_w4a8_int8" and i == 3
+                    if (name not in cached and isinstance(t, torch.Tensor)
+                            and t.device.type == "cpu" and t.is_contiguous() and t.nbytes
+                            and name in offsets):
+                        a, b = offsets[name]
+                        if b - a == t.nbytes and (shared or (t.shape[0] > 0 and t.nbytes % t.shape[0] == 0)):
+                            row_bytes = 0 if shared else t.nbytes // t.shape[0]
+                            specs.append((str(path), a, row_bytes, shared))
+                            any_file = True
+                            continue
+                    specs.append(None)
+                if any_file:
+                    self._file_parts = tuple(specs)
+
+    def read_file_specs(self, begin, end):
+        """Return per-part (path_str, abs_offset, nbytes) for uncached file-backed slices, or None."""
+        if self._file_parts is None:
+            return None
+        out = []
+        for spec, t in zip(self._file_parts, self.parts):
+            if spec is None:
+                out.append(None)
+            else:
+                path_str, base_off, row_bytes, shared = spec
+                if shared:
+                    out.append((path_str, base_off, t.nbytes))
+                else:
+                    out.append((path_str, base_off + begin * row_bytes, (end - begin) * row_bytes))
+        return out
 
     def read(self, begin, end, pin=False):
         result = []
@@ -611,6 +787,7 @@ class ShardWarmer:
         self.min_bytes = int(min_bytes)
         self._available_fn = available_fn
         self._pool = None
+        self._evict_pool = None
         self._lock = threading.Lock()
         self._local = threading.local()
         self._closed = False
@@ -621,6 +798,7 @@ class ShardWarmer:
     def __enter__(self):
         if self.enabled:
             self._pool = ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix="magi-warm")
+            self._evict_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="magi-evict")
         return self
 
     def __exit__(self, *exc):
@@ -634,6 +812,9 @@ class ShardWarmer:
         if self._pool is not None:
             self._pool.shutdown(wait=True, cancel_futures=True)
             self._pool = None
+        if self._evict_pool is not None:
+            self._evict_pool.shutdown(wait=True, cancel_futures=False)
+            self._evict_pool = None
         with self._lock:
             self._active = None
         self._local = threading.local()
@@ -789,6 +970,16 @@ class ShardWarmer:
             for fut in to_wait:
                 fut.result()
         if evict:
+            with self._lock:
+                needs_sync = (
+                    held
+                    or self._evict_pool is None
+                    or self._closed
+                    or (self._deferred is not None and self._deferred[0] != path)
+                )
+            if not needs_sync:
+                self._evict_pool.submit(evict_file, path)
+                return
             evict_file(path)
             with self._lock:
                 if self._closed:
@@ -810,7 +1001,9 @@ class PinnedStaging:
     """Two-slot reusable pinned host slab for BankReader H2D copies.
 
     Avoids per-span cudaHostAlloc/free churn while keeping pinned RAM bounded
-    to two expert batches across the entire sampling run.
+    to two expert batches across the entire sampling run. Uses bounded C
+    pread/memcpy workers to bypass Linux mmap page-fault/munmap overhead and
+    avoid PyTorch OpenMP thread oversubscription inside CPU-quota containers.
     """
     def __init__(self):
         self._slabs = [None, None]
@@ -818,11 +1011,20 @@ class PinnedStaging:
         self._next = 0
         self._pageable = False
         self._pool = None
+        self._copy_pool = None
+        self._copy_workers = _staging_copy_workers()
 
     def _get_pool(self):
         if self._pool is None:
             self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="magi-read")
         return self._pool
+
+    def _get_copy_pool(self):
+        if self._copy_workers > 1 and self._copy_pool is None:
+            self._copy_pool = ThreadPoolExecutor(
+                max_workers=self._copy_workers, thread_name_prefix="magi-copy"
+            )
+        return self._copy_pool
 
     def _clear_buffers(self):
         for ev in self._events:
@@ -831,7 +1033,7 @@ class PinnedStaging:
         self._slabs = [None, None]
         self._events = [None, None]
 
-    def stage_to(self, groups, device, stream):
+    def stage_to(self, groups, device, stream, *, file_specs=None, fds=None):
         slot = self._next & 1
         self._next += 1
         prev = self._events[slot]
@@ -857,20 +1059,71 @@ class PinnedStaging:
             with torch.cuda.device(device), torch.cuda.stream(stream):
                 out = tuple([t.to(device, non_blocking=False) for t in group] for group in groups)
                 return out, stream.record_event()
+        slab_ptr = slab.data_ptr() if slab is not None else 0
+        copy_pool = self._get_copy_pool() if (_LIBC_PREAD is not None or _LIBC_MEMCPY is not None) else None
+        nw = self._copy_workers
         offset = 0
         plan = []
-        for group in groups:
+        futs = []
+        fallback_copies = []
+        for gi, group in enumerate(groups):
+            gspecs = file_specs[gi] if (file_specs is not None and file_specs[gi] is not None) else None
             gplan = []
-            for t in group:
+            for ti, t in enumerate(group):
                 if t.device.type == "cpu" and t.nbytes:
                     offset = (offset + 255) & ~255
-                    dst = slab[offset:offset + t.nbytes].view(t.dtype).view(t.shape)
-                    dst.copy_(t)
-                    gplan.append((True, offset, t.nbytes, t.dtype, t.shape, None))
-                    offset += t.nbytes
+                    nb = t.nbytes
+                    spec = gspecs[ti] if gspecs is not None else None
+                    fd = fds.get(spec[0]) if (spec is not None and fds is not None) else None
+                    if fd is not None and _LIBC_PREAD is not None and spec[2] == nb:
+                        file_off = spec[1]
+                        if copy_pool is not None and nb >= _PARALLEL_COPY_MIN_BYTES:
+                            ch = ((nb + nw - 1) // nw + 4095) & ~4095
+                            o = 0
+                            while o < nb:
+                                sz = min(ch, nb - o)
+                                futs.append((
+                                    copy_pool.submit(_pread_exact, fd, slab_ptr + offset + o, sz, file_off + o),
+                                    offset, t,
+                                ))
+                                o += sz
+                        else:
+                            try:
+                                _pread_exact(fd, slab_ptr + offset, nb, file_off)
+                            except OSError:
+                                fallback_copies.append((offset, t))
+                    elif _LIBC_MEMCPY is not None and t.is_contiguous():
+                        src_ptr = t.data_ptr()
+                        if copy_pool is not None and nb >= _PARALLEL_COPY_MIN_BYTES:
+                            ch = ((nb + nw - 1) // nw + 4095) & ~4095
+                            o = 0
+                            while o < nb:
+                                sz = min(ch, nb - o)
+                                futs.append((
+                                    copy_pool.submit(_LIBC_MEMCPY, slab_ptr + offset + o, src_ptr + o, sz),
+                                    offset, t,
+                                ))
+                                o += sz
+                        else:
+                            _LIBC_MEMCPY(slab_ptr + offset, src_ptr, nb)
+                    else:
+                        fallback_copies.append((offset, t))
+                    gplan.append((True, offset, nb, t.dtype, t.shape, None))
+                    offset += nb
                 else:
                     gplan.append((False, 0, 0, None, None, t))
             plan.append(gplan)
+        if futs:
+            failed_offsets = set()
+            for fut, off, t in futs:
+                try:
+                    fut.result()
+                except OSError:
+                    if off not in failed_offsets:
+                        failed_offsets.add(off)
+                        fallback_copies.append((off, t))
+        for off, t in fallback_copies:
+            slab[off:off + t.nbytes].view(t.dtype).view(t.shape).copy_(t)
         with torch.cuda.device(device), torch.cuda.stream(stream):
             gpu_slab = slab[:offset].to(device, non_blocking=True) if offset else None
             out = tuple(
@@ -889,6 +1142,9 @@ class PinnedStaging:
         if self._pool is not None:
             self._pool.shutdown(wait=True, cancel_futures=True)
             self._pool = None
+        if self._copy_pool is not None:
+            self._copy_pool.shutdown(wait=True, cancel_futures=True)
+            self._copy_pool = None
         self._clear_buffers()
 
 
@@ -909,6 +1165,7 @@ class BankReader:
         self._owns_staging = False
         self.pool = None
         self._pending = None
+        self._fds = {}
 
     def __enter__(self):
         if self.stream is not None and not self._on_device:
@@ -916,6 +1173,14 @@ class BankReader:
                 self._staging = PinnedStaging()
                 self._owns_staging = True
             self.pool = self._staging._get_pool()
+            if _LIBC_PREAD is not None:
+                for bank in (self.gate, self.down):
+                    for spec in (getattr(bank, "_file_parts", None) or ()):
+                        if spec is not None and spec[0] not in self._fds:
+                            try:
+                                self._fds[spec[0]] = os.open(spec[0], os.O_RDONLY)
+                            except OSError:
+                                pass
         return self
 
     def _drain_pending(self):
@@ -930,6 +1195,12 @@ class BankReader:
     def __exit__(self, *exc):
         self._drain_pending()
         self.pool = None
+        for fd in self._fds.values():
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        self._fds.clear()
         if self._owns_staging and self._staging is not None:
             self._staging.clear()
             self._staging = None
@@ -944,6 +1215,10 @@ class BankReader:
     def _stage(self, span):
         a, b = span
         groups = (self.gate.read(a, b, False), self.down.read(a, b, False))
+        if self._fds:
+            file_specs = (self.gate.read_file_specs(a, b), self.down.read_file_specs(a, b))
+            return self._staging.stage_to(groups, self.device, self.stream,
+                                          file_specs=file_specs, fds=self._fds)
         return self._staging.stage_to(groups, self.device, self.stream)
 
     def batches(self, spans):
