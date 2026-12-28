@@ -113,6 +113,10 @@ The examples start at **640 × 352, 12.5 fps, 5 seconds and 16 steps**. This res
 
 ## What has been tested
 
+A [480p text-to-video memory test](tests/results/nvfp4-480p-memory.json) completed **one denoising step across all 40 layers** and exported video and stereo audio under a 5 GiB PyTorch allocator cap on a 96 GB RTX PRO 6000 Blackwell. It used NVFP4 at 848 × 480 with 65 frames, 8 experts per batch, 256 tokens per chunk, a 256 px decode tile, prefetch on and both caches off. The highest GPU process reading sampled every 50 ms was **4.51 GiB**. PyTorch reserved 3.78 GiB and allocated 2.65 GiB at peak. ComfyUI took 166 seconds including 145 seconds for the denoising step.
+
+These measurements cover a single step on a server GPU. A desktop, other workloads and the driver need additional memory. Full 16-step generation on a physical 6 GB card remains unverified.
+
 A [40-layer image-to-video run](tests/results/int4-i2v-smoke.json) used ComfyUI 0.50.0, PyTorch 2.11.0+cu130 and the INT4 ConvRot checkpoint on one RTX PRO 6000 Blackwell Server Edition. The run limited the PyTorch CUDA allocator to 8 GiB. It completed the first-frame encoder, Qwen, all transformer layers, both decoders and MP4 export in 199 seconds. The MP4 contains 65 frames at 640 × 352, 12.5 fps and 44.1 kHz stereo audio.
 
 This was a **one-step pipeline check**. It produced blurry frames, as expected at one step. The allocator reserved up to 6.62 GiB and sampled GPU process memory peaked at 7.36 GiB. A software cap on a 96 GB GPU does not establish performance or compatibility on a physical 8 GB card.
