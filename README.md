@@ -137,9 +137,14 @@ On Linux, look for `ComfyUI read` after each step in the console. The first numb
 
 ## What has been tested
 
-A [480p text-to-video memory test](tests/results/nvfp4-480p-memory.json) completed **one denoising step across all 40 layers** and exported video and stereo audio under a 5 GiB PyTorch allocator cap on a 96 GB RTX PRO 6000 Blackwell. It used NVFP4 at 848 × 480 with 65 frames, 8 experts per batch, 256 tokens per chunk, a 256 px decode tile, prefetch on and both caches off. The highest GPU process reading sampled every 50 ms was **4.51 GiB**. PyTorch reserved 3.78 GiB and allocated 2.65 GiB at peak. ComfyUI took 166 seconds including 145 seconds for the denoising step.
+The following **single-step memory tests** ran all 40 transformer layers and exported video and stereo sound through ComfyUI on one RTX PRO 6000 Blackwell 96 GB. The PyTorch allocator had a software limit. Both tests used NVFP4 at 12.5 fps, 65 frames, 8 experts per batch, 256 tokens per chunk, a 256 px decode tile, prefetch on and both caches off.
 
-These measurements cover a single step on a server GPU. A desktop, other workloads and the driver need additional memory. Full 16-step generation on a physical 6 GB card remains unverified.
+| T2V test | Allocator limit | Allocated peak | Reserved peak | Sampled GPU process peak | Denoising | ComfyUI total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [848 × 480](tests/results/nvfp4-480p-memory.json) | 5 GiB | 2.65 GiB | 3.78 GiB | **4.51 GiB** | 145 s | 166 s |
+| [1280 × 720](tests/results/nvfp4-720p-memory.json) | 8 GiB | 5.83 GiB | 6.92 GiB | **7.66 GiB** | 194 s | 224 s |
+
+Process memory was sampled every 50 ms. At 720p the observed peak left only 350 MiB below 8 GiB. Actual desktop and driver overhead can consume that margin. Start with 480p on an 8 GB card. Full 16-step generation on physical 6 GB and 8 GB cards remains unverified.
 
 A [40-layer image-to-video run](tests/results/int4-i2v-smoke.json) used ComfyUI 0.50.0, PyTorch 2.11.0+cu130 and the INT4 ConvRot checkpoint on one RTX PRO 6000 Blackwell Server Edition. The run limited the PyTorch CUDA allocator to 8 GiB. It completed the first-frame encoder, Qwen, all transformer layers, both decoders and MP4 export in 199 seconds. The MP4 contains 65 frames at 640 × 352, 12.5 fps and 44.1 kHz stereo audio.
 
