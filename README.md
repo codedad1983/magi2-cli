@@ -2,7 +2,7 @@
 
 Run [Sand AI’s full 482B MAGI-2](https://huggingface.co/sand-ai/MAGI-2) on one GPU with weights streamed from a local SSD. The nodes generate video and stereo audio together from a prompt or a first frame. The sampler reads packed experts directly, so you can keep the smaller checkpoint on disk.
 
-**Experimental release.** All four checkpoints are complete. All 164 shard checksums have been checked against Hugging Face. Each format has passed a real mixture-of-experts layer test in this wrapper. Full 16-step ComfyUI results for NVFP4 and W4A8 are below.
+**Experimental release.** All four checkpoints are complete. All 164 shard checksums have been checked against Hugging Face. Each format has passed a real mixture-of-experts layer test in this wrapper. Full 16-step ComfyUI results for INT4, NVFP4 and W4A8 are below.
 
 [Text to video workflow](examples/t2v.json) · [Image to video workflow](examples/i2v.json) · [INT4 weights](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot)
 
@@ -10,9 +10,9 @@ Run [Sand AI’s full 482B MAGI-2](https://huggingface.co/sand-ai/MAGI-2) on one
 
 Each MP4 below includes stereo sound and its original ComfyUI workflow. Click a preview to open the full video with sound.
 
-| [![Train-roof chase](examples/media/skybridge.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/skybridge.mp4)<br>**Train-roof chase** · Text to video<br>NVFP4 · 848 × 480 · 8 min 47 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/skybridge.mp4) · [Workflow](examples/media/skybridge-workflow.json) · [API](examples/media/skybridge-api.json) | [![Forest rally](examples/media/rally.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/rally.mp4)<br>**Forest rally** · Text to video<br>W4A8 ConvRot · 848 × 480 · 8 min 48 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/rally.mp4) · [Workflow](examples/media/rally-workflow.json) · [API](examples/media/rally-api.json) |
+| [![Train-roof chase](examples/media/skybridge.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/skybridge.mp4)<br>**Train-roof chase** · Text to video<br>NVFP4 · 848 × 480 · 8 min 47 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/skybridge.mp4) · [Workflow](examples/media/skybridge-workflow.json) · [API](examples/media/skybridge-api.json) | [![Leviathan](examples/media/leviathan.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/leviathan.mp4)<br>**Leviathan** · Text to video<br>INT4 ConvRot · 848 × 480 · 11 min 57 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/leviathan.mp4) · [Workflow](examples/media/leviathan-workflow.json) · [API](examples/media/leviathan-api.json) |
 | :--- | :--- |
-| [![Canyon jump](examples/media/downhill.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/downhill.mp4)<br>**Canyon jump** · Text to video<br>NVFP4 · 848 × 480 · 8 min 39 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/downhill.mp4) · [Workflow](examples/media/downhill-workflow.json) · [API](examples/media/downhill-api.json) |  |
+| [![Forest rally](examples/media/rally.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/rally.mp4)<br>**Forest rally** · Text to video<br>W4A8 ConvRot · 848 × 480 · 8 min 48 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/rally.mp4) · [Workflow](examples/media/rally-workflow.json) · [API](examples/media/rally-api.json) | [![Canyon jump](examples/media/downhill.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/downhill.mp4)<br>**Canyon jump** · Text to video<br>NVFP4 · 848 × 480 · 8 min 39 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/downhill.mp4) · [Workflow](examples/media/downhill-workflow.json) · [API](examples/media/downhill-api.json) |
 
 <details>
 <summary>More examples of speech, movement, wildlife and sound</summary>
@@ -28,6 +28,7 @@ Each clip ran on one **RTX PRO 6000 Blackwell 96 GB** with a large system RAM ca
 | Clip | Transformer | Qwen3.5-27B | Pixels | Seed | ComfyUI total | Denoising |
 | --- | --- | --- | --- | ---: | ---: | ---: |
 | Train-roof chase | NVFP4 | BF16 | 848 × 480 | 3962 | 8 min 47 sec | 8 min 04 sec |
+| Leviathan | INT4 ConvRot | BF16 | 848 × 480 | 2310 | 11 min 57 sec | 10 min 12 sec |
 | Forest rally | W4A8 ConvRot | BF16 | 848 × 480 | 42 | 8 min 48 sec | 8 min 12 sec |
 | Canyon jump | NVFP4 | BF16 | 848 × 480 | 571 | 8 min 39 sec | 8 min 12 sec |
 | Aviator | NVFP4 | BF16 | 896 × 512 | 2026 | 9 min 07 sec | 8 min 27 sec |
