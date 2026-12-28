@@ -4,17 +4,18 @@ These are ComfyUI text-to-video executions on rented single-GPU machines. Both u
 
 | GPU | Transformer | ComfyUI total | Denoising | First step | Median of steps 2–16 | Sampled peak VRAM | Files |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| RTX 4090 | NVFP4 | **21m 13s** | 20m 48s | 85.7 s | 77.5 s | 12.41 GiB | [Avalanche MP4](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/benchmarks/rtx4090/avalanche.mp4) · [workflow](examples/benchmarks/rtx4090/avalanche-workflow.json) · [API](examples/benchmarks/rtx4090/avalanche-api.json) · [data](examples/benchmarks/rtx4090/avalanche-results.json) |
 | RTX 4090 | W4A8 ConvRot | **25m 32s** | 25m 14s | 88.8 s | 92.7 s | 12.50 GiB | [Forest rally MP4](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/benchmarks/rtx4090/rally.mp4) · [workflow](examples/benchmarks/rtx4090/rally-workflow.json) · [API](examples/benchmarks/rtx4090/rally-api.json) · [data](examples/benchmarks/rtx4090/rally-results.json) |
 | RTX 5090 | W4A8 ConvRot | **31m 02s** | 30m 38s | 143.1 s | 111.7 s | 13.19 GiB | [Forest rally MP4](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/benchmarks/rtx5090/rally.mp4) · [workflow](examples/benchmarks/rtx5090/rally-workflow.json) · [API](examples/benchmarks/rtx5090/rally-api.json) · [data](examples/benchmarks/rtx5090/rally-results.json) |
 
 Total time covers prompt encoding, loading, denoising, both decoders and MP4 export. It excludes environment setup, weights download time before submission and queueing. Denoising sums the 16 logged step durations. The VRAM column uses the highest sampled driver reading and can miss brief peaks.
 
-The rally benchmark overlaps part of a background NVFP4 download. The canyon jump benchmark starts after both checkpoints are on disk. Different scenes use different transformer quantizations. This measures each machine as configured. It cannot isolate GPU or quantization speed.
+The rally benchmark overlaps part of a background NVFP4 download. The NVFP4 benchmarks start with both checkpoints on disk and use different scenes. This measures each machine as configured. It cannot isolate GPU or quantization speed.
 
 ## Reproduce the workload
 
 - Use [ComfyUI](https://github.com/Comfy-Org/ComfyUI/commit/f0c5e28f8d8e083bff003c144175964b94e40eaf) and [the tested wrapper revision](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/commit/7fc1c9d) with CUDA PyTorch. The runs used PyTorch 2.8.0.dev20250319+cu128.
-- Choose W4A8 ConvRot for the rally (seed 42) or NVFP4 for the canyon jump (seed 571). The two machines used the same prompt and seed for each scene. The [server examples](README.md#sample-renders) use the same scene prompts and seeds with different text weights and memory settings.
+- The W4A8 ConvRot rally clips use seed 42. The NVFP4 clips use different prompts and seeds for each machine. The exact text and settings are embedded in the workflows. For other scenes and memory settings, see the [server examples](README.md#sample-renders).
 - Both desktops used [Unsloth Qwen3.5-27B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) for prompt encoding. Add `--text-encoder q4_k_m` to the [installer command](README.md#get-started).
 - In **Block Swap** the runs used 16 experts, 512 tokens, prefetch and grouped multiplication enabled, a 24 GiB RAM cache and an 8 GiB VRAM cache. The decoder tile size was 512 px. On smaller systems reduce the caches before running these graphs.
 
@@ -27,8 +28,22 @@ The rally benchmark overlaps part of a background NVFP4 download. The canyon jum
 
 On the 4090, sampling the rally clip read **3.87 TB** over 16 steps. Steps 2–9 averaged 99.0 seconds and 2.43 GB/s while NVFP4 downloaded. Steps 11–16 averaged **87.8 seconds at 2.74 GB/s** after the download finished. Step 10 overlapped the end of the download.
 
-On the 5090, the rally run read **3.89 TB** in total. The 12 steps after the download finished averaged **111.35 seconds at 2.17 GB/s**, with a mean GPU utilization of 27.5%. The faster GPU was waiting longer for data on this host.
+On the 5090, the rally run read **3.89 TB** in total. The 12 steps after the download finished averaged **111.35 seconds at 2.17 GB/s**, with a mean GPU utilization of 27.5%. The lower utilization and process read rate point to a data supply bottleneck on this host.
 
 The tests above read local storage directly. They give a reference for each drive. The sampler also spends time moving weights to the GPU, unpacking them and doing the matrix multiplications. Its effective read rate is the ComfyUI process's storage reads divided by the entire step duration.
 
 With these caches a warm W4A8 step still read about **240 GB** on each host. At 2.5 GB/s that alone takes 96 seconds per step. If you have more system RAM, increasing the RAM cache can reduce repeated disk reads. The [memory guide](README.md#working-with-limited-vram) explains how to adjust it.
+
+## How much still comes from disk?
+
+On a **96 GB RTX PRO 6000 Blackwell** most of the 4-bit transformer can stay in a combination of system RAM and VRAM. During each step the sampler still transfers host-resident weights over PCIe. The 8-bit model puts much more pressure on storage.
+
+The following logs show the actual packed cache sizes after the first step, in **GiB**. The first step also fills both caches. Each clip uses an 848 × 480 five-second request at 12.5 fps and 16 steps. Follow a scene link for that run's exact settings.
+
+| Transformer | Workflow | Shards | RAM cache | VRAM cache | Outside both | First step | Median of steps 2–16 | Total |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| INT4 ConvRot | [Leviathan](examples/media/leviathan-workflow.json) | 228.04 | 151.97 | 75.00 | 1.07 | 267.6 s | 22.8 s | 11m 57s |
+| NVFP4 | [Canyon jump](examples/media/downhill-workflow.json) | 253.55 | 178.47 | 74.00 | 1.08 | 156.6 s | 22.2 s | 8m 39s |
+| W4A8 ConvRot | [Rain courtyard duel](examples/media/duel-workflow.json) | 256.09 | 176.00 | 79.00 | 1.09 | 144.4 s | 23.8 s | 8m 53s |
+
+“Outside both” subtracts the two measured caches from the total shard size. It includes adapters, small tensors and file headers. The OS may keep some of these pages in memory, so the difference is an estimate of potential traffic. The process read counters above show actual storage activity. Different prompts, host storage and cache budgets affect the timings. Leave room for activations, the OS, ComfyUI and transfer buffers when sizing a cache.
