@@ -41,6 +41,22 @@ class EncoderTests(unittest.TestCase):
         spec.loader.exec_module(module)
         self.nodes = module.nodes
 
+    def test_loader_cache_is_opt_in_and_scoped_to_one_output(self):
+        path = self.magi / "MAGI-2-INT8-ConvRot"
+        path.mkdir()
+        (path / "audio_latent_stats.safetensors").touch()
+        (path / "model.safetensors.index.json").touch()
+        loader = self.nodes.MAGI2ModelLoader()
+        self.assertFalse(loader.INPUT_TYPES()["optional"]["keep_cache"][1]["default"])
+        with patch("_magi2_test.backend.weights.inspect_checkpoint", return_value=[]):
+            swap, = self.nodes.MAGI2BlockSwap().settings(8, 256, True, True, 1, 0)
+            self.assertEqual(len(loader.load(path.name, swap)[0]), 3)
+            self.assertEqual(len(loader.load(path.name, keep_cache=True)[0]), 3)
+            first, = loader.load(path.name, swap, keep_cache=True)
+            second, = loader.load(path.name, swap, keep_cache=True)
+            self.assertEqual(first[:3], second[:3])
+            self.assertIsNot(first[3], second[3])
+
     def test_auto_and_legacy(self):
         self.assertIn("Install Qwen3.5", self.nodes.MAGI2TextEncode.VALIDATE_INPUTS("auto"))
         raw = folder(self.magi / "text_encoder")

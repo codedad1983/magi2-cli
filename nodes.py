@@ -166,9 +166,9 @@ class MAGI2BlockSwap:
                 "tooltip": "Use grouped expert multiplication when supported. Disable to force the PyTorch fallback."}),
         }, "optional": {
             "ram_cache_gb": ("INT", {"default": 0, "min": 0, "max": 512, "step": 1,
-                "tooltip": "Keep up to this many GiB of packed weights in system RAM for the current video. Leaves 8 GiB of RAM free. Zero uses only the OS file cache."}),
+                "tooltip": "Keep up to this many GiB of packed weights in system RAM. Leaves 8 GiB of RAM free. Zero uses only the OS file cache."}),
             "vram_cache_gb": ("INT", {"default": 0, "min": 0, "max": 256, "step": 1,
-                "tooltip": "Keep packed weights in spare GPU memory during sampling. Leave zero on smaller cards. Allow at least 8 GiB for inference."}),
+                "tooltip": "Keep packed weights in spare GPU memory. Leave zero on smaller cards. Allow at least 8 GiB for inference."}),
         }}
 
     def settings(self, experts_per_batch, token_chunk, prefetch, fast_grouped_mm, ram_cache_gb=0, vram_cache_gb=0):
@@ -186,19 +186,28 @@ class MAGI2ModelLoader:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"model": _choices("model")}, "optional": {"swap": ("MAGI2_SWAP",)}}
+        return {"required": {"model": _choices("model")}, "optional": {
+            "swap": ("MAGI2_SWAP",),
+            "keep_cache": ("BOOLEAN", {"default": False,
+                "tooltip": "Retain the selected RAM and VRAM caches between clips. Only for dedicated machines with spare memory. Clear ComfyUI’s node cache to release them."}),
+        }}
 
     @classmethod
     def VALIDATE_INPUTS(cls, model=None):
         return _check_paths(model=model)
 
-    def load(self, model, swap=None):
+    def load(self, model, swap=None, keep_cache=False):
         from .backend.weights import Swap, inspect_checkpoint
 
         root = _path("model", model)
         if not (root / "audio_latent_stats.safetensors").is_file():
             raise FileNotFoundError(f"Missing audio_latent_stats.safetensors in {root}")
-        return ((root, swap or Swap(), inspect_checkpoint(root)),)
+        swap = swap or Swap()
+        loaded = (root, swap, inspect_checkpoint(root))
+        if keep_cache and (swap.ram_cache_gb or swap.vram_cache_gb):
+            from .backend.session import WeightSession
+            loaded += (WeightSession(),)
+        return (loaded,)
 
 
 class MAGI2TextEncode:
@@ -286,18 +295,20 @@ class MAGI2Sampler:
         from comfy.utils import ProgressBar
         from .backend.sampler import sample
 
-        root, swap, files = model
+        root, swap, files = model[:3]
+        session = model[3] if len(model) > 3 else None
         if fps not in (12.5, 25.0):
             raise ValueError("Choose 12.5 or 25 fps.")
         if first_frame is not None and tuple(first_frame.shape[-2:]) != (height // 16, width // 16):
             h, w = first_frame.shape[-2:]
             raise ValueError(f"First frame is {16*w} × {16*h}, sampler is {width} × {height}. "
                              "Use matching dimensions in Encode First Frame and Sampler.")
-        device, interrupt = _prepare(8 + swap.vram_cache_gb)
+        retained = session.retained_vram_gib if session else 0
+        device, interrupt = _prepare(8 + max(0, swap.vram_cache_gb - retained))
         bar = ProgressBar(40 * steps)
         video, audio = sample(
             root, swap, text, width, height, seconds, fps, steps, seed, device,
-            first_frame=first_frame, progress=bar.update_absolute, interrupt=interrupt, files=files,
+            first_frame=first_frame, progress=bar.update_absolute, interrupt=interrupt, files=files, session=session,
         )
         return ((video, audio, float(fps), root / "audio_latent_stats.safetensors"),)
 
