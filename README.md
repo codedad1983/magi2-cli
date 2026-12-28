@@ -4,9 +4,26 @@ Run [Sand AI’s full 482B MAGI-2](https://huggingface.co/sand-ai/MAGI-2) on one
 
 **Experimental release.** All four checkpoints are complete. All 164 shard checksums have been checked against Hugging Face. Each format has passed a real mixture-of-experts layer test in this wrapper. All four formats have completed 16-step ComfyUI renders with sound.
 
-[Text to video workflow](examples/t2v.json) · [Image to video workflow](examples/i2v.json) · [INT4 weights](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot)
+[Installation](#get-started) · [Downloads and disk sizes](#model-files) · [Browse videos by quant and GPU](https://mesmer.tools/blog/magi-2)
 
-[Desktop GPU render times, settings and MP4s](BENCHMARKS.md)
+## Choose a workflow
+
+Pick your checkpoint and resolution in **Workflow → Browse Workflow Templates**, or save one of the JSON files below and drag it onto the canvas. Start with **480p** to use less memory. For a smaller test, try the 640 × 352 [text](examples/t2v.json) or [image](examples/i2v.json) starter.
+
+| Checkpoint | 848 × 480 | 1280 × 720 |
+| --- | --- | --- |
+| INT4 ConvRot | [T2V](examples/MAGI-2_INT4-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_INT4-ConvRot_480p_I2V.json) | [T2V](examples/MAGI-2_INT4-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_INT4-ConvRot_720p_I2V.json) |
+| NVFP4 | [T2V](examples/MAGI-2_NVFP4_480p_T2V.json) · [I2V](examples/MAGI-2_NVFP4_480p_I2V.json) | [T2V](examples/MAGI-2_NVFP4_720p_T2V.json) · [I2V](examples/MAGI-2_NVFP4_720p_I2V.json) |
+| W4A8 ConvRot | [T2V](examples/MAGI-2_W4A8-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_W4A8-ConvRot_480p_I2V.json) | [T2V](examples/MAGI-2_W4A8-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_W4A8-ConvRot_720p_I2V.json) |
+| INT8 ConvRot | [T2V](examples/MAGI-2_INT8-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_INT8-ConvRot_480p_I2V.json) | [T2V](examples/MAGI-2_INT8-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_INT8-ConvRot_720p_I2V.json) |
+
+**T2V** starts from text. **I2V** also needs the Wan 2.2 VAE and a first frame. Copy [aviator.png](examples/media/aviator.png) into `ComfyUI/input/` or upload your own image in Load Image.
+
+All templates use automatic memory settings and 16 steps. A 5-second request at 12.5 fps produces 65 frames (5.2 seconds). For the HTTP API, use the matching `*_api.json` in [examples/api](examples/api/) as the `prompt` object.
+
+[Writing an action prompt](examples/PROMPTS.md) · [Real desktop GPU timings](BENCHMARKS.md)
+
+These are starter templates. For the exact settings behind a finished video, use its workflow in [Sample renders](#sample-renders). Each checkpoint has completed a 16-step ComfyUI render. The full set of template combinations was checked against the node definitions. Only selected combinations have been rendered on a GPU.
 
 ## Sample renders
 
@@ -159,7 +176,7 @@ The [ComfyUI encoder test](tests/results/qwen-encoder-qa.json) compares layer 61
 
 ## Working with limited VRAM
 
-The examples start at **640 × 352, 12.5 fps, 5 seconds and 16 steps**. This resolution is experimental. Sand AI’s 16:9 presets use 896 × 512 and 1280 × 720. Both dimensions must be multiples of 16. The VAE frame grid rounds this example up to 65 frames (5.2 seconds). A single step can test the pipeline but cannot establish visual quality.
+The two smaller starter workflows use **640 × 352, 12.5 fps, 5 seconds and 16 steps**. This resolution is experimental. Sand AI’s 16:9 presets use 896 × 512 and 1280 × 720. Both dimensions must be multiples of 16. The VAE frame grid rounds this example up to 65 frames (5.2 seconds). A single step can test the pipeline but cannot establish visual quality.
 
 **Automatic memory settings.** New Block Swap nodes choose limits per clip using free RAM, available VRAM, the PyTorch allocator limit and the number of video, audio and prompt tokens. You can also leave Block Swap disconnected for automatic settings. Search the console for `MAGI-2 planned` to see the selected values. Even when loading a workflow exported on a server, the wrapper can lower the requested sizes. It keeps the resolution, duration, frame rate and step count you selected. A long clip can still exceed the memory needed for the activations alone.
 
