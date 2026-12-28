@@ -539,6 +539,24 @@
       "mode": "t2v",
       "seed": 331402,
       "base": "examples/media/vaultbreak"
+    },
+    {
+      "id": "skyfall",
+      "title": "Skyfall",
+      "format": "int8",
+      "gpu": "pro6000",
+      "width": 1280,
+      "height": 720,
+      "fps": 12.5,
+      "frames": 65,
+      "steps": 16,
+      "elapsed": 2426.362,
+      "denoise": 2385.9,
+      "resumed": false,
+      "qwen": "BF16",
+      "mode": "t2v",
+      "seed": 59320,
+      "base": "examples/media/skyfall"
     }
   ]
 }

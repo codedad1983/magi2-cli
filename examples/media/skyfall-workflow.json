@@ -1,0 +1,530 @@
+{
+  "id": "b25982c9-86c4-42a3-8888-97760c2d22c2",
+  "revision": 1,
+  "last_node_id": 10,
+  "last_link_id": 8,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MAGI2BlockSwap",
+      "pos": [
+        26,
+        62
+      ],
+      "size": [
+        308,
+        222
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "slot_index": 0,
+          "links": [
+            1
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Memory settings",
+      "properties": {
+        "Node name for S&R": "MAGI2BlockSwap"
+      },
+      "widgets_values": [
+        128,
+        4096,
+        true,
+        true,
+        180,
+        76
+      ],
+      "widgets_values_named": {
+        "experts_per_batch": 128,
+        "token_chunk": 4096,
+        "prefetch": true,
+        "fast_grouped_mm": true,
+        "ram_cache_gb": 180,
+        "vram_cache_gb": 76
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 2,
+      "type": "MAGI2ModelLoader",
+      "pos": [
+        400,
+        96
+      ],
+      "size": [
+        350,
+        116
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "link": 1,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "slot_index": 0,
+          "links": [
+            2
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Load transformer",
+      "properties": {
+        "Node name for S&R": "MAGI2ModelLoader"
+      },
+      "widgets_values": [
+        "MAGI-2-INT8-ConvRot"
+      ],
+      "widgets_values_named": {
+        "model": "MAGI-2-INT8-ConvRot"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 3,
+      "type": "MAGI2TextEncode",
+      "pos": [
+        400,
+        280
+      ],
+      "size": [
+        350,
+        334
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "slot_index": 0,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Describe motion and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2TextEncode"
+      },
+      "widgets_values": [
+        "text_encoder",
+        "# global_layer\n\ncontext:Free fall over an impossibly tall city. Two adult skydivers fight for a golden parachute handle as the glass roof of a skyscraper rushes up beneath them. Unusually fluid hand-drawn action animation.\ndescription:Mako and Iris tumble together past the office windows. A huge red boot kicks a white helmet away from the handle. Mako yanks the handle. Her orange parachute snaps open and whips her back up just as Iris shatters the skylight into a rooftop pool. A sheet of blue water fills the last frame. Each impact moves both bodies and the surrounding objects. Cut on movement. No pauses, dialogue, titles, text, watermarks, gore or music.\n\n## aesthetics\n\nstyle:Bold-lined Japanese theatrical 2D anime. Speed smears, deep foreshortening, solid colors in two-tone shadows. A face, a violent tumble, a sudden huge wide view.\ncontrast:Strong silhouettes, high contrast with readable detail.\ncolor_scheme:Violet glass towers and cyan shadows contrast with orange fabric, a candy-red flying suit and snowy white armor.\nvisual_effects:A single white impact frame followed by a jagged red silhouette on the kick. Flat sharp fragments of glass flare into stylized turquoise foam.\n\n## audio_baseline\n\nambience:Precise sound effects, a clear foreground and a much quieter environment. Synchronized location sound only. No music, speech or narration.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Bright noon sun flashes rhythmically across the falling bodies as they drop through shadows from overhead walkways.\n\n## environment_baseline\n\nbackground_setting:A canyon of mirror skyscrapers. The rapidly approaching lower terrace has a glass skylight over a rectangular swimming pool.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:Mako, an athletic 30-year-old woman with an angular bob of cobalt hair blowing straight upward, bright red flying suit, red boots and a compact white parachute pack with a golden handle on its chest strap.\nposition:Falling face up on the left, right fist gripping the handle.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:Iris, an athletic adult rival in white aerodynamic armor with a smooth white full-face helmet, purple visor and a long violet scarf trailing straight upward.\nposition:Diving headfirst from the right, one white gauntlet reaching for the same handle.\n\n## camera_cinematography\n\noverall_camera_style:Daring wide-angle cinematography, clear physical geography, dynamic bursts of speed. One continuous camera move within each shot. Hard cuts only on the indicated action beats.\ndefault_depth_of_field:Strong separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:01.6\nsegment_description:Start nose to nose, upside down in free fall. An armored hand reaches into frame. A twisting kick splits them apart.\n\n##### camera_delta\n\nfocus:Red boot hits the white helmet\ncamera_position:Between the falling faces with the sky below and the city upside down overhead.\ncomposition:Reflections of Mako's fierce eyes in a curved purple visor. Her foreshortened red boot replaces the reflection.\n\n###### camera_movement\n\ntype:Roll with the pair as they cartwheel past stacked office floors.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:01.6\n\n###### action\n\nprimary_action:Mako jerks the golden handle away. She twists her hips hard and straightens a bent leg into the white visor, snapping her head around to track her rival.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:01.6\n\n###### action\n\nprimary_action:Iris snatches at the harness, misses, takes the boot to the visor and spins away in the opposite direction.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:01.6\ntrigger:Red boot hits the white helmet\neffect_outcome:A brief black-on-red drawing. Both fighters fly apart with opposite spins. The scarf lashes past the lens.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:01.1\nsound_description:A sharp helmet clack through the rush of wind.\nvisual_sync:Red boot hits the white helmet\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:01.6-00:03.5\nsegment_description:HARD CUT looking down. The enormous rectangular skylight expands behind them. Mako pulls the handle. Her orange canopy punches out of her backpack.\n\n##### camera_delta\n\nfocus:The orange parachute snaps fully open\ncamera_position:Directly overhead looking down the mirror wall.\ncomposition:Both bodies visible in the dizzying plunge. Mako is near camera with a red arm reaching across her chest.\n\n###### camera_movement\n\ntype:Drop with Mako until the canopy fills the frame.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:01.6-00:03.5\n\n###### action\n\nprimary_action:Mako yanks the golden handle to full extension. Lines whip taut, her torso jerks upright and her feet swing forward.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:01.6-00:03.5\n\n###### action\n\nprimary_action:Iris continues plummeting below her, folding both arms over the visor and rolling feet first toward the roof.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:01.6-00:03.5\ntrigger:The orange parachute snaps fully open\neffect_outcome:Orange silk fans across the entire view. Mako brakes hard as Iris drops out of frame.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:03.1\nsound_description:A short ripcord zip then a huge canvas snap.\nvisual_sync:The orange parachute snaps fully open\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:03.5-00:05.2\nsegment_description:CUT BELOW THE GLASS. Iris crashes through the skylight into a swimming pool. Mako sweeps overhead on her parachute, visible between spikes of water.\n\n##### camera_delta\n\nfocus:Iris strikes the water\ncamera_position:Just above the surface of an indoor rooftop pool looking up.\ncomposition:The sole of a white boot punches through the glass at the center. The orange canopy arcs across the blue sky beyond.\n\n###### camera_movement\n\ntype:Whip backward over the water as the ceiling breaks open.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:03.5-00:05.2\n\n###### action\n\nprimary_action:Mako swings overhead with both hands on her parachute lines. Her red silhouette crosses the opening against the bright orange canopy.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:03.5-00:05.2\n\n###### action\n\nprimary_action:Iris drops feet first through the glass into the blue water and disappears into a turquoise geyser.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:03.5-00:05.2\ntrigger:Iris strikes the water\neffect_outcome:A crest of graphic white water rushes over the lens with hundreds of glittering polygonal splinters.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:04.4\nsound_description:Crisp shattering glass and a full heavy splash.\nvisual_sync:Iris strikes the water"
+      ],
+      "widgets_values_named": {
+        "text_encoder": "text_encoder",
+        "prompt": "# global_layer\n\ncontext:Free fall over an impossibly tall city. Two adult skydivers fight for a golden parachute handle as the glass roof of a skyscraper rushes up beneath them. Unusually fluid hand-drawn action animation.\ndescription:Mako and Iris tumble together past the office windows. A huge red boot kicks a white helmet away from the handle. Mako yanks the handle. Her orange parachute snaps open and whips her back up just as Iris shatters the skylight into a rooftop pool. A sheet of blue water fills the last frame. Each impact moves both bodies and the surrounding objects. Cut on movement. No pauses, dialogue, titles, text, watermarks, gore or music.\n\n## aesthetics\n\nstyle:Bold-lined Japanese theatrical 2D anime. Speed smears, deep foreshortening, solid colors in two-tone shadows. A face, a violent tumble, a sudden huge wide view.\ncontrast:Strong silhouettes, high contrast with readable detail.\ncolor_scheme:Violet glass towers and cyan shadows contrast with orange fabric, a candy-red flying suit and snowy white armor.\nvisual_effects:A single white impact frame followed by a jagged red silhouette on the kick. Flat sharp fragments of glass flare into stylized turquoise foam.\n\n## audio_baseline\n\nambience:Precise sound effects, a clear foreground and a much quieter environment. Synchronized location sound only. No music, speech or narration.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Bright noon sun flashes rhythmically across the falling bodies as they drop through shadows from overhead walkways.\n\n## environment_baseline\n\nbackground_setting:A canyon of mirror skyscrapers. The rapidly approaching lower terrace has a glass skylight over a rectangular swimming pool.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:Mako, an athletic 30-year-old woman with an angular bob of cobalt hair blowing straight upward, bright red flying suit, red boots and a compact white parachute pack with a golden handle on its chest strap.\nposition:Falling face up on the left, right fist gripping the handle.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:Iris, an athletic adult rival in white aerodynamic armor with a smooth white full-face helmet, purple visor and a long violet scarf trailing straight upward.\nposition:Diving headfirst from the right, one white gauntlet reaching for the same handle.\n\n## camera_cinematography\n\noverall_camera_style:Daring wide-angle cinematography, clear physical geography, dynamic bursts of speed. One continuous camera move within each shot. Hard cuts only on the indicated action beats.\ndefault_depth_of_field:Strong separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:01.6\nsegment_description:Start nose to nose, upside down in free fall. An armored hand reaches into frame. A twisting kick splits them apart.\n\n##### camera_delta\n\nfocus:Red boot hits the white helmet\ncamera_position:Between the falling faces with the sky below and the city upside down overhead.\ncomposition:Reflections of Mako's fierce eyes in a curved purple visor. Her foreshortened red boot replaces the reflection.\n\n###### camera_movement\n\ntype:Roll with the pair as they cartwheel past stacked office floors.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:01.6\n\n###### action\n\nprimary_action:Mako jerks the golden handle away. She twists her hips hard and straightens a bent leg into the white visor, snapping her head around to track her rival.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:01.6\n\n###### action\n\nprimary_action:Iris snatches at the harness, misses, takes the boot to the visor and spins away in the opposite direction.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:01.6\ntrigger:Red boot hits the white helmet\neffect_outcome:A brief black-on-red drawing. Both fighters fly apart with opposite spins. The scarf lashes past the lens.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:01.1\nsound_description:A sharp helmet clack through the rush of wind.\nvisual_sync:Red boot hits the white helmet\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:01.6-00:03.5\nsegment_description:HARD CUT looking down. The enormous rectangular skylight expands behind them. Mako pulls the handle. Her orange canopy punches out of her backpack.\n\n##### camera_delta\n\nfocus:The orange parachute snaps fully open\ncamera_position:Directly overhead looking down the mirror wall.\ncomposition:Both bodies visible in the dizzying plunge. Mako is near camera with a red arm reaching across her chest.\n\n###### camera_movement\n\ntype:Drop with Mako until the canopy fills the frame.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:01.6-00:03.5\n\n###### action\n\nprimary_action:Mako yanks the golden handle to full extension. Lines whip taut, her torso jerks upright and her feet swing forward.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:01.6-00:03.5\n\n###### action\n\nprimary_action:Iris continues plummeting below her, folding both arms over the visor and rolling feet first toward the roof.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:01.6-00:03.5\ntrigger:The orange parachute snaps fully open\neffect_outcome:Orange silk fans across the entire view. Mako brakes hard as Iris drops out of frame.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:03.1\nsound_description:A short ripcord zip then a huge canvas snap.\nvisual_sync:The orange parachute snaps fully open\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:03.5-00:05.2\nsegment_description:CUT BELOW THE GLASS. Iris crashes through the skylight into a swimming pool. Mako sweeps overhead on her parachute, visible between spikes of water.\n\n##### camera_delta\n\nfocus:Iris strikes the water\ncamera_position:Just above the surface of an indoor rooftop pool looking up.\ncomposition:The sole of a white boot punches through the glass at the center. The orange canopy arcs across the blue sky beyond.\n\n###### camera_movement\n\ntype:Whip backward over the water as the ceiling breaks open.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:03.5-00:05.2\n\n###### action\n\nprimary_action:Mako swings overhead with both hands on her parachute lines. Her red silhouette crosses the opening against the bright orange canopy.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:03.5-00:05.2\n\n###### action\n\nprimary_action:Iris drops feet first through the glass into the blue water and disappears into a turquoise geyser.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:03.5-00:05.2\ntrigger:Iris strikes the water\neffect_outcome:A crest of graphic white water rushes over the lens with hundreds of glittering polygonal splinters.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:04.4\nsound_description:Crisp shattering glass and a full heavy splash.\nvisual_sync:Iris strikes the water"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 4,
+      "type": "MAGI2Sampler",
+      "pos": [
+        851,
+        130
+      ],
+      "size": [
+        320,
+        314
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "link": 2
+        },
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "link": 3
+        },
+        {
+          "name": "first_frame",
+          "type": "MAGI2_FRAME",
+          "link": null,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "slot_index": 0,
+          "links": [
+            4
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Sample video and audio",
+      "properties": {
+        "Node name for S&R": "MAGI2Sampler"
+      },
+      "widgets_values": [
+        1280,
+        720,
+        5.0,
+        12.5,
+        16,
+        59320,
+        "fixed"
+      ],
+      "widgets_values_named": {
+        "width": 1280,
+        "height": 720,
+        "seconds": 5.0,
+        "fps": 12.5,
+        "steps": 16,
+        "seed": 59320,
+        "control_after_generate": "fixed"
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 5,
+      "type": "MAGI2Decode",
+      "pos": [
+        1246,
+        130
+      ],
+      "size": [
+        310,
+        185
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "slot_index": 1,
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "slot_index": 2,
+          "links": [
+            7
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Decode picture and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2Decode"
+      },
+      "widgets_values": [
+        "turbo_vae",
+        "ear_vae.pyt",
+        512
+      ],
+      "widgets_values_named": {
+        "video_decoder": "turbo_vae",
+        "audio_decoder": "ear_vae.pyt",
+        "tile_size": 512
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 6,
+      "type": "CreateVideo",
+      "pos": [
+        1657,
+        130
+      ],
+      "size": [
+        280,
+        216
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 5
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 6,
+          "shape": 7
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "link": 7,
+          "widget": {
+            "name": "fps"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": [
+            8
+          ]
+        }
+      ],
+      "title": "Combine frames and audio",
+      "properties": {
+        "Node name for S&R": "CreateVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        12.5,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 12.5,
+        "bit_depth": "auto",
+        "color_space": "sRGB",
+        "chroma_subsampling": "auto",
+        "codec": "none"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 7,
+      "type": "SaveVideo",
+      "pos": [
+        2010,
+        130
+      ],
+      "size": [
+        410,
+        420
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": null
+        }
+      ],
+      "title": "Preview and save MP4",
+      "properties": {
+        "Node name for S&R": "SaveVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        "video/MAGI-2/skyfall",
+        "mp4",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "video/MAGI-2/skyfall",
+        "format": "mp4",
+        "format.codec": "auto",
+        "codec": "auto"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 10,
+      "type": "MarkdownNote",
+      "pos": [
+        26,
+        390
+      ],
+      "size": [
+        308,
+        235
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Start here",
+      "properties": {},
+      "widgets_values": [
+        "**720p render at 12.5 fps**\n\nUses up to 76 GiB of VRAM and 180 GiB of system RAM for weights. On smaller systems, set both caches to **0**, use **16** experts per batch and **512** tokens, and decode with **512** pixel tiles."
+      ],
+      "color": "#263747",
+      "bgcolor": "#1c2936"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "MAGI2_SWAP"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      0,
+      "MAGI2_MODEL"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      1,
+      "MAGI2_TEXT"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      0,
+      "MAGI2_SAMPLES"
+    ],
+    [
+      5,
+      5,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      6,
+      5,
+      1,
+      6,
+      1,
+      "AUDIO"
+    ],
+    [
+      7,
+      5,
+      2,
+      6,
+      2,
+      "FLOAT"
+    ],
+    [
+      8,
+      6,
+      0,
+      7,
+      0,
+      "VIDEO"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "01   Model and prompt",
+      "bounding": [
+        0,
+        0,
+        777,
+        642
+      ],
+      "color": "#446a88",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "02   Sampling and decoding",
+      "bounding": [
+        824,
+        0,
+        759,
+        642
+      ],
+      "color": "#407e70",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "03   Video output",
+      "bounding": [
+        1630,
+        0,
+        817,
+        642
+      ],
+      "color": "#826292",
+      "font_size": 23,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.51,
+      "offset": [
+        90,
+        135
+      ]
+    }
+  },
+  "version": 0.4
+}
