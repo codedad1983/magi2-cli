@@ -647,6 +647,24 @@
       "mode": "t2v",
       "seed": 30984,
       "base": "examples/media/jetstream"
+    },
+    {
+      "id": "boardwalk",
+      "title": "Boardwalk",
+      "format": "int8",
+      "gpu": "pro6000",
+      "width": 1280,
+      "height": 720,
+      "fps": 12.5,
+      "frames": 65,
+      "steps": 16,
+      "elapsed": 2541.437,
+      "denoise": 2490.9,
+      "resumed": false,
+      "qwen": "BF16",
+      "mode": "t2v",
+      "seed": 7926,
+      "base": "examples/media/boardwalk"
     }
   ]
 }
