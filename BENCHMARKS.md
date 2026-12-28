@@ -75,3 +75,14 @@ A separate check asked for a large server configuration with 128 experts per bat
 | 32 GiB | 480p, 65 frames | 32 / 1024 | 15 GiB | 3.17 GiB | 3.87 GiB |
 
 All four cases returned finite tensors. The two smallest caps selected one-head-at-a-time routing. These checks cover one layer. For complete renders on physical desktop cards see the [4090 and 5090 results above](#magi-2-on-desktop-gpus).
+
+### Reopening a sampler with cached weights
+
+A separate [40-layer test](tests/results/int8-cache-reuse.json) on an RTX PRO 6000 Blackwell used a different set of synthetic input latents for each pass. Both passes ran 27,391 tokens with 128 experts per batch and 4,096 tokens per chunk. The second sampler reused 180 GiB of packed weights in RAM and 76 GiB in VRAM. It also inherited the list of byte ranges still needed from disk.
+
+| INT8 ConvRot pass | Time | Storage reads | Peak CUDA allocation |
+| --- | ---: | ---: | ---: |
+| Fresh loader | 393.5 s | 451.1 GiB | 79.32 GiB |
+| Same loader, new sampler | 170.5 s | 196.0 GiB | 79.33 GiB |
+
+In this test, keeping the loader alive saved **223 seconds** on the first pass of another clip. Ordinary sampling already reuses the weights between steps of one clip. Both passes used two background file readers. They exclude text encoding, decoding and video export. Holding weights beyond the sampling stage also reduces memory for other models.
