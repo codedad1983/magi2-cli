@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 
 import torch
 import torch.nn.functional as F
@@ -164,6 +163,43 @@ def _experts(moe, x, options, interrupt, staging=None):
         return _heads(moe, options, interrupt, reader, src, out, routing, bias)
 
 
+def _slice_bank(fmt, parts, lo, hi):
+    if lo == 0 and hi == parts[0].shape[0]:
+        return parts
+    return [t if (fmt == "asym_w4a8_int8" and i == 3) else t[lo:hi] for i, t in enumerate(parts)]
+
+
+def _expert_chunks(lengths, limit):
+    """Yield (e_lo, e_hi, offset, count, sub_lengths) groups bounded by limit rows.
+
+    Keeps whole experts intact whenever an expert fits within limit, avoiding
+    partial-tile weight re-reads and letting non-INT8 batches unpack only the
+    active expert slice without holding gate and down weights together.
+    """
+    n_experts = len(lengths)
+    i = 0
+    offset = 0
+    while i < n_experts:
+        if lengths[i] == 0:
+            i += 1
+            continue
+        if lengths[i] > limit:
+            yield i, i + 1, offset, lengths[i], None
+            offset += lengths[i]
+            i += 1
+            continue
+        e_lo = i
+        e_hi = i + 1
+        chunk_rows = 0
+        while i < n_experts and chunk_rows + lengths[i] <= limit:
+            if lengths[i]:
+                chunk_rows += lengths[i]
+                e_hi = i + 1
+            i += 1
+        yield e_lo, e_hi, offset, chunk_rows, lengths[e_lo:e_hi]
+        offset += chunk_rows
+
+
 def _run_expert_batch(head, tokens, weights, begin, end, lengths, gs, ds, gate, down,
                       options, limit, acc):
     idx = tokens[begin:end]
@@ -172,47 +208,52 @@ def _run_expert_batch(head, tokens, weights, begin, end, lengths, gs, ds, gate, 
     fuse_down = (down.fmt == "int8_tensorwise" and options.fast_grouped_mm
                  and can_use_int8_grouped_mm(head.device, ds))
     fuse_rot = down.fmt == "int8_tensorwise" and down.rotated and options.fast_grouped_mm
-    wg = None if fuse_gate else unpack(gate.fmt, gs)
-    wd = None if fuse_down else unpack(down.fmt, ds)
-    for offset in range(0, len(idx), limit):
-        take = idx[offset:offset+limit]
-        size = lengths
-        if len(idx) > limit:
-            size, cursor = [], 0
-            for n in lengths:
-                size.append(max(0, min(cursor+n, offset+limit) - max(cursor, offset)))
-                cursor += n
-        groups = prepare_groups(size)
-        inp = head.index_select(0, take)
-        if fuse_gate:
-            pair = grouped_mm_int8(inp, gs[0], gs[1], groups, fast=True)
-        else:
-            pair = grouped_mm(inp, wg, groups, fast=options.fast_grouped_mm)
-        del inp
-        if fuse_rot:
-            args = swiglu7_rotate(pair, fast=True)
+    for lo, hi, offset, count, sizes in _expert_chunks(lengths, limit):
+        gs_sub = _slice_bank(gate.fmt, gs, lo, hi)
+        ds_sub = _slice_bank(down.fmt, ds, lo, hi)
+        # One oversized expert can span several token tiles. Unpack it
+        # only once. Normal groups can release gate weights before down.
+        wg = None if fuse_gate else unpack(gate.fmt, gs_sub)
+        wd = None
+        for sub in range(0, count, limit):
+            start = offset + sub
+            stop = min(start + limit, offset + count)
+            take = idx[start:stop]
+            groups = prepare_groups(sizes if sizes is not None else (stop - start,))
+            inp = head.index_select(0, take)
+            if fuse_gate:
+                pair = grouped_mm_int8(inp, gs_sub[0], gs_sub[1], groups, fast=True)
+            else:
+                pair = grouped_mm(inp, wg, groups, fast=options.fast_grouped_mm)
+            del inp
+            if stop == offset + count:
+                del wg
+            if fuse_rot:
+                args = swiglu7_rotate(pair, fast=True)
+            else:
+                hidden = swiglu7(pair, fast=options.fast_grouped_mm)
+                args = rotate(hidden) if down.rotated else hidden
+                del hidden
             del pair
-        else:
-            hidden = swiglu7(pair, fast=options.fast_grouped_mm)
-            del pair
-            args = rotate(hidden) if down.rotated else hidden
-            del hidden
-        if fuse_down:
-            y = grouped_mm_int8(args, ds[0], ds[1], groups, fast=True)
-        else:
-            y = grouped_mm(args, wd, groups, fast=options.fast_grouped_mm)
-        scale = weights[begin+offset:begin+offset+len(take)]
-        acc.index_add_(0, take, y.float().mul_(scale[:, None]))
-        del args, y
-    del wg, wd
+            if fuse_down:
+                y = grouped_mm_int8(args, ds_sub[0], ds_sub[1], groups, fast=True)
+            else:
+                if wd is None:
+                    wd = unpack(down.fmt, ds_sub)
+                y = grouped_mm(args, wd, groups, fast=options.fast_grouped_mm)
+            scale = weights[begin + start:begin + stop]
+            acc.index_add_(0, take, y.float().mul_(scale[:, None]))
+            del args, y
+        del wd
 
 
-def _heads(moe, options, interrupt, reader, src, out, routing, bias):
+def _heads(moe, options, interrupt, reader, src, out, routing, bias, *, limit=None):
     """Low-VRAM one-head-at-a-time streaming path (exact default for non-INT8 and tight VRAM caps)."""
     rows, H, d = src.shape
     E, batch = moe.num_experts, options.experts_per_batch
     gate, down = reader.gate, reader.down
-    limit = max(2048, options.token_chunk * 8)
+    if limit is None:
+        limit = max(2048, options.token_chunk * 8)
     for h in range(H):
         interrupt()
         head = src[:, h]
@@ -366,7 +407,7 @@ def _attention(a, x, rope, ctx, options):
         k[pos] = m.apply_rope(a.k_norm(kr.reshape(-1, G, D), sizes), coord)
         v[pos] = vr.reshape(-1, G, D)
     del qr, kr, vr, raw, w, rows
-    attended = m.attention_with_sinks(q, k, v, a.sinks, ctx.valid)
+    attended = m.attention_with_sinks(q, k, v, a.sinks, ctx.valid, reuse_query=True)
     del q, k, v
     # x is scratch owned by this branch. Reuse it for the output projection.
     active = -1
@@ -380,6 +421,22 @@ def _attention(a, x, rope, ctx, options):
     return x
 
 
+def _branch_inputs(branch, s, sizes, token_chunk):
+    """Keep the wide projections chunked but batch the independent 4x4 normalizations."""
+    rows, streams, width = s.shape
+    x = s.new_empty(rows, width)
+    post = s.new_empty(rows, streams)
+    logits = s.new_empty(rows, streams, streams, dtype=torch.float32)
+    for sl, _, counts in chunks(sizes, token_chunk):
+        post[sl], logits[sl], x[sl] = branch.project_streams(s[sl], counts)
+    # Each iteration reduces only the stream axes. Do all 20 in FP32,
+    # amortizing dispatch across modalities without enlarging the projections.
+    res = s.new_empty(logits.shape)
+    for src, dst in zip(logits.split(16384), res.split(16384)):
+        dst.copy_(branch.sinkhorn(src))
+    return post, res, x
+
+
 @torch.inference_mode()
 def run_layer(path, i, hidden, rope, ctx, cfg, options=Swap(), interrupt=lambda: None, cache=None,
               *, staging=None):
@@ -391,11 +448,7 @@ def run_layer(path, i, hidden, rope, ctx, cfg, options=Swap(), interrupt=lambda:
         s = hidden.view(len(hidden), layer.n, -1)
         for is_attn, branch in ((True, layer.mhc_attn), (False, layer.mhc_mlp)):
             interrupt()
-            x = hidden.new_empty((len(s), cfg.hidden_size))
-            post = hidden.new_empty(len(s), layer.n)
-            res = hidden.new_empty(len(s), layer.n, layer.n)
-            for sl, _, sizes in chunks(ctx.sizes, options.token_chunk):
-                post[sl], res[sl], x[sl] = branch.pre(s[sl], SimpleNamespace(sizes=sizes))
+            post, res, x = _branch_inputs(branch, s, ctx.sizes, options.token_chunk)
             out = (_attention(layer.attention, x, rope, ctx, options) if is_attn
                    else _mlp(layer.mlp, x, ctx, options, interrupt, staging=staging))
             del x
@@ -488,6 +541,7 @@ class StreamingTransformer:
         rope = self.pre.rope(coords)
         size = self.options.token_chunk
         hidden = x.new_empty(len(x), self.pre.width, dtype=torch.bfloat16)
+        text_projection = None
         p = 0
         for sl, kind, sizes in chunks(ctx.sizes, size):
             idx = ctx.perm[sl]
@@ -495,13 +549,18 @@ class StreamingTransformer:
             # Each token interval has one modality. Avoid nonzero() and
             # device synchronizations for the two empty modalities.
             if kind == m.TEXT:
-                emb = self.pre.text_embedder
-                hidden[sl] = F.linear(text[p:p+n].float(), emb.weight.to(x.device), emb.bias.to(x.device))
+                # The 480 MiB projection lives on the host. Transfer once
+                # for all prompt chunks, then free it before the first block.
+                if text_projection is None:
+                    emb = self.pre.text_embedder
+                    text_projection = emb.weight.to(x.device), emb.bias.to(x.device)
+                hidden[sl] = F.linear(text[p:p+n].float(), *text_projection)
             else:
                 emb = self.pre.video_embedder if kind == m.VIDEO else self.pre.audio_embedder
                 hidden[sl] = emb(x[idx, :emb.in_features].float())
             hidden[sl, :time_features.shape[1]] = time_features[idx]
             p += n
+        del text_projection
         self._run_layers(hidden, rope, ctx)
         out = x.new_zeros(len(x), self.post.out_dim)
         for sl, kind, _ in chunks(ctx.sizes, size):

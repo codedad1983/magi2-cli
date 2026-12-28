@@ -1,4 +1,5 @@
-# Modified for ComfyUI-MAGI2Wrapper. Local imports and single-device execution.
+# Modified for ComfyUI-MAGI2Wrapper. Local imports, single-device execution
+# and separate batching of the residual mixing matrices.
 # Copyright (c) 2026 SandAI. All Rights Reserved.
 #
 # Use of this source code is governed by the license in the LICENSE file at the root of this repository.
@@ -302,21 +303,34 @@ class HyperConnection(nn.Module):
 
     def pre(self, s: torch.Tensor, ctx: ForwardContext) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Streams s [T, n, c] -> (h_post [T, n], h_res [T, n, n], branch input [T, c]), all in s's dtype."""
+        post, logits, mixed = self.project_streams(s, ctx.sizes)
+        return post, self.sinkhorn(logits).to(s.dtype), mixed
+
+    def project_streams(self, s: torch.Tensor, sizes: list[int]):
+        """Project the wide residual streams and leave the small mixing logits in FP32."""
         T, n = s.shape[0], self.n
-        x = rms_norm(s.flatten(1), None, [], 1e-6, torch.float32)
-        h = self.proj(x, ctx.sizes) + self.bias
+        wide = s.float()
+        x = rms_norm(wide.flatten(1), None, [], 1e-6, torch.float32)
+        h = self.proj(x, sizes) + self.bias
+        del x
         pre, post, res = h.split([n, n, n * n], dim=-1)
-        m = torch.softmax(res.view(T, n, n), dim=-1) + self.EPS
+        mixed = torch.einsum("tn,tnc->tc", torch.sigmoid(pre).to(s.dtype).float(), wide)
+        return (2 * torch.sigmoid(post)).to(s.dtype), res.view(T, n, n), mixed.to(s.dtype)
+
+    def sinkhorn(self, logits: torch.Tensor) -> torch.Tensor:
+        m = torch.softmax(logits, dim=-1) + self.EPS
         for _ in range(self.SINKHORN_ITERS):
             m = m / (m.sum(dim=-2, keepdim=True) + self.EPS)
             m = m / (m.sum(dim=-1, keepdim=True) + self.EPS)
-        mixed = torch.einsum("tn,tnc->tc", torch.sigmoid(pre).to(s.dtype).float(), s.float())
-        return (2 * torch.sigmoid(post)).to(s.dtype), m.to(s.dtype), mixed.to(s.dtype)
+        return m
 
     @staticmethod
     def post(s: torch.Tensor, out: torch.Tensor, h_post: torch.Tensor, h_res: torch.Tensor) -> torch.Tensor:
-        spread = torch.einsum("tn,tc->tnc", h_post.float(), out.float())
-        return (torch.einsum("tij,tjc->tic", h_res.float(), s.float()) + spread).to(s.dtype)
+        mixed = torch.einsum("tij,tjc->tic", h_res.float(), s.float())
+        # Broadcast straight into the fresh FP32 result. BF16 stream gates
+        # and branch values multiply exactly in FP32.
+        mixed.addcmul_(h_post.float().unsqueeze(-1), out.float().unsqueeze(1))
+        return mixed.to(s.dtype)
 
 
 class TransformerLayer(nn.Module):

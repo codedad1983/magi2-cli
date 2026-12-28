@@ -20,6 +20,7 @@ from .unpack import fast_unpack
 _GIB = 1024**3
 _MIN_CACHE_BYTES = 1024**2
 _WARM_CHUNK_BYTES = 4 * 1024**2
+_WARM_LOOKAHEAD_CHUNKS = 4
 _MIN_WARM_BYTES = 64 * 1024**2
 _WARM_RESERVE_BYTES = 2 * _GIB
 _EVICT_RESERVE_BYTES = 4 * _GIB
@@ -92,6 +93,13 @@ def _host_headroom():
     return max(0, _available_ram() - 8 * _GIB)
 
 
+def _canonical_device(device):
+    target = torch.device(device)
+    if target.type == "cuda" and target.index is None:
+        return torch.device("cuda", torch.cuda.current_device())
+    return target
+
+
 def _cuda_headroom(device):
     """Usable free CUDA bytes respecting any active per-process allocator cap."""
     device = torch.device(device)
@@ -109,8 +117,8 @@ class Swap:
     token_chunk: int = 512
     prefetch: bool = True
     fast_grouped_mm: bool = True
-    ram_cache_gb: int = 0
-    vram_cache_gb: int = 0
+    ram_cache_gb: float = 0
+    vram_cache_gb: float = 0
 
     def __post_init__(self):
         if min(self.ram_cache_gb, self.vram_cache_gb) < 0:
@@ -333,6 +341,32 @@ def evict_file(path):
         pass
 
 
+def _tensor_ranges(path, size):
+    """Absolute safetensors payload offsets for optional page-cache hints."""
+    try:
+        with open(path, "rb") as f:
+            length, = struct.unpack("<Q", f.read(8))
+            if length > min(size - 8, 100_000_000):
+                return None
+            header = json.loads(f.read(length).decode("utf-8"))
+    except (OSError, ValueError, struct.error):
+        return None
+    if not isinstance(header, dict):
+        return None
+    base = 8 + length
+    spans = {}
+    for key, info in header.items():
+        if key == "__metadata__":
+            continue
+        offsets = info.get("data_offsets") if isinstance(info, dict) else None
+        if not (isinstance(offsets, list) and len(offsets) == 2 and
+                all(isinstance(n, int) for n in offsets) and 0 <= offsets[0] <= offsets[1] <= size - base):
+            return None
+        if offsets[0] != offsets[1]:
+            spans[key] = (base + offsets[0], base + offsets[1])
+    return spans
+
+
 def uncached_file_ranges(path, cached_keys=None, *, min_gap=None, min_bytes=None):
     """Return merged [start, end) byte intervals of tensors in path not present in cached_keys."""
     if min_gap is None:
@@ -348,37 +382,24 @@ def uncached_file_ranges(path, cached_keys=None, *, min_gap=None, min_bytes=None
         return []
     if not cached_keys:
         return [(0, size)]
-    try:
-        with path.open("rb") as f:
-            raw_len = f.read(8)
-            if len(raw_len) < 8:
-                return [(0, size)]
-            header_len, = struct.unpack("<Q", raw_len)
-            if header_len > min(size - 8, 100_000_000):
-                return [(0, size)]
-            header = json.loads(f.read(header_len).decode("utf-8"))
-    except (OSError, ValueError, struct.error):
+    offsets = _tensor_ranges(path, size)
+    if offsets is None:
         return [(0, size)]
-    data_start = 8 + header_len
-    spans = []
-    for key, info in header.items():
-        if key == "__metadata__" or key in cached_keys:
-            continue
-        offsets = info.get("data_offsets") if isinstance(info, dict) else None
-        if not offsets or len(offsets) != 2:
-            continue
-        a, b = data_start + int(offsets[0]), data_start + int(offsets[1])
-        if b > a:
-            spans.append((a, b))
-    if not spans:
-        return []
+    spans = [span for name, span in offsets.items() if name not in cached_keys]
     # Check raw uncached payload before gap merging so small non-cached params
     # straddling cached matrices never trigger warming of a cached shard.
     if sum(b - a for a, b in spans) < min_bytes:
         return []
-    spans.sort()
-    merged = [spans[0]]
-    for a, b in spans[1:]:
+    return _merge_ranges(spans, min_gap)
+
+
+def _merge_ranges(ranges, min_gap=0):
+    """Coalesce overlapping or adjacent [start, end) byte intervals."""
+    clean = sorted((a, b) for a, b in ranges if b > a)
+    if not clean:
+        return []
+    merged = [clean[0]]
+    for a, b in clean[1:]:
         pa, pb = merged[-1]
         if a <= pb + min_gap:
             merged[-1] = (pa, max(pb, b))
@@ -387,30 +408,86 @@ def uncached_file_ranges(path, cached_keys=None, *, min_gap=None, min_bytes=None
     return merged
 
 
-def _split_ranges(ranges, parts, limit):
-    """Truncate merged byte ranges to limit bytes and partition evenly across parts."""
-    clipped = []
-    remain = limit
+def _intersect_ranges(ranges, mask):
+    """Return sorted byte intervals present in both sorted interval lists."""
+    out = []
+    i = j = 0
+    while i < len(ranges) and j < len(mask):
+        a1, b1 = ranges[i]
+        a2, b2 = mask[j]
+        lo = max(a1, a2)
+        hi = min(b1, b2)
+        if hi > lo:
+            out.append((lo, hi))
+        if b1 <= b2:
+            i += 1
+        else:
+            j += 1
+    return out
+
+
+def _subtract_ranges(ranges, cut):
+    """Return sorted byte intervals in ranges with all intervals in cut removed."""
+    if not cut:
+        return list(ranges)
+    out = []
+    j = 0
     for a, b in ranges:
+        cur = a
+        while j < len(cut) and cut[j][1] <= cur:
+            j += 1
+        k = j
+        while k < len(cut) and cut[k][0] < b:
+            ca, cb = cut[k]
+            if ca > cur:
+                out.append((cur, ca))
+            cur = max(cur, cb)
+            if cur >= b:
+                break
+            k += 1
+        if cur < b:
+            out.append((cur, b))
+    return out
+
+
+def _slice_ranges(ranges, limit):
+    """Split ordered byte ranges into (prefix up to limit bytes, remaining suffix)."""
+    taken = []
+    rest = []
+    remain = max(0, int(limit))
+    for a, b in ranges:
+        span = b - a
+        if span <= 0:
+            continue
         if remain <= 0:
-            break
-        take = min(b - a, remain)
-        if take > 0:
-            clipped.append((a, a + take))
-            remain -= take
-    total = sum(b - a for a, b in clipped)
+            rest.append((a, b))
+        elif span <= remain:
+            taken.append((a, b))
+            remain -= span
+        else:
+            mid = a + remain
+            taken.append((a, mid))
+            rest.append((mid, b))
+            remain = 0
+    return taken, rest
+
+
+def _partition_ranges(ranges, parts):
+    """Partition non-empty ranges evenly into parts contiguous sub-lists."""
+    total = sum(b - a for a, b in ranges)
     if total <= 0:
         return []
-    if parts <= 1 or total < 2 * _WARM_CHUNK_BYTES:
-        return [clipped]
+    parts = max(1, int(parts))
+    if parts == 1:
+        return [list(ranges)]
     out = []
     idx = 0
-    pos = clipped[0][0]
+    pos = ranges[0][0]
     for p in range(parts):
         want = total * (p + 1) // parts - total * p // parts
         bucket = []
-        while want > 0 and idx < len(clipped):
-            a, b = clipped[idx]
+        while want > 0 and idx < len(ranges):
+            a, b = ranges[idx]
             start = max(a, pos)
             take = min(b - start, want)
             if take > 0:
@@ -419,10 +496,107 @@ def _split_ranges(ranges, parts, limit):
                 pos = start + take
             if pos >= b:
                 idx += 1
-                pos = clipped[idx][0] if idx < len(clipped) else pos
-        if bucket:
-            out.append(bucket)
+                pos = ranges[idx][0] if idx < len(ranges) else pos
+        out.append(bucket)
     return out
+
+
+@lru_cache(maxsize=64)
+def _shard_layout(path_str, size, mtime_ns):
+    """Cached safetensors tensor offsets for access-order MoE shard warming."""
+    spans = _tensor_ranges(path_str, size)
+    if not spans:
+        return None
+    gate_w = down_w = None
+    gate_aux = []
+    down_aux = []
+    post_spans = []
+    for key, (a, b) in spans.items():
+        if key.endswith((".W_gate_up.weight", ".W_gate_up")):
+            gate_w = (a, b)
+        elif key.endswith((".W_down.weight", ".W_down")):
+            down_w = (a, b)
+        elif ".W_gate_up." in key and not key.endswith((".comfy_quant", ".weight_codebook", ".weight_scale_2")):
+            gate_aux.append((a, b))
+        elif ".W_down." in key and not key.endswith((".comfy_quant", ".weight_codebook", ".weight_scale_2")):
+            down_aux.append((a, b))
+        elif ".mlp.merge_linear" in key or ".mlp.shared_" in key or ".mlp.modality_" in key:
+            post_spans.append((a, b))
+    if gate_w is None or down_w is None:
+        return None
+    return gate_w, down_w, tuple(sorted(gate_aux)), tuple(sorted(down_aux)), tuple(_merge_ranges(post_spans))
+
+
+def _order_shard_ranges(path, ranges, chunk_bytes):
+    """Order uncached MoE shard ranges to match run_layer's paired expert access.
+
+    MAGI-2 safetensors shards store W_down and W_gate_up as separate multi-GiB
+    tensors, while BankReader consumes matching expert slices from both in
+    lockstep. Interleaving synchronized stripes of W_gate_up, W_down and their
+    scales ensures that even a partially warmed shard serves both banks hot from
+    expert 0 onward instead of stalling on cold mmap faults in the second bank.
+    """
+    if not ranges:
+        return []
+    path = Path(path)
+    try:
+        st = path.stat()
+    except OSError:
+        return list(ranges)
+    layout = _shard_layout(str(path), st.st_size, st.st_mtime_ns)
+    if layout is None:
+        return list(ranges)
+    gate_w, down_w, gate_aux, down_aux, post_mask = layout
+    sorted_ranges = _merge_ranges(ranges)
+    gate_r = _intersect_ranges(sorted_ranges, [gate_w])
+    down_r = _intersect_ranges(sorted_ranges, [down_w])
+    min_bank = max(1, 2 * int(chunk_bytes))
+    if (sum(b - a for a, b in gate_r) < min_bank
+            or sum(b - a for a, b in down_r) < min_bank):
+        return list(ranges)
+    banks = [gate_r, down_r]
+    for aux in (*gate_aux, *down_aux):
+        aux_r = _intersect_ranges(sorted_ranges, [aux])
+        if sum(b - a for a, b in aux_r) >= int(chunk_bytes):
+            banks.append(aux_r)
+    bank_mask = _merge_ranges([span for bank in banks for span in bank])
+    other = _subtract_ranges(sorted_ranges, bank_mask)
+    post_ranges = _intersect_ranges(other, post_mask)
+    pre_ranges = _subtract_ranges(other, post_mask)
+
+    bank_total = sum(b - a for bank in banks for a, b in bank)
+    stripe_bytes = max(1, 32 * int(chunk_bytes))
+    stripes = max(1, min(64, bank_total // stripe_bytes))
+    if stripes < 2:
+        return pre_ranges + [span for bank in banks for span in bank] + post_ranges
+
+    bank_parts = [_partition_ranges(bank, stripes) for bank in banks]
+    ordered = list(pre_ranges)
+    for s in range(stripes):
+        for parts in bank_parts:
+            ordered.extend(parts[s])
+    ordered.extend(post_ranges)
+    return ordered
+
+
+def _split_ranges(ranges, parts, limit):
+    """Truncate merged byte ranges to limit bytes and partition evenly across parts."""
+    clipped, _ = _slice_ranges(ranges, limit)
+    total = sum(b - a for a, b in clipped)
+    if total <= 0:
+        return []
+    if parts <= 1 or total < 2 * _WARM_CHUNK_BYTES:
+        return [clipped]
+    return [bucket for bucket in _partition_ranges(clipped, parts) if bucket]
+
+
+@dataclass
+class _ActiveWarm:
+    path: Path
+    cancel: threading.Event
+    futures: list
+    remaining: int
+    hold_queued: bool = False
 
 
 class ShardWarmer:
@@ -438,9 +612,11 @@ class ShardWarmer:
         self._available_fn = available_fn
         self._pool = None
         self._lock = threading.Lock()
+        self._local = threading.local()
         self._closed = False
-        self._active = None  # (path, cancel_event, futures)
-        self._queued = None  # (path, ranges, current_bytes)
+        self._active = None    # _ActiveWarm
+        self._queued = None    # (path, ranges, current_bytes)
+        self._deferred = None  # (path, ordered_ranges, warmed_bytes, ready)
 
     def __enter__(self):
         if self.enabled:
@@ -451,43 +627,84 @@ class ShardWarmer:
         with self._lock:
             self._closed = True
             self._queued = None
+            self._deferred = None
             active = self._active
         if active is not None:
-            active[1].set()
+            active.cancel.set()
         if self._pool is not None:
             self._pool.shutdown(wait=True, cancel_futures=True)
             self._pool = None
         with self._lock:
             self._active = None
+        self._local = threading.local()
 
-    def _read_worker(self, path, ranges, cancel, state):
-        buf = memoryview(bytearray(self.chunk_bytes))
+    def _read_worker(self, active, blocks, cursor, job_lock):
+        buf = getattr(self._local, "buf", None)
+        if buf is None or len(buf) != self.chunk_bytes:
+            buf = memoryview(bytearray(self.chunk_bytes))
+            self._local.buf = buf
+        fadvise = getattr(os, "posix_fadvise", None)
+        willneed = getattr(os, "POSIX_FADV_WILLNEED", None)
+        sequential = getattr(os, "POSIX_FADV_SEQUENTIAL", None)
+        lookahead = _WARM_LOOKAHEAD_CHUNKS * self.chunk_bytes
         try:
-            with open(path, "rb", buffering=0) as f:
-                for a, b in ranges:
-                    if cancel.is_set():
-                        break
-                    f.seek(a)
-                    remain = b - a
-                    while remain > 0 and not cancel.is_set():
-                        n = f.readinto(buf[:min(self.chunk_bytes, remain)])
-                        if not n:
+            with open(active.path, "rb", buffering=0) as f:
+                fd = f.fileno()
+                if fadvise is not None and sequential is not None:
+                    try:
+                        fadvise(fd, 0, 0, sequential)
+                    except OSError:
+                        pass
+                can_advise = fadvise is not None and willneed is not None
+                file_pos = 0
+                while not active.cancel.is_set():
+                    with job_lock:
+                        idx = cursor[0]
+                        if idx >= len(blocks):
                             break
-                        remain -= n
+                        cursor[0] = idx + 1
+                    for a, b in blocks[idx]:
+                        if active.cancel.is_set():
+                            break
+                        if a != file_pos:
+                            f.seek(a)
+                            file_pos = a
+                        pos = a
+                        advise_end = a
+                        while pos < b and not active.cancel.is_set():
+                            if can_advise:
+                                target = min(b, pos + lookahead)
+                                if target > advise_end:
+                                    try:
+                                        fadvise(fd, advise_end, target - advise_end, willneed)
+                                    except OSError:
+                                        can_advise = False
+                                    advise_end = target
+                            take = min(self.chunk_bytes, b - pos)
+                            n = f.readinto(buf[:take])
+                            if not n:
+                                break
+                            pos += n
+                            file_pos += n
         except OSError:
             pass
         finally:
             with self._lock:
-                state[0] -= 1
-                if state[0] == 0:
-                    if self._active is not None and self._active[1] is cancel:
+                active.remaining -= 1
+                if active.remaining == 0:
+                    if self._active is active:
                         self._active = None
-                    if not self._closed and self._queued is not None:
-                        queued = self._queued
-                        self._queued = None
-                        self._submit_locked(*queued)
+                    if not self._closed and not active.hold_queued:
+                        if self._deferred is not None and self._deferred[3]:
+                            dpath, dranges, dwarmed, _ = self._deferred
+                            self._deferred = None
+                            self._submit_locked(dpath, dranges, dwarmed, ordered=True)
+                        elif self._queued is not None:
+                            queued = self._queued
+                            self._queued = None
+                            self._submit_locked(*queued)
 
-    def _submit_locked(self, path, ranges, current_bytes):
+    def _submit_locked(self, path, ranges, current_bytes, *, ordered=False):
         if self._pool is None or self._closed or not ranges:
             return
         total = sum(b - a for a, b in ranges)
@@ -497,17 +714,45 @@ class ShardWarmer:
             avail = self._available_fn()
         except Exception:
             return
+        ordered_ranges = list(ranges) if ordered else _order_shard_ranges(path, ranges, self.chunk_bytes)
         budget = avail - current_bytes - self.reserve_bytes
         if budget < self.min_bytes:
+            # On modest RAM, remember this shard so it can warm immediately once
+            # finish_layer evicts the previous shard and frees current_bytes.
+            if current_bytes > 0:
+                self._deferred = (path, ordered_ranges, 0, False)
             return
-        buckets = _split_ranges(ranges, self.workers, min(total, budget))
-        if not buckets:
+        if budget < total:
+            taken, remainder = _slice_ranges(ordered_ranges, budget)
+            taken_bytes = sum(b - a for a, b in taken)
+            if taken_bytes < self.min_bytes:
+                if current_bytes > 0:
+                    self._deferred = (path, ordered_ranges, 0, False)
+                return
+            rem_bytes = sum(b - a for a, b in remainder)
+            if current_bytes > 0 and rem_bytes >= self.min_bytes:
+                self._deferred = (path, remainder, taken_bytes, False)
+            elif self._deferred is not None and self._deferred[0] == path:
+                self._deferred = None
+            work_ranges, work_limit = taken, taken_bytes
+        else:
+            if self._deferred is not None and self._deferred[0] == path:
+                self._deferred = None
+            work_ranges, work_limit = ordered_ranges, total
+        block_bytes = max(1, 8 * self.chunk_bytes)
+        num_blocks = max(self.workers, (work_limit + block_bytes - 1) // block_bytes)
+        blocks = _split_ranges(work_ranges, num_blocks, work_limit)
+        if not blocks:
             return
-        cancel = threading.Event()
-        state = [len(buckets)]
-        futures = [self._pool.submit(self._read_worker, path, bucket, cancel, state)
-                   for bucket in buckets]
-        self._active = (path, cancel, futures)
+        num_workers = min(self.workers, len(blocks))
+        active = _ActiveWarm(path=path, cancel=threading.Event(), futures=[], remaining=num_workers)
+        cursor = [0]
+        job_lock = threading.Lock()
+        self._active = active
+        active.futures = [
+            self._pool.submit(self._read_worker, active, blocks, cursor, job_lock)
+            for _ in range(num_workers)
+        ]
 
     def schedule(self, path, ranges, current_bytes=0):
         """Start warming path now, or queue it immediately behind the active warm."""
@@ -518,25 +763,47 @@ class ShardWarmer:
             if self._closed:
                 return
             if self._active is None:
+                if self._deferred is not None and self._deferred[0] != path:
+                    self._deferred = None
                 self._submit_locked(path, ranges, current_bytes)
-            elif self._active[0] != path:
+            elif self._active.path != path:
                 self._queued = (path, ranges, current_bytes)
 
     def finish_layer(self, path, *, evict=False):
         """Stop any still-running warm of path, then optionally evict its clean pages."""
         path = Path(path)
         to_wait = None
+        held = False
         with self._lock:
-            if self._active is not None and self._active[0] == path:
-                self._active[1].set()
-                to_wait = self._active[2]
+            if self._active is not None and self._active.path == path:
+                self._active.cancel.set()
+                if evict:
+                    self._active.hold_queued = True
+                    held = True
+                to_wait = list(self._active.futures)
             if self._queued is not None and self._queued[0] == path:
                 self._queued = None
+            if self._deferred is not None and self._deferred[0] == path:
+                self._deferred = None
         if to_wait is not None:
             for fut in to_wait:
                 fut.result()
         if evict:
             evict_file(path)
+            with self._lock:
+                if self._closed:
+                    return
+                if self._deferred is not None and self._deferred[0] != path:
+                    dpath, dranges, dwarmed, _ = self._deferred
+                    if self._active is None:
+                        self._deferred = None
+                        self._submit_locked(dpath, dranges, dwarmed, ordered=True)
+                    else:
+                        self._deferred = (dpath, dranges, dwarmed, True)
+                elif held and self._active is None and self._queued is not None:
+                    qpath, qranges, _ = self._queued
+                    self._queued = None
+                    self._submit_locked(qpath, qranges, 0)
 
 
 class PinnedStaging:
@@ -550,6 +817,19 @@ class PinnedStaging:
         self._events = [None, None]
         self._next = 0
         self._pageable = False
+        self._pool = None
+
+    def _get_pool(self):
+        if self._pool is None:
+            self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="magi-read")
+        return self._pool
+
+    def _clear_buffers(self):
+        for ev in self._events:
+            if ev is not None:
+                ev.synchronize()
+        self._slabs = [None, None]
+        self._events = [None, None]
 
     def stage_to(self, groups, device, stream):
         slot = self._next & 1
@@ -557,6 +837,7 @@ class PinnedStaging:
         prev = self._events[slot]
         if prev is not None:
             prev.synchronize()
+            self._events[slot] = None
         total = 0
         for group in groups:
             for t in group:
@@ -568,7 +849,7 @@ class PinnedStaging:
                 slab = torch.empty(total, dtype=torch.uint8, device='cpu', pin_memory=True)
                 self._slabs[slot] = slab
             except (RuntimeError, MemoryError) as error:
-                self.clear()
+                self._clear_buffers()
                 self._pageable = True
                 logging.getLogger(__name__).warning(
                     "MAGI-2 could not pin the transfer buffer. Using pageable copies: %s", error)
@@ -577,34 +858,38 @@ class PinnedStaging:
                 out = tuple([t.to(device, non_blocking=False) for t in group] for group in groups)
                 return out, stream.record_event()
         offset = 0
-        staged = []
+        plan = []
         for group in groups:
-            pinned_group = []
+            gplan = []
             for t in group:
                 if t.device.type == "cpu" and t.nbytes:
                     offset = (offset + 255) & ~255
                     dst = slab[offset:offset + t.nbytes].view(t.dtype).view(t.shape)
                     dst.copy_(t)
+                    gplan.append((True, offset, t.nbytes, t.dtype, t.shape, None))
                     offset += t.nbytes
-                    pinned_group.append(dst)
                 else:
-                    pinned_group.append(t)
-            staged.append(pinned_group)
+                    gplan.append((False, 0, 0, None, None, t))
+            plan.append(gplan)
         with torch.cuda.device(device), torch.cuda.stream(stream):
+            gpu_slab = slab[:offset].to(device, non_blocking=True) if offset else None
             out = tuple(
-                [t.to(device, non_blocking=(t.device.type == "cpu")) for t in group]
-                for group in staged
+                [
+                    gpu_slab[off:off + nb].view(dtype).view(shape) if staged
+                    else t.to(device, non_blocking=False)
+                    for staged, off, nb, dtype, shape, t in gplan
+                ]
+                for gplan in plan
             )
             ready = stream.record_event()
         self._events[slot] = ready
         return out, ready
 
     def clear(self):
-        for ev in self._events:
-            if ev is not None:
-                ev.synchronize()
-        self._slabs = [None, None]
-        self._events = [None, None]
+        if self._pool is not None:
+            self._pool.shutdown(wait=True, cancel_futures=True)
+            self._pool = None
+        self._clear_buffers()
 
 
 class BankReader:
@@ -623,18 +908,28 @@ class BankReader:
         self._staging = staging
         self._owns_staging = False
         self.pool = None
+        self._pending = None
 
     def __enter__(self):
         if self.stream is not None and not self._on_device:
-            self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="magi-read")
             if self._staging is None:
                 self._staging = PinnedStaging()
                 self._owns_staging = True
+            self.pool = self._staging._get_pool()
         return self
 
+    def _drain_pending(self):
+        pending = self._pending
+        self._pending = None
+        if pending is not None and not pending.cancel():
+            try:
+                pending.result()
+            except BaseException:
+                pass
+
     def __exit__(self, *exc):
-        if self.pool is not None:
-            self.pool.shutdown(wait=True, cancel_futures=True)
+        self._drain_pending()
+        self.pool = None
         if self._owns_staging and self._staging is not None:
             self._staging.clear()
             self._staging = None
@@ -659,14 +954,19 @@ class BankReader:
                 yield self._transfer(span)
             return
         consumer = torch.cuda.current_stream(self.device)
-        pending = self.pool.submit(self._stage, spans[0])
-        for i in range(len(spans)):
-            batch, ready = pending.result()
-            if i + 1 < len(spans):
-                pending = self.pool.submit(self._stage, spans[i+1])
-            consumer.wait_event(ready)
-            for group in batch:
-                for t in group:
-                    t.record_stream(consumer)
-            yield batch
-            del batch
+        self._pending = self.pool.submit(self._stage, spans[0])
+        try:
+            for i in range(len(spans)):
+                pending = self._pending
+                self._pending = None
+                batch, ready = pending.result()
+                if i + 1 < len(spans):
+                    self._pending = self.pool.submit(self._stage, spans[i+1])
+                consumer.wait_event(ready)
+                for group in batch:
+                    for t in group:
+                        t.record_stream(consumer)
+                yield batch
+                del batch
+        finally:
+            self._drain_pending()

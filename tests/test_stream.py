@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import torch
 from safetensors.torch import save_file
@@ -12,11 +13,46 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend import magi2 as m
 from backend.magi2_config import ModelConfig, MoEConfig
 from backend.sampler import lengths
-from backend.stream import StreamingTransformer
+from backend.stream import StreamingTransformer, _branch_inputs, chunks
 from backend.weights import BankReader, HostCache, Matrix, Swap, inspect_checkpoint, unpack, rotate
 
 
 class StreamTest(unittest.TestCase):
+    @torch.inference_mode()
+    def check_branch(self, device):
+        torch.manual_seed(321)
+        branch = m.HyperConnection(4, 16, 3).to(device)
+        for param in branch.parameters():
+            param.normal_(0, 0.1)
+        sizes = [16370, 0, 29]
+        s = torch.randn(sum(sizes), 4, 16, dtype=torch.bfloat16, device=device)
+        with patch.object(branch, "sinkhorn", wraps=branch.sinkhorn) as normalize:
+            post, res, x = _branch_inputs(branch, s, sizes, 1024)
+        self.assertEqual(normalize.call_count, 2)
+        for sl, _, counts in chunks(sizes, 1024):
+            part = s[sl]
+            norm = m.rms_norm(part.flatten(1), None, [], 1e-6, torch.float32)
+            h = branch.proj(norm, counts) + branch.bias
+            pre, gate, mix = h.split([4, 4, 16], dim=-1)
+            mix = mix.view(-1, 4, 4).softmax(-1) + 1e-12
+            for _ in range(20):
+                mix = mix / (mix.sum(-2, keepdim=True) + 1e-12)
+                mix = mix / (mix.sum(-1, keepdim=True) + 1e-12)
+            expected = torch.einsum("tn,tnc->tc", pre.sigmoid().bfloat16().float(), part.float())
+            self.assertTrue(torch.equal(post[sl], (2 * gate.sigmoid()).bfloat16()))
+            self.assertTrue(torch.equal(res[sl], mix.bfloat16()))
+            self.assertTrue(torch.equal(x[sl], expected.bfloat16()))
+        spread = torch.einsum("tn,tc->tnc", post.float(), x.float())
+        expected = torch.einsum("tij,tjc->tic", res.float(), s.float()) + spread
+        self.assertTrue(torch.equal(branch.post(s, x, post, res), expected.bfloat16()))
+
+    def test_branch_inputs(self):
+        self.check_branch("cpu")
+
+    @unittest.skipUnless(torch.cuda.is_available(), "CUDA unavailable")
+    def test_branch_inputs_cuda(self):
+        self.check_branch("cuda")
+
     def test_cache(self):
         from unittest.mock import patch, Mock
         reader = Mock()
@@ -143,7 +179,12 @@ class StreamTest(unittest.TestCase):
             args = (torch.randn(n,64),torch.randn(7,32),torch.ones(n,10),
                     mods,torch.randn(n,16),n)
             reference = model(*args)
-            got = streamed(*args)
+            # Seven text rows span two chunks. The projection is transferred
+            # once per call, even when the prompt exceeds the chunk size.
+            emb = streamed.pre.text_embedder
+            with patch.object(emb.weight, "to", wraps=emb.weight.to) as transfer:
+                got = streamed(*args)
+                transfer.assert_called_once_with(args[0].device)
             self.assertEqual(len(steps), 2)
             torch.testing.assert_close(got, reference, rtol=.025, atol=.02)
             (root/file).unlink()
@@ -229,6 +270,22 @@ class StreamTest(unittest.TestCase):
             got_portable = portable(*args)
             portable.close()
             torch.testing.assert_close(got, got_portable, rtol=0, atol=0)
+
+            if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
+                # Exercise the adapter, both residual branches and the actual
+                # prefetched expert path together, without any real weights.
+                device = torch.device("cuda", torch.cuda.current_device())
+                gpu_args = tuple(v.to(device) if torch.is_tensor(v) else v for v in args)
+                gpu = StreamingTransformer(root, Swap(2, 3, True, True), device,
+                                          lambda: None, lambda: None, cfg)
+                try:
+                    for _ in range(2):
+                        result = gpu(*gpu_args).cpu()
+                        relative = (result - reference).norm() / reference.norm()
+                        self.assertLess(float(relative), 0.015)
+                        torch.testing.assert_close(result, reference, rtol=0.05, atol=0.05)
+                finally:
+                    gpu.close()
 
     @torch.inference_mode()
     def test_low_vram_and_non_int8_keep_one_head_path(self):

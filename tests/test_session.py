@@ -95,3 +95,93 @@ class SessionTests(unittest.TestCase):
             self.populate(next_model)
         with patch("backend.session._host_headroom", return_value=0), self.opened() as fresh:
             self.assertFalse(fresh.cache.tensors)
+
+    def test_reuse_survives_non_budget_swap_changes(self):
+        first_swap = Swap(32, 1024, True, True, ram_cache_gb=1, vram_cache_gb=0)
+        second_swap = Swap(16, 512, False, False, ram_cache_gb=1, vram_cache_gb=0)
+        with self.opened(first_swap) as first:
+            self.populate(first)
+        with self.opened(second_swap) as second:
+            self.assertIs(first.cache, second.cache)
+            self.assertEqual(len(second._disk_plan), 40)
+            self.assertEqual(second.options, second_swap)
+
+    def test_retained_gib_and_budget_canonicalize_cuda_device(self):
+        with (patch("torch.cuda.current_device", return_value=0),
+              patch("backend.weights._cuda_headroom", return_value=16 * 2**30),
+              patch("backend.session._cuda_headroom", return_value=16 * 2**30)):
+            with self.opened(self.swap, "cuda") as model:
+                self.populate(model)
+            expected = model.cache.used_gib()
+            for dev in ("cuda", torch.device("cuda"), "cuda:0", torch.device("cuda:0")):
+                with self.subTest(device=dev):
+                    self.assertEqual(self.session.retained_gib(dev), expected)
+                    self.assertEqual(self.session.retained_budget(dev), (1, 0))
+            self.assertEqual(self.session.retained_gib("cuda:1"), (0, 0))
+            self.assertIsNone(self.session.retained_budget("cuda:1"))
+            self.assertEqual(self.session.retained_gib("cpu"), (0, 0))
+            self.assertIsNone(self.session.retained_budget("cpu"))
+
+    def test_drop_and_cancellation_release_stale_state_and_tensors(self):
+        with self.opened() as model:
+            self.populate(model)
+            old_cache = model.cache
+        with self.opened(Swap(ram_cache_gb=2)) as rebuilt:
+            self.assertIsNot(old_cache, rebuilt.cache)
+            self.assertFalse(old_cache.tensors)
+            self.assertEqual(old_cache.used_gib(), (0, 0))
+            self.populate(rebuilt)
+            rebuilt_cache = rebuilt.cache
+
+        # Cancellation clears both the session state and the live cache tensors immediately.
+        with self.assertRaises(InterruptedError), self.opened(Swap(ram_cache_gb=2)) as cancelled:
+            self.assertIs(cancelled.cache, rebuilt_cache)
+            raise InterruptedError
+        self.assertFalse(rebuilt_cache.tensors)
+        self.assertEqual(self.session.retained_gib("cpu"), (0, 0))
+        self.assertIsNone(self.session.retained_budget("cpu"))
+        self.assertIsNone(self.session._key)
+
+        # Dropping stale weights leaves the shared CUDA allocator alone.
+        with (patch("torch.cuda.is_available", return_value=True),
+              patch("torch.cuda.empty_cache") as empty_cache):
+            with self.opened() as model:
+                self.populate(model)
+                model.cache.vram_used = 2**30
+            with self.opened(Swap(ram_cache_gb=2)):
+                pass
+            empty_cache.assert_not_called()
+
+    def test_multi_prompt_comfyui_loop_reuses_cache_through_plan_clip(self):
+        from backend.memory import plan_clip, requested_limits
+
+        gib = 1024**3
+        options = requested_limits()
+        seen = []
+
+        def forward(model, video, times, audio, t):
+            seen.append((model.cache, model.cache.frozen, model.options))
+            if not model.cache.frozen:
+                model.cache.get(self.reader, "weight")
+                model.cache.ram_used = int(13.8 * gib)
+                model.cache.frozen = True
+                model._disk_plan = [([], 0)] * 40
+            return torch.zeros_like(video), torch.zeros_like(audio)
+
+        # Prompt 1: 27.8 GiB available RAM -> plans 13.875 GiB RAM cache on CPU.
+        # Prompt 2: available RAM increases slightly -> plan_clip keeps 13.875 GiB and reuses cache.
+        avail_ram_seq = [int(27.8 * gib), int(14.5 * gib)]
+        with (patch.object(sampler, "Sequence") as seq,
+              patch("backend.memory._available_ram", side_effect=avail_ram_seq),
+              self.assertLogs(sampler.log, "INFO") as messages):
+            seq.return_value.valid = 10
+            seq.return_value.forward.side_effect = forward
+            for seed in range(2):
+                planned = plan_clip(options, 27_391 + seed * 40, "cpu", self.session)
+                sampler.sample(self.root, planned, torch.randn((1, 5120)),
+                               64, 64, 0.5, 12.5, 1, seed, "cpu", files=self.files, session=self.session)
+        self.assertIn("MAGI-2 reusing", "\n".join(messages.output))
+        self.assertIs(seen[0][0], seen[1][0])
+        self.assertEqual(seen[0][2].ram_cache_gb, 13.875)
+        self.assertEqual(seen[1][2].ram_cache_gb, 13.875)
+        self.reader.get_tensor.assert_called_once_with("weight")

@@ -39,6 +39,17 @@ class AttentionTests(unittest.TestCase):
             torch.testing.assert_close(out, expected, rtol=atol, atol=atol)
             self.assertTrue(out.is_contiguous())
             self.assertEqual(torch.count_nonzero(out[17:]).item(), 0)
+            for force_tiled in (False, True):
+                scratch = q.contiguous()
+                with patch.object(attn, "_FUSED_ELEMENTS", 5 * dim * heads), \
+                     patch.object(attn, "_fused", wraps=attn._fused) as fused, \
+                     patch.object(attn, "_QUERY_ROWS", 35), patch.object(attn, "_KEY_ROWS", 5):
+                    if force_tiled:
+                        fused.return_value = False
+                    reused = attn.attention_with_sinks(scratch, k, v, sinks, 17, reuse_query=True)
+                self.assertIs(reused, scratch)
+                torch.testing.assert_close(reused, expected, rtol=atol, atol=atol)
+                self.assertEqual(torch.count_nonzero(reused[17:]).item(), 0)
             with patch.object(attn, "_fused", return_value=False), \
                  patch.object(attn, "_QUERY_ROWS", 35), patch.object(attn, "_KEY_ROWS", 5):
                 tiled = attn.attention_with_sinks(q, k, v, sinks, 17)
@@ -47,6 +58,40 @@ class AttentionTests(unittest.TestCase):
     def test_cpu(self):
         for dtype in (torch.float32, torch.bfloat16):
             self.check_attention("cpu", dtype)
+
+    def test_partial_fused_failure_preserves_completed_rows(self):
+        torch.manual_seed(81)
+        q = torch.randn(13, 4, 8)
+        k, v = torch.randn(2, 13, 2, 8)
+        sinks = torch.randn(4)
+        expected = reference(q, k, v, sinks, len(q))
+
+        def partial(query, key, value):
+            if query.shape[2] < 5:
+                raise RuntimeError("unsupported tail")
+            ratio = query.shape[1] // key.shape[1]
+            scores = query @ key.repeat_interleave(ratio, 1).transpose(-2, -1) / 8**.5
+            return scores.softmax(-1) @ value.repeat_interleave(ratio, 1), scores.logsumexp(-1)
+
+        for grouped in (False, True):
+            scratch = q.clone()
+            with patch.object(attn, "_FUSED_ELEMENTS", 5 * 8 * (4 if grouped else 2)):
+                self.assertTrue(attn._fused(scratch, k, v, sinks, scratch, partial, grouped=grouped))
+            torch.testing.assert_close(scratch, expected)
+
+    def test_query_reuse_is_opt_in_and_requires_private_storage(self):
+        q, k, v = torch.randn(3, 10, 4, 8)
+        saved = q.clone()
+        sinks = torch.randn(4)
+        for reuse in (True, False):
+            result = attn.attention_with_sinks(q, k, v, sinks, 9, reuse_query=reuse)
+            self.assertIsNot(result, q)
+            torch.testing.assert_close(result, reference(q, k, v, sinks, 9))
+            torch.testing.assert_close(q, saved)
+        standalone = saved.clone()
+        result = attn.attention_with_sinks(standalone, k, v, sinks, 9)
+        self.assertIsNot(result, standalone)
+        torch.testing.assert_close(standalone, saved)
 
     @unittest.skipUnless(torch.cuda.is_available(), "CUDA unavailable")
     def test_cuda(self):

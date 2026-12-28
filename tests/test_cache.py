@@ -196,6 +196,26 @@ class CacheTest(unittest.TestCase):
             self.assertEqual(len(buckets), 2)
             self.assertEqual(sum(hi - lo for part in buckets for lo, hi in part), 40 * 1024**2)
 
+    def test_shard_warmer_cancels_deferred_layer_when_finished_or_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = Path(tmp) / "a.bin"
+            b = Path(tmp) / "b.bin"
+            size = 256 * 1024
+            a.write_bytes(b"\x01" * size)
+            b.write_bytes(b"\x02" * size)
+
+            with patch("backend.weights.evict_file"), patch("backend.weights._split_ranges") as split:
+                with ShardWarmer(True, workers=2, chunk_bytes=32 * 1024, reserve_bytes=64 * 1024,
+                                 min_bytes=16 * 1024, available_fn=lambda: size) as warmer:
+                    # Deferred because avail - current_bytes - reserve < 0.
+                    warmer.schedule(b, [(0, size)], current_bytes=size)
+                    self.assertIsNotNone(warmer._deferred)
+                    # Finishing b before a is evicted cancels b's deferred warm permanently.
+                    warmer.finish_layer(b, evict=False)
+                    self.assertIsNone(warmer._deferred)
+                    warmer.finish_layer(a, evict=True)
+                split.assert_not_called()
+
     def test_streaming_transformer_skips_cached_shards_on_step_two(self):
         from safetensors.torch import save_file
         from backend.magi2_config import ModelConfig, MoEConfig

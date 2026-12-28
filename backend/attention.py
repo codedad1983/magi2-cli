@@ -40,11 +40,20 @@ def _fused(q, k, v, sinks, dst, op, *, grouped, efficient=False):
             except (RuntimeError, TypeError):
                 # Some builds export the operator but lack a kernel for
                 # this device, head dimension or dtype.
-                return False
+                if not h and not start:
+                    return False
+                # Already processed queries may now hold the output. If a
+                # tail shape is unsupported, only retry the unread rows.
+                with torch.autocast(device_type=q.device.type, enabled=False):
+                    _tiled(q[start:, h_slice], k[:, kv_slice], v[:, kv_slice],
+                           sinks[h_slice], dst[start:, h_slice])
+                break
             # The efficient CUDA kernel pads the row dimension of its LSE.
             norm = lse[0, :, :query.shape[2]].transpose(0, 1)
             mass = torch.sigmoid(norm.float() - sinks[h_slice])
-            dst[sl, h_slice].copy_(values[0].transpose(0, 1).float().mul_(mass[..., None]))
+            # FP32 mass promotes the multiply. Cast straight into the
+            # destination instead of materializing an FP32 copy of values.
+            torch.mul(values[0].transpose(0, 1), mass[..., None], out=dst[sl, h_slice])
             del values, lse, norm, mass
     return True
 
@@ -62,7 +71,7 @@ def _tiled(q, k, v, sinks, dst):
             peak = sinks[h].expand(q[sl].shape[0], -1).reshape(-1, 1)
             mass = torch.ones_like(peak)
             acc = torch.zeros_like(query)
-            for offset in range(0, rows, _KEY_ROWS):
+            for offset in range(0, k.shape[0], _KEY_ROWS):
                 ks = slice(offset, offset + _KEY_ROWS)
                 scores = torch.mm(query, k[ks, group].float().t()).mul_(dim**-0.5)
                 new_peak = torch.maximum(peak, scores.amax(-1, keepdim=True))
@@ -76,14 +85,24 @@ def _tiled(q, k, v, sinks, dst):
 
 
 @torch.no_grad()
-def attention_with_sinks(q, k, v, sinks, valid):
-    """Attend over the valid prefix of [tokens, heads, dim] and zero all padding."""
+def attention_with_sinks(q, k, v, sinks, valid, *, reuse_query=False):
+    """Attend over the valid prefix, optionally consuming a private query buffer.
+
+    Each output row needs only its own query and the shared keys and values.
+    The streaming path owns a contiguous Q allocation and can overwrite it
+    once per tile. Preserve non-contiguous views and shared QKV storage.
+    """
     rows, heads, dim = q.shape
     if (not heads or not dim or k.shape != v.shape or k.ndim != 3 or k.shape[0] != rows or k.shape[2] != dim
             or not k.shape[1] or heads % k.shape[1] or sinks.shape != (heads,)
             or not 0 <= valid <= rows):
         raise ValueError("Invalid grouped-query attention shapes or valid length")
-    out = torch.empty_like(q, memory_format=torch.contiguous_format)
+    if reuse_query and q.is_contiguous() and all(
+            q.untyped_storage().data_ptr() != other.untyped_storage().data_ptr()
+            for other in (k, v, sinks)):
+        out = q
+    else:
+        out = torch.empty_like(q, memory_format=torch.contiguous_format)
     out[valid:].zero_()
     if not valid:
         return out

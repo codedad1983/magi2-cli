@@ -35,6 +35,35 @@ The tests above read local storage directly. They give a reference for each driv
 
 With these caches a warm W4A8 step still read about **240 GB** on each host. At 2.5 GB/s that alone takes 96 seconds per step. If you have more system RAM, increasing the RAM cache can reduce repeated disk reads. The [memory guide](README.md#working-with-limited-vram) explains how to adjust it.
 
+## Consumer GPU tests
+
+On an **RTX 4070 Ti SUPER (16 GB)**, the updated wrapper took **9–15% less time per synthetic layer with SSD reads** and **10–19% less with the files in RAM**. All four outputs matched [the previous wrapper](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/commit/185fb57) bit for bit in the comparison pass. A full ComfyUI render also depends on the real weights, routing, storage throughput, overlap between layers and decoding. We haven't measured the end-to-end change on this card.
+
+| Quant | SSD before | SSD after | In RAM before | In RAM after |
+| --- | ---: | ---: | ---: | ---: |
+| INT8 ConvRot | 173.5 ms | 158.0 ms | 97.0 ms | 87.0 ms |
+| NVFP4 | 122.4 ms | 106.6 ms | 71.0 ms | 57.4 ms |
+| INT4 ConvRot | 117.5 ms | 99.9 ms | 70.6 ms | 57.1 ms |
+| W4A8 ConvRot | 129.6 ms | 117.7 ms | 73.6 ms | 59.4 ms |
+
+The [layer benchmark](tests/bench_consumer_layer.py) generates one reduced mixture-of-experts layer with 4,096 tokens, a hidden size of 2,048 and four heads. Each head routes to eight of 32 experts. It uses eight experts per batch, 256 tokens per chunk, prefetch on and both wrapper weight caches off. Each number is the median of seven synchronized wall times after warmup, alternating which version ran first. The [SSD run](tests/results/consumer-layer-cold-4070ti-super.json) asked Linux to evict the temporary shard before each pass. Process read counters confirmed the full file was read each time. The [cached run](tests/results/consumer-layer-warm-4070ti-super.json) recorded zero storage reads.
+
+The separate [attention test](tests/results/attention-4070ti-super.json) used 27,391 tokens, 64 query heads and eight key/value heads, matching a 480p workload. Reusing the query buffer cut peak allocations above the inputs from **476.5 to 16.75 MiB**. Median time stayed close to 296 ms and the output matched bit for bit. This measures the attention operation alone.
+
+Other isolated tests cover the [text projection](tests/results/text-projection-4070ti-super.json), [branch inputs](tests/results/branch-inputs-4070ti-super.json) and [branch output](tests/results/branch-output-4070ti-super.json). At 256 tokens per chunk, copying the text projection once per step instead of seven times brought the 1,775-row projection down from 285 to 56 ms.
+
+### Reproduce the consumer tests
+
+Run from the repository root with a CUDA build of PyTorch and a local SSD for the temporary files. We used PyTorch 2.13.0 with CUDA 13.0 on Linux. The 2.5 GiB PyTorch allocation cap applies only to these synthetic checks. It does not establish a minimum VRAM requirement for generation. The tests download no weights and use up to 476 MB of temporary shard storage.
+
+```bash
+old=$(mktemp -d)
+git archive 185fb57 backend | tar -xf - -C "$old"
+python tests/bench_consumer_attention.py "$old/backend/attention.py" --repeats 7 --cap-gib 2.5
+TMPDIR="$PWD" python tests/bench_consumer_layer.py "$old" --cap-gib 2.5
+TMPDIR="$PWD" python tests/bench_consumer_layer.py "$old" --cap-gib 2.5 --cold
+```
+
 ## How much still comes from disk?
 
 On a **96 GB RTX PRO 6000 Blackwell** most of the 4-bit transformer can stay in a combination of system RAM and VRAM. During each step the sampler still transfers host-resident weights over PCIe. The 8-bit model puts much more pressure on storage.
