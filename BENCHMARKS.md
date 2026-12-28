@@ -86,3 +86,9 @@ A separate [40-layer test](tests/results/int8-cache-reuse.json) on an RTX PRO 60
 | Same loader, new sampler | 170.5 s | 196.0 GiB | 79.33 GiB |
 
 In this test, keeping the loader alive saved **223 seconds** on the first pass of another clip. Ordinary sampling already reuses the weights between steps of one clip. Both passes used two background file readers. They exclude text encoding, decoding and video export. Holding weights beyond the sampling stage also reduces memory for other models.
+
+## Audio export check
+
+For [ten INT8 ConvRot renders](tests/results/int8-audio-export.json), we saved the stereo waveform from ComfyUI before video export and compared it with the AAC track decoded from each published MP4. All ten aligned at zero sample offset. No samples exceeded full scale. The waveform correlation ranged from 0.99871 to 0.99956. Export changed the RMS level by less than 0.04 dB in every clip.
+
+If a clip sounds quiet or artificial, listen to the decoder output before changing export settings. These measurements cover the export stage only. The clips use different prompts, so they cannot isolate the effect of transformer quantization on sound quality.
