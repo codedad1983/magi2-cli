@@ -62,6 +62,12 @@ The examples start at **640 × 352, 12.5 fps, 5 seconds and 16 steps**. This res
 
 **Disk speed matters.** Different tokens use different experts. A full denoising step can read nearly all 245 GB of the INT4 checkpoint. Sixteen cold passes can transfer about 3.9 TB. An NVMe drive and spare system RAM for the filesystem cache help. The wrapper keeps weights packed during transfer and performs matrix multiplication in BF16. The format names describe checkpoint storage. In particular, W4A8 does not force 8-bit activations here. No native FP4 hardware is needed to read the NVFP4 files.
 
+## What has been tested
+
+A [40-layer image-to-video run](tests/results/int4-i2v-smoke.json) used ComfyUI 0.50.0, PyTorch 2.11.0+cu130 and the INT4 ConvRot checkpoint on one RTX PRO 6000 Blackwell Server Edition. The run limited the PyTorch CUDA allocator to 8 GiB. It completed the first-frame encoder, Qwen, all transformer layers, both decoders and MP4 export in 199 seconds. The MP4 contains 65 frames at 640 × 352, 12.5 fps and 44.1 kHz stereo audio.
+
+This was a **one-step pipeline check**. It produced blurry frames, as expected at one step. The allocator reserved up to 6.62 GiB and sampled GPU process memory peaked at 7.36 GiB. A software cap on a 96 GB GPU does not establish performance or compatibility on a physical 8 GB card.
+
 ## Credits and terms
 
 This independent wrapper adapts [Sand AI’s MAGI-2 inference code](https://github.com/SandAI-org/MAGI-2/tree/bb7cae9e853ea0e598c585470ec6cc4bbeffaffe) for single-device inference with streamed weights, attention sinks, tiled codecs and ComfyUI nodes. The separate configuration, loader, sampler and decode nodes follow the approach of [Kijai’s WanVideoWrapper](https://github.com/kijai/ComfyUI-WanVideoWrapper). The quantization layouts follow [Comfy Kitchen](https://github.com/Comfy-Org/comfy-kitchen).
