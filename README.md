@@ -2,19 +2,27 @@
 
 Run [Sand AI’s full 482B MAGI-2](https://huggingface.co/sand-ai/MAGI-2) on one GPU with weights streamed from a local SSD. The nodes generate video and stereo audio together from a prompt or a first frame. The sampler reads packed experts directly, so you can keep the smaller checkpoint on disk.
 
-**Experimental release.** All four checkpoints are complete. All 164 shard checksums have been checked against Hugging Face. Each format has passed a real mixture-of-experts layer test in this wrapper. The first full 16-step ComfyUI render is available below.
+**Experimental release.** All four checkpoints are complete. All 164 shard checksums have been checked against Hugging Face. Each format has passed a real mixture-of-experts layer test in this wrapper. Full 16-step ComfyUI results for NVFP4 and W4A8 are below.
 
 [Text to video workflow](examples/t2v.json) · [Image to video workflow](examples/i2v.json) · [INT4 weights](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot)
 
 ## Sample renders
 
-[![Aviator speaking in an open cockpit above sunset clouds](examples/media/aviator.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/aviator.mp4)
+Each MP4 below includes stereo sound and its original ComfyUI workflow. The silent previews link to the full files.
 
-**Aviator · NVFP4 image to video**  ·  [MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/aviator.mp4)  ·  [Workflow](examples/media/aviator-workflow.json)  ·  [API](examples/media/aviator-api.json)  ·  [First frame](examples/media/aviator.png)
+| [![Aviator](examples/media/aviator.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/aviator.mp4)<br>**Aviator** · Image to video<br>NVFP4 · 896 × 512 · 9 min 07 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/aviator.mp4) · [Workflow](examples/media/aviator-workflow.json) · [API](examples/media/aviator-api.json) | [![Fox in snow](examples/media/fox.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/fox.mp4)<br>**Fox in snow** · Text to video<br>W4A8 ConvRot · 896 × 512 · 10 min 08 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/fox.mp4) · [Workflow](examples/media/fox-workflow.json) · [API](examples/media/fox-api.json) |
+| :--- | :--- |
 
-The original [opening image](examples/media/aviator.png) was made with OpenAI image generation using [this prompt](examples/media/aviator-prompt.txt). MAGI-2 generated the motion, speech and ambient sound together.
+Each clip ran on one **RTX PRO 6000 Blackwell 96 GB** with a large system RAM cache. Times include prompt encoding, sampling and MP4 export. They exclude downloads and queue time. All clips use 16 steps, 12.5 fps and a 5-second request that produces 65 frames (5.2 seconds).
 
-The sample used 896 × 512 at 12.5 fps, 16 steps, seed 2026 and Qwen3.5-27B BF16. ComfyUI produced a 5.2-second clip in 9 minutes 7 seconds on a 96 GB RTX PRO 6000. The sample workflow caches 74 GiB of packed weights in VRAM and up to 188 GiB in RAM. **On smaller systems use the starter workflows above**, or reset both caches to zero, use 16 experts per batch, 512 tokens per chunk and 512 px decode tiles.
+| Clip | Transformer | Qwen3.5-27B | Pixels | Seed | ComfyUI total | Denoising |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| Aviator | NVFP4 | BF16 | 896 × 512 | 2026 | 9 min 07 sec | 8 min 27 sec |
+| Fox in snow | W4A8 ConvRot | BF16 | 896 × 512 | 42 | 10 min 08 sec | 9 min 23 sec |
+
+The original [Aviator opening image](examples/media/aviator.png) was made with OpenAI image generation using [this prompt](examples/media/aviator-prompt.txt). MAGI-2 generated the motion, speech and ambient sound together.
+
+**These exact render workflows use large caches.** For a smaller GPU use the starter workflows above, or set both caches to zero, use 16 experts per batch, 512 tokens per chunk and 512 px decode tiles.
 
 ## Get started
 
