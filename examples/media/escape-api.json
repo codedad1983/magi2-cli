@@ -1,0 +1,116 @@
+{
+  "1": {
+    "inputs": {
+      "experts_per_batch": 128,
+      "token_chunk": 4096,
+      "prefetch": true,
+      "fast_grouped_mm": true,
+      "ram_cache_gb": 188,
+      "vram_cache_gb": 74
+    },
+    "class_type": "MAGI2BlockSwap",
+    "_meta": {
+      "title": "MAGI-2  ·  Memory settings"
+    }
+  },
+  "2": {
+    "inputs": {
+      "model": "MAGI-2-NVFP4",
+      "swap": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "MAGI2ModelLoader",
+    "_meta": {
+      "title": "MAGI-2  ·  Load transformer"
+    }
+  },
+  "3": {
+    "inputs": {
+      "text_encoder": "text_encoder",
+      "prompt": "# global_layer\n\ncontext:The last ten seconds of a live-action heist in a glass maritime museum built over a canal at blue hour. The chase is already at full speed on the first frame.\ndescription:Four distinct shots, cut together on motion. A woman in a red suit escapes a pursuing black drone, outruns a collapsing glass skywalk, dives through a huge round clock window and lands on the open deck of a moving speedboat. Carry her momentum left to right across every cut. A small cyan light on her chest stays visible through the chase. End on a decisive getaway, no titles.\n\n## aesthetics\n\nstyle:Photoreal big-screen stunt photography, 35 mm film texture, subtle halation and natural motion blur. Tangible breakaway glass, real human weight and inertia.\ncontrast:Rich dark steel and hard glints of sunlight.\nsaturation:Vivid scarlet against muted blue and bronze.\ncolor_scheme:Scarlet, cyan, honey gold and petrol blue.\nvisual_effects:High-speed practical debris with sharp edges and just a moment of slow motion as the window bursts.\nmood_atmosphere:Breathless pursuit giving way to exhilaration.\n\n## audio_baseline\n\nambience:Synchronized location sound. Close heavy breaths and an urgent rotor whine inside the museum. The exterior cut opens up into wind, water and a powerful boat engine. Sound carries across cuts. No music, speech or narration.\n\n## video_metadata\n\nduration:10.0\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:A shaft of low golden sun streams through the circular window in an otherwise cool blue atrium. The exterior canal reflects the last orange slice of sunset.\ndirection:Backlight from the right catches her hair, the flying glass and the spray.\n\n## environment_baseline\n\nbackground_setting:A vast Art Deco museum, a suspended whale skeleton above, a glass footbridge over a three-meter drop. A yellow brass-rimmed circular window at the end faces the canal. A speedboat races rightward along the waterfront directly below the window.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:An athletic adult woman with a sharp black bob, wearing a fitted scarlet stunt jumpsuit with a thick ivory stripe along both sleeves, black gloves and boots. A cyan gemstone is locked into the center of her black chest harness.\nposition:Already sprinting from left to right across the upper gallery.\norientation:Faces the circular window at the right end of the room.\n\n#### visual_attributes\n\nage_group:early thirties\nfacial_features:Brown eyes, strong eyebrows and a determined expression.\nclothing:Same scarlet jumpsuit, black chest harness and cyan gem in all four shots.\n\n## objects_static\n\n### objects_static1\n\nobject_id:<object 1>\ndescription:A single aggressive black security drone the size of a suitcase, with four ducted rotors and a bright amber central lens.\nposition:Chasing at head height, behind the woman.\n\n### objects_static2\n\nobject_id:<object 2>\ndescription:A segmented glass footbridge with brass handrails.\nposition:Suspended across the atrium leading to the clock window.\n\n### objects_static3\n\nobject_id:<object 3>\ndescription:One enormous circular clock window with thin bronze radial bars around a wide clear central pane.\nposition:At the end of the footbridge above the canal.\n\n### objects_static4\n\nobject_id:<object 4>\ndescription:A white speedboat with a navy stripe, enclosed forward cabin and long flat open aft deck. A broad white wake traces its path.\nposition:Traveling left to right immediately beneath the window.\n\n## camera_cinematography\n\noverall_camera_style:Four clean cinema shots. Cut sharply at the three specified action beats. Preserve geography and direction across cuts. Each shot starts in motion and follows one clear path.\ndefault_depth_of_field:Strong subject separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:02.2\nsegment_description:SHOT 1. The drone dives past her shoulder. She ducks and it smashes into the brass railing.\nactive_background:Glass museum gallery beneath enormous suspended whale ribs.\n\n##### camera_delta\n\nfocus:The woman in red\ncamera_position:A low 28 mm camera races backward just in front of her.\ncomposition:Tight waist-up, the woman's face and cyan gem sharp, the approaching rotor craft in the space over her shoulder.\n\n###### camera_movement\n\ntype:Rapid backward tracking.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:02.2\n\n###### action\n\nprimary_action:She sprints hard, looks sharply over her left shoulder and drops into a sliding crouch as a black rotor passes inches above her hair. One palm hits the floor and she propels herself back up.\nfacial_expression:Eyes widen at the dive, jaw clenched as she ducks.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:00.0-00:02.2\n\n###### dynamic_state\n\nmotion_detail:It dives too low and slams its right rotor into a brass support, throwing a horizontal shower of white sparks.\n\n##### objects2\n\nobject_id:<object 2>\ntimestamp:00:00.0-00:02.2\n\n###### dynamic_state\n\nmotion_detail:The nearest support bends and tears away underneath the bridge.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:02.2\ntrigger:The drone strikes the supporting rail\neffect_outcome:The first glass panel tips down behind the runner. Cut on her boot pushing off.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:00.5\nsound_description:Rapidly rising electric rotor whine.\nvisual_sync:The drone closes in.\n\n###### special_audio_events2\n\ntimestamp:00:01.7\nsound_description:A hard metallic bang and a shriek of shearing metal.\nvisual_sync:Rotor hits rail.\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:02.2-00:04.8\nsegment_description:HARD CUT to a wide profile of a collapsing bridge. She clears a widening gap.\nactive_background:The entire length of the glass bridge is visible in profile above the cavernous museum floor.\n\n##### camera_delta\n\nfocus:The woman in red\ncamera_position:Side-on at the height of the bridge, 24 mm lens.\ncomposition:Wide full body. Runner in the middle, falling panels to her left, luminous clock face ahead on the right.\n\n###### camera_movement\n\ntype:Pan right with her sprint.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:02.2-00:04.8\n\n###### action\n\nprimary_action:She takes two fast strides, jumps the falling seam with a long split stride, lands on one foot, swings her arms forward and launches toward the clock.\nfacial_expression:Eyes fixed on the bright circular window.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 2>\ntimestamp:00:02.2-00:04.8\n\n###### dynamic_state\n\nmotion_detail:Successive rectangular panes break loose behind her boots, tilt and fall with their frames.\n\n##### objects2\n\nobject_id:<object 3>\ntimestamp:00:02.2-00:04.8\n\n###### dynamic_state\n\nmotion_detail:The intact brass circle rapidly fills the right side of the image.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:02.2-00:04.8\ntrigger:The loose bridge section drops just as she leaves it\neffect_outcome:Her trailing boot clears the falling edge by inches. She reaches the solid ledge at the window.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:02.6\nsound_description:A rising sequence of glass fractures and falling metal.\nvisual_sync:The bridge comes apart.\n\n###### special_audio_events2\n\ntimestamp:00:04.2\nsound_description:Hard boot strike and a short sharp exhale.\nvisual_sync:She lands and drives forward.\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:04.8-00:07.2\nsegment_description:MATCH CUT TO EXTERIOR. The woman bursts outward through the clock face, suspended briefly in a glittering halo of shards.\nactive_background:Outside the museum over the canal. Brass clock fills the frame before the harbor comes into view.\n\n##### camera_delta\n\nfocus:The woman in red\ncamera_position:Low three-quarter view from outside the window, looking up at the advancing figure.\ncomposition:Medium-wide. Keep her whole body inside the outline of the clock as it shatters.\n\n###### camera_movement\n\ntype:Pull back into open air along the direction of the leap.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:04.8-00:07.2\n\n###### action\n\nprimary_action:She tucks her chin and crosses both forearms over her face. Her leading shoulder punches through the glass. She unfolds in midair, drawing both knees toward her chest as she looks down for the deck.\nfacial_expression:A flash of concentration as her arms open.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 3>\ntimestamp:00:04.8-00:07.2\n\n###### dynamic_state\n\nmotion_detail:The clear pane bulges and breaks outward in hundreds of spinning fragments. Larger shards lag behind her, glinting gold in the sunlight.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:04.8-00:07.2\ntrigger:Her shoulder hits the center pane\neffect_outcome:The glass bursts radially toward the camera. Brief half-speed through the sparkling debris, then gravity pulls her down and right.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:05.2\nsound_description:An explosive bright glass crash with a long crystalline tail.\nvisual_sync:The window bursts.\n\n###### special_audio_events2\n\ntimestamp:00:06.6\nsound_description:A rushing gust and a boat motor climbing rapidly in pitch.\nvisual_sync:The camera clears the exterior wall.\n\n### timeline_segments4\n\n#### segment_basic_info\n\ntimestamp_range:00:07.2-00:10.0\nsegment_description:HARD CUT on the falling motion. She lands on the speeding boat, rolls and looks back at the broken clock as it recedes.\nactive_background:The boat crosses the canal in front of the shattered window. Wet stone walls streak by above a foaming wake.\n\n##### camera_delta\n\nfocus:The woman in red\ncamera_position:A chase boat alongside the white speedboat, separated from it by a narrow ribbon of choppy water.\ncomposition:Wide side view of the aft deck and the descending courier. End in a medium shot of her crouched against the wake.\n\n###### camera_movement\n\ntype:Track right at boat speed.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:07.2-00:10.0\n\n###### action\n\nprimary_action:Her boots strike the wet deck in a deep crouch. Momentum carries her into one compact shoulder roll. She comes up on one knee, grips the rail and turns back toward the museum, the cyan gem still glowing.\nfacial_expression:She lets out her breath and breaks into a triumphant grin.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 4>\ntimestamp:00:07.2-00:10.0\n\n###### dynamic_state\n\nmotion_detail:The stern dips under the landing, then surges forward and fans out a powerful curling wall of white spray.\n\n##### objects2\n\nobject_id:<object 3>\ntimestamp:00:07.2-00:10.0\n\n###### dynamic_state\n\nmotion_detail:The broken clock shrinks quickly in the background.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 4\ntimestamp_range:00:07.2-00:10.0\ntrigger:Her boots hit the aft deck\neffect_outcome:The hull dips and rebounds. Spray and tiny pieces of falling glass trail the boat as it pulls away.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:07.8\nsound_description:A heavy hollow deck thump followed by a short skid.\nvisual_sync:Boots meet deck.\n\n###### special_audio_events2\n\ntimestamp:00:09.2\nsound_description:The engine opens up with a deep roar and water slaps the lens.\nvisual_sync:The boat accelerates."
+    },
+    "class_type": "MAGI2TextEncode",
+    "_meta": {
+      "title": "MAGI-2  ·  Describe motion and sound"
+    }
+  },
+  "4": {
+    "inputs": {
+      "width": 848,
+      "height": 480,
+      "seconds": 10.0,
+      "fps": 12.5,
+      "steps": 16,
+      "seed": 73145,
+      "model": [
+        "2",
+        0
+      ],
+      "text": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "MAGI2Sampler",
+    "_meta": {
+      "title": "MAGI-2  ·  Sample video and audio"
+    }
+  },
+  "5": {
+    "inputs": {
+      "video_decoder": "turbo_vae",
+      "audio_decoder": "ear_vae.pyt",
+      "tile_size": 512,
+      "samples": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "MAGI2Decode",
+    "_meta": {
+      "title": "MAGI-2  ·  Decode picture and sound"
+    }
+  },
+  "6": {
+    "inputs": {
+      "fps": [
+        "5",
+        2
+      ],
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
+      "images": [
+        "5",
+        0
+      ],
+      "audio": [
+        "5",
+        1
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Combine frames and audio"
+    }
+  },
+  "7": {
+    "inputs": {
+      "filename_prefix": "video/MAGI-2/escape",
+      "format": "mp4",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Preview and save MP4"
+    }
+  }
+}
