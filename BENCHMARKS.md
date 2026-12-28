@@ -5,6 +5,7 @@ These are ComfyUI text-to-video executions on rented single-GPU machines. Both u
 | GPU | Transformer | ComfyUI total | Denoising | First step | Median of steps 2–16 | Sampled peak VRAM | Files |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | RTX 4090 | W4A8 ConvRot | **25m 32s** | 25m 14s | 88.8 s | 92.7 s | 12.50 GiB | [Forest rally MP4](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/benchmarks/rtx4090/rally.mp4) · [workflow](examples/benchmarks/rtx4090/rally-workflow.json) · [API](examples/benchmarks/rtx4090/rally-api.json) · [data](examples/benchmarks/rtx4090/rally-results.json) |
+| RTX 5090 | W4A8 ConvRot | **31m 02s** | 30m 38s | 143.1 s | 111.7 s | 13.19 GiB | [Forest rally MP4](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/benchmarks/rtx5090/rally.mp4) · [workflow](examples/benchmarks/rtx5090/rally-workflow.json) · [API](examples/benchmarks/rtx5090/rally-api.json) · [data](examples/benchmarks/rtx5090/rally-results.json) |
 
 Total time covers prompt encoding, loading, denoising, both decoders and MP4 export. It excludes environment setup, weights download time before submission and queueing. Denoising sums the 16 logged step durations. The VRAM column uses the highest sampled driver reading and can miss brief peaks.
 
@@ -25,6 +26,8 @@ The rally benchmark overlaps part of a background NVFP4 download. The canyon jum
 | RTX 5090, 32 GB | EPYC 9554 | 62 GB | 6.48 GB/s |
 
 On the 4090, sampling the rally clip read **3.87 TB** over 16 steps. Steps 2–9 averaged 99.0 seconds and 2.43 GB/s while NVFP4 downloaded. Steps 11–16 averaged **87.8 seconds at 2.74 GB/s** after the download finished. Step 10 overlapped the end of the download.
+
+On the 5090, the rally run read **3.89 TB** in total. The 12 steps after the download finished averaged **111.35 seconds at 2.17 GB/s**, with a mean GPU utilization of 27.5%. The faster GPU was waiting longer for data on this host.
 
 The tests above read local storage directly. They give a reference for each drive. The sampler also spends time moving weights to the GPU, unpacking them and doing the matrix multiplications. Its effective read rate is the ComfyUI process's storage reads divided by the entire step duration.
 

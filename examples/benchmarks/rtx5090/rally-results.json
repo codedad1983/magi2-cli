@@ -1,0 +1,31 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "cpu": "AMD EPYC 9554",
+  "host_ram_limit_bytes": 61999996928,
+  "wrapper_revision": "7fc1c9d01ef946e34ea364f1a9b4741b83efbc2d",
+  "comfyui_revision": "f0c5e28f8d8e083bff003c144175964b94e40eaf",
+  "checkpoint": "MAGI-2-W4A8-ConvRot",
+  "text_encoder": "Qwen3.5-27B-Q4_K_M.gguf",
+  "sampled_device_memory_peak_gib": 13.19,
+  "step_seconds": [
+    143.1,
+    128.4,
+    114.7,
+    115.2,
+    115.9,
+    114.5,
+    112.9,
+    111.6,
+    111.5,
+    111.7,
+    111.7,
+    107.7,
+    108.8,
+    110.9,
+    109.2,
+    109.8
+  ],
+  "sum_of_logged_step_seconds": 1837.6,
+  "execution_seconds": 1861.93,
+  "sha256": "74aa53bc623c97d5fe3a2732e1138febbdbb43343f4f0592086d41a81b22e42a"
+}
