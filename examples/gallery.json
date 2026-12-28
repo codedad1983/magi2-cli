@@ -485,6 +485,24 @@
       "mode": "t2v",
       "seed": 54039,
       "base": "examples/media/crashcut"
+    },
+    {
+      "id": "neonrush",
+      "title": "Neon Rush",
+      "format": "int8",
+      "gpu": "pro6000",
+      "width": 1280,
+      "height": 720,
+      "fps": 12.5,
+      "frames": 65,
+      "steps": 16,
+      "elapsed": 2442.409,
+      "denoise": 2395.6,
+      "resumed": false,
+      "qwen": "BF16",
+      "mode": "t2v",
+      "seed": 12647,
+      "base": "examples/media/neonrush"
     }
   ]
 }
