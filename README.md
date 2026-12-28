@@ -10,7 +10,8 @@ Run [Sand AI’s full 482B MAGI-2](https://huggingface.co/sand-ai/MAGI-2) on one
 
 Each MP4 below includes stereo sound and its original ComfyUI workflow. Click a preview to open the full video with sound.
 
-[![Forest rally](examples/media/rally.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/rally.mp4)<br>**Forest rally** · Text to video<br>W4A8 ConvRot · 848 × 480 · 8 min 48 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/rally.mp4) · [Workflow](examples/media/rally-workflow.json) · [API](examples/media/rally-api.json)
+| [![Forest rally](examples/media/rally.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/rally.mp4)<br>**Forest rally** · Text to video<br>W4A8 ConvRot · 848 × 480 · 8 min 48 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/rally.mp4) · [Workflow](examples/media/rally-workflow.json) · [API](examples/media/rally-api.json) | [![Canyon jump](examples/media/downhill.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/downhill.mp4)<br>**Canyon jump** · Text to video<br>NVFP4 · 848 × 480 · 8 min 39 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/downhill.mp4) · [Workflow](examples/media/downhill-workflow.json) · [API](examples/media/downhill-api.json) |
+| :--- | :--- |
 
 <details>
 <summary>More examples of speech, movement, wildlife and sound</summary>
@@ -26,6 +27,7 @@ Each clip ran on one **RTX PRO 6000 Blackwell 96 GB** with a large system RAM ca
 | Clip | Transformer | Qwen3.5-27B | Pixels | Seed | ComfyUI total | Denoising |
 | --- | --- | --- | --- | ---: | ---: | ---: |
 | Forest rally | W4A8 ConvRot | BF16 | 848 × 480 | 42 | 8 min 48 sec | 8 min 12 sec |
+| Canyon jump | NVFP4 | BF16 | 848 × 480 | 571 | 8 min 39 sec | 8 min 12 sec |
 | Aviator | NVFP4 | BF16 | 896 × 512 | 2026 | 9 min 07 sec | 8 min 27 sec |
 | Fox in snow | W4A8 ConvRot | BF16 | 896 × 512 | 42 | 10 min 08 sec | 9 min 23 sec |
 | Forge | NVFP4 | BF16 | 896 × 512 | 7913 | 9 min 37 sec | 8 min 48 sec |
