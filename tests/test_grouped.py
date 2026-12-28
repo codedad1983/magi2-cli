@@ -73,18 +73,75 @@ class GroupedTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             grouped.swiglu7(torch.empty(2, 3))
 
+    def check_int8(self, device, n, k, counts):
+        torch.manual_seed(17)
+        x = torch.randn((sum(counts), k), device=device, dtype=torch.bfloat16)
+        q = torch.randint(-127, 128, (len(counts), n, k), device=device, dtype=torch.int8)
+        scale = torch.rand((len(counts), n, 1), device=device, dtype=torch.float32) * (k**-0.5)
+        w_ref = (q.float() * scale).bfloat16()
+        expected = torch.cat([F.linear(a.float(), b.float()) for a, b in zip(x.split(counts), w_ref)])
+        groups = grouped.prepare_groups(counts)
+        for s in (scale, scale.squeeze(-1)):
+            result = grouped.grouped_mm_int8(x, q, s, groups)
+            self.assertEqual(result.shape, (len(x), n))
+            self.assertEqual(result.dtype, torch.bfloat16)
+            if result.numel():
+                relative = (result.float() - expected).norm() / expected.norm()
+                self.assertLess(float(relative), 0.003)
+                # The packed kernel scales the dot product before rounding.
+                # Compare individual elements to that formulation, and compare
+                # aggregate error above to the original BF16 weight path.
+                reference = expected
+                if grouped.can_use_int8_grouped_mm(x.device, (q, s)):
+                    reference = torch.cat([
+                        F.linear(a.float(), b.float()) * row_scale.T
+                        for a, b, row_scale in zip(x.split(counts), q, scale)
+                    ])
+                torch.testing.assert_close(result.float(), reference, rtol=0.005, atol=0.002)
+
+    def check_swiglu_rotate(self, device):
+        from backend.weights import rotate
+        torch.manual_seed(23)
+        for d in (256, 512, 2048):
+            pair = torch.randn((19, 2 * d), device=device, dtype=torch.bfloat16) * 3.0
+            ref = rotate(grouped.swiglu7(pair, fast=False))
+            got = grouped.swiglu7_rotate(pair)
+            self.assertEqual(got.shape, (19, d))
+            self.assertEqual(got.dtype, torch.bfloat16)
+            torch.testing.assert_close(got.float(), ref.float(), rtol=0.008, atol=0.01)
+        # Non-256-aligned width falls back to separate swiglu7 + rotate when divisible by 256.
+        with self.assertRaises(ValueError):
+            grouped.swiglu7_rotate(torch.empty(2, 3, device=device, dtype=torch.bfloat16))
+
+    def test_int8_and_swiglu_rotate_portable(self):
+        self.check_int8("cpu", 128, 64, [3, 0, 7, 2])
+        self.check_int8("cpu", 128, 64, [0, 0])
+        self.check_swiglu_rotate("cpu")
+        with self.assertRaises(ValueError):
+            grouped.grouped_mm_int8(
+                torch.zeros(2, 64, dtype=torch.bfloat16),
+                torch.zeros(2, 128, 64, dtype=torch.bfloat16),
+                torch.ones(2, 128, 1),
+                [1, 1],
+            )
+
     @unittest.skipUnless(torch.cuda.is_available(), "CUDA unavailable")
     def test_swiglu_cuda(self):
         self.check_swiglu("cuda")
+        self.check_swiglu_rotate("cuda")
         self.check_chain("cuda")
+        if grouped.triton is not None and torch.cuda.get_device_capability()[0] >= 8:
+            self.assertFalse(grouped._failed_swiglu_rot)
 
     @unittest.skipUnless(torch.cuda.is_available(), "CUDA unavailable")
     def test_cuda(self):
         for n, k in [(4096, 512), (512, 2048)]:
             for counts in ([1, 0, 7, 33, 0], [1, 0, 99, 253, 2], [0, 1581, 1, 0]):
                 self.compare("cuda", torch.bfloat16, n, k, counts)
+                self.check_int8("cuda", n, k, counts)
         if grouped.triton is not None and torch.cuda.get_device_capability()[0] >= 8:
             self.assertFalse(grouped._failed_devices)
+            self.assertFalse(grouped._failed_int8_devices)
 
 
 if __name__ == "__main__":

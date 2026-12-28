@@ -3,6 +3,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import struct
+import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
@@ -15,9 +19,13 @@ from .unpack import fast_unpack
 
 _GIB = 1024**3
 _MIN_CACHE_BYTES = 1024**2
+_WARM_CHUNK_BYTES = 4 * 1024**2
+_MIN_WARM_BYTES = 64 * 1024**2
+_WARM_RESERVE_BYTES = 2 * _GIB
+_EVICT_RESERVE_BYTES = 4 * _GIB
 
 
-def _container_available(root=Path("/sys/fs/cgroup")):
+def _container_available(root=Path("/sys/fs/cgroup"), *, for_readahead=False):
     """Bound cache growth by the pod's memory limit, including reclaimable cache."""
     if not root.is_dir():
         return None
@@ -36,19 +44,63 @@ def _container_available(root=Path("/sys/fs/cgroup")):
             used = int((root / "memory.usage_in_bytes").read_text())
             reclaimable = "total_inactive_file"
         stats = dict(row.split() for row in (root / "memory.stat").read_text().splitlines())
-        return max(0, int(limit) - used + min(used, int(stats.get(reclaimable, 0))))
+        file_bytes = int(stats.get(reclaimable, 0))
+        # Only the read-ahead budget subtracts the current shard explicitly.
+        # Its pages can already have moved from inactive to active on first use.
+        if for_readahead:
+            file_bytes += int(stats.get(reclaimable.replace("inactive", "active"), 0))
+        return max(0, int(limit) - used + min(used, file_bytes))
     except (OSError, ValueError):
         return None
 
 
-def _host_headroom():
+def _available_ram(*, for_readahead=False):
     import psutil
     available = psutil.virtual_memory().available
-    pod = _container_available()
-    if pod is not None:
-        available = min(available, pod)
+    pod = _container_available(for_readahead=for_readahead)
+    return min(available, pod) if pod is not None else available
+
+
+def _readahead_capacity():
+    return _available_ram(for_readahead=True)
+
+
+def supports_readahead():
+    # Keep ordinary expert prefetch on every platform. The extra disk readers
+    # depend on Linux file-cache accounting and eviction hints.
+    return sys.platform.startswith("linux") and hasattr(os, "posix_fadvise")
+
+
+def readahead_workers(device, cache):
+    """Use additional sequential read streams only on roomy multi-core hosts."""
+    try:
+        cores = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        cores = os.cpu_count() or 1
+    if cores < 4:
+        return 1
+    if cores >= 16:
+        ram, vram = cache.used_gib() if cache else (0, 0)
+        if (_cuda_headroom(device) / _GIB + vram >= 48
+                and _readahead_capacity() / _GIB + ram >= 128):
+            return 8
+    return 2
+
+
+def _host_headroom():
     # Leave space for the OS, file cache, transient pinned batches and other apps.
-    return max(0, available - 8 * _GIB)
+    return max(0, _available_ram() - 8 * _GIB)
+
+
+def _cuda_headroom(device):
+    """Usable free CUDA bytes respecting any active per-process allocator cap."""
+    device = torch.device(device)
+    if device.type != "cuda":
+        return 0
+    free, total = torch.cuda.mem_get_info(device)
+    fraction = getattr(torch.cuda, "get_per_process_memory_fraction", lambda d: 1.0)(device)
+    headroom = min(free + torch.cuda.memory_reserved(device), total * fraction)
+    return int(max(0, headroom - torch.cuda.memory_allocated(device)))
 
 
 @dataclass(frozen=True)
@@ -164,10 +216,7 @@ class HostCache:
         self.device = torch.device(device)
         self.vram_remaining = 0
         if vram_gb and self.device.type == "cuda":
-            free, total = torch.cuda.mem_get_info(self.device)
-            fraction = getattr(torch.cuda, "get_per_process_memory_fraction", lambda d: 1.0)(self.device)
-            headroom = min(free + torch.cuda.memory_reserved(self.device), total * fraction)
-            headroom -= torch.cuda.memory_allocated(self.device) + 8 * _GIB
+            headroom = _cuda_headroom(self.device) - 8 * _GIB
             self.vram_remaining = int(max(0, min(vram_gb * _GIB, headroom)))
         self.tensors = {}
         self.frozen = False
@@ -250,6 +299,9 @@ class Matrix:
         # and modality boundaries in MAGI-2 align with the NVFP4 scale tiles.
         k = self.shape[-1]
         rows = max(128, (16 * 1024**2 // k // 128) * 128)
+        if end - start <= rows:
+            data = [v.to(device) for v in self.read(start, end)]
+            return unpack(self.fmt, data)
         out = torch.empty((end - start, k), device=device, dtype=torch.bfloat16)
         for pos in range(start, end, rows):
             stop = min(end, pos + rows)
@@ -268,6 +320,293 @@ def _copy_stream(device):
     return torch.cuda.Stream(device=device)
 
 
+def evict_file(path):
+    """Best-effort hint to drop a consumed shard from the OS page cache."""
+    fadvise = getattr(os, "posix_fadvise", None)
+    dontneed = getattr(os, "POSIX_FADV_DONTNEED", None)
+    if fadvise is None or dontneed is None:
+        return
+    try:
+        with open(path, "rb") as f:
+            fadvise(f.fileno(), 0, 0, dontneed)
+    except OSError:
+        pass
+
+
+def uncached_file_ranges(path, cached_keys=None, *, min_gap=None, min_bytes=None):
+    """Return merged [start, end) byte intervals of tensors in path not present in cached_keys."""
+    if min_gap is None:
+        min_gap = _WARM_CHUNK_BYTES
+    if min_bytes is None:
+        min_bytes = _MIN_WARM_BYTES
+    path = Path(path)
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return []
+    if size < min_bytes:
+        return []
+    if not cached_keys:
+        return [(0, size)]
+    try:
+        with path.open("rb") as f:
+            raw_len = f.read(8)
+            if len(raw_len) < 8:
+                return [(0, size)]
+            header_len, = struct.unpack("<Q", raw_len)
+            if header_len > min(size - 8, 100_000_000):
+                return [(0, size)]
+            header = json.loads(f.read(header_len).decode("utf-8"))
+    except (OSError, ValueError, struct.error):
+        return [(0, size)]
+    data_start = 8 + header_len
+    spans = []
+    for key, info in header.items():
+        if key == "__metadata__" or key in cached_keys:
+            continue
+        offsets = info.get("data_offsets") if isinstance(info, dict) else None
+        if not offsets or len(offsets) != 2:
+            continue
+        a, b = data_start + int(offsets[0]), data_start + int(offsets[1])
+        if b > a:
+            spans.append((a, b))
+    if not spans:
+        return []
+    # Check raw uncached payload before gap merging so small non-cached params
+    # straddling cached matrices never trigger warming of a cached shard.
+    if sum(b - a for a, b in spans) < min_bytes:
+        return []
+    spans.sort()
+    merged = [spans[0]]
+    for a, b in spans[1:]:
+        pa, pb = merged[-1]
+        if a <= pb + min_gap:
+            merged[-1] = (pa, max(pb, b))
+        else:
+            merged.append((a, b))
+    return merged
+
+
+def _split_ranges(ranges, parts, limit):
+    """Truncate merged byte ranges to limit bytes and partition evenly across parts."""
+    clipped = []
+    remain = limit
+    for a, b in ranges:
+        if remain <= 0:
+            break
+        take = min(b - a, remain)
+        if take > 0:
+            clipped.append((a, a + take))
+            remain -= take
+    total = sum(b - a for a, b in clipped)
+    if total <= 0:
+        return []
+    if parts <= 1 or total < 2 * _WARM_CHUNK_BYTES:
+        return [clipped]
+    out = []
+    idx = 0
+    pos = clipped[0][0]
+    for p in range(parts):
+        want = total * (p + 1) // parts - total * p // parts
+        bucket = []
+        while want > 0 and idx < len(clipped):
+            a, b = clipped[idx]
+            start = max(a, pos)
+            take = min(b - start, want)
+            if take > 0:
+                bucket.append((start, start + take))
+                want -= take
+                pos = start + take
+            if pos >= b:
+                idx += 1
+                pos = clipped[idx][0] if idx < len(clipped) else pos
+        if bucket:
+            out.append(bucket)
+    return out
+
+
+class ShardWarmer:
+    """Read ahead into the OS page cache using one 4 MiB buffer per worker."""
+    def __init__(self, enabled, *, workers=2, chunk_bytes=_WARM_CHUNK_BYTES,
+                 reserve_bytes=_WARM_RESERVE_BYTES, min_bytes=_MIN_WARM_BYTES,
+                 available_fn=_readahead_capacity):
+        self.enabled = bool(enabled)
+        self.workers = max(1, int(workers))
+        self.chunk_bytes = int(chunk_bytes)
+        self.reserve_bytes = int(reserve_bytes)
+        self.min_bytes = int(min_bytes)
+        self._available_fn = available_fn
+        self._pool = None
+        self._lock = threading.Lock()
+        self._closed = False
+        self._active = None  # (path, cancel_event, futures)
+        self._queued = None  # (path, ranges, current_bytes)
+
+    def __enter__(self):
+        if self.enabled:
+            self._pool = ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix="magi-warm")
+        return self
+
+    def __exit__(self, *exc):
+        with self._lock:
+            self._closed = True
+            self._queued = None
+            active = self._active
+        if active is not None:
+            active[1].set()
+        if self._pool is not None:
+            self._pool.shutdown(wait=True, cancel_futures=True)
+            self._pool = None
+        with self._lock:
+            self._active = None
+
+    def _read_worker(self, path, ranges, cancel, state):
+        buf = memoryview(bytearray(self.chunk_bytes))
+        try:
+            with open(path, "rb", buffering=0) as f:
+                for a, b in ranges:
+                    if cancel.is_set():
+                        break
+                    f.seek(a)
+                    remain = b - a
+                    while remain > 0 and not cancel.is_set():
+                        n = f.readinto(buf[:min(self.chunk_bytes, remain)])
+                        if not n:
+                            break
+                        remain -= n
+        except OSError:
+            pass
+        finally:
+            with self._lock:
+                state[0] -= 1
+                if state[0] == 0:
+                    if self._active is not None and self._active[1] is cancel:
+                        self._active = None
+                    if not self._closed and self._queued is not None:
+                        queued = self._queued
+                        self._queued = None
+                        self._submit_locked(*queued)
+
+    def _submit_locked(self, path, ranges, current_bytes):
+        if self._pool is None or self._closed or not ranges:
+            return
+        total = sum(b - a for a, b in ranges)
+        if total < self.min_bytes:
+            return
+        try:
+            avail = self._available_fn()
+        except Exception:
+            return
+        budget = avail - current_bytes - self.reserve_bytes
+        if budget < self.min_bytes:
+            return
+        buckets = _split_ranges(ranges, self.workers, min(total, budget))
+        if not buckets:
+            return
+        cancel = threading.Event()
+        state = [len(buckets)]
+        futures = [self._pool.submit(self._read_worker, path, bucket, cancel, state)
+                   for bucket in buckets]
+        self._active = (path, cancel, futures)
+
+    def schedule(self, path, ranges, current_bytes=0):
+        """Start warming path now, or queue it immediately behind the active warm."""
+        if not self.enabled or self._pool is None or not ranges:
+            return
+        path = Path(path)
+        with self._lock:
+            if self._closed:
+                return
+            if self._active is None:
+                self._submit_locked(path, ranges, current_bytes)
+            elif self._active[0] != path:
+                self._queued = (path, ranges, current_bytes)
+
+    def finish_layer(self, path, *, evict=False):
+        """Stop any still-running warm of path, then optionally evict its clean pages."""
+        path = Path(path)
+        to_wait = None
+        with self._lock:
+            if self._active is not None and self._active[0] == path:
+                self._active[1].set()
+                to_wait = self._active[2]
+            if self._queued is not None and self._queued[0] == path:
+                self._queued = None
+        if to_wait is not None:
+            for fut in to_wait:
+                fut.result()
+        if evict:
+            evict_file(path)
+
+
+class PinnedStaging:
+    """Two-slot reusable pinned host slab for BankReader H2D copies.
+
+    Avoids per-span cudaHostAlloc/free churn while keeping pinned RAM bounded
+    to two expert batches across the entire sampling run.
+    """
+    def __init__(self):
+        self._slabs = [None, None]
+        self._events = [None, None]
+        self._next = 0
+        self._pageable = False
+
+    def stage_to(self, groups, device, stream):
+        slot = self._next & 1
+        self._next += 1
+        prev = self._events[slot]
+        if prev is not None:
+            prev.synchronize()
+        total = 0
+        for group in groups:
+            for t in group:
+                if t.device.type == "cpu" and t.nbytes:
+                    total = ((total + 255) & ~255) + t.nbytes
+        slab = self._slabs[slot]
+        if total and not self._pageable and (slab is None or slab.numel() < total):
+            try:
+                slab = torch.empty(total, dtype=torch.uint8, device='cpu', pin_memory=True)
+                self._slabs[slot] = slab
+            except (RuntimeError, MemoryError) as error:
+                self.clear()
+                self._pageable = True
+                logging.getLogger(__name__).warning(
+                    "MAGI-2 could not pin the transfer buffer. Using pageable copies: %s", error)
+        if self._pageable:
+            with torch.cuda.device(device), torch.cuda.stream(stream):
+                out = tuple([t.to(device, non_blocking=False) for t in group] for group in groups)
+                return out, stream.record_event()
+        offset = 0
+        staged = []
+        for group in groups:
+            pinned_group = []
+            for t in group:
+                if t.device.type == "cpu" and t.nbytes:
+                    offset = (offset + 255) & ~255
+                    dst = slab[offset:offset + t.nbytes].view(t.dtype).view(t.shape)
+                    dst.copy_(t)
+                    offset += t.nbytes
+                    pinned_group.append(dst)
+                else:
+                    pinned_group.append(t)
+            staged.append(pinned_group)
+        with torch.cuda.device(device), torch.cuda.stream(stream):
+            out = tuple(
+                [t.to(device, non_blocking=(t.device.type == "cpu")) for t in group]
+                for group in staged
+            )
+            ready = stream.record_event()
+        self._events[slot] = ready
+        return out, ready
+
+    def clear(self):
+        for ev in self._events:
+            if ev is not None:
+                ev.synchronize()
+        self._slabs = [None, None]
+        self._events = [None, None]
+
+
 class BankReader:
     """Pipeline file reads, host-to-device transfer and expert execution.
 
@@ -275,33 +614,42 @@ class BankReader:
     only for the current batch, and records the consuming stream so CUDA's
     allocator cannot reuse a buffer before the GEMM input has been decoded.
     """
-    def __init__(self, gate, down, device, prefetch):
+    def __init__(self, gate, down, device, prefetch, staging=None):
         self.gate, self.down = gate, down
         self.device = torch.device(device)
+        self._on_device = all(t.device == self.device for t in (*gate.parts, *down.parts))
         self.stream = _copy_stream(self.device) if (
             prefetch and self.device.type == "cuda") else None
+        self._staging = staging
+        self._owns_staging = False
         self.pool = None
 
     def __enter__(self):
-        if self.stream is not None:
+        if self.stream is not None and not self._on_device:
             self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="magi-read")
+            if self._staging is None:
+                self._staging = PinnedStaging()
+                self._owns_staging = True
         return self
 
     def __exit__(self, *exc):
         if self.pool is not None:
             self.pool.shutdown(wait=True, cancel_futures=True)
+        if self._owns_staging and self._staging is not None:
+            self._staging.clear()
+            self._staging = None
 
     def _transfer(self, span):
         a, b = span
-        pin = self.stream is not None
+        pin = self.stream is not None and not self._on_device
         return tuple([t.to(self.device, non_blocking=pin) for t in bank.read(a, b, pin)]
                      for bank in (self.gate, self.down))
 
     @torch.inference_mode()
     def _stage(self, span):
-        with torch.cuda.device(self.device), torch.cuda.stream(self.stream):
-            data = self._transfer(span)
-            return data, self.stream.record_event()
+        a, b = span
+        groups = (self.gate.read(a, b, False), self.down.read(a, b, False))
+        return self._staging.stage_to(groups, self.device, self.stream)
 
     def batches(self, spans):
         if not spans:

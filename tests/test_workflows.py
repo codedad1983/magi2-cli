@@ -25,6 +25,9 @@ def widget_order(node):
         fields = nodes.NODE_CLASS_MAPPINGS[kind].INPUT_TYPES()
     ports = {p["name"] for p in node["inputs"]}
     order = [k for k in (*fields["required"], *fields.get("optional", {})) if k not in ports]
+    # Workflows exported before the opt-in cache setting have no trailing boolean.
+    if kind == "MAGI2ModelLoader" and "keep_cache" not in node["widgets_values_named"]:
+        order.remove("keep_cache")
     if "seed" in order:
         order.insert(order.index("seed") + 1, "control_after_generate")
     return order
