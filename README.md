@@ -8,16 +8,24 @@ Run [Sand AI’s full 482B MAGI-2](https://huggingface.co/sand-ai/MAGI-2) on one
 
 ## Sample renders
 
-Each MP4 below includes stereo sound and its original ComfyUI workflow. The silent previews link to the full files.
+Each MP4 below includes stereo sound and its original ComfyUI workflow. Click a preview to open the full video with sound.
+
+[![Forest rally](examples/media/rally.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/rally.mp4)<br>**Forest rally** · Text to video<br>W4A8 ConvRot · 848 × 480 · 8 min 48 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/rally.mp4) · [Workflow](examples/media/rally-workflow.json) · [API](examples/media/rally-api.json)
+
+<details>
+<summary>More examples of speech, movement, wildlife and sound</summary>
 
 | [![Aviator](examples/media/aviator.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/aviator.mp4)<br>**Aviator** · Image to video<br>NVFP4 · 896 × 512 · 9 min 07 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/aviator.mp4) · [Workflow](examples/media/aviator-workflow.json) · [API](examples/media/aviator-api.json) | [![Fox in snow](examples/media/fox.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/fox.mp4)<br>**Fox in snow** · Text to video<br>W4A8 ConvRot · 896 × 512 · 10 min 08 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/fox.mp4) · [Workflow](examples/media/fox-workflow.json) · [API](examples/media/fox-api.json) |
 | :--- | :--- |
 | [![Forge](examples/media/forge.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/forge.mp4)<br>**Forge** · Text to video<br>NVFP4 · 896 × 512 · 9 min 37 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/forge.mp4) · [Workflow](examples/media/forge-workflow.json) · [API](examples/media/forge-api.json) | [![Harbor](examples/media/harbor.webp)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/harbor.mp4)<br>**Harbor** · Text to video<br>W4A8 ConvRot · 896 × 512 · 9 min 45 sec<br>[MP4 with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/media/harbor.mp4) · [Workflow](examples/media/harbor-workflow.json) · [API](examples/media/harbor-api.json) |
 
-Each clip ran on one **RTX PRO 6000 Blackwell 96 GB** with a large system RAM cache. Times include prompt encoding, sampling and MP4 export. They exclude downloads and queue time. All clips use 16 steps, 12.5 fps and a 5-second request that produces 65 frames (5.2 seconds).
+</details>
+
+Each clip ran on one **RTX PRO 6000 Blackwell 96 GB** with a large system RAM cache. Times include prompt encoding, sampling and MP4 export. They exclude downloads and queue time. All clips use 16 steps at 12.5 fps. A five-second request produces 65 frames (5.2 seconds).
 
 | Clip | Transformer | Qwen3.5-27B | Pixels | Seed | ComfyUI total | Denoising |
 | --- | --- | --- | --- | ---: | ---: | ---: |
+| Forest rally | W4A8 ConvRot | BF16 | 848 × 480 | 42 | 8 min 48 sec | 8 min 12 sec |
 | Aviator | NVFP4 | BF16 | 896 × 512 | 2026 | 9 min 07 sec | 8 min 27 sec |
 | Fox in snow | W4A8 ConvRot | BF16 | 896 × 512 | 42 | 10 min 08 sec | 9 min 23 sec |
 | Forge | NVFP4 | BF16 | 896 × 512 | 7913 | 9 min 37 sec | 8 min 48 sec |
@@ -25,7 +33,7 @@ Each clip ran on one **RTX PRO 6000 Blackwell 96 GB** with a large system RAM ca
 
 The original [Aviator opening image](examples/media/aviator.png) was made with OpenAI image generation using [this prompt](examples/media/aviator-prompt.txt). MAGI-2 generated the motion, speech and ambient sound together.
 
-**These exact render workflows use large caches.** For a smaller GPU use the starter workflows above, or set both caches to zero, use 16 experts per batch, 512 tokens per chunk and 512 px decode tiles.
+**The render workflows use large caches.** For smaller GPUs, start with the workflows above. Set both caches to zero and use 8 experts per batch, 256 tokens per chunk and 256 px decode tiles.
 
 ## Get started
 
