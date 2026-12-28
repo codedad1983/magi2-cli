@@ -108,6 +108,25 @@ class Int4Tests(unittest.TestCase):
         qwen_int4.Int4Weights(self.root, object()).layer(1, layer, "cpu")
         torch.testing.assert_close(layer.mlp.gate_proj.weight, expected, rtol=0, atol=0)
 
+    def test_symmetric_gptq_missing_format_uses_actual_midpoint(self):
+        # Official Qwen3.5-27B-GPTQ-Int4 has sym=true, no format and signed
+        # int32 -2004318072 (= 0x88888888), whereas GPTQ v1 uses 0x77777777.
+        config, tensors, expected = _fixture("gptq")
+        del config["checkpoint_format"]
+        key = text.PREFIX + "layers.1.mlp.gate_proj.qzeros"
+        for word in (-2004318072, 0x77777777):
+            with self.subTest(word=word):
+                tensors[key].fill_(word)
+                self.write(config, tensors)
+                layer = _module()
+                qwen_int4.Int4Weights(self.root, config).layer(1, layer, "cpu")
+                torch.testing.assert_close(layer.mlp.gate_proj.weight, expected, rtol=0, atol=0)
+
+        tensors[key][0, 0] = 0
+        self.write(config, tensors)
+        with self.assertRaisesRegex(ValueError, "symmetric GPTQ zero points"):
+            qwen_int4.Int4Weights(self.root, config).layer(1, _module(), "cpu")
+
     @unittest.skipUnless(has_qwen, "Requires the optional Qwen dependencies")
     def test_detect_and_stream_matches_dense_decoder(self):
         from transformers import Qwen3_5TextConfig, Qwen3_5TextModel
@@ -126,7 +145,8 @@ class Int4Tests(unittest.TestCase):
         ids = torch.arange(20).unsqueeze(0)
         for method in ("awq", "gptq"):
             with self.subTest(method=method), torch.inference_mode():
-                quant, tensors, gate = _fixture(method)
+                quant, tensors, gate = _fixture(method, v2=method == "gptq")
+                quant.pop("checkpoint_format", None)
                 model.layers[1].mlp.gate_proj.weight.copy_(gate)
                 result = model(input_ids=ids, attention_mask=torch.ones_like(ids), use_cache=False,
                                output_hidden_states=[1])

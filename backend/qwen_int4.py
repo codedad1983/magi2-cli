@@ -46,6 +46,7 @@ class Int4Weights(_Weights):
             if fmt not in ("gptq", "gptq_v2"):
                 raise ValueError(f"Unsupported GPTQ packing format: {fmt}")
             self.desc_act = quant.get("desc_act", False)
+            self.symmetric = quant.get("sym") is True
             # Original GPTQ saves zero_point - 1. GPTQ v2 stores it directly.
             self.zero_offset = int(fmt == "gptq")
 
@@ -112,9 +113,18 @@ class Int4Weights(_Weights):
                 index = g_idx.to(device=device, dtype=torch.long)
 
         shifts = torch.tensor(_AWQ_SHIFTS if self.awq else _GPTQ_SHIFTS, device=device, dtype=torch.int32)
-        zeros = (qzeros.to(device).unsqueeze(-1) >> shifts).bitwise_and_(15).view(groups, n).float()
-        if not self.awq:
-            zeros.add_(self.zero_offset)
+        if not self.awq and self.symmetric:
+            # Qwen3.5-27B-GPTQ-Int4 omits the format field but stores 0x88888888
+            # directly. Legacy symmetric GPTQ stores 0x77777777. Both represent
+            # midpoint 8. Validate the packed words before using that midpoint.
+            low, high = torch.aminmax(qzeros)
+            if low != high or low.item() not in (0x77777777, 0x88888888 - 2**32):
+                raise ValueError(f"Unsupported symmetric GPTQ zero points for {stem}qzeros")
+            zeros = torch.full((groups, n), 8.0, device=device, dtype=torch.float32)
+        else:
+            zeros = (qzeros.to(device).unsqueeze(-1) >> shifts).bitwise_and_(15).view(groups, n).float()
+            if not self.awq:
+                zeros.add_(self.zero_offset)
         scales = scales.to(device=device, dtype=torch.float32)
         packed = qweight.to(device)
         result = torch.empty((n, k), device=device, dtype=torch.bfloat16)

@@ -105,20 +105,22 @@ The auxiliary models are [Qwen3.5-27B](https://huggingface.co/Qwen/Qwen3.5-27B),
 
 **MAGI-2 Text Encode** accepts multiple formats of the same Qwen3.5-27B model. Its **auto** option looks in `models/magi2` and ComfyUI's `text_encoders` paths. It prefers a complete `text_encoder` directory, then the first complete checkpoint sorted by name. Select a filename or folder to override it. The node detects the format and unpacks a single decoder layer at a time. MAGI-2 needs the 5,120 channels from layer 61. Smaller Qwen models have incompatible features.
 
-| Existing Qwen3.5-27B checkpoint | Size | Installer option |
-| --- | ---: | --- |
-| [Unsloth GGUF](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) | 16.74 GB | `--text-encoder q4_k_m` |
-| [Unsloth GGUF](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) | 19.61 GB | `--text-encoder q5_k_m` |
-| [QuantTrio AWQ](https://huggingface.co/QuantTrio/Qwen3.5-27B-AWQ) | 21.88 GB | `--text-encoder awq` |
-| [Unsloth GGUF](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) | 22.45 GB | `--text-encoder q6_k` |
-| [Unsloth GGUF](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) | 28.60 GB | `--text-encoder q8_0` |
-| [Qwen GPTQ Int4](https://huggingface.co/Qwen/Qwen3.5-27B-GPTQ-Int4) | 30.26 GB | `--text-encoder gptq` |
-| [Qwen FP8](https://huggingface.co/Qwen/Qwen3.5-27B-FP8) | 30.89 GB | `--text-encoder fp8` |
-| [Qwen BF16](https://huggingface.co/Qwen/Qwen3.5-27B) | 55.59 GB | `--text-encoder bf16` (default) |
+| Existing Qwen3.5-27B checkpoint | Size | Installer option | Cosine vs BF16 |
+| --- | ---: | --- | ---: |
+| [Unsloth GGUF](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) | 16.74 GB | `--text-encoder q4_k_m` | 0.99722 |
+| [Unsloth GGUF](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) | 19.61 GB | `--text-encoder q5_k_m` | Untested |
+| [QuantTrio AWQ](https://huggingface.co/QuantTrio/Qwen3.5-27B-AWQ) | 21.88 GB | `--text-encoder awq` | 0.98280 |
+| [Unsloth GGUF](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) | 22.45 GB | `--text-encoder q6_k` | Untested |
+| [Unsloth GGUF](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) | 28.60 GB | `--text-encoder q8_0` | 0.99984 |
+| [Qwen GPTQ Int4](https://huggingface.co/Qwen/Qwen3.5-27B-GPTQ-Int4) | 30.26 GB | `--text-encoder gptq` | 0.99308 |
+| [Qwen FP8](https://huggingface.co/Qwen/Qwen3.5-27B-FP8) | 30.89 GB | `--text-encoder fp8` | 0.99922 |
+| [Qwen BF16](https://huggingface.co/Qwen/Qwen3.5-27B) | 55.59 GB | `--text-encoder bf16` (default) | 1.00000 |
 
 Add the installer option to the command above, or add `--text-only` to change the encoder without downloading the other components. Use `--text-encoder skip` if you already have one. For each safetensors version, keep the full Hub directory together. For GGUF, use the original `Qwen3.5-27B-*.gguf` filename. Split GGUF files and vision projector files are unsupported. For offline use, run `download.py --tokenizer-only` while connected. The node can also fetch just the official tokenizer, template and configuration on first use if missing. The wrapper never downloads model weights on prompt execution.
 
-**Use Q4_K_M for a compact installation.** It passed a full ComfyUI text-encoding test on the fox prompt, with cosine similarity 0.9972 to the original BF16 features. This measures conditioning on one prompt. **Avoid GPTQ Int4 for now.** Its output failed this comparison. The other formats are still under evaluation.
+**Choose Q4_K_M for a compact setup** or **Q8_0 for the closest match** among the quantized encoders we tested. Q4_K_M also completed 16-step video generation in the duel and tango examples. For GPTQ, update the wrapper to pick up the fix for the official checkpoint’s symmetric zero points.
+
+The [ComfyUI encoder test](tests/results/qwen-encoder-qa.json) compares layer 61 features on the [fox prompt](examples/media/fox-api.json) with BF16. Each tested model produced 101 × 5,120 finite values under a 6 GiB PyTorch cap. The table shows cosine similarity across all features. AWQ varied most, with one token at 0.436. The test covers one prompt and cannot establish video quality.
 
 ## Working with limited VRAM
 
