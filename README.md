@@ -122,6 +122,8 @@ The examples start at **640 × 352, 12.5 fps, 5 seconds and 16 steps**. This res
 
 **Disk speed matters.** Different tokens use different experts. A full denoising step can read nearly all 245 GB of the INT4 checkpoint. Sixteen cold passes can transfer about 3.9 TB. An NVMe drive and spare system RAM for the filesystem cache help. The wrapper keeps weights packed during transfer and performs matrix multiplication in BF16. The format names describe checkpoint storage. In particular, W4A8 does not force 8-bit activations here. No native FP4 hardware is needed to read the NVFP4 files.
 
+On Linux, look for `ComfyUI read` after each step in the console. The first number counts data read from storage by the whole ComfyUI process, excluding RAM cache hits. The GB/s figure averages those reads over the step including GPU compute. Compare later steps after the cache fills. Other work in the same process can affect the count.
+
 ## What has been tested
 
 A [480p text-to-video memory test](tests/results/nvfp4-480p-memory.json) completed **one denoising step across all 40 layers** and exported video and stereo audio under a 5 GiB PyTorch allocator cap on a 96 GB RTX PRO 6000 Blackwell. It used NVFP4 at 848 × 480 with 65 frames, 8 experts per batch, 256 tokens per chunk, a 256 px decode tile, prefetch on and both caches off. The highest GPU process reading sampled every 50 ms was **4.51 GiB**. PyTorch reserved 3.78 GiB and allocated 2.65 GiB at peak. ComfyUI took 166 seconds including 145 seconds for the denoising step.

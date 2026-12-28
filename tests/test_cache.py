@@ -59,12 +59,24 @@ class CacheTest(unittest.TestCase):
             self.assertIs(cache.get(reader, "a"), data.clone.return_value)
             self.assertEqual(cache.used_gib(), (1, 0))
 
+    def test_optional_storage_counters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "io"
+            self.assertIsNone(sampler._storage_bytes(path))
+            path.write_text("rchar: 500\nread_bytes: 0\nwrite_bytes: 1234\n")
+            self.assertEqual(sampler._storage_bytes(path), 0)
+            path.write_text("read_bytes: 240100000000\n")
+            self.assertEqual(sampler._storage_bytes(path), 240100000000)
+            path.write_text("read_bytes: unknown\n")
+            self.assertIsNone(sampler._storage_bytes(path))
+
     def test_sampler_reuses_shards_and_reports_once(self):
         files = [Path(f"shard-{i}") for i in range(41)]
         with (patch.object(stream, "inspect_checkpoint") as inspect,
               patch.object(stream, "safe_open"), patch.object(stream, "_load"),
               patch.object(sampler, "Sequence") as seq, patch.object(sampler.grouped, "triton", None),
               patch("psutil.virtual_memory", return_value=Mock(available=12 * GIB)),
+              patch.object(sampler, "_storage_bytes", side_effect=[2, 240100000002, None, None]),
               self.assertLogs(sampler.log, level="INFO") as messages):
             seq.return_value.valid = 10
 
@@ -82,6 +94,7 @@ class CacheTest(unittest.TestCase):
             self.assertEqual(seq.return_value.forward.call_count, 2)
         lines = "\n".join(messages.output)
         self.assertEqual(lines.count("Triton is unavailable"), 1)
+        self.assertEqual(lines.count("ComfyUI read 240.10 GB from storage"), 1)
         self.assertEqual(lines.count("initial cache limits are 4.00 GiB of RAM"), 1)
         self.assertEqual(lines.count("cached 0.50 GiB in RAM and 0.00 GiB in VRAM after step 1"), 1)
 

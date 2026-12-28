@@ -3,6 +3,7 @@ import hashlib
 import logging
 import math
 import time
+from pathlib import Path
 
 import torch
 
@@ -11,6 +12,17 @@ from .data_proxy import References, Sequence
 from .stream import StreamingTransformer, config
 
 log = logging.getLogger(__name__)
+
+
+def _storage_bytes(path=Path("/proc/self/io")):
+    """Linux bytes fetched from storage by the ComfyUI process, excluding page-cache hits."""
+    try:
+        for line in path.read_text().splitlines():
+            if line.startswith("read_bytes:"):
+                return int(line.partition(":")[2])
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 def lengths(seconds, fps):
@@ -79,6 +91,7 @@ def sample(root, swap, text, width, height, seconds, fps, steps, seed, device,
         if reason:
             log.warning("MAGI-2 using PyTorch expert projections because %s. Sampling may be slower.", reason)
     for i in range(steps):
+        before = _storage_bytes()
         start = time.perf_counter()
         times = vt[i].repeat(t)
         if first_frame is not None:
@@ -94,5 +107,10 @@ def sample(root, swap, text, width, height, seconds, fps, steps, seed, device,
         if i == 0:
             used = model.cache.used_gib() if model.cache else (0, 0)
             log.info("MAGI-2 cached %.2f GiB in RAM and %.2f GiB in VRAM after step 1", *used)
-        log.info("MAGI-2 step %d/%d in %.1f s", i+1, steps, time.perf_counter()-start)
+        elapsed = time.perf_counter() - start
+        after = _storage_bytes()
+        log.info("MAGI-2 step %d/%d in %.1f s", i+1, steps, elapsed)
+        if before is not None and after is not None and after >= before and elapsed > 0:
+            gb = (after - before) / 1e9
+            log.info("ComfyUI read %.2f GB from storage (%.2f GB/s across the step)", gb, gb / elapsed)
     return video.cpu(), audio.cpu()
