@@ -8,7 +8,7 @@
 
 ### Can I use 4 or 6 steps?
 
-6 steps, yes, with Alissonerdx's LoRA, as a fast preview: some clips fail. An RTX 5090 with an SSD at 3.5 GB/s took 3 min 45 s instead of 6 min 56 s. Do not use 4 steps: they failed in our tests. [6 steps with Alissonerdx's LoRA](workflows/lora-6-steps.md)
+6 steps, yes, with Alissonerdx's LoRA, as a fast preview: of four clips made in one run, three came out right, and the crowded station failed. An RTX 5090 with an SSD at 3.5 GB/s took 3 min 45 s instead of 6 min 56 s, and 1 min 10 s per clip with four prompts in one run. 4 steps failed in our tests. [6 steps with Alissonerdx's LoRA](workflows/lora-6-steps.md)
 
 ### Why do people appear twice or look wrong with Alissonerdx's LoRA?
 

@@ -21,13 +21,15 @@ This LoRA by Alissonerdx (work in progress) lets MAGI-2 finish in 6 steps instea
 
 At 1280×720 use 6 steps, too, and leave out layers 0, 1, 38 and 39. In our test scene, both clips with 4 steps failed: a person appeared twice, a cake smeared. With the whole LoRA, a man's head disappeared for more than a second. 4 steps also failed in a crowd at 896×512.
 
+In this scene, a street market, all four 6-step clips with the LoRA's layers 0 and 1 failed, and all three without them were good. It is one scene, not a general rule.
+
 ## Time
 
-An RTX 5090 with 24 GB in use, 32 GB of RAM and an SSD at 3.5 GB/s took 3 min 45 s for 5 seconds at 896×512; 16 steps took 6 min 56 s. [Time estimate](time-estimate.md) calculates it for your PC.
+An RTX 5090 with 24 GB in use, 32 GB of RAM and an SSD at 3.5 GB/s took 3 min 45 s for 5 seconds at 896×512; 16 steps took 6 min 56 s. [Four prompts in one run](several-clips.md) took 1 min 10 s per clip. [Time estimate](time-estimate.md) calculates it for your PC.
 
 ## What we saw
 
-A calm chess scene came out right. Of three clips of a crowded station, one came out right, one was too dark, and in one the woman never waved. A fast dance failed. [Results](../results.md#what-was-judged)
+Crowds are the weak spot. Three of four clips made in one run came out right: a moose, a chess game and a fox. In the fourth, a crowded station, a second man wore the same suit. We judged the picture of these four, not the sound. Of three other clips of the station, one came out right, one was too dark, and in one the woman never waved. A fast dance failed. [Results](../results.md#what-was-judged)
 
 ## Other LoRAs
 
