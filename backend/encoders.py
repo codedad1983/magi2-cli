@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 TOKENIZER_FILES = ["config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja"]
+VISION_FOLDER = "qwen35-vision"
 QWEN_REPO = "Qwen/Qwen3.5-27B"
 QWEN_REVISION = "81a287ca484a5e71148f5beb7f367bb5286d70f9"
 QUANTS = {"fp8", "awq", "gptq"}
@@ -30,6 +31,10 @@ def is_gguf(path):
 
 
 def _folder(path):
+    # This intentionally partial Qwen download has a full weight index but
+    # only the shard containing the vision tower. Never offer it as a 27B LM.
+    if path.name == VISION_FOLDER:
+        return False
     if not ((path / "model.safetensors.index.json").is_file() or (path / "model.safetensors").is_file()):
         return False
     try:
@@ -90,7 +95,7 @@ def tokenizer_directory(path, roots=()):
     """GGUF only carries weights here. Reuse local Qwen tokenizer assets first."""
     parent = path.parent if path.is_file() else path
     for root in [parent, *roots]:
-        for candidate in (root, root / "text_encoder", root / "qwen35-tokenizer"):
+        for candidate in (root, root / "text_encoder", root / "qwen35-tokenizer", root / VISION_FOLDER):
             if all((candidate / file).is_file() for file in TOKENIZER_FILES):
                 try:
                     config_for(candidate)

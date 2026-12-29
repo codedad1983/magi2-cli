@@ -24,8 +24,9 @@ def read(path):
 
 
 def templates():
-    for mode in ("t2v", "i2v"):
-        yield mode, mode, "INT4-ConvRot", 640, 352
+    for mode in ("t2v", "i2v", "r2v"):
+        if mode != "r2v":
+            yield mode, mode, "INT4-ConvRot", 640, 352
         for quant in QUANTS.values():
             for width, height in ((848, 480), (1280, 720)):
                 yield f"MAGI-2_{quant}_{height}p_{mode.upper()}", mode, quant, width, height
@@ -39,7 +40,10 @@ def widget_order(node):
     with patch.object(nodes, "_choices", return_value=(["auto"],)):
         fields = nodes.NODE_CLASS_MAPPINGS[kind].INPUT_TYPES()
     ports = {p["name"] for p in node["inputs"]}
-    order = [k for k in (*fields["required"], *fields.get("optional", {})) if k not in ports]
+    # Older graphs omit optional sockets that were added after export.
+    order = [k for k in fields["required"] if k not in ports]
+    order.extend(k for k, spec in fields.get("optional", {}).items()
+                 if k not in ports and (isinstance(spec[0], list) or spec[0] in ("BOOLEAN", "INT", "FLOAT", "STRING")))
     # Historical exports predate the optional keep_cache widget.
     if kind == "MAGI2ModelLoader" and "keep_cache" not in node["widgets_values_named"]:
         order.remove("keep_cache")
@@ -116,9 +120,20 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(api["6"]["inputs"]["fps"], ["5", 2])
         self.assertEqual(api["7"]["inputs"]["format"], "mp4")
         self.assertEqual(api["7"]["inputs"]["format.codec"], "auto")
-        self.assertIn(mode, ("t2v", "i2v"))
-        self.assertEqual(set(api), {str(i) for i in range(1, 10 if mode == "i2v" else 8)})
+        stop = {"t2v": 8, "i2v": 10, "r2v": 12}[mode]
+        self.assertEqual(set(api), {str(i) for i in range(1, stop)})
         self.assertEqual("first_frame" in sampler, mode == "i2v")
+        self.assertEqual("ref_latents" in sampler, mode == "r2v")
+        self.assertEqual("references" in api["3"]["inputs"], mode == "r2v")
+        if mode == "r2v":
+            self.assertEqual(sampler["ref_latents"], ["11", 0])
+            self.assertEqual(api["10"]["inputs"], {"image": ["8", 0], "image_2": ["9", 0]})
+            for dest in ("3", "11"):
+                self.assertEqual(api[dest]["inputs"]["references"], ["10", 0])
+            for idx, image in enumerate(("aviator.jpg", "fox.jpg"), 1):
+                self.assertEqual(api[str(7 + idx)]["inputs"]["image"], image)
+                self.assertTrue((EXAMPLES / "media" / image).is_file())
+                self.assertIn(f"ref_{idx}", api["3"]["inputs"]["prompt"])
         if mode == "i2v":
             self.assertEqual(sampler["first_frame"], ["9", 0])
             frame = api["9"]["inputs"]
@@ -151,7 +166,9 @@ class WorkflowTests(unittest.TestCase):
             for slot, port in enumerate(n["inputs"]):
                 link = port["link"]
                 if link is None:
-                    self.assertEqual(port["name"], "first_frame")
+                    with patch.object(nodes, "_choices", return_value=(["auto"],)):
+                        fields = nodes.NODE_CLASS_MAPPINGS[n["type"]].INPUT_TYPES()
+                    self.assertEqual(fields["optional"][port["name"]][0], port["type"])
                     continue
                 used.append(link)
                 source, output, target, dest, kind = links[link]

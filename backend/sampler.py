@@ -10,6 +10,7 @@ import torch
 
 from . import grouped
 from .data_proxy import References, Sequence
+from .references import ReferenceLatents, reference_token_count, validate_reference_latents
 from .stream import StreamingTransformer, config
 
 log = logging.getLogger(__name__)
@@ -44,10 +45,33 @@ def _noise(shape, seed, stream, device):
     return torch.randn((1, *shape), generator=g, device="cpu", dtype=torch.float32)[0].to(device)
 
 
+def _prepare_refs(references, root, device):
+    """Validate reference latents, normalize unnormalized reference audios, and move to `device`."""
+    if references is None:
+        return References()
+    if not isinstance(references, (References, ReferenceLatents)):
+        raise TypeError(f"Expected References or ReferenceLatents, got {type(references).__name__}")
+    validate_reference_latents(references)
+    audios = list(references.audios)
+    if isinstance(references, ReferenceLatents) and audios and not references.audio_normalized:
+        from .ear_vae import normalize_latents
+        stats = Path(root) / "audio_latent_stats.safetensors"
+        if not stats.is_file():
+            raise FileNotFoundError(f"Missing audio_latent_stats.safetensors in {root}")
+        audios = [normalize_latents(a, stats) for a in audios]
+    return References(
+        audios=[a.to(device=device, dtype=torch.float32) for a in audios],
+        images=[i.to(device=device, dtype=torch.float32) for i in references.images],
+        videos=[v.to(device=device, dtype=torch.float32) for v in references.videos],
+        audio_parents=list(references.audio_parents),
+    )
+
+
 @torch.inference_mode()
 def sample(root, swap, text, width, height, seconds, fps, steps, seed, device,
-           first_frame=None, progress=lambda done, total: None, interrupt=lambda: None, *, files=None, session=None):
-    """Joint audio and video denoising with optional clean first-frame conditioning."""
+           first_frame=None, progress=lambda done, total: None, interrupt=lambda: None,
+           *, files=None, session=None, references=None):
+    """Joint audio and video denoising with optional clean first-frame and R2V reference conditioning."""
     if width % 16 or height % 16 or min(width, height) < 32 or steps < 1:
         raise ValueError("Width and height must be multiples of 16, and steps must be positive")
     if text.ndim != 2 or text.shape[1] != 5120 or not len(text):
@@ -58,13 +82,14 @@ def sample(root, swap, text, width, height, seconds, fps, steps, seed, device,
         if tuple(first_frame.shape) != (48, 1, *grid[1:]):
             raise ValueError("Match Encode Frame width and height to the sampler")
         first_frame = first_frame.to(device)
+    refs = _prepare_refs(references, root, device)
     cfg = config()
     ec = cfg.evaluation_config
     interrupt()
     video = _noise((48, *grid), seed, "base_video", device)
     audio = _noise((a, 64), seed, "base_audio", device)
     seq = Sequence(ec.data_proxy_config, grid=grid, fps=fps, stride=4, audio_len=a,
-                   text=text.to(device), refs=References(), device=device)
+                   text=text.to(device), refs=refs, device=device)
     schedule = torch.linspace(1., 0., steps + 1, device="cpu")
     vt = ec.shift * schedule / (1 + (ec.shift - 1)*schedule)
     at = ec.audio_shift * schedule / (1 + (ec.audio_shift - 1)*schedule)
@@ -80,7 +105,12 @@ def sample(root, swap, text, width, height, seconds, fps, steps, seed, device,
     scope = (session.open(*args, files=files) if session is not None
              else closing(StreamingTransformer(*args, files=files)))
     with scope as model:
-        log.info("MAGI-2 sampling %d tokens, %d video latents and %d audio latents", seq.valid, t, a)
+        ref_tokens = reference_token_count(refs)
+        if ref_tokens:
+            log.info("MAGI-2 sampling %d tokens (%d video, %d audio, %d text, %d reference)",
+                     seq.valid, seq.V, seq.A, len(text), ref_tokens)
+        else:
+            log.info("MAGI-2 sampling %d tokens, %d video latents and %d audio latents", seq.valid, t, a)
         if model.cache and model.cache.frozen:
             log.info("MAGI-2 reusing %.2f GiB of RAM and %.2f GiB of VRAM", *model.cache.used_gib())
         else:

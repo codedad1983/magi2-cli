@@ -18,7 +18,7 @@ python -m pip install -r custom_nodes/ComfyUI-MAGI2Wrapper/requirements.txt
 python custom_nodes/ComfyUI-MAGI2Wrapper/download.py --format nvfp4 --text-encoder q4_k_m --dry-run
 ```
 
-The last command checks free space. **Run it again without `--dry-run` to download.** Add `--i2v` for image to video (+2.82 GB).
+The last command checks free space. **Run it again without `--dry-run` to download.** Add `--i2v` for a starting frame (+2.82 GB) or `--r2v` for both first frames and references (+4.98 GB with GGUF).
 
 1. Restart ComfyUI. Open **Workflow → Browse Workflow Templates** and pick **MAGI-2_NVFP4_480p_T2V**, or drag [the JSON file](examples/MAGI-2_NVFP4_480p_T2V.json) onto the canvas.
 2. Edit **Describe motion and sound**. Leave memory settings on automatic and queue the workflow.
@@ -26,20 +26,34 @@ The last command checks free space. **Run it again without `--dry-run` to downlo
 
 ## Choose a workflow
 
-**T2V** starts from a prompt. **I2V** uses one image as the opening frame, taking only the first image in a batch. The wrapper doesn’t yet support [MAGI-2 reference groups](https://github.com/SandAI-org/MAGI-2#references) for character or style references.
+**T2V** starts from a prompt. **I2V** uses one image as the opening frame, taking only the first image in a batch. **[R2V](#reference-to-video)** takes multiple images, videos or audio clips and leaves the opening frame up to the model.
 
 Pick one transformer. Sizes exclude the text encoder and decoders.
 
 | Transformer | Disk | `--format` | 848 × 480 | 1280 × 720 |
 | --- | ---: | --- | --- | --- |
-| [INT4 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot) | 244.85 GB | `int4` | [T2V](examples/MAGI-2_INT4-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_INT4-ConvRot_480p_I2V.json) | [T2V](examples/MAGI-2_INT4-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_INT4-ConvRot_720p_I2V.json) |
-| [NVFP4](https://huggingface.co/mesmertech/MAGI-2-NVFP4) | 272.25 GB | `nvfp4` | [T2V](examples/MAGI-2_NVFP4_480p_T2V.json) · [I2V](examples/MAGI-2_NVFP4_480p_I2V.json) | [T2V](examples/MAGI-2_NVFP4_720p_T2V.json) · [I2V](examples/MAGI-2_NVFP4_720p_I2V.json) |
-| [W4A8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-W4A8-ConvRot) | 274.98 GB | `w4a8` | [T2V](examples/MAGI-2_W4A8-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_W4A8-ConvRot_480p_I2V.json) | [T2V](examples/MAGI-2_W4A8-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_W4A8-ConvRot_720p_I2V.json) |
-| [INT8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT8-ConvRot) | 485.84 GB | `int8` | [T2V](examples/MAGI-2_INT8-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_INT8-ConvRot_480p_I2V.json) | [T2V](examples/MAGI-2_INT8-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_INT8-ConvRot_720p_I2V.json) |
+| [INT4 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot) | 244.85 GB | `int4` | [T2V](examples/MAGI-2_INT4-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_INT4-ConvRot_480p_I2V.json) · [R2V](examples/MAGI-2_INT4-ConvRot_480p_R2V.json) | [T2V](examples/MAGI-2_INT4-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_INT4-ConvRot_720p_I2V.json) · [R2V](examples/MAGI-2_INT4-ConvRot_720p_R2V.json) |
+| [NVFP4](https://huggingface.co/mesmertech/MAGI-2-NVFP4) | 272.25 GB | `nvfp4` | [T2V](examples/MAGI-2_NVFP4_480p_T2V.json) · [I2V](examples/MAGI-2_NVFP4_480p_I2V.json) · [R2V](examples/MAGI-2_NVFP4_480p_R2V.json) | [T2V](examples/MAGI-2_NVFP4_720p_T2V.json) · [I2V](examples/MAGI-2_NVFP4_720p_I2V.json) · [R2V](examples/MAGI-2_NVFP4_720p_R2V.json) |
+| [W4A8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-W4A8-ConvRot) | 274.98 GB | `w4a8` | [T2V](examples/MAGI-2_W4A8-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_W4A8-ConvRot_480p_I2V.json) · [R2V](examples/MAGI-2_W4A8-ConvRot_480p_R2V.json) | [T2V](examples/MAGI-2_W4A8-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_W4A8-ConvRot_720p_I2V.json) · [R2V](examples/MAGI-2_W4A8-ConvRot_720p_R2V.json) |
+| [INT8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT8-ConvRot) | 485.84 GB | `int8` | [T2V](examples/MAGI-2_INT8-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_INT8-ConvRot_480p_I2V.json) · [R2V](examples/MAGI-2_INT8-ConvRot_480p_R2V.json) | [T2V](examples/MAGI-2_INT8-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_INT8-ConvRot_720p_I2V.json) · [R2V](examples/MAGI-2_INT8-ConvRot_720p_R2V.json) |
 
 For I2V, upload a photo or copy [aviator.png](examples/media/aviator.png) into `ComfyUI/input/`. Keep **Encode First Frame** and **Sampler** at the same resolution, with both dimensions divisible by 16.
 
 For the ComfyUI API, send the matching [`*_api.json`](examples/api/) as the `prompt` object.
+
+### Reference to video
+
+Already have T2V or I2V? Run this once from `ComfyUI/` and restart ComfyUI. It reuses your transformer, text encoder and any installed Wan VAE.
+
+```bash
+python custom_nodes/ComfyUI-MAGI2Wrapper/download.py --r2v-only
+```
+
+Open an R2V workflow above. Copy [aviator.jpg](examples/media/aviator.jpg) and [fox.jpg](examples/media/fox.jpg) to `ComfyUI/input/` or drop your own images onto the two loaders. Refer to them in order, e.g. “The pilot from ref_1 holds out her glove. The fox from ref_2 hops onto the wing and sniffs it.”
+
+- Each image in a batch gets its own number. Chain **Reference Image**, **Reference Video** and **Reference Audio** for more inputs. Videos can include sound or use a separate audio track. [Clip lengths and limits](https://github.com/SandAI-org/MAGI-2#references)
+- Connect the last `references` output to **Text Encode** and **Encode References**. Connect `ref_latents` to **Sampler**. To fix the opening shot too, connect **Encode First Frame** to `first_frame`.
+- Start with one or two images. Longer references add tokens to every sampling step.
 
 ## Model files
 
@@ -57,15 +71,16 @@ ComfyUI/models/magi2/
     model-00001-of-00041.safetensors … model-00041-of-00041.safetensors
     audio_latent_stats.safetensors
   Qwen3.5-27B-Q4_K_M.gguf
-  qwen35-tokenizer/
+  qwen35-tokenizer/                   (GGUF without R2V)
+  qwen35-vision/                      (R2V with GGUF, includes tokenizer)
   turbo_vae/
     model.safetensors
     config.json
   ear_vae.pyt
-  Wan2.2_VAE.pth                       (I2V only)
+  Wan2.2_VAE.pth                       (I2V and visual references)
 ```
 
-Use [Turbo-VAED](https://huggingface.co/sand-ai/MAGI-2-TurboVAED) for video, [EAR VAE 44 kHz](https://huggingface.co/earlab/EAR_VAE/blob/main/pretrained_weight/ear_vae_44k.pyt) for audio (rename to `ear_vae.pyt`) and the original [Wan 2.2 VAE](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B/blob/main/Wan2.2_VAE.pth) for the first frame.
+Use [Turbo-VAED](https://huggingface.co/sand-ai/MAGI-2-TurboVAED) for video, [EAR VAE 44 kHz](https://huggingface.co/earlab/EAR_VAE/blob/main/pretrained_weight/ear_vae_44k.pyt) for audio (rename to `ear_vae.pyt`) and the original [Wan 2.2 VAE](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B/blob/main/Wan2.2_VAE.pth) for the first frame and visual references.
 
 For `--models-dir /mnt/ssd/models/magi2`, add this to `extra_model_paths.yaml` and restart ComfyUI.
 
@@ -81,7 +96,7 @@ video_models:
 
 MAGI-2 needs [Qwen3.5-27B](https://huggingface.co/Qwen/Qwen3.5-27B). Smaller Qwen models have incompatible features. Use `--text-only` with `--text-encoder` to switch between [GGUF](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) (`q4_k_m`, `q5_k_m`, `q6_k`, `q8_0`), `fp8`, `gptq`, `awq` or `bf16` (the installer default).
 
-Already have Qwen? Use `--text-encoder skip`. **MAGI-2 Text Encode** looks in `models/magi2` and `models/text_encoders`. Select the encoder explicitly if you have several. For GGUF, keep the original filename, use a single unsplit file and run `download.py --tokenizer-only` before going offline.
+Already have Qwen? Use `--text-encoder skip`. **MAGI-2 Text Encode** looks in `models/magi2` and `models/text_encoders`. Select the encoder explicitly if you have several. For GGUF, keep the original filename, use a single unsplit file and run `download.py --tokenizer-only` or `download.py --r2v-only` before going offline.
 
 ## Working with limited VRAM
 

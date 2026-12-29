@@ -217,28 +217,157 @@ class MAGI2TextEncode:
     RETURN_TYPES = ("MAGI2_TEXT",)
     RETURN_NAMES = ("text",)
     FUNCTION = "encode"
-    DESCRIPTION = "Auto finds installed Qwen3.5-27B encoders. Select a folder or GGUF file to override it. Include the action, camera and sound."
+    DESCRIPTION = "Auto finds installed Qwen3.5-27B encoders. Select a folder or GGUF file to override it. Connect optional R2V references to condition Qwen on ref_1, ref_2, ..."
 
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
             "text_encoder": _choices("text_encoder"),
             "prompt": ("STRING", {"multiline": True, "default": ""}),
+        }, "optional": {
+            "references": ("MAGI2_REFERENCES", {
+                "tooltip": "Optional ordered R2V references (ref_1, ref_2, ...). Also accepts @ImageN/@VideoN/@AudioN/@RefN aliases.",
+            }),
         }}
 
     @classmethod
     def VALIDATE_INPUTS(cls, text_encoder=None):
         return _check_paths(text_encoder=text_encoder)
 
-    def encode(self, text_encoder, prompt):
+    def encode(self, text_encoder, prompt, references=None):
         from comfy.utils import ProgressBar
         from .backend.text import encode_text, FEATURE_LAYER
 
         path = _path("text_encoder", text_encoder)
-        device, interrupt = _prepare(3)
+        reserve = 5 if (references is not None and getattr(references, "has_visual", False)) else 3
+        device, interrupt = _prepare(reserve)
         bar = ProgressBar(FEATURE_LAYER + 1)
         return (encode_text(path, prompt, device, interrupt=interrupt, progress=bar.update_absolute,
-                            roots=_text_roots()),)
+                            roots=_text_roots(), references=references),)
+
+
+class MAGI2ReferenceImage:
+    CATEGORY = "MAGI-2/conditioning"
+    RETURN_TYPES = ("MAGI2_REFERENCES",)
+    RETURN_NAMES = ("references",)
+    FUNCTION = "add"
+    DESCRIPTION = "Add one or more reference images in slot order (ref_1, ref_2, ...). Each image in a batch becomes an independent reference slot. Chain via references."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "image": ("IMAGE", {
+                "tooltip": "One or more reference images. Each image in a batch becomes an independent ordered reference slot.",
+            }),
+        }, "optional": {
+            "references": ("MAGI2_REFERENCES", {"tooltip": "Optional previous reference chain to append after."}),
+            "image_2": ("IMAGE", {"tooltip": "Optional additional reference image or batch appended after image."}),
+            "image_3": ("IMAGE", {"tooltip": "Optional additional reference image or batch appended after image_2."}),
+            "image_4": ("IMAGE", {"tooltip": "Optional additional reference image or batch appended after image_3."}),
+        }}
+
+    def add(self, image, references=None, image_2=None, image_3=None, image_4=None):
+        from .backend.references import append_image_references
+
+        return (append_image_references(image, image_2, image_3, image_4, previous=references),)
+
+
+class MAGI2ReferenceVideo:
+    CATEGORY = "MAGI-2/conditioning"
+    RETURN_TYPES = ("MAGI2_REFERENCES",)
+    RETURN_NAMES = ("references",)
+    FUNCTION = "add"
+    DESCRIPTION = "Add a reference video (2-30 s) from a ComfyUI VIDEO or IMAGE frames + fps, optionally paired with audio. Chain via references."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "fps": ("FLOAT", {
+                "default": 12.5, "min": 1.0, "max": 120.0, "step": 0.5,
+                "tooltip": "Frame rate of connected frames. Ignored when a ComfyUI VIDEO input supplies its own frame rate.",
+            }),
+            "include_video_audio": ("BOOLEAN", {
+                "default": True,
+                "tooltip": "Use the VIDEO input's embedded audio track when no separate audio input is connected.",
+            }),
+        }, "optional": {
+            "references": ("MAGI2_REFERENCES", {"tooltip": "Optional previous reference chain to append after."}),
+            "video": ("VIDEO", {"tooltip": "Optional ComfyUI VIDEO input (e.g. Load Video), 2-30 s."}),
+            "frames": ("IMAGE", {"tooltip": "Optional image-frame sequence [T, H, W, 3] at fps, 2-30 s. Use instead of video."}),
+            "audio": ("AUDIO", {"tooltip": "Optional paired audio track for this video. Overrides embedded video audio."}),
+        }}
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, fps=None):
+        import math
+        if fps is not None and (isinstance(fps, bool) or not isinstance(fps, (int, float))
+                                or not math.isfinite(fps) or fps <= 0):
+            return "Reference video fps must be positive and finite."
+        return True
+
+    def add(self, fps, include_video_audio, references=None, video=None, frames=None, audio=None):
+        from .backend.references import append_video_reference
+
+        return (append_video_reference(
+            video=video, frames=frames, fps=float(fps), audio=audio,
+            include_video_audio=bool(include_video_audio), previous=references,
+        ),)
+
+
+class MAGI2ReferenceAudio:
+    CATEGORY = "MAGI-2/conditioning"
+    RETURN_TYPES = ("MAGI2_REFERENCES",)
+    RETURN_NAMES = ("references",)
+    FUNCTION = "add"
+    DESCRIPTION = "Add a standalone reference audio clip (2-30 s) in slot order. Chain via references."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "audio": ("AUDIO", {"tooltip": "Standalone reference audio track (2-30 s)."}),
+        }, "optional": {
+            "references": ("MAGI2_REFERENCES", {"tooltip": "Optional previous reference chain to append after."}),
+        }}
+
+    def add(self, audio, references=None):
+        from .backend.references import append_audio_reference
+
+        return (append_audio_reference(audio, previous=references),)
+
+
+class MAGI2EncodeReferences:
+    CATEGORY = "MAGI-2/conditioning"
+    RETURN_TYPES = ("MAGI2_REF_LATENTS",)
+    RETURN_NAMES = ("ref_latents",)
+    FUNCTION = "encode"
+    DESCRIPTION = "Encode R2V references with Wan 2.2 VAE (images/videos) and EAR-VAE (audio) for the MAGI-2 Sampler."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "references": ("MAGI2_REFERENCES",),
+            "vae": _choices("vae"),
+            "audio_decoder": _choices("audio_decoder"),
+        }}
+
+    def encode(self, references, vae, audio_decoder):
+        from comfy.utils import ProgressBar
+        from .backend.media import encode_references
+        from .backend.references import ReferenceBundle, split_groups
+
+        if not isinstance(references, ReferenceBundle):
+            raise TypeError(f"Expected MAGI2_REFERENCES bundle, got {type(references).__name__}")
+        vae_path = _path("vae", vae) if references.has_visual else None
+        audio_path = _path("audio_decoder", audio_decoder) if references.has_audio else None
+        images, videos, audios, _ = split_groups(references.groups)
+        total = max(1, len(images) + len(videos) + len(audios))
+        device, interrupt = _prepare(4)
+        bar = ProgressBar(total)
+        latents = encode_references(
+            references, vae_path, audio_path, device, interrupt=interrupt, progress=bar.update_absolute,
+        )
+        interrupt()
+        return (latents,)
 
 
 class MAGI2EncodeFrame:
@@ -272,7 +401,7 @@ class MAGI2Sampler:
     RETURN_TYPES = ("MAGI2_SAMPLES",)
     RETURN_NAMES = ("samples",)
     FUNCTION = "run"
-    DESCRIPTION = "Generate video and audio latents together. An optional first frame fixes the opening image."
+    DESCRIPTION = "Generate video and audio latents together. Optional first frame and R2V reference latents condition the clip."
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -285,7 +414,12 @@ class MAGI2Sampler:
             "fps": ("FLOAT", {"default": 12.5, "min": 12.5, "max": 25.0, "step": 12.5, "round": 0.1}),
             "steps": ("INT", {"default": 16, "min": 1, "max": 100}),
             "seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True}),
-        }, "optional": {"first_frame": ("MAGI2_FRAME",)}}
+        }, "optional": {
+            "first_frame": ("MAGI2_FRAME",),
+            "ref_latents": ("MAGI2_REF_LATENTS", {
+                "tooltip": "Optional encoded R2V references from MAGI-2 Encode References.",
+            }),
+        }}
 
     @classmethod
     def VALIDATE_INPUTS(cls, width=None, height=None, fps=None):
@@ -293,8 +427,9 @@ class MAGI2Sampler:
             return "Choose 12.5 or 25 fps."
         return _check_dimensions(width, height)
 
-    def run(self, model, text, width, height, seconds, fps, steps, seed, first_frame=None):
+    def run(self, model, text, width, height, seconds, fps, steps, seed, first_frame=None, ref_latents=None):
         from comfy.utils import ProgressBar
+        from .backend.references import reference_token_count, validate_reference_latents
         from .backend.sampler import lengths, sample
         from .backend.memory import activation_reserve, plan_clip
 
@@ -306,14 +441,18 @@ class MAGI2Sampler:
             h, w = first_frame.shape[-2:]
             raise ValueError(f"First frame is {16*w} × {16*h}, sampler is {width} × {height}. "
                              "Use matching dimensions in Encode First Frame and Sampler.")
+        if ref_latents is not None:
+            validate_reference_latents(ref_latents)
         t, a = lengths(seconds, fps)
-        tokens = t * (height // 16) * (width // 16) + a + len(text)
+        ref_tokens = reference_token_count(ref_latents)
+        tokens = t * (height // 16) * (width // 16) + a + len(text) + ref_tokens
         device, interrupt = _prepare(activation_reserve(tokens))
         swap = plan_clip(swap, tokens, device, session)
         bar = ProgressBar(40 * steps)
         video, audio = sample(
             root, swap, text, width, height, seconds, fps, steps, seed, device,
-            first_frame=first_frame, progress=bar.update_absolute, interrupt=interrupt, files=files, session=session,
+            first_frame=first_frame, progress=bar.update_absolute, interrupt=interrupt,
+            files=files, session=session, references=ref_latents,
         )
         return ((video, audio, float(fps), root / "audio_latent_stats.safetensors"),)
 
@@ -367,6 +506,10 @@ _REGISTRY = [
     (MAGI2ModelLoader, "MAGI-2 Load Model"),
     (MAGI2TextEncode, "MAGI-2 Text Encode"),
     (MAGI2EncodeFrame, "MAGI-2 Encode First Frame"),
+    (MAGI2ReferenceImage, "MAGI-2 Reference Image"),
+    (MAGI2ReferenceVideo, "MAGI-2 Reference Video"),
+    (MAGI2ReferenceAudio, "MAGI-2 Reference Audio"),
+    (MAGI2EncodeReferences, "MAGI-2 Encode References"),
     (MAGI2Sampler, "MAGI-2 Sampler"),
     (MAGI2Decode, "MAGI-2 Decode Video and Audio"),
 ]

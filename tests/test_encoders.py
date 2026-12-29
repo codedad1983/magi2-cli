@@ -84,6 +84,14 @@ class EncoderTests(unittest.TestCase):
             (path / "model.safetensors.index.json").write_text(json.dumps({"weight_map": {"layer": "lost.safetensors"}}))
             self.assertIn("lost.safetensors", self.nodes.MAGI2TextEncode.VALIDATE_INPUTS(kind))
 
+    def test_partial_vision_shard_is_not_a_text_encoder(self):
+        vision = folder(self.magi / encoders.VISION_FOLDER)
+        (vision / "model.safetensors.index.json").write_text('{"weight_map":{}}')
+        gguf = self.shared / "Qwen3.5-27B-Q4_K_M.gguf"
+        gguf.write_bytes(b"GGUF")
+        self.assertEqual(self.nodes._models("text_encoder"), {gguf.name: gguf})
+        self.assertEqual(encoders.tokenizer_directory(gguf, [self.magi]), vision)
+
     def test_early_errors(self):
         sampler = self.nodes.MAGI2Sampler
         self.assertIs(sampler.VALIDATE_INPUTS(640, 352, 12.5), True)

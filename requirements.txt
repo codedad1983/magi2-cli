@@ -1,4 +1,4 @@
-# Use the CUDA PyTorch installed by ComfyUI (2.8+).
+# Use ComfyUI's matching torch (2.8+) and torchvision (0.23+) builds.
 safetensors>=0.5
 pydantic>=2.8
 einops>=0.8
