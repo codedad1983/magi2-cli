@@ -113,18 +113,39 @@ def host_info():
 
 
 def parity_metrics(ref: torch.Tensor, got: torch.Tensor) -> dict:
-    rf = ref.detach().double().reshape(-1)
-    gf = got.detach().double().reshape(-1)
-    diff = gf - rf
-    denom = float(rf.norm())
-    rel_l2 = float(diff.norm()) / denom if denom > 0 else float(diff.norm())
-    cos = float(torch.nn.functional.cosine_similarity(rf[None], gf[None]).item()) if denom > 0 else 1.0
+    r = ref.detach().reshape(-1)
+    g = got.detach().reshape(-1)
+    n = r.numel()
+    chunk = 4 * 1024 * 1024
+    dot = norm_r2 = norm_g2 = diff2 = max_abs = 0.0
+    finite = True
+    bitwise = True
+    for i in range(0, n, chunk):
+        rs = r[i:i + chunk]
+        gs = g[i:i + chunk]
+        if finite and not bool(torch.isfinite(gs).all().item()):
+            finite = False
+        if bitwise and not bool(torch.equal(rs, gs)):
+            bitwise = False
+        rf = rs.double()
+        gf = gs.double()
+        d = gf - rf
+        dot += float(torch.dot(rf, gf).item())
+        norm_r2 += float(torch.dot(rf, rf).item())
+        norm_g2 += float(torch.dot(gf, gf).item())
+        diff2 += float(torch.dot(d, d).item())
+        m = float(d.abs().max().item()) if d.numel() else 0.0
+        if m > max_abs:
+            max_abs = m
+    denom = math.sqrt(norm_r2)
+    rel_l2 = math.sqrt(diff2) / denom if denom > 0 else math.sqrt(diff2)
+    cos = dot / (math.sqrt(norm_r2) * math.sqrt(norm_g2)) if (norm_r2 > 0 and norm_g2 > 0) else 1.0
     return {
-        "finite": bool(torch.isfinite(got).all().item()),
-        "bitwise_equal": bool(torch.equal(ref, got)),
+        "finite": finite,
+        "bitwise_equal": bitwise,
         "rel_l2": round(rel_l2, 7),
         "cos": round(cos, 7),
-        "max_abs": round(float(diff.abs().max().item()) if diff.numel() else 0.0, 6),
+        "max_abs": round(max_abs, 6),
     }
 
 
@@ -239,9 +260,14 @@ def run_layer_sweep(lib_name, stream_mod, weights_mod, cfg, layer_ids, paths, sw
                     warmer.schedule(file_list[0], ranges[0], current_bytes=0)
             for idx, (li, fpath) in enumerate(zip(layer_ids, file_list)):
                 lt0 = time.perf_counter()
+                if hasattr(warmer, "set_current"):
+                    warmer.set_current(fpath, sizes[idx])
                 if idx + 1 < len(file_list) and ranges[idx + 1]:
                     warmer.schedule(file_list[idx + 1], ranges[idx + 1], current_bytes=sizes[idx])
-                stream_mod.run_layer(fpath, li, hidden, rope, ctx, cfg, swap, lambda: None, None, staging=staging)
+                kw = {"staging": staging}
+                if cold and hasattr(warmer, "evict_consumed"):
+                    kw["on_consumed"] = warmer.evict_consumed
+                stream_mod.run_layer(fpath, li, hidden, rope, ctx, cfg, swap, lambda: None, None, **kw)
                 torch.cuda.synchronize(device)
                 warmer.finish_layer(fpath, evict=cold)
                 layer_times.append(round(time.perf_counter() - lt0, 3))

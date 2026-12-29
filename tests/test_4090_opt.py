@@ -73,6 +73,7 @@ class CgroupCpuAndReadersTest(unittest.TestCase):
 
 
 class DirectPreadStagingTest(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "POSIX pread unavailable on Windows")
     def test_direct_pread_matches_safetensors_mmap_bit_for_bit(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bank.safetensors"
@@ -157,6 +158,7 @@ class DirectPreadStagingTest(unittest.TestCase):
                 stage.clear()
                 torch.testing.assert_close(out[0][0], w, rtol=0, atol=0)
 
+    @unittest.skipIf(os.name == "nt", "POSIX pread unavailable on Windows")
     def test_bank_reader_closes_fds_on_exit(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bank.safetensors"
@@ -256,6 +258,99 @@ class AsyncEvictAndPipelinedHeadsTest(unittest.TestCase):
                 torch.empty(15, H, d, dtype=x.dtype), routing, bias, limit=2048,
             )
         torch.testing.assert_close(got, ref, rtol=0, atol=0)
+
+
+class ProgressiveEvictionAndFusedOpsTest(unittest.TestCase):
+    def test_progressive_eviction_wakes_deferred_warmer_mid_layer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = Path(tmp) / "layer0.bin"
+            b = Path(tmp) / "layer1.bin"
+            size = 512 * 1024
+            a.write_bytes(b"\x01" * size)
+            b.write_bytes(b"\x02" * size)
+
+            evicted_ranges = []
+            read_total = [0]
+            orig_worker = ShardWarmer._read_worker
+
+            def spy_worker(self, active, blocks, cursor, job_lock):
+                read_total[0] += sum(hi - lo for blk in blocks for lo, hi in blk)
+                return orig_worker(self, active, blocks, cursor, job_lock)
+
+            # avail = 800 KiB, reserve = 128 KiB -> with layer0 (512 KiB) resident, budget = 160 KiB.
+            # Remaining 352 KiB of layer1 is deferred. Progressive eviction of 400 KiB of layer0
+            # raises budget to 800 - 112 - 160 - 128 = 400 KiB >= 352 KiB -> wakes layer1 immediately!
+            with (patch.object(ShardWarmer, "_read_worker", spy_worker),
+                  patch("backend.weights._PROGRESSIVE_EVICT_BYTES", 64 * 1024),
+                  patch("backend.weights.evict_ranges", side_effect=lambda p, r: evicted_ranges.append((Path(p), list(r)))),
+                  patch("backend.weights.evict_file")):
+                with ShardWarmer(True, workers=1, chunk_bytes=32 * 1024, reserve_bytes=128 * 1024,
+                                 min_bytes=16 * 1024, available_fn=lambda: 800 * 1024) as warmer:
+                    warmer.set_current(a, size)
+                    warmer.schedule(b, [(0, size)], current_bytes=size)
+                    deadline = time.monotonic() + 2.0
+                    while time.monotonic() < deadline:
+                        with warmer._lock:
+                            if warmer._active is None and warmer._deferred is not None:
+                                break
+                        time.sleep(0.005)
+                    self.assertEqual(read_total[0], 160 * 1024)
+                    # Evict 400 KiB of layer0 mid-layer -> must complete layer1 BEFORE finish_layer!
+                    warmer.evict_consumed(a, [(0, 400 * 1024)], 400 * 1024)
+                    deadline = time.monotonic() + 2.0
+                    while time.monotonic() < deadline:
+                        with warmer._lock:
+                            if warmer._active is None and warmer._deferred is None and read_total[0] == size:
+                                break
+                        time.sleep(0.005)
+                    self.assertEqual(read_total[0], size)
+                    self.assertIsNone(warmer._deferred)
+                    warmer.finish_layer(a, evict=True)
+            self.assertEqual(evicted_ranges, [(a, [(0, 400 * 1024)])])
+
+    def test_fused_elementwise_cpu_fallback_and_cuda_parity(self):
+        from backend import grouped
+        # On CPU, fused Triton helpers must cleanly decline (return None / False).
+        x = torch.randn(8, 64, dtype=torch.bfloat16)
+        w = torch.randn(64, dtype=torch.float32)
+        self.assertIsNone(grouped.fast_rms_norm(x, w, 1e-6, torch.bfloat16))
+        s = torch.randn(8, 4, 64, dtype=torch.bfloat16)
+        pre = torch.randn(8, 4, dtype=torch.float32)
+        out = torch.empty(8, 64, dtype=torch.bfloat16)
+        self.assertFalse(grouped.fast_mhc_mix(s, pre, out))
+        self.assertFalse(grouped.fast_mhc_post(s, out, s[:, :, 0], torch.randn(8, 4, 4, dtype=torch.bfloat16)))
+        self.assertFalse(grouped.fast_attn_gate_mul_inplace(torch.randn(8, 4, 16, dtype=torch.bfloat16), torch.randn(8, 4)))
+
+        if torch.cuda.is_available() and grouped.triton is not None and torch.cuda.get_device_capability()[0] >= 8:
+            dev = torch.device("cuda")
+            xc = torch.randn(32, 256, device=dev, dtype=torch.bfloat16)
+            wc = torch.randn(256, device=dev, dtype=torch.float32)
+            got_n = grouped.fast_rms_norm(xc, wc, 1e-6, torch.bfloat16)
+            ref_n = m.rms_norm(xc, wc, [], 1e-6, torch.bfloat16)
+            self.assertIsNotNone(got_n)
+            torch.testing.assert_close(got_n.float(), ref_n.float(), rtol=0.01, atol=0.02)
+
+            sc = torch.randn(32, 4, 256, device=dev, dtype=torch.bfloat16)
+            oc = torch.randn(32, 256, device=dev, dtype=torch.bfloat16)
+            hp = torch.randn(32, 4, device=dev, dtype=torch.bfloat16)
+            hr = torch.randn(32, 4, 4, device=dev, dtype=torch.bfloat16)
+            ref_p = m.HyperConnection.post(sc, oc, hp, hr)
+            got_p = sc.clone()
+            self.assertTrue(grouped.fast_mhc_post(got_p, oc, hp, hr))
+            torch.testing.assert_close(got_p.float(), ref_p.float(), rtol=0.01, atol=0.02)
+
+            prec = torch.randn(32, 4, device=dev, dtype=torch.float32)
+            ref_m = torch.einsum("tn,tnc->tc", torch.sigmoid(prec).to(sc.dtype).float(), sc.float()).to(sc.dtype)
+            got_m = torch.empty(32, 256, device=dev, dtype=torch.bfloat16)
+            self.assertTrue(grouped.fast_mhc_mix(sc, prec, got_m))
+            torch.testing.assert_close(got_m.float(), ref_m.float(), rtol=0.01, atol=0.02)
+
+            att = torch.randn(32, 8, 64, device=dev, dtype=torch.bfloat16)
+            g = torch.sigmoid(torch.randn(32, 8, device=dev, dtype=torch.float32))
+            ref_a = att.float().mul(g[:, :, None]).bfloat16()
+            got_a = att.clone()
+            self.assertTrue(grouped.fast_attn_gate_mul_inplace(got_a, g))
+            torch.testing.assert_close(got_a.float(), ref_a.float(), rtol=0.01, atol=0.02)
 
 
 if __name__ == "__main__":

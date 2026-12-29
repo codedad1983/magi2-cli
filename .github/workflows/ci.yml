@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "ci/*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows-cpu:
+    name: Native Windows CPU tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install CPU test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install -r requirements.txt
+      - name: Verify native Windows platform and imports
+        run: |
+          python -c "import sys, platform, torch, backend.weights, backend.stream, backend.memory, backend.session, backend.sampler; print(sys.platform, platform.machine(), torch.__version__, 'pread=', backend.weights._LIBC_PREAD, 'memcpy=', backend.weights._LIBC_MEMCPY, 'readahead=', backend.weights.supports_readahead())"
+      - name: Run full native Windows CPU unit test suite
+        run: |
+          python -m unittest discover -s tests -p "test_*.py" -v
+
+  linux-cpu:
+    name: Linux CPU tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install CPU test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install -r requirements.txt
+      - name: Run full Linux CPU unit test suite
+        run: |
+          python -m unittest discover -s tests -p "test_*.py" -v

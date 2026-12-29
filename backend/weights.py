@@ -22,11 +22,12 @@ from .unpack import fast_unpack
 
 _GIB = 1024**3
 _MIN_CACHE_BYTES = 1024**2
-_WARM_CHUNK_BYTES = 4 * 1024**2
+_WARM_CHUNK_BYTES = 8 * 1024**2
 _WARM_LOOKAHEAD_CHUNKS = 4
 _MIN_WARM_BYTES = 64 * 1024**2
 _WARM_RESERVE_BYTES = 2 * _GIB
 _EVICT_RESERVE_BYTES = 4 * _GIB
+_PROGRESSIVE_EVICT_BYTES = 512 * 1024**2
 
 
 def _container_available(root=Path("/sys/fs/cgroup"), *, for_readahead=False):
@@ -81,10 +82,7 @@ def _load_libc_io():
         return None, None
     try:
         if sys.platform == "win32":
-            mc = ctypes.cdll.msvcrt.memcpy
-            mc.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
-            mc.restype = ctypes.c_void_p
-            return None, mc
+            return None, ctypes.memmove
         libc = ctypes.CDLL(None, use_errno=True)
         mc = getattr(libc, "memcpy", None)
         if mc is not None:
@@ -164,13 +162,18 @@ def readahead_workers(device, cache):
         return 1
     ram, vram = cache.used_gib() if cache else (0, 0)
     total_ram = _readahead_capacity() / _GIB + ram
+    # Leave CPU budget for BankReader's staging workers and the main thread so
+    # concurrent warming and staging do not trigger cgroup CFS throttling.
+    cpu_cap = max(2, cores - _staging_copy_workers() - 1)
     if cores >= 16 and _cuda_headroom(device) / _GIB + vram >= 48 and total_ram >= 128:
-        return 8
-    if cores >= 8 and total_ram >= 40:
-        return 6
-    if cores >= 4 and total_ram >= 20:
-        return 4
-    return 2
+        target = 8
+    elif cores >= 8 and total_ram >= 40:
+        target = 6
+    elif cores >= 4 and total_ram >= 20:
+        target = 4
+    else:
+        target = 2
+    return min(target, cpu_cap)
 
 
 def _host_headroom():
@@ -517,6 +520,24 @@ def evict_file(path):
         pass
 
 
+def evict_ranges(path, ranges):
+    """Best-effort hint to drop specific consumed byte intervals from the OS page cache."""
+    fadvise = getattr(os, "posix_fadvise", None)
+    dontneed = getattr(os, "POSIX_FADV_DONTNEED", None)
+    if fadvise is None or dontneed is None or not ranges:
+        return
+    try:
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            for a, b in ranges:
+                if b > a:
+                    fadvise(fd, a, b - a, dontneed)
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+
+
 def _tensor_ranges(path, size):
     """Absolute safetensors payload offsets for optional page-cache hints."""
     try:
@@ -794,6 +815,8 @@ class ShardWarmer:
         self._active = None    # _ActiveWarm
         self._queued = None    # (path, ranges, current_bytes)
         self._deferred = None  # (path, ordered_ranges, warmed_bytes, ready)
+        self._current_path = None
+        self._current_rem = 0
 
     def __enter__(self):
         if self.enabled:
@@ -879,13 +902,13 @@ class ShardWarmer:
                         if self._deferred is not None and self._deferred[3]:
                             dpath, dranges, dwarmed, _ = self._deferred
                             self._deferred = None
-                            self._submit_locked(dpath, dranges, dwarmed, ordered=True)
+                            self._submit_locked(dpath, dranges, 0, ordered=True, prior_warmed=dwarmed)
                         elif self._queued is not None:
                             queued = self._queued
                             self._queued = None
                             self._submit_locked(*queued)
 
-    def _submit_locked(self, path, ranges, current_bytes, *, ordered=False):
+    def _submit_locked(self, path, ranges, current_bytes, *, ordered=False, prior_warmed=0):
         if self._pool is None or self._closed or not ranges:
             return
         total = sum(b - a for a, b in ranges)
@@ -896,23 +919,23 @@ class ShardWarmer:
         except Exception:
             return
         ordered_ranges = list(ranges) if ordered else _order_shard_ranges(path, ranges, self.chunk_bytes)
-        budget = avail - current_bytes - self.reserve_bytes
+        budget = avail - current_bytes - prior_warmed - self.reserve_bytes
         if budget < self.min_bytes:
             # On modest RAM, remember this shard so it can warm immediately once
-            # finish_layer evicts the previous shard and frees current_bytes.
+            # progressive eviction or finish_layer frees current_bytes.
             if current_bytes > 0:
-                self._deferred = (path, ordered_ranges, 0, False)
+                self._deferred = (path, ordered_ranges, prior_warmed, False)
             return
         if budget < total:
             taken, remainder = _slice_ranges(ordered_ranges, budget)
             taken_bytes = sum(b - a for a, b in taken)
             if taken_bytes < self.min_bytes:
                 if current_bytes > 0:
-                    self._deferred = (path, ordered_ranges, 0, False)
+                    self._deferred = (path, ordered_ranges, prior_warmed, False)
                 return
             rem_bytes = sum(b - a for a, b in remainder)
             if current_bytes > 0 and rem_bytes >= self.min_bytes:
-                self._deferred = (path, remainder, taken_bytes, False)
+                self._deferred = (path, remainder, prior_warmed + taken_bytes, False)
             elif self._deferred is not None and self._deferred[0] == path:
                 self._deferred = None
             work_ranges, work_limit = taken, taken_bytes
@@ -950,12 +973,57 @@ class ShardWarmer:
             elif self._active.path != path:
                 self._queued = (path, ranges, current_bytes)
 
+    def set_current(self, path, current_bytes):
+        """Record the active layer shard's uncached resident byte budget for progressive eviction."""
+        path = Path(path)
+        with self._lock:
+            self._current_path = path
+            self._current_rem = max(0, int(current_bytes))
+
+    def _evict_ranges_and_wake(self, path, ranges, nbytes):
+        evict_ranges(path, ranges)
+        with self._lock:
+            if self._closed:
+                return
+            if self._current_path == path:
+                self._current_rem = max(0, self._current_rem - nbytes)
+                cur_rem = self._current_rem
+            else:
+                return
+            if self._deferred is not None and self._deferred[0] != path and self._active is None:
+                dpath, dranges, dwarmed, _ = self._deferred
+                rem_total = sum(b - a for a, b in dranges)
+                try:
+                    avail = self._available_fn()
+                except Exception:
+                    return
+                budget = avail - cur_rem - dwarmed - self.reserve_bytes
+                # Resume deferred warming once enough current-shard pages have been
+                # dropped to warm a meaningful chunk (or the full remainder).
+                if budget >= min(rem_total, max(self.min_bytes, _PROGRESSIVE_EVICT_BYTES)):
+                    self._deferred = None
+                    self._submit_locked(dpath, dranges, cur_rem, ordered=True, prior_warmed=dwarmed)
+
+    def evict_consumed(self, path, ranges, nbytes):
+        """Asynchronously evict already-staged byte ranges of path and wake deferred warming."""
+        if not self.enabled or not ranges or nbytes <= 0:
+            return
+        path = Path(path)
+        with self._lock:
+            if self._closed or self._evict_pool is None:
+                return
+            pool = self._evict_pool
+        pool.submit(self._evict_ranges_and_wake, path, tuple(ranges), int(nbytes))
+
     def finish_layer(self, path, *, evict=False):
         """Stop any still-running warm of path, then optionally evict its clean pages."""
         path = Path(path)
         to_wait = None
         held = False
         with self._lock:
+            if self._current_path == path:
+                self._current_path = None
+                self._current_rem = 0
             if self._active is not None and self._active.path == path:
                 self._active.cancel.set()
                 if evict:
@@ -988,7 +1056,7 @@ class ShardWarmer:
                     dpath, dranges, dwarmed, _ = self._deferred
                     if self._active is None:
                         self._deferred = None
-                        self._submit_locked(dpath, dranges, dwarmed, ordered=True)
+                        self._submit_locked(dpath, dranges, 0, ordered=True, prior_warmed=dwarmed)
                     else:
                         self._deferred = (dpath, dranges, dwarmed, True)
                 elif held and self._active is None and self._queued is not None:
@@ -1155,7 +1223,7 @@ class BankReader:
     only for the current batch, and records the consuming stream so CUDA's
     allocator cannot reuse a buffer before the GEMM input has been decoded.
     """
-    def __init__(self, gate, down, device, prefetch, staging=None):
+    def __init__(self, gate, down, device, prefetch, staging=None, *, on_consumed=None):
         self.gate, self.down = gate, down
         self.device = torch.device(device)
         self._on_device = all(t.device == self.device for t in (*gate.parts, *down.parts))
@@ -1166,6 +1234,8 @@ class BankReader:
         self.pool = None
         self._pending = None
         self._fds = {}
+        self._on_consumed = on_consumed
+        self._evict_pending = {}  # path_str -> [list_of_(a,b), total_bytes]
 
     def __enter__(self):
         if self.stream is not None and not self._on_device:
@@ -1192,8 +1262,20 @@ class BankReader:
             except BaseException:
                 pass
 
+    def _flush_consumed(self, force=False):
+        if self._on_consumed is None or not self._evict_pending:
+            return
+        for path_str in list(self._evict_pending):
+            ranges, total = self._evict_pending[path_str]
+            if ranges and (force or total >= _PROGRESSIVE_EVICT_BYTES):
+                merged = _merge_ranges(ranges)
+                self._evict_pending[path_str] = ([], 0)
+                self._on_consumed(path_str, merged, total)
+
     def __exit__(self, *exc):
         self._drain_pending()
+        self._flush_consumed(force=True)
+        self._evict_pending.clear()
         self.pool = None
         for fd in self._fds.values():
             try:
@@ -1217,8 +1299,23 @@ class BankReader:
         groups = (self.gate.read(a, b, False), self.down.read(a, b, False))
         if self._fds:
             file_specs = (self.gate.read_file_specs(a, b), self.down.read_file_specs(a, b))
-            return self._staging.stage_to(groups, self.device, self.stream,
-                                          file_specs=file_specs, fds=self._fds)
+            res = self._staging.stage_to(groups, self.device, self.stream,
+                                         file_specs=file_specs, fds=self._fds)
+            if self._on_consumed is not None:
+                for specs in file_specs:
+                    if not specs:
+                        continue
+                    for spec in specs:
+                        if spec is not None and spec[2] >= 65536:
+                            path_str, off, nb = spec
+                            entry = self._evict_pending.get(path_str)
+                            if entry is None:
+                                self._evict_pending[path_str] = ([(off, off + nb)], nb)
+                            else:
+                                entry[0].append((off, off + nb))
+                                self._evict_pending[path_str] = (entry[0], entry[1] + nb)
+                self._flush_consumed(force=False)
+            return res
         return self._staging.stage_to(groups, self.device, self.stream)
 
     def batches(self, spans):

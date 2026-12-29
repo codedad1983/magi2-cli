@@ -21,6 +21,7 @@ _failed_devices = set()
 _failed_int8_devices = set()
 _failed_swiglu = set()
 _failed_swiglu_rot = set()
+_failed_elem = set()
 
 if triton is not None:
     @triton.jit
@@ -105,6 +106,84 @@ if triton is not None:
         rot = tl.dot(tl.dot(h16, v, input_precision="ieee"), h16, input_precision="ieee")
         dst = row * D + blk * 256 + idx
         tl.store(Out + dst, rot)
+
+    @triton.jit
+    def _rms_norm_kernel(X_ptr, W_ptr, Y_ptr, stride_x, stride_y, C: tl.constexpr, eps: tl.constexpr,
+                         HAS_W: tl.constexpr, OUT_FP32: tl.constexpr, BLOCK: tl.constexpr):
+        row = tl.program_id(0).to(tl.int64)
+        acc = tl.zeros((BLOCK,), dtype=tl.float32)
+        for off in range(0, C, BLOCK):
+            cols = off + tl.arange(0, BLOCK)
+            mask = cols < C
+            x = tl.load(X_ptr + row * stride_x + cols, mask=mask, other=0.0).to(tl.float32)
+            acc += x * x
+        rstd = tl.rsqrt(tl.sum(acc, axis=0) / C + eps)
+        for off in range(0, C, BLOCK):
+            cols = off + tl.arange(0, BLOCK)
+            mask = cols < C
+            x = tl.load(X_ptr + row * stride_x + cols, mask=mask, other=0.0).to(tl.float32)
+            y = x * rstd
+            if HAS_W:
+                w = tl.load(W_ptr + cols, mask=mask, other=0.0).to(tl.float32)
+                y = y * w
+            if OUT_FP32:
+                tl.store(Y_ptr + row * stride_y + cols, y, mask=mask)
+            else:
+                tl.store(Y_ptr + row * stride_y + cols, y.to(tl.bfloat16), mask=mask)
+
+    @triton.jit
+    def _mhc_post4_kernel(S_ptr, Out_ptr, Hpost_ptr, Hres_ptr, Dst_ptr,
+                          C: tl.constexpr, BLOCK_C: tl.constexpr):
+        pid_t = tl.program_id(0).to(tl.int64)
+        pid_c = tl.program_id(1)
+        c = pid_c * BLOCK_C + tl.arange(0, BLOCK_C)
+        mask = c < C
+        s_base = pid_t * (4 * C) + c
+        s0 = tl.load(S_ptr + s_base, mask=mask, other=0.0).to(tl.float32)
+        s1 = tl.load(S_ptr + s_base + C, mask=mask, other=0.0).to(tl.float32)
+        s2 = tl.load(S_ptr + s_base + 2 * C, mask=mask, other=0.0).to(tl.float32)
+        s3 = tl.load(S_ptr + s_base + 3 * C, mask=mask, other=0.0).to(tl.float32)
+        o = tl.load(Out_ptr + pid_t * C + c, mask=mask, other=0.0).to(tl.float32)
+        hp_base = pid_t * 4
+        hr_base = pid_t * 16
+        for i in tl.static_range(4):
+            r0 = tl.load(Hres_ptr + hr_base + i * 4 + 0).to(tl.float32)
+            r1 = tl.load(Hres_ptr + hr_base + i * 4 + 1).to(tl.float32)
+            r2 = tl.load(Hres_ptr + hr_base + i * 4 + 2).to(tl.float32)
+            r3 = tl.load(Hres_ptr + hr_base + i * 4 + 3).to(tl.float32)
+            hp = tl.load(Hpost_ptr + hp_base + i).to(tl.float32)
+            val = r0 * s0 + r1 * s1 + r2 * s2 + r3 * s3 + hp * o
+            tl.store(Dst_ptr + s_base + i * C, val.to(tl.bfloat16), mask=mask)
+
+    @triton.jit
+    def _mhc_mix4_kernel(S_ptr, Pre_ptr, Out_ptr, C: tl.constexpr, BLOCK_C: tl.constexpr):
+        pid_t = tl.program_id(0).to(tl.int64)
+        pid_c = tl.program_id(1)
+        c = pid_c * BLOCK_C + tl.arange(0, BLOCK_C)
+        mask = c < C
+        s_base = pid_t * (4 * C) + c
+        p_base = pid_t * 4
+        w0 = tl.sigmoid(tl.load(Pre_ptr + p_base + 0).to(tl.float32)).to(tl.bfloat16).to(tl.float32)
+        w1 = tl.sigmoid(tl.load(Pre_ptr + p_base + 1).to(tl.float32)).to(tl.bfloat16).to(tl.float32)
+        w2 = tl.sigmoid(tl.load(Pre_ptr + p_base + 2).to(tl.float32)).to(tl.bfloat16).to(tl.float32)
+        w3 = tl.sigmoid(tl.load(Pre_ptr + p_base + 3).to(tl.float32)).to(tl.bfloat16).to(tl.float32)
+        s0 = tl.load(S_ptr + s_base, mask=mask, other=0.0).to(tl.float32)
+        s1 = tl.load(S_ptr + s_base + C, mask=mask, other=0.0).to(tl.float32)
+        s2 = tl.load(S_ptr + s_base + 2 * C, mask=mask, other=0.0).to(tl.float32)
+        s3 = tl.load(S_ptr + s_base + 3 * C, mask=mask, other=0.0).to(tl.float32)
+        val = w0 * s0 + w1 * s1 + w2 * s2 + w3 * s3
+        tl.store(Out_ptr + pid_t * C + c, val.to(tl.bfloat16), mask=mask)
+
+    @triton.jit
+    def _attn_gate_mul_kernel(Att_ptr, Gate_ptr, N_rows, H: tl.constexpr, D: tl.constexpr):
+        pid = tl.program_id(0).to(tl.int64)
+        row = pid // H
+        h = pid % H
+        cols = tl.arange(0, D)
+        g = tl.load(Gate_ptr + row * H + h).to(tl.float32)
+        off = pid * D + cols
+        v = tl.load(Att_ptr + off).to(tl.float32)
+        tl.store(Att_ptr + off, (v * g).to(tl.bfloat16))
 
 
 @lru_cache(maxsize=8)
@@ -320,3 +399,114 @@ def grouped_mm(x, w, counts, *, fast=True):
             _failed_devices.add(x.device)
             log.warning("MAGI-2 Triton expert projection unavailable on %s, using PyTorch: %s", x.device, exc)
     return _portable(x, w, counts)
+
+
+def _can_use_triton_elem(device):
+    device = torch.device(device)
+    return (triton is not None and device.type == "cuda" and not torch.version.hip
+            and device not in _failed_elem
+            and torch.cuda.get_device_capability(device)[0] >= 8)
+
+
+def fast_rms_norm(x, weight, eps, out_dtype, *, out=None):
+    """Fused single-pass CUDA RMSNorm for contiguous 2D BF16 rows, or None to fall back."""
+    if (x.ndim != 2 or x.dtype != torch.bfloat16 or not x.is_contiguous()
+            or out_dtype not in (torch.bfloat16, torch.float32)
+            or not x.numel() or not _can_use_triton_elem(x.device)
+            or (torch.is_grad_enabled() and x.requires_grad)):
+        return None
+    rows, c = x.shape
+    if weight is not None:
+        if weight.ndim != 1 or weight.shape[0] != c or weight.device != x.device or not weight.is_contiguous():
+            return None
+    dst = out if out is not None else x.new_empty((rows, c), dtype=out_dtype)
+    if dst.shape != (rows, c) or dst.dtype != out_dtype or not dst.is_contiguous() or dst.device != x.device:
+        return None
+    block = 4096 if c >= 4096 else (2048 if c >= 2048 else 1024)
+    try:
+        with torch.cuda.device(x.device):
+            _rms_norm_kernel[(rows,)](
+                x, weight if weight is not None else x, dst, c, c, c, float(eps),
+                weight is not None, out_dtype == torch.float32, block, num_warps=8,
+            )
+        return dst
+    except torch.cuda.OutOfMemoryError:
+        raise
+    except Exception as exc:
+        _failed_elem.add(x.device)
+        log.warning("MAGI-2 fused Triton elementwise ops unavailable on %s, using PyTorch: %s", x.device, exc)
+        return None
+
+
+def fast_mhc_post(s, out, h_post, h_res):
+    """In-place fused 4-stream mHC residual update on CUDA BF16, returning True if handled."""
+    if (s.ndim != 3 or s.shape[1] != 4 or s.dtype != torch.bfloat16 or out.dtype != torch.bfloat16
+            or h_post.dtype != torch.bfloat16 or h_res.dtype != torch.bfloat16
+            or not (s.is_contiguous() and out.is_contiguous() and h_post.is_contiguous() and h_res.is_contiguous())
+            or not s.numel() or not _can_use_triton_elem(s.device)
+            or (torch.is_grad_enabled() and (s.requires_grad or out.requires_grad))):
+        return False
+    rows, _, c = s.shape
+    if out.shape != (rows, c) or h_post.shape != (rows, 4) or h_res.shape != (rows, 4, 4):
+        return False
+    try:
+        with torch.cuda.device(s.device):
+            _mhc_post4_kernel[(rows, triton.cdiv(c, 256))](
+                s, out, h_post, h_res, s, c, 256, num_warps=4,
+            )
+        return True
+    except torch.cuda.OutOfMemoryError:
+        raise
+    except Exception as exc:
+        _failed_elem.add(s.device)
+        log.warning("MAGI-2 fused Triton elementwise ops unavailable on %s, using PyTorch: %s", s.device, exc)
+        return False
+
+
+def fast_mhc_mix(s, pre, out):
+    """Fused 4-stream mHC pre-mix (sigmoid(pre).bf16() @ s) on CUDA BF16, returning True if handled."""
+    if (s.ndim != 3 or s.shape[1] != 4 or s.dtype != torch.bfloat16 or out.dtype != torch.bfloat16
+            or pre.dtype != torch.float32
+            or not (s.is_contiguous() and pre.is_contiguous() and out.is_contiguous())
+            or not s.numel() or not _can_use_triton_elem(s.device)
+            or (torch.is_grad_enabled() and s.requires_grad)):
+        return False
+    rows, _, c = s.shape
+    if pre.shape != (rows, 4) or out.shape != (rows, c):
+        return False
+    try:
+        with torch.cuda.device(s.device):
+            _mhc_mix4_kernel[(rows, triton.cdiv(c, 256))](
+                s, pre, out, c, 256, num_warps=4,
+            )
+        return True
+    except torch.cuda.OutOfMemoryError:
+        raise
+    except Exception as exc:
+        _failed_elem.add(s.device)
+        log.warning("MAGI-2 fused Triton elementwise ops unavailable on %s, using PyTorch: %s", s.device, exc)
+        return False
+
+
+def fast_attn_gate_mul_inplace(attended, gates):
+    """In-place attended[N, H, D] *= gates[N, H, 1] in FP32->BF16 on CUDA, returning True if handled."""
+    if (attended.ndim != 3 or gates.ndim != 2 or attended.dtype != torch.bfloat16
+            or gates.dtype != torch.float32
+            or not (attended.is_contiguous() and gates.is_contiguous())
+            or not attended.numel() or not _can_use_triton_elem(attended.device)
+            or (torch.is_grad_enabled() and attended.requires_grad)):
+        return False
+    rows, h, d = attended.shape
+    if gates.shape != (rows, h) or (d & (d - 1)) != 0 or d > 256:
+        return False
+    try:
+        with torch.cuda.device(attended.device):
+            _attn_gate_mul_kernel[(rows * h,)](attended, gates, rows, h, d, num_warps=4)
+        return True
+    except torch.cuda.OutOfMemoryError:
+        raise
+    except Exception as exc:
+        _failed_elem.add(attended.device)
+        log.warning("MAGI-2 fused Triton elementwise ops unavailable on %s, using PyTorch: %s",
+                    attended.device, exc)
+        return False

@@ -65,8 +65,10 @@ class PlanningTests(unittest.TestCase):
             cache.used_gib.return_value = (180, 76)
             self.assertEqual(readahead_workers("cuda", cache), 8)
             # Cgroup CPU quota caps reader count even when host affinity lists 24 CPUs.
+            quota.return_value = 7
+            self.assertEqual(readahead_workers("cuda", cache), 3)
             quota.return_value = 6
-            self.assertEqual(readahead_workers("cuda", cache), 4)
+            self.assertEqual(readahead_workers("cuda", cache), 2)
             cpus.return_value = {0, 1}
             self.assertEqual(readahead_workers("cuda", cache), 1)
 

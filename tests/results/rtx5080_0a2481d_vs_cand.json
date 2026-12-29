@@ -1,0 +1,128 @@
+{
+  "host": {
+    "gpu": "NVIDIA GeForce RTX 5080",
+    "vram_gib": 15.47,
+    "torch": "2.8.0.dev20250319+cu128",
+    "ram_total_gib": 251.53,
+    "ram_avail_gib": 27.97,
+    "cpu_count": 64,
+    "cpu_affinity": 64
+  },
+  "args": {
+    "mode": "steps",
+    "baseline": "/workspace/base_0a2481d",
+    "ckpt": "/workspace/MAGI-2-NVFP4",
+    "layers": "4,5,6,7,8,9",
+    "fmt": "nvfp4",
+    "synth_experts": 64,
+    "tokens": 27391,
+    "experts": 16,
+    "chunk": 512,
+    "ram_gb": 14.0,
+    "vram_gb": 7.0,
+    "auto": false,
+    "steps": 2,
+    "workers": null,
+    "cold": true,
+    "deterministic": false,
+    "out": "/workspace/rtx5080_0a2481d_vs_cand.json"
+  },
+  "runs": [
+    {
+      "name": "baseline",
+      "swap": {
+        "experts_per_batch": 16,
+        "token_chunk": 512,
+        "ram_cache_gb": 14.0,
+        "vram_cache_gb": 7.0
+      },
+      "tokens": 27286,
+      "steps": [
+        {
+          "step": 1,
+          "elapsed_s": 324.091,
+          "nominal_disk_gb": 271.722,
+          "nominal_disk_gb_s": 0.838,
+          "read_bytes_gb": 272.61,
+          "read_bytes_gb_s": 0.841,
+          "rchar_gb": 271.323,
+          "ram_cache_gib": 14.0,
+          "vram_cache_gib": 7.0,
+          "peak_alloc_gib": 9.68,
+          "peak_reserved_gib": 10.166
+        },
+        {
+          "step": 2,
+          "elapsed_s": 351.962,
+          "nominal_disk_gb": 249.107,
+          "nominal_disk_gb_s": 0.708,
+          "read_bytes_gb": 249.194,
+          "read_bytes_gb_s": 0.708,
+          "rchar_gb": 249.108,
+          "ram_cache_gib": 14.0,
+          "vram_cache_gib": 7.0,
+          "peak_alloc_gib": 9.689,
+          "peak_reserved_gib": 10.635
+        }
+      ],
+      "projected_16_step_s": 5603.5,
+      "projected_16_step_min": 93.39
+    },
+    {
+      "name": "candidate",
+      "swap": {
+        "experts_per_batch": 16,
+        "token_chunk": 512,
+        "ram_cache_gb": 14.0,
+        "vram_cache_gb": 7.0
+      },
+      "tokens": 27286,
+      "steps": [
+        {
+          "step": 1,
+          "elapsed_s": 97.285,
+          "nominal_disk_gb": 271.722,
+          "nominal_disk_gb_s": 2.793,
+          "read_bytes_gb": 273.524,
+          "read_bytes_gb_s": 2.812,
+          "rchar_gb": 512.513,
+          "ram_cache_gib": 14.0,
+          "vram_cache_gib": 7.0,
+          "peak_alloc_gib": 9.812,
+          "peak_reserved_gib": 10.184
+        },
+        {
+          "step": 2,
+          "elapsed_s": 73.109,
+          "nominal_disk_gb": 249.148,
+          "nominal_disk_gb_s": 3.408,
+          "read_bytes_gb": 249.237,
+          "read_bytes_gb_s": 3.409,
+          "rchar_gb": 489.936,
+          "ram_cache_gib": 14.0,
+          "vram_cache_gib": 7.0,
+          "peak_alloc_gib": 9.812,
+          "peak_reserved_gib": 10.652
+        }
+      ],
+      "projected_16_step_s": 1193.9,
+      "projected_16_step_min": 19.9,
+      "parity_video": {
+        "finite": true,
+        "bitwise_equal": false,
+        "rel_l2": 0.0008846,
+        "cos": 0.9999996,
+        "max_abs": 0.004103
+      },
+      "parity_audio": {
+        "finite": true,
+        "bitwise_equal": false,
+        "rel_l2": 0.0019682,
+        "cos": 0.9999981,
+        "max_abs": 0.007599
+      },
+      "projected_saved_s": 4409.6,
+      "projected_saved_min": 73.49
+    }
+  ]
+}

@@ -12,7 +12,7 @@ _QUERY_ROWS = 2048
 _KEY_ROWS = 4096
 
 
-def _fused(q, k, v, sinks, dst, op, *, grouped, efficient=False):
+def _fused(q, k, v, sinks, dst, op, *, grouped, efficient=False, cudnn=False):
     """Use the log normalizer returned by PyTorch to add the sink exactly."""
     rows, heads, dim = q.shape
     groups = k.shape[1]
@@ -32,7 +32,12 @@ def _fused(q, k, v, sinks, dst, op, *, grouped, efficient=False):
         for start in range(0, rows, chunk):
             sl = slice(start, start + chunk)
             query = q[sl, h_slice].transpose(0, 1).unsqueeze(0)
-            args = (None, True) if efficient else ()
+            if cudnn:
+                args = (None, True, 0.0, False, False)
+            elif efficient:
+                args = (None, True)
+            else:
+                args = ()
             try:
                 values, lse = op(query, key, val, *args)[:2]
             except torch.OutOfMemoryError:
@@ -48,8 +53,12 @@ def _fused(q, k, v, sinks, dst, op, *, grouped, efficient=False):
                     _tiled(q[start:, h_slice], k[:, kv_slice], v[:, kv_slice],
                            sinks[h_slice], dst[start:, h_slice])
                 break
-            # The efficient CUDA kernel pads the row dimension of its LSE.
-            norm = lse[0, :, :query.shape[2]].transpose(0, 1)
+            # The efficient CUDA kernel pads the row dimension of its LSE;
+            # cuDNN may return a trailing singleton axis [B, H, Q, 1].
+            norm = lse[0, :, :query.shape[2]]
+            if norm.ndim == 3:
+                norm = norm.squeeze(-1)
+            norm = norm.transpose(0, 1)
             mass = torch.sigmoid(norm.float() - sinks[h_slice])
             # FP32 mass promotes the multiply. Cast straight into the
             # destination instead of materializing an FP32 copy of values.
@@ -110,13 +119,15 @@ def attention_with_sinks(q, k, v, sinks, valid, *, reuse_query=False):
     options = []
     if q.is_cuda and dim % 8 == 0 and dim <= 256:
         if q.dtype in (torch.float16, torch.bfloat16):
-            options.append(("_scaled_dot_product_flash_attention", True, False))
-        options.append(("_scaled_dot_product_efficient_attention", False, True))
+            options.append(("_scaled_dot_product_cudnn_attention", True, False, True))
+            options.append(("_scaled_dot_product_flash_attention", True, False, False))
+        options.append(("_scaled_dot_product_efficient_attention", False, True, False))
     elif q.device.type == "cpu":
-        options.append(("_scaled_dot_product_flash_attention_for_cpu", False, False))
-    for name, grouped, efficient in options:
+        options.append(("_scaled_dot_product_flash_attention_for_cpu", False, False, False))
+    for name, grouped, efficient, cudnn in options:
         op = getattr(torch.ops.aten, name, None)
-        if op is not None and _fused(q, k, v, sinks, out[:valid], op, grouped=grouped, efficient=efficient):
+        if op is not None and _fused(q, k, v, sinks, out[:valid], op,
+                                     grouped=grouped, efficient=efficient, cudnn=cudnn):
             return out
     with torch.autocast(device_type=q.device.type, enabled=False):
         _tiled(q, k, v, sinks, out[:valid])

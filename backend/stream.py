@@ -11,6 +11,10 @@ from . import magi2 as m
 from .grouped import (
     can_use_int8_grouped_mm,
     can_use_triton_swiglu,
+    fast_attn_gate_mul_inplace,
+    fast_mhc_mix,
+    fast_mhc_post,
+    fast_rms_norm,
     grouped_mm,
     grouped_mm_int8,
     prepare_groups,
@@ -71,8 +75,11 @@ class Projector(torch.nn.Module):
         weight = self.weight_for(0, x.device)
         out = x.new_empty(len(x), self.out_features)
         need_rotate = self.matrix.rotated and not rotated
+        if not need_rotate:
+            torch.mm(x, weight.T, out=out)
+            return out
         for src, dst in zip(x.split(step), out.split(step)):
-            torch.mm(rotate(src) if need_rotate else src, weight.T, out=dst)
+            torch.mm(rotate(src), weight.T, out=dst)
         return out
 
 
@@ -138,7 +145,7 @@ def _ffn(x, gate_up, down, sizes, options, add_to=None, *, rotated=False):
     return result
 
 
-def _experts(moe, x, options, interrupt, staging=None):
+def _experts(moe, x, options, interrupt, staging=None, *, on_consumed=None):
     """Route experts and stream paired gate/up and down tiles.
 
     Preserves the bounded one-head-at-a-time path for non-INT8 formats and
@@ -157,7 +164,7 @@ def _experts(moe, x, options, interrupt, staging=None):
         and options.fast_grouped_mm and x.is_cuda
         and _cuda_headroom(x.device) >= max(_HIGH_VRAM_INT8_HEADROOM, rows * 96 * 1024 + 2 * _GIB)
     )
-    with BankReader(gate, down, x.device, prefetch, staging=staging) as reader:
+    with BankReader(gate, down, x.device, prefetch, staging=staging, on_consumed=on_consumed) as reader:
         if high_vram_int8:
             return _heads_int8_high_vram(moe, options, interrupt, reader, src, out, routing, bias)
         return _heads(moe, options, interrupt, reader, src, out, routing, bias)
@@ -372,9 +379,26 @@ def _heads_int8_high_vram(moe, options, interrupt, reader, src, out, routing, bi
     return _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, limit=limit)
 
 
-def _mlp(module, x, ctx, options, interrupt, staging=None):
-    for sl, _, sizes in chunks(ctx.sizes, options.token_chunk):
-        x[sl].copy_(module.pre_norm(x[sl], sizes))
+def _norm_modality_inplace(norm, x, sizes, token_chunk):
+    """Apply RMSNorm in place per modality slice, using fused CUDA RMSNorm when available."""
+    w_all = norm.weight.view(norm.num_modality, -1)
+    start = 0
+    for i, size in enumerate(sizes):
+        if not size:
+            continue
+        sl = slice(start, start + size)
+        w = w_all[i if norm.num_modality > 1 else 0]
+        if fast_rms_norm(x[sl], w, norm.eps, norm.out_dtype or x.dtype, out=x[sl]) is None:
+            for off in range(0, size, token_chunk):
+                sub = slice(start + off, start + min(size, off + token_chunk))
+                n = sub.stop - sub.start
+                counts = [n if j == i else 0 for j in range(len(sizes))]
+                x[sub].copy_(norm(x[sub], counts))
+        start += size
+
+
+def _mlp(module, x, ctx, options, interrupt, staging=None, *, on_consumed=None):
+    _norm_modality_inplace(module.pre_norm, x, ctx.sizes, options.token_chunk)
     if isinstance(module, m.MLP):
         return _ffn(x, module.gate_up_proj, module.down_proj, ctx.sizes, options)
     pre_rotated = all(
@@ -385,7 +409,7 @@ def _mlp(module, x, ctx, options, interrupt, staging=None):
         for sl, _, _ in chunks(ctx.sizes, options.token_chunk):
             x[sl].copy_(rotate(x[sl]))
     routed = _experts(module.moe_mlp, module.split_linear(x, options.token_chunk, rotated=pre_rotated),
-                      options, interrupt, staging=staging)
+                      options, interrupt, staging=staging, on_consumed=on_consumed)
     routed = module.merge_linear(routed, options.token_chunk)
     shared = _ffn(x, module.shared_gate_up_proj, module.shared_down_proj, [len(x)], options,
                   rotated=pre_rotated)
@@ -397,10 +421,16 @@ def _mlp(module, x, ctx, options, interrupt, staging=None):
 def _attention(a, x, rope, ctx, options):
     """Bound FP32 Q/K normalization, rotary and gate work to a slice of the sequence."""
     H, G, D = a.num_heads_q, a.num_heads_kv, a.head_dim
-    gates = x.new_empty((len(x), H), dtype=torch.float32)
-    q = x.new_empty((len(x), H, D))
-    k = x.new_empty((len(x), G, D))
+    n_rows = len(x)
+    gates = x.new_empty((n_rows, H), dtype=torch.float32)
+    q = x.new_empty((n_rows, H, D))
+    k = x.new_empty((n_rows, G, D))
     v = torch.empty_like(k)
+    is_identity = getattr(ctx, "_is_identity", None)
+    if is_identity is None:
+        is_identity = bool(torch.equal(ctx.perm, torch.arange(n_rows, device=ctx.perm.device)))
+        ctx._is_identity = is_identity
+    pre_w = a.pre_norm.weight.view(a.pre_norm.num_modality, -1)
     # Construct Q/K/V directly in sequence order. Holding a second copy of
     # every token's unnormalized QKV is expensive at 720p.
     active = -1
@@ -409,11 +439,14 @@ def _attention(a, x, rope, ctx, options):
         if idx != active:
             w = a.linear_qkv.weight_for(idx, x.device)
             active = idx
-        rows = a.pre_norm(x[sl], sizes)
+        pw = pre_w[kind if a.pre_norm.num_modality > 1 else 0]
+        rows = fast_rms_norm(x[sl], pw, a.pre_norm.eps, a.pre_norm.out_dtype or x.dtype)
+        if rows is None:
+            rows = a.pre_norm(x[sl], sizes)
         gates[sl].copy_(a.linear_g(rows.float(), sizes).sigmoid_())
         raw = F.linear(rotate(rows) if a.linear_qkv.matrix.rotated else rows, w)
         qr, kr, vr = raw.split([a.q_size, a.kv_size, a.kv_size], dim=-1)
-        pos = ctx.perm[sl]
+        pos = sl if is_identity else ctx.perm[sl]
         coord = rope[pos]
         q[pos] = m.apply_rope(a.q_norm(qr.reshape(-1, H, D), sizes), coord)
         k[pos] = m.apply_rope(a.k_norm(kr.reshape(-1, G, D), sizes), coord)
@@ -422,13 +455,20 @@ def _attention(a, x, rope, ctx, options):
     attended = m.attention_with_sinks(q, k, v, a.sinks, ctx.valid, reuse_query=True)
     del q, k, v
     # x is scratch owned by this branch. Reuse it for the output projection.
+    if (is_identity and a.linear_proj.num_modality == 1
+            and not a.linear_proj.matrix.rotated
+            and fast_attn_gate_mul_inplace(attended, gates)):
+        w = a.linear_proj.weight_for(0, x.device)
+        torch.mm(attended.flatten(1), w.T, out=x)
+        return x
     active = -1
     for sl, kind, _ in chunks(ctx.sizes, options.token_chunk):
         idx = kind if a.linear_proj.num_modality > 1 else 0
         if idx != active:
             w = a.linear_proj.weight_for(idx, x.device)
             active = idx
-        part = attended[ctx.perm[sl]].float().mul_(gates[sl, :, None]).flatten(1).bfloat16()
+        src_att = attended[sl] if is_identity else attended[ctx.perm[sl]]
+        part = src_att.float().mul_(gates[sl, :, None]).flatten(1).bfloat16()
         torch.mm(rotate(part) if a.linear_proj.matrix.rotated else part, w.T, out=x[sl])
     return x
 
@@ -439,8 +479,34 @@ def _branch_inputs(branch, s, sizes, token_chunk):
     x = s.new_empty(rows, width)
     post = s.new_empty(rows, streams)
     logits = s.new_empty(rows, streams, streams, dtype=torch.float32)
-    for sl, _, counts in chunks(sizes, token_chunk):
-        post[sl], logits[sl], x[sl] = branch.project_streams(s[sl], counts)
+    use_fast = (streams == 4 and s.is_cuda and s.dtype == torch.bfloat16 and s.is_contiguous())
+    if use_fast:
+        pre_all = s.new_empty(rows, streams, dtype=torch.float32)
+        xn_buf = s.new_empty(min(rows, token_chunk), streams * width, dtype=torch.float32)
+        fast_ok = True
+        for sl, _, counts in chunks(sizes, token_chunk):
+            n = sl.stop - sl.start
+            xn = fast_rms_norm(s[sl].view(n, streams * width), None, 1e-6, torch.float32, out=xn_buf[:n])
+            if xn is None:
+                fast_ok = False
+                break
+            h = branch.proj(xn, counts) + branch.bias
+            pre_s, post_s, res_s = h.split([streams, streams, streams * streams], dim=-1)
+            pre_all[sl] = pre_s
+            post[sl] = (2 * torch.sigmoid(post_s)).to(s.dtype)
+            logits[sl] = res_s.view(n, streams, streams)
+        del xn_buf
+        if fast_ok and fast_mhc_mix(s, pre_all, x):
+            del pre_all
+        else:
+            del pre_all
+            fast_ok = False
+        if not fast_ok:
+            for sl, _, counts in chunks(sizes, token_chunk):
+                post[sl], logits[sl], x[sl] = branch.project_streams(s[sl], counts)
+    else:
+        for sl, _, counts in chunks(sizes, token_chunk):
+            post[sl], logits[sl], x[sl] = branch.project_streams(s[sl], counts)
     # Each iteration reduces only the stream axes. Do all 20 in FP32,
     # amortizing dispatch across modalities without enlarging the projections.
     res = s.new_empty(logits.shape)
@@ -451,7 +517,7 @@ def _branch_inputs(branch, s, sizes, token_chunk):
 
 @torch.inference_mode()
 def run_layer(path, i, hidden, rope, ctx, cfg, options=Swap(), interrupt=lambda: None, cache=None,
-              *, staging=None):
+              *, staging=None, on_consumed=None):
     """Update a contiguous, modality-sorted hidden state in place."""
     with safe_open(path, framework="pt", device="cpu") as f:
         with torch.device("meta"):
@@ -462,10 +528,12 @@ def run_layer(path, i, hidden, rope, ctx, cfg, options=Swap(), interrupt=lambda:
             interrupt()
             post, res, x = _branch_inputs(branch, s, ctx.sizes, options.token_chunk)
             out = (_attention(layer.attention, x, rope, ctx, options) if is_attn
-                   else _mlp(layer.mlp, x, ctx, options, interrupt, staging=staging))
+                   else _mlp(layer.mlp, x, ctx, options, interrupt, staging=staging,
+                             on_consumed=on_consumed))
             del x
-            for sl, _, _ in chunks(ctx.sizes, options.token_chunk):
-                s[sl].copy_(branch.post(s[sl], out[sl], post[sl], res[sl]))
+            if not fast_mhc_post(s, out, post, res):
+                for sl, _, _ in chunks(ctx.sizes, options.token_chunk):
+                    s[sl].copy_(branch.post(s[sl], out[sl], post[sl], res[sl]))
             del out, res, post
     return hidden
 
@@ -508,10 +576,12 @@ class StreamingTransformer:
                 if step_ranges and step_ranges[0]:
                     warmer.schedule(layer_files[0], step_ranges[0], current_bytes=0)
                 for i, file in enumerate(layer_files):
+                    warmer.set_current(file, step_bytes[i])
                     if i + 1 < len(layer_files) and step_ranges[i + 1]:
                         warmer.schedule(layer_files[i + 1], step_ranges[i + 1], current_bytes=step_bytes[i])
                     run_layer(file, i, hidden, rope, ctx, self.cfg, self.options, self.interrupt,
-                              self.cache, staging=self._staging)
+                              self.cache, staging=self._staging,
+                              on_consumed=warmer.evict_consumed if evict_uncached else None)
                     # Avoid evicting an uncached tail if there is room for it.
                     fully_cached = (warm_enabled and not evict_uncached and self.cache is not None
                                     and not uncached_file_ranges(file, self.cache.tensors))
@@ -538,12 +608,15 @@ class StreamingTransformer:
             pos = 0
             for i, file in enumerate(layer_files):
                 is_disk = pos < len(disk_indices) and disk_indices[pos] == i
+                if is_disk:
+                    warmer.set_current(file, self._disk_plan[i][1])
                 if is_disk and pos + 1 < len(disk_indices):
                     u_next = disk_indices[pos + 1]
                     warmer.schedule(layer_files[u_next], self._disk_plan[u_next][0],
                                     current_bytes=self._disk_plan[i][1])
                 run_layer(file, i, hidden, rope, ctx, self.cfg, self.options, self.interrupt,
-                          self.cache, staging=self._staging)
+                          self.cache, staging=self._staging,
+                          on_consumed=warmer.evict_consumed if (is_disk and evict_uncached) else None)
                 if is_disk:
                     warmer.finish_layer(file, evict=evict_uncached)
                     pos += 1
