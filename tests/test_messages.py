@@ -6,9 +6,11 @@ from engine import session, settings as S
 
 cuda, GB = torch.cuda, 1e9
 name, arch, total, ram, disk = ["NVIDIA GeForce RTX 4090", (8, 9)], ["sm_120"], [15.05], [60.], [7.]
+cuda.current_device = lambda: 0
 cuda.is_available, cuda.get_device_capability, cuda.get_device_name = lambda: True, lambda d=None: name[1], lambda d: name[0]
 cuda.get_arch_list, cuda.mem_get_info = lambda: arch, lambda d: (int(total[0] * GB), int((total[0] + 2.05) * GB))
-cuda.get_device_properties = lambda d: type("P", (), {"multi_processor_count": 84})()
+cuda.get_device_properties = lambda d: type("P", (), {"multi_processor_count": 84, "name": name[0]})()
+cuda.memory_reserved = lambda d=None: 0
 S.free_ram_gb, S.disk_speed, S.RAM_WAIT = lambda: ram[0], lambda index: disk[0], 0.
 
 

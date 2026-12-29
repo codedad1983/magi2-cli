@@ -42,7 +42,10 @@ for f in a["faster"]:                                              # the advice 
     assert abs(b["total_s"] - f["total_s"]) < 1
 
 for clip, pc in (({"width": 1280, "height": 720, "seconds": 30}, {}), ({"clips": 1, "width": 2048, "height": 2048, "seconds": 5}, {}), ({}, {"ram_free_gb": 12}), ({}, {"card_free_gb": 9})):
+    built = dict(E.whole_plan.BUILT)
+    E.whole_plan.BUILT.update(dict.fromkeys(built, False))
     b = ask(clip, **pc)
+    E.whole_plan.BUILT.update(built)
     assert not b["fits"] and b["why"].endswith("."), b
     if b["largest"]:
         assert ("width" in b["largest"]["clip"]) == ("height" in b["largest"]["clip"])
@@ -51,9 +54,9 @@ for clip, pc in (({"width": 1280, "height": 720, "seconds": 30}, {}), ({"clips":
 # several prompts with a LoRA or min_bits: as many clips at once as the run's own call of share_out() gives, with a LoRA file of the same size
 import inspect
 from engine import clips as together, lora as files
-plain, size, asked = E.share_out, files.size_gb, []
+plain, size, asked = together.share_out, files.size_gb, []
 files.size_gb = lambda specs, experts=False: 0. if experts else E.LORA_GB * len(specs)
-E.share_out = lambda *a, **k: asked.append((inspect.signature(plain).bind(*a, **k).arguments, plain(*a, **k))) or asked[-1][1]
+together.share_out = lambda *a, **k: asked.append((inspect.signature(plain).bind(*a, **k).arguments, plain(*a, **k))) or asked[-1][1]
 changed = 0
 for loras, least, disk, steps, bits in ((0, "auto", 3.6, 16, "auto"), (1, "auto", 7, 6, "auto"), (2, "auto", 3.6, 6, "rise"), (0, 2, 7, 6, "auto"), (1, 4, 7, 16, "auto"), (1, 2, 3.6, 6, "2.0"), (1, "auto", 7, 6, "1.65")):
     for clips, ram in ((2, 28), (4, 28), (4, 60)):
@@ -65,8 +68,26 @@ for loras, least, disk, steps, bits in ((0, "auto", 3.6, 16, "auto"), (1, "auto"
         assert n == run, (loras, least, disk, steps, bits, clips, ram, n, run)
         changed += n != plain(**had)
 assert changed, "none of these cases depends on the LoRA or min_bits"
-E.share_out, files.size_gb = plain, size
+together.share_out, files.size_gb = plain, size
 assert E.lora_gb(1) == E.lora_gb([{"rank": 32, "matrices": 160}]) == E.LORA_GB and E.lora_gb(0) == E.lora_gb([]) == 0
+
+# cheaper attention: A's times of one layer on the RTX 5090, ms. Two sizes, two numbers per method: the formula must give them back
+for setting, short, long in ((dict(method="spark", keep=.1), 36, 1327), (dict(method="spark", keep=.2), 41, 2146), (dict(method="spark adaptive", tau=.9), 43, 2137), (dict(method="spark adaptive", tau=.4), 49.5, 3334),
+                             (dict(method="sol", tau=.9), 40.5, 2050), (dict(method="sol", tau=.9, extra_tokens=0), 37, 1847), (dict(method="sol", tau=1.3), 36.5, 1407)):
+    one = E._attention({**setting, "full_layers": "", "first_step": 1})
+    for tokens, full, ms in ((30714, 70.5, short), (343755, 7396, long)):
+        left = full - 1000 * E.attention_saved(one, 0, tokens) / E.LAYERS
+        assert abs(left - ms) < max(4, .04 * full), (setting, tokens, left, ms)
+one = E._attention({"method": "sol", "tau_noise": .4})
+assert E.attention_saved(one, 5, 60000) == 0 < E.attention_saved(one, 6, 60000, .9) < E.attention_saved(one, 6, 60000)
+assert E.attention_saved(E._attention({"method": "spark", "keep": 1.}), 9, 60000) == 0
+
+E.whole_plan.BUILT["disk"], disk = True, E.whole_plan.BUILT["disk"]                                # little RAM: layers of the trunk come from the SSD, and that time is only calculated
+b = ask(ram_free_gb=12)
+assert b["fits"] and b["plan"]["layers_from_ssd"] and not b["exact"] and "only calculated" in b["note"] and b["step"]["read_gb"] > a["step"]["read_gb"] and b["total_s"] > a["total_s"]
+for ram, card in ((7, 23.7), (12, 14.6)):                         # a file with one size is not read layer by layer
+    assert ask(ram_free_gb=ram + 4, card_free_gb=card)["plan"]["layers_from_ssd"] and not ask({"weights": "qtip"}, ram_free_gb=ram, card_free_gb=card)["fits"]
+E.whole_plan.BUILT["disk"] = disk
 
 # the plan is the sampler's own
 c = E.read_clip({})

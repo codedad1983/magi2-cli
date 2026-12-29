@@ -48,6 +48,7 @@ Does every action happen once and have a cause, does everybody stay the same per
 | Letters on boards and shirts | can be misspelled or garbled |
 | "Nobody touches the chess pieces" | a hand lies on a piece |
 | First picture | works. In a crowd, a similar person can appear twice; in haze, the contrast gets harder |
+| [Last picture](workflows/first-picture.md#the-last-picture) | two of five clips are right |
 | Your own sound | kept, and the model makes a video with it: a ball falls through the net with its loud hit |
 | Reference picture | Face, hair and jacket are right in all five clips. Four have a hard cut; two of them begin with the picture itself |
 | Reference video | in two of three clips the robot follows the dancer's turns for 3.4 seconds. None follows her sudden change of direction |

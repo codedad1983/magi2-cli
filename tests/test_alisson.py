@@ -36,6 +36,12 @@ warned.clear()
 assert A.references_wire(graph(1, 1), "5") is None and A.references_wire(graph(0, 0), 5) is None and not warned
 A.references_wire(graph(0, 1), "5"); assert "does not see" in warned[0]
 assert A.references_wire(graph(1, 0, "SomeoneElsesWriter"), "5") is None and A.references_wire(None, "5") is None and A.references_wire({}, None) is None
+def texts(*kinds, clip=None):
+    g = {str(i): dict(class_type=k, inputs=dict(prompt="x", **({"text": [str(i + 1), 0]} if i + 1 < len(kinds) else {}))) for i, k in enumerate(kinds)}
+    if clip: g["8"] = dict(class_type=clip, inputs={"clip_name": "x"}); g[str(len(kinds) - 1)]["inputs"]["clip"] = ["8", 1]
+    return A.own_encoder(g, "0")
+assert texts("MAGI2HomeSampler", "MAGI2HomeTextEncode") and texts("MAGI2HomeSampler", "Reroute", "MAGI2HomeTextEncodeSeveral") and texts("MAGI2HomeKSampler", "CLIPTextEncode", clip="MAGI2HomeForKSampler")
+assert not (texts("MAGI2HomeKSampler", "CLIPTextEncode", clip="CLIPLoader") or texts("MAGI2HomeSampler", "MAGI2W4A8TextEncode") or texts("MAGI2HomeSampler") or A.own_encoder(None, None))
 A.frame_size("first_frame", torch.zeros(48, 1, 22, 40), 640, 352); fails("640 x 352", lambda: A.frame_size("first_frame", torch.zeros(48, 1, 22, 40), 896, 512))
 assert A.ids({"q": [[(5, 1.), (6, 1.)], [(7, 1.)]]}) == [5, 6, 7]; A.check_layer(-1); assert "layer -3" in S.told()[0]; A.check_layer(-3); assert not S.told()
 print("ok")

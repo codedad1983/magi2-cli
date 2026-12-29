@@ -16,6 +16,9 @@ const linkIn = (graph, id) => id == null ? null : graph?.links?.get?.(id) ?? gra
 const all = links => links?.values ? [...links.values()] : Object.values(links ?? {});
 const linkOf = (node, slot) => node.getInputLink && !inside(node) ? node.getInputLink(slot) : all(node.graph?.links).find(l => String(l.target_id) === String(node.id) && l.target_slot === slot) ?? null;
 
+/** Whether a wire fits: a type can be a list, "MAGI2_REFERENCES,MAGI2_REF_SPEC". */
+const share = (a, b) => a != null && b != null && (a === "*" || b === "*" || String(a).split(",").some(t => String(b).split(",").includes(t)));
+
 /** Where the value of an input comes from: { id, slot } of a node that runs, { widget, node } of a value written on the page, or null. up: the subgraph nodes around this one. */
 function origin(node, slot, up, depth = 0) {
   const link = depth < 50 && linkOf(node, slot);
@@ -31,9 +34,9 @@ function follow(graph, link, up, depth) {
   }
   const from = graph.getNodeById(link.origin_id);
   if (!from || from.mode === MUTED) return null;
-  if (from.mode === BYPASSED) {                                      // the first input of the same type passes through
-    const type = from.outputs?.[link.origin_slot]?.type, slots = [link.origin_slot, ...(from.inputs ?? []).keys()];
-    const slot = slots.find(i => from.inputs?.[i]?.type === type);
+  if (from.mode === BYPASSED) {                                      // the first input that takes this type passes through, as in ComfyUI: the one in the same place first
+    const type = from.outputs?.[link.origin_slot]?.type, slots = [link.origin_slot, ...(from.inputs ?? []).keys()], is = i => from.inputs?.[i]?.type;
+    const slot = share(is(link.origin_slot), type) ? link.origin_slot : slots.find(i => is(i) === type) ?? slots.find(i => share(is(i), type));
     return slot == null ? null : origin(from, slot, up, depth);
   }
   if (inside(from)) {

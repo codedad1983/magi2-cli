@@ -7,12 +7,12 @@ import time
 
 import torch
 
-from ..nodes import HERE, SEED, STILL, MAGI2HomeLoadLoRA, MAGI2HomeSampler, MAGI2HomeTextEncode, _empty_card, _part, _with_lora, TEXTS, _embeddings, conditioning
-from .alisson import Samples, check_layer, ids, numbers, references_wire
+from ..nodes import HERE, SEED, STILL, MAGI2HomeLoadLoRA, MAGI2HomeSampler, MAGI2HomeTextEncode, _empty_card, _part, _with_lora, TEXTS, _embeddings, conditioning, look_ahead
+from .alisson import Samples, check_layer, ids, numbers, own_encoder
 from .inputs import INPUTS, REFS, kept, put_in
-from .layout import SHIFT, SOUND_SHIFT, lengths, noise as seeded
+from .layout import SHIFT, SOUND_SHIFT, lengths, with_last, noise as seeded
 from .references import latents
-from .settings import not_tested
+from .settings import TEXT_FILE, TEXT_OWN, not_tested
 from .steps import schedule
 from .text import LAYERS, WIDTH
 from .preview import Player
@@ -436,12 +436,12 @@ class MAGI2HomeKSampler:
 
     def check_lazy_status(self, model, seed, steps, sampler_name, scheduler, latent_image, denoise, quality, positive=None, ref_latents=None, node_id=None, graph=None):
         """ComfyUI calls this before it encodes the text. The usual clip can then start to read its first step."""
-        references_wire(graph, node_id)
+        look_ahead(graph, node_id)
         if positive is None and (sampler_name, scheduler, denoise) == ("euler", "simple", 1):
-            self._ahead(model, latent_image, steps, quality, "auto", SHIFT, SOUND_SHIFT, ref_latents, node_id)
+            self._ahead(model, latent_image, steps, quality, "auto", SHIFT, SOUND_SHIFT, ref_latents, node_id, graph)
         return [] if positive is not None else ["positive"]
 
-    def _ahead(self, model, latent, steps, quality, bits, video_shift, audio_shift, refs, node_id):
+    def _ahead(self, model, latent, steps, quality, bits, video_shift, audio_shift, refs, node_id, graph):
         from comfy import model_management as mm
         x = latent["samples"]
         if not getattr(x, "is_nested", False):
@@ -452,7 +452,7 @@ class MAGI2HomeKSampler:
         fps = clip_fps(video[2], sound[2])
         session, settings = self.home._begin(model, ((video[2] - 1) * 4 + 1 + (fps == 25) - STILL) / fps, fps, steps, bits, video_shift, audio_shift, node_id,
                                              levels=schedule(steps, video_shift, audio_shift), width=video[4] * 16, height=video[3] * 16, quality=quality, refs=latents(refs))
-        session.prepare(**settings, check=mm.throw_exception_if_processing_interrupted, clips=video[0])
+        session.prepare(**settings, check=mm.throw_exception_if_processing_interrupted, clips=video[0], text_gb=TEXT_OWN if own_encoder(graph, node_id) else TEXT_FILE)
 
     def sample(self, model, seed, steps, sampler_name, scheduler, positive, latent_image, denoise, quality, ref_latents=None, node_id=None, graph=None):
         return self._run(model, seed, steps, 1., sampler_name, scheduler, positive, None, latent_image, denoise=denoise, quality=quality, refs=ref_latents, node_id=node_id)
@@ -509,7 +509,7 @@ class MAGI2HomeKSampler:
             return out, [None], report
         video, sound = out["samples"].unbind()[:2]
         raw = raw or [(v, s.T.float().contiguous()) for v, s in zip(Wan22().process_in(video.float()), sound)]
-        return out, [Samples.of(v, s, clip_fps(v.shape[1], len(s)), still=latent.get("magi2_still", 0)) for v, s in raw], report
+        return out, [Samples.of(v, s, clip_fps(v.shape[1], len(s)), still=latent.get("magi2_still", 0), lead=latent.get("magi2_lead", 0)) for v, s in raw], report
 
 
 class MAGI2HomeKSamplerAdvanced(MAGI2HomeKSampler):
@@ -547,10 +547,10 @@ class MAGI2HomeKSamplerAdvanced(MAGI2HomeKSampler):
 
     def check_lazy_status(self, model, steps, cfg, sampler_name, scheduler, latent_image, start_at_step, end_at_step, quality, bits, video_shift, audio_shift, positive=None, sigmas=None,
                           sampler=None, ref_latents=None, node_id=None, graph=None, **others):
-        references_wire(graph, node_id)
+        look_ahead(graph, node_id)
         usual = (cfg, sampler_name, scheduler, start_at_step) == (1, "euler", "simple", 0) and sampler is None and sigmas is None and end_at_step >= steps
         if positive is None and usual:
-            self._ahead(model, latent_image, steps, quality, bits, video_shift, audio_shift, ref_latents, node_id)
+            self._ahead(model, latent_image, steps, quality, bits, video_shift, audio_shift, ref_latents, node_id, graph)
         return [] if positive is not None else ["positive"]
 
     def sample(self, model, add_noise, noise_seed, steps, cfg, sampler_name, scheduler, positive, latent_image, start_at_step, end_at_step, return_with_leftover_noise, quality, bits, video_shift,
@@ -572,12 +572,15 @@ class MAGI2HomeForKSampler:
         sampler = MAGI2HomeSampler.INPUT_TYPES()["required"]
         return {"required": {"model": ("MAGI2_HOME_MODEL",), "text_encoder": MAGI2HomeTextEncode.INPUT_TYPES()["required"]["text_encoder"],
                              **{name: sampler[name] for name in ("quality", "bits", "audio_shift")}},
-                "optional": REFS}
+                "optional": REFS, "hidden": {"node_id": "UNIQUE_ID", "graph": "PROMPT"}}
 
     VALIDATE_INPUTS = MAGI2HomeTextEncode.VALIDATE_INPUTS
 
-    def make(self, model, text_encoder, quality, bits, audio_shift, ref_latents=None):
+    def make(self, model, text_encoder, quality, bits, audio_shift, ref_latents=None, node_id=None, graph=None):
         import folder_paths
+        look_ahead(graph, node_id)
+        if any(isinstance(v, (list, tuple)) and len(v) == 2 and (str(v[0]), v[1]) == (str(node_id), 2) for it in (graph or {}).values() for v in it.get("inputs", {}).values()):
+            _part("ear_vae.pyt", "makes the sound")                       # our audio_vae is used: better told now than after the clip
         return sampling_model(model, quality, bits, audio_shift, refs=ref_latents), Clip(folder_paths.get_full_path_or_raise("text_encoders", text_encoder)), SoundVAE()
 
 
@@ -609,7 +612,7 @@ class MAGI2HomeEmptyLatent:
     RETURN_NAMES = ("latent",)
     OUTPUT_TOOLTIPS = ("Video and sound. 'Separate AV Latent' takes them apart after the sampler.",)
     FUNCTION = "make"
-    DESCRIPTION = "An empty clip with sound, for any sampler. It can hold a first picture and a sound of your own."
+    DESCRIPTION = "An empty clip with sound, for any sampler. It can hold a first and a last picture and a sound of your own."
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -622,8 +625,11 @@ class MAGI2HomeEmptyLatent:
     def make(self, width, height, seconds, fps, batch_size=1, node_id=None, **given):
         from comfy.nested_tensor import NestedTensor
         fps = float(fps)
-        frames, sound = lengths(seconds + (STILL + (fps == 25)) / fps, fps)                                      # Decode takes the still frames at the end away again
-        empty = {"samples": NestedTensor([torch.zeros(batch_size, 48, frames, height // 16, width // 16), torch.zeros(batch_size, 64, sound)]), "magi2_still": STILL}
+        frames, still, lead = lengths(seconds + (STILL + (fps == 25)) / fps, fps)[0], STILL, 0                     # Decode takes the still frames at the end away again
+        if given.get("last_frame") is not None:
+            frames, still, lead = with_last(seconds * fps, given.get("first_frame") is not None)
+        sound = lengths(((frames - 1) * 4 + 1 + (fps == 25)) / fps, fps)[1]
+        empty = {"samples": NestedTensor([torch.zeros(batch_size, 48, frames, height // 16, width // 16), torch.zeros(batch_size, 64, sound)]), "magi2_still": still, "magi2_lead": lead}
         return (put_in(empty, seconds, node_id, **given),)
 
 

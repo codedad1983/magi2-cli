@@ -5,6 +5,7 @@
 """The text for MAGI-2: what layer 61 (counted from 0, of 64) of Qwen3.5-27B gives for the user's words, without the final norm.
 
 ComfyUI's node Load CLIP can load the same file, but keeps up to 18 GB of it in RAM, where the experts wait. Here one layer is on the card at a time."""
+import contextlib
 import math
 
 import numpy as np
@@ -128,7 +129,7 @@ def _qwen():
 
 def _check(file, keys):
     if TABLE not in keys or file.at[TABLE][1][1] != WIDTH or not file.complete or f"{ROOT}layers.{LAYERS - 1}.input_layernorm.weight" not in keys:
-        raise TextError("This file is incomplete or not Qwen3.5-27B in the form that ComfyUI reads. Download qwen3.5_27b_w4a8_int.safetensors.")
+        raise TextError(f"{file.path} is incomplete or not Qwen3.5-27B in the form that ComfyUI reads. Download qwen3.5_27b_w4a8_int.safetensors again from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI.")
 
 
 @torch.inference_mode(False)                                      # the reader's threads must write into these tensors
@@ -158,8 +159,9 @@ def encode(path, prompt, device, check=lambda: None, progress=lambda done, total
             i, name = key[len(ROOT + "layers."):].split(".", 1)
             names.setdefault(int(i), []).append((name, key))
 
-    def fill(module, names, where):
-        weights = file.load(device, check, block=32 << 20, keys=[key for _, key in names if not key.endswith("comfy_quant")])          # direct reads: the file does not fill the RAM
+    kept = lambda names: [key for _, key in names if not key.endswith("comfy_quant")]
+
+    def fill(module, names, where, weights):
         read = lambda key: (file if key.endswith("comfy_quant") else weights).tensor(key)                                             # ComfyUI wants the formats in RAM
         missing = module.load_state_dict({name: read(key) for name, key in names}, strict=False, assign=True).missing_keys
         if missing:
@@ -168,19 +170,20 @@ def encode(path, prompt, device, check=lambda: None, progress=lambda done, total
 
     if any(places for *_, places in asked):
         shape = {**qwen.QWEN35_VISION_DEFAULTS, **qwen.QWEN35_MODELS[MODEL]["vision"], "out_hidden_size": WIDTH}
-        eyes = fill(qwen.Qwen35VisionModel(shape, device=device, dtype=dtype, ops=kinds), [(key[len(EYES):], key) for key in file.at if key.startswith(EYES)], "the vision part")
+        seen = [(key[len(EYES):], key) for key in file.at if key.startswith(EYES)]
+        eyes = fill(qwen.Qwen35VisionModel(shape, device=device, dtype=dtype, ops=kinds), seen, "the vision part", file.load(device, check, block=32 << 20, keys=kept(seen)))
         for every in zip(*(places for *_, places in asked)):       # the same picture in all prompts
             check()
             made = eyes(every[0][1].to(device), every[0][2].to(device))
             for x, (first, *_) in zip(states, every):
                 x[0, first:first + len(made)] = made.to(x.dtype)
         del eyes, made
-    for i in range(LAYERS):
-        check()
-        layer = fill(qwen.Qwen35TransformerBlock(Shape.config, i, device=device, dtype=dtype, ops=kinds), names[i], f"layer {i}")
-        states = [layer(x, attention_mask=mask(x.shape[1]) if x.shape[1] <= MASKED else None, freqs_cis=rope, optimized_attention=attention if x.shape[1] <= MASKED else causal)[0] for x, rope in zip(states, ropes)]
-        del layer
-        progress(i + 1, LAYERS)
+    with contextlib.closing(file.each([kept(names[i]) for i in range(LAYERS)], device, check)) as layers:       # direct reads: the file does not fill the RAM
+        for i, weights in enumerate(layers):
+            layer = fill(qwen.Qwen35TransformerBlock(Shape.config, i, device=device, dtype=dtype, ops=kinds), names[i], f"layer {i}", weights)
+            states = [layer(x, attention_mask=mask(x.shape[1]) if x.shape[1] <= MASKED else None, freqs_cis=rope, optimized_attention=attention if x.shape[1] <= MASKED else causal)[0] for x, rope in zip(states, ropes)]
+            del layer, weights
+            progress(i + 1, LAYERS)
     result = [x[0, start:].float().cpu() for x, (_, start, _) in zip(states, asked)]
     if not all(x.isfinite().all() for x in result):
         raise TextError("The text encoder gave values that are not numbers. Download its file again.")

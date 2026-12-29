@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.2.0
+
+**New**
+
+- The nodes choose the fastest way that fits your card, RAM, size and length. A clip that does not fit on the card is computed in pieces, and its data can wait in RAM. The steps give the same result, bit for bit. [Your memory](your-pc.md#how-the-nodes-use-your-memory)
+- If the card fills up during a clip, only the current step is repeated
+- `piece_tokens`, `waiting_tokens` and `trunk_from_ssd` in *Load Model*, to decide it yourself
+- Experimental: `last_frame` in *Empty Latent* ends the clip on your picture. Workflow: `magi2_home_first_last_frame_lora_6_steps`. [The last picture](workflows/first-picture.md#the-last-picture)
+- Experimental: *Attention*, with Spark and Sol. It saves time only when the card, not the SSD, sets the pace. Workflow: `magi2_home_attention`. [Cheaper attention](workflows/attention.md)
+- Experimental: a workflow for up to 8 reference pictures, several prompts in one run and 6 steps, `magi2_home_references_lora_prompts`
+
+**Better**
+
+- A clip is finished about 11 s sooner, on our RTX 5090 with 32 GB of RAM: prompts and reference pictures are read 8 to 10 s faster, and step 1 starts 18 instead of 30 s after Run. The clip stays the same, bit for bit
+- *Decode* needs no more card memory for long clips than for short ones. On a small or full card, it decodes the picture in overlapping parts, which changes it a little
+- If decoding fails, the clip is saved, and *Load Latent* opens it
+- A missing VAE or sound decoder stops the run before step 1, not after the last
+- *Time Estimate* reads the size and length of your references from their files, and counts them when a *Reference* node in the chain is switched off
+
+**Fixed**
+
+- With a 32 GB card and little free RAM, a longer clip after a short one could stop with "The size of tensor a (0) must match"
+
 ## 2.1.2
 
 **Fixed**

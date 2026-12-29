@@ -1,11 +1,13 @@
 """What fits this PC: checks of the files, memory and SSD, and the choice of bits per weight."""
 import functools
 import gc
+import json
 import logging
 import os
 import random
 import re
 import time
+import zlib
 
 import torch
 
@@ -20,6 +22,7 @@ DESKTOP, CONTEXT = 1.5, .55                        # GB of the card counted for 
 DRIVER, KEEP, RAM_RESERVE = 1.25, 1.0, 4.0         # GB left alone: for the driver and its kernels, for the screen and other programs (keep_free_gb), for the system with ComfyUI
 RAM_WAIT = 10.                                     # seconds: RAM that was just given back is not counted as free at once
 TEXT_FILE = 18.3                                   # GB of the text encoder's file, qwen3.5_27b_w4a8_int
+TEXT_OWN = 1.                                      # GB of RAM of our own text encoder: two layers, and room
 TEXT = 126                                         # text tokens assumed where the prompt should not change the settings
 
 
@@ -164,11 +167,10 @@ def whole_ram_gb():
 
 def settled_ram_gb(check=lambda: None):
     """Free RAM once it no longer rises: two readings in a row that found no more. `check` may raise to stop."""
-    gc.collect()
     end, best, calm = time.monotonic() + RAM_WAIT, free_ram_gb(), 0
     while calm < 2 and time.monotonic() < end:
         check()
-        time.sleep(.25)
+        time.sleep(.1)
         free = free_ram_gb()
         calm = 0 if free > best + .1 else calm + 1
         best = free
@@ -207,11 +209,12 @@ def check_ram(ram_gb, index, away_gb=0., auto=False, check=lambda: None):
                    f"If ComfyUI closes without a message, the RAM was full. {hint}")
 
 
-def ahead_now(wish, ram_gb, index, away_gb, held=0., free=None):
-    """(reserve the RAM and read while the text is encoded?, why). On a PC with 30 GB, encoding took 81 to 130 s with both at once."""
+def ahead_now(wish, ram_gb, index, away_gb, held=0., free=None, text_gb=TEXT_FILE):
+    """(reserve the RAM and read while the text is encoded?, why). On a PC with 30 GB, encoding took 81 to 130 s with both at once, when the encoder's file went through the RAM.
+    text_gb: what the text encoder takes. TEXT_OWN for ours, see alisson.own_encoder()."""
     if wish != "auto":
         return wish == "on", "set by you"
-    free, need = (free_ram_gb() if free is None else free) + held, host_gb(ram_gb, index, away_gb) + TEXT_FILE + RAM_RESERVE
+    free, need = (free_ram_gb() if free is None else free) + held, host_gb(ram_gb, index, away_gb) + text_gb + RAM_RESERVE
     return free >= need, f"chosen automatically: {free:.0f} GB of RAM free, {need:.0f} GB needed for both at once"
 
 
@@ -230,6 +233,20 @@ def work_gb(tokens, clips=1):
     """Card memory of one step besides the trunk and the experts. Counted from every tensor that the model asks for, at 16 sizes up to 343,000 tokens.
     Every further clip keeps its streams, the results of two branches and the input of the experts there: counted from their shapes, not measured."""
     return .95 + (116e3 + 93e3 * (clips - 1)) * tokens / 1e9
+
+
+def parts_gb(tokens, piece, waiting=0):
+    """work_gb for a clip that is computed in pieces (parts.py), with the streams of `waiting` tokens in RAM. Counted from every tensor that the model asks for."""
+    streams, visit = 49.2e3 * (tokens - waiting), 49.2e3 * piece if waiting else 0
+    return max(1.04e9 + 18.1e3 * tokens + streams + 23e3 * piece,                            # experts
+               .1e9 + 16.1e3 * tokens + streams + 24e3 * piece + visit,                       # attention
+               1.15e9 + streams + visit) / 1e9                                                # the end of a step
+
+
+def by_hand(piece_tokens=0, waiting_tokens=-1, trunk_from_ssd="auto"):
+    """The three boxes of 'MAGI-2 Home Load Model' about long clips, as session.OPTIONS has them. None: chosen by plan.py."""
+    return dict(piece=None if not piece_tokens else 0 if piece_tokens < 0 else max(128, round(piece_tokens / 128) * 128), waiting=None if waiting_tokens < 0 else waiting_tokens,
+                disk=False if trunk_from_ssd == "off" else None)
 
 
 def together_tokens(tokens, clips):
@@ -274,16 +291,16 @@ def _plans(sizes):
     return plans
 
 
-def choose_card(asked, tokens, file, index, device, extra=0., layers=None, keep=None, clips=1, spare=KEEP, card=None):
+def choose_card(asked, tokens, file, index, device, extra=0., layers=None, keep=None, clips=1, spare=KEEP, card=None, parts=None):
     """(GB of the card for experts that stay there, layers that wait in RAM), after a safe margin. The trunk comes first: what the card
     cannot hold of it takes RAM from the experts. layers: how many stay on the card, None = as many as fit.
     keep: the layers that wait in RAM now. A small gain is not worth reading everything again. spare: GB that stay free, see Spare.
-    card: (free, total) GB of a card to plan for, None = this one."""
-    fragments = fragments_gb(together_tokens(tokens, clips))
+    card: (free, total) GB of a card to plan for, None = this one. parts: (piece, waiting) of a clip in pieces, see parts_gb."""
+    fragments = fragments_gb(together_tokens(tokens, clips)) if not parts else 1.5
     (free, total), sizes = card or (x / 1e9 for x in torch.cuda.mem_get_info(device)), layer_sizes(file)
     if asked is None and layers is None:
         free = min(free, total - DESKTOP - CONTEXT)                                     # a desktop that takes little now may take more during the clip
-    rest = .03 + L.CARD_SLOTS * L.slot_size(index) / 1e9 + work_gb(tokens, clips) + DRIVER + spare + fragments + extra
+    rest = .03 + L.CARD_SLOTS * L.slot_size(index) / 1e9 + (parts_gb(tokens * clips, *parts) if parts else work_gb(tokens, clips)) + DRIVER + spare + fragments + extra
     plans = _plans(tuple(sizes))
     if layers is not None:
         plans = [p for p in plans if LAYERS - len(p[2]) == layers]
@@ -321,12 +338,73 @@ class CardLimit:
 
 # ---- the SSD, and the bits per weight it can keep up with
 
-_speeds = {}
+_speeds, _days = {}, {}                             # by path. _days: when a speed from an earlier session was measured
+speeds_file = None                                 # where they are remembered, set by nodes.py
+
+
+def _experts_file(index):
+    path = os.path.realpath(max(filter(None, index["files"]), key=os.path.getsize))
+    return path, f"{zlib.crc32(path.encode()):08x}"                  # the file with the speeds holds no file names
+
+
+def _remembered():
+    try:
+        with open(speeds_file, encoding="utf-8") as f:
+            found = json.load(f)
+        return {k: v for k, v in found.items() if isinstance(v["gb_s"], (int, float)) and 0 < v["gb_s"] < 1000 and isinstance(v["day"], str)}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):       # not there yet, or damaged: measured again
+        return {}
+
+
+def _remember(speeds):
+    try:
+        os.makedirs(os.path.dirname(speeds_file), exist_ok=True)
+        with open(speeds_file + ".new", "w", encoding="utf-8") as f:
+            json.dump(speeds, f)
+        os.replace(speeds_file + ".new", speeds_file)
+    except (OSError, TypeError):
+        pass                                                         # then it is measured in the next session
+
+
+def speed_known(index):
+    path, name = _experts_file(index)
+    return path in _speeds or name in _remembered()
+
+
+def speed_day(index):
+    """The day on which the speed in use was measured, if that was in an earlier session."""
+    return _days.get(_experts_file(index)[0]) if _days else None
+
+
+def forget_speed(index):
+    """The next disk_speed() measures."""
+    path, name = _experts_file(index)
+    _speeds.pop(path, None)
+    _days.pop(path, None)
+    known = _remembered()
+    if known.pop(name, None):
+        _remember(known)
+
+
+def doubt_speed(index, seconds, waited, read, asked):
+    """After the first step: was a remembered speed wrong by more than 15%? Then the next clip measures it again, and this returns a line that says so. The step took `seconds` and read
+    `read` bytes; `asked`: with those of the next step that were already on their way. If the card did not wait, the SSD may be quicker than it had to be."""
+    day = speed_day(index)
+    if day is None or seconds <= 0:
+        return None
+    speed, least, most = _speeds[_experts_file(index)[0]], read / seconds / 1e9, asked / seconds / 1e9
+    if least <= 1.15 * speed and (most >= .85 * speed or waited < .25 * seconds):
+        return None
+    forget_speed(index)
+    return f"In the first step the SSD gave about {(least if least > speed else most):.1f} GB/s, not the {speed:.1f} GB/s measured on {day}. The next clip measures it again."
 
 
 def disk_speed(index, seconds=1.5, threads=L.THREADS):
-    """GB/s of direct reads of 768 KB at random places of the experts file, as the loader does them. Measured once per session."""
-    path = os.path.realpath(max(filter(None, index["files"]), key=os.path.getsize))
+    """GB/s of direct reads of 768 KB at random places of the experts file, as the loader does them. Measured once, then remembered, see doubt_speed()."""
+    path, name = _experts_file(index)
+    known = {} if path in _speeds else _remembered().get(name)
+    if known:
+        _speeds[path], _days[path] = known["gb_s"], known["day"]
     if path not in _speeds:
         lib, (fd, direct), piece = L.library(), L.open_direct(path), 2 * L.UNIT
         memory, places = L.Memory(256 * piece, "cpu"), os.path.getsize(path) // piece
@@ -345,6 +423,7 @@ def disk_speed(index, seconds=1.5, threads=L.THREADS):
                 i += 1
             took = time.perf_counter() - t
             _speeds[path] = total / took / 1e9
+            _remember({**_remembered(), name: {"gb_s": round(_speeds[path], 3), "day": time.strftime("%Y-%m-%d")}})
         finally:
             reads.drain()
             memory.close()

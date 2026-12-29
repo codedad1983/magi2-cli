@@ -160,6 +160,7 @@ class Seat:
     def run(self, text, width, height, seconds, seed, levels, fps, frames=None, sound=None, noise=None, refs=None, drive=None, progress=lambda done, total, clean: None, bits=None,
             min_bits=None, quality="balanced", check=None, say=None, device=None, **pc):
         from .session import STATS, given_parts
+        from .sparse import give
         several = isinstance(text, list)
         texts = text if several else [text]
         if len(texts) > 1 and drive is None:
@@ -179,7 +180,7 @@ class Seat:
         with torch.inference_mode(False), torch.no_grad():
             put = lambda x: x.detach().to(model.device, torch.float32, copy=True)
             given = dict(refs=R.ready(refs, STATS, model.device) if R.count(refs) else None, frames={i: put(x) for i, x in frames.items()}, sound=None if sound is None else put(sound))
-            clips = [Clip(model, t, width, height, seconds, seeds[0], fps, noises[0], **given) for t in texts]
+            clips = [give(Clip(model, t, width, height, seconds, seeds[0], fps, noises[0], **given), (pc.get("options") or {}).get("attention"), levels[0]) for t in texts]
             if drive is None:
                 states = sample(self, None, None, clips, levels, after=lambda i, clean: self._show(clean[0]))
                 result = [tuple(x.cpu() for x in state) for state in states]
@@ -369,7 +370,7 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
     tokens, pixels = [g.request.tokens + 1000 for g in requests], [g.request.pixels_gb for g in requests]
     pictures, keep = (sum(pixels) + max(pixels)) / 2, list(session.key[-1]) if session.key else None
     held = ((session.loader.host_bytes if session.loader else 0) + (session.trunk.size if session.trunk else 0)) / 1e9
-    if pc.get("ssd_gb_s") is None:
+    if pc.get("ssd_gb_s") is None and not S.speed_known(index):
         say("Testing the SSD")
     disk = pc.get("ssd_gb_s") or S.disk_speed(index)
     free = S.free_ram_gb()
@@ -422,6 +423,7 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
         c = attempt(1, True)
     c.tight = tight
     c.file, c.index, c.device, c.disk, c.slow, c.options, c.tokens, c.exact, c.passed = file, index, device, disk, slow, options, tokens, exact, 0
+    c.disk_day, c.doubt = None if pc.get("ssd_gb_s") else S.speed_day(index), None
     c.key = str(pc["experts"]), str(pc["trunk"]), c.ram_gb, pc.get("ssd_gb_s"), str(device), index["id"], c.together, lora.size_gb(loras, True), tuple(c.away)
     if session.key != c.key:
         session.close()
@@ -581,6 +583,8 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
                     total = max(total, done)
                     del clips, states
                     clock.append(time.time() - t0)
+                    if c.passed == 1 and c.disk_day:
+                        c.doubt = S.doubt_speed(c.index, clock[-1], loader.waited(), loader.per_step[0], sum(loader.per_step))
                     work = [S.gpu_seconds(g.request.tokens) for g in plan.here]
                     for g, v, w in zip(plan.here, out, work):
                         g.done, g.left, g.share = g.done + 1, g.left - 1, g.share + (clock[-1] - clock[-2]) * w / sum(work)
@@ -618,9 +622,9 @@ def _report(c, requests, order, ready, clock, read, bits, waited, bumped, spare)
                  "Every clip got the bits that it would get alone." if not bumped else
                  f"Every clip got the bits that it would get alone, but {bumped} times an expert got 2 bits instead of 1 because the pieces for all clips did not fit. Clips can differ a little from those alone. Fewer at_once avoids it.")
     lines += ["", bits_note] + [f"Generation {g.number} asked for more steps than planned: it differs a little from the clip alone." for g in requests if g.longer]
-    lines += [f"The card waited {waited:.0f} s for the SSD ({c.disk:.1f} GB/s).",
+    lines += [f"The card waited {waited:.0f} s for the SSD ({c.disk:.1f} GB/s{f', measured on {c.disk_day} and remembered' if c.disk_day else ''}).",
               f"Card: at least {spare.least / 1e9:.1f} GB stayed free, {len(c.away)} of {LAYERS} trunk layers waited in RAM, {c.card_gb:g} GB of experts stayed on the card. RAM for this pack: {c.ram_gb:g} GB.",
-              "", "Round: generations | bits read per weight | GB read | seconds"]
+              *([c.doubt] if c.doubt else []), "", "Round: generations | bits read per weight | GB read | seconds"]
     for r, (b, n) in enumerate(zip(bits, read)):
         lines.append(f"{r + 1}: {', '.join(str(g.number) for g in requests if r + 1 in g.rounds)} | {b:.2f} | {n / 1e9:.1f} | {clock[r + 1] - clock[r]:.1f}")
     return "\n".join(lines + [f"Note: {line}" for line in S.told()])

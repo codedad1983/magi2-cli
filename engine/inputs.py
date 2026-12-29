@@ -42,10 +42,12 @@ def latent_frame(name, frame, vae, width, height, how, say):
     return wan(vae, picture if name == "first_frame" else picture.expand(9, -1, -1, -1))[:, -1:]
 
 
-def guide(audio, seconds, say):
-    """The user's own sound -> normalised latents [n, 64], as loud as it is."""
+def guide(audio, seconds, say, before=0.):
+    """The user's own sound -> normalised latents [n, 64], as loud as it is. before: seconds of silence in front of it."""
     track, mm = R.sound(audio), _empty_card()
     new = R.fit_sound(track, None, R.LONGEST if seconds < R.LONGEST + 1 else seconds)
+    if before:
+        new = torch.nn.functional.pad(new, (round(before * R.SOUND_HZ), 0))
     try:
         with torch.inference_mode():
             latent = ear_vae.encode(_part("ear_vae.pyt", "reads the sound"), STATS, new, mm.get_torch_device(),
@@ -59,8 +61,9 @@ def guide(audio, seconds, say):
 
 INPUTS = {                                                           # of 'MAGI-2 Home Empty Latent', all optional
     "first_frame": ("IMAGE,MAGI2_FRAME,MAGI2_FIRST_FRAME", {"tooltip": "Experimental. The clip starts with this picture."}),
+    "last_frame": ("IMAGE,MAGI2_FRAME", {"tooltip": "Experimental: the model was not made for it. The clip ends on this picture. It works better together with first_frame."}),
     "guide_audio": ("AUDIO", {"tooltip": "Experimental: the model was not made for it. This is the clip's sound, and the model makes a video with it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use 'MAGI-2 Home Reference'."}),
-    "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE. Needed when first_frame is a picture."}),
+    "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE. Needed when first_frame or last_frame is a picture."}),
     "frame_fit": (["crop", "pad", "stretch"], {"default": "crop", "tooltip": "What happens to a first picture of another shape than the clip."}),
 }
 REFS = {"ref_latents": ("MAGI2_REF_LATENTS", {"tooltip": "From 'MAGI-2 Home Encode References'. Give 'MAGI-2 Home Text Encode' the same references. All clips of a batch share them."})}      # of the samplers
@@ -70,6 +73,7 @@ def put_in(latent, seconds, node_id=None, first_frame=None, last_frame=None, fra
     """An empty LATENT of video and sound -> the same with the given pictures and sound in it, and with a noise mask that keeps them."""
     from comfy.latent_formats import Wan22
     from comfy.nested_tensor import NestedTensor
+    from .official import clip_fps
     if first_frame is None and last_frame is None and guide_audio is None:
         return latent
     video, sound = (x.clone() for x in latent["samples"].unbind())
@@ -82,7 +86,7 @@ def put_in(latent, seconds, node_id=None, first_frame=None, last_frame=None, fra
             frame_size(name, frame, video.shape[4] * 16, video.shape[3] * 16)
             video[:, :, i], new[0][:, :, i] = Wan22().process_out(frame.float().cpu()[None])[:, :, 0], 0          # as ComfyUI's own latents
     if guide_audio is not None:
-        given = guide(guide_audio, seconds, say)[:sound.shape[2]]
+        given = guide(guide_audio, seconds, say, latent.get("magi2_lead", 0) / clip_fps(video.shape[2], sound.shape[2]))[:sound.shape[2]]
         sound[:, :, :len(given)], new[1][:, :, :len(given)] = given.T, 0
     return {**latent, "samples": NestedTensor([video, sound]), "noise_mask": NestedTensor(new)}
 
@@ -113,7 +117,7 @@ class MAGI2HomeReference:
     def INPUT_TYPES(cls):
         return {"required": {}, "optional": {
             "references": ("MAGI2_REFERENCES,MAGI2_REF_SPEC", {"tooltip": "The references before this one."}),
-            "image": ("IMAGE", {"tooltip": "Experimental: face, hair and clothes come through, but four of our five test clips had a hard cut, and some began with the picture itself. Every picture of a batch is a reference of its own."}),
+            "image": ("IMAGE", {"tooltip": "Experimental: face, hair and clothes come through. Hard cuts happen: make several seeds and pick one. Name each picture in the prompt (ref_1, ref_2) and say what to keep. Every picture of a batch is a reference of its own."}),
             "video": ("VIDEO,IMAGE", {"tooltip": "Experimental: the clip follows the movements, but can lose them after a sudden change of direction. 2 to 30 s. From 'Load Video', or frames with the fps below."}),
             "audio": ("AUDIO", {"tooltip": "2 to 30 s. Beside a video, it replaces the video's own sound."}),
             "fps": ("FLOAT", {"default": 12.5, "min": 1.0, "max": 120.0, "step": 0.01, "tooltip": "Only for a video that comes as frames."}),

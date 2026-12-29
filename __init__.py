@@ -1,12 +1,12 @@
 """ComfyUI nodes that run the full MAGI-2 on one home PC."""
 if __package__:                                     # ComfyUI imports a package; the tests import the engine directly
     import logging
-    from . import nodes
+    from . import attention_node, nodes
     from .engine import inputs
     from .engine.report import VERSION
     logging.getLogger("MAGI-2 Home").info("ComfyUI-MAGI2-Mamad %s", VERSION)
-    NODE_CLASS_MAPPINGS = {**nodes.NODE_CLASS_MAPPINGS, **inputs.NODE_CLASS_MAPPINGS}
-    NODE_DISPLAY_NAME_MAPPINGS = {**nodes.NODE_DISPLAY_NAME_MAPPINGS, **inputs.NODE_DISPLAY_NAME_MAPPINGS}
+    NODE_CLASS_MAPPINGS = {**nodes.NODE_CLASS_MAPPINGS, **inputs.NODE_CLASS_MAPPINGS, **attention_node.NODE_CLASS_MAPPINGS}
+    NODE_DISPLAY_NAME_MAPPINGS = {**nodes.NODE_DISPLAY_NAME_MAPPINGS, **inputs.NODE_DISPLAY_NAME_MAPPINGS, **attention_node.NODE_DISPLAY_NAME_MAPPINGS}
     try:
         from .engine import official
         NODE_CLASS_MAPPINGS = {**NODE_CLASS_MAPPINGS, **official.NODE_CLASS_MAPPINGS}

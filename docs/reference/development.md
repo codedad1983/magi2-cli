@@ -8,9 +8,12 @@
 | `nodes_estimate.py`, `web/estimate.js`, `web/panel.js` | *Time Estimate* |
 | `engine/official.py` | the samplers, *for KSampler*, *Empty Latent* |
 | `engine/texts.py` | several prompts |
-| `engine/inputs.py`, `engine/references.py` | first picture, own sound, references |
+| `engine/inputs.py`, `engine/references.py` | first and last picture, own sound, references |
+| `attention_node.py`, `engine/sparse.py` | *Attention*: Spark and Sol |
+| `engine/frames.py`, `engine/ear_vae.py`, `engine/rescue.py` | decoding pictures and sound, saving a clip whose decoding failed |
 | `engine/session.py` | one run: checks, planning, new tries, what stays in RAM |
-| `engine/settings.py` | what fits the PC, bits per step |
+| `engine/settings.py`, `engine/plan.py` | what fits the PC, bits per step |
+| `engine/parts.py` | a clip computed in pieces |
 | `engine/loader.py`, `engine/pieces.py` | choosing and reading the experts |
 | `engine/model.py`, `engine/trunk.py`, `engine/lora.py` | the layers, those that wait in RAM, LoRAs |
 | `engine/kernels.py`, `engine/experts.py`, `kernels/` | the card's programs and their sources |
@@ -24,7 +27,7 @@
 
 ## Tests
 
-Run them in the folder of the pack, with ComfyUI's Python. None needs the model files.
+Run them in the folder of the pack, with ComfyUI's Python. Only `test_sound.py` needs a model file.
 
 | Test | Needs |
 |---|---|
@@ -33,6 +36,15 @@ Run them in the folder of the pack, with ComfyUI's Python. None needs the model 
 | `python tests/test_estimate.py` | |
 | `python tests/test_estimate_node.py` | |
 | `python tests/test_lora.py` | |
+| `python tests/test_attention.py` | |
+| `python tests/test_last.py` | |
+| `python tests/test_plan.py` | |
+| `python tests/test_parts.py` | |
+| `python tests/test_repeat.py` | |
+| `python tests/test_ready.py` | |
+| `python tests/test_frames.py COMFYUI` | ComfyUI's folder |
+| `python tests/test_rescue.py COMFYUI` | ComfyUI's folder |
+| `python tests/test_sound.py COMFYUI ear_vae.pyt` | ComfyUI's folder and the sound decoder |
 | `python tests/test_files.py FOLDER` | an empty folder |
 | `python tests/test_trunk.py FOLDER` | an empty folder |
 | `python tests/test_loader.py FOLDER` | an empty folder, for a made-up weights file |

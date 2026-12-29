@@ -72,6 +72,8 @@ def read_index(source):
         want.update({f"table_{tag}": ("I16", [2, 4096]) if p == 2 else ("I8", [4096]), f"error_{tag}": ("F32", [36, 16, 3])})
         for key, (dtype, shape) in want.items():
             if key not in file.at or (file.at[key][0], list(file.at[key][1])) != (dtype, shape):
+                if not any(".experts." in name for name in file.at) and "block.layers.0.attention.linear_qkv.weight_scale" in file.at:
+                    raise ValueError(f"{path} holds only the trunk, 4% of the model: the experts are missing. Download magi2_1-2-4bit.safetensors again from https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit.")
                 raise ValueError(f"{path} is not the file with the experts' {('1 bit', '2 bits', '2 more bits')[p]} that this version can read: {key} is missing or has another form.")
         if not file.complete:
             raise ValueError(f"{path} is incomplete: {os.path.getsize(path) / 1e9:.1f} of {file.end / 1e9:.1f} GB. Download it again.")

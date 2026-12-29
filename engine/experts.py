@@ -4202,9 +4202,11 @@ def add_head(bank, src, head, tokens, weights, counts, sizes=None):
 
 
 @torch.inference_mode()
-def apply(bank, x, tokens, weights, counts, energy=None, _sizes=None, _into=None):
+def apply(bank, x, tokens, weights, counts, energy=None, _sizes=None, _into=None, _ready=None, _most=None, _shares=None):
     """x [T, 512] BF16, not rotated. tokens [8 T] int64 and weights [8 T] sorted by expert, counts [E].
-    energy: optional float32 [8 T] on the GPU, receives the squared length of each call's weighted output."""
+    energy: optional float32 [8 T] on the GPU, receives the squared length of each call's weighted output.
+    _ready: what quantise(x) gave; x may then be anything with T rows. _most: optional float32 [1], receives the bound that sets the unit of the energies.
+    _shares: (module of shares.cubin, float32 [8 T, 8]), receives the 8 shares of each call's energy."""
     wg, sg, wd, sd = bank
     T, rows, dev = len(x), len(tokens), x.device
     with torch.cuda.device(dev):
@@ -4218,7 +4220,7 @@ def apply(bank, x, tokens, weights, counts, energy=None, _sizes=None, _into=None
         x = x if x.stride(1) == 1 and T > 1 else x.contiguous()
         E, sms = len(counts), torch.cuda.get_device_properties(dev).multi_processor_count
         empty = lambda *shape, dtype=torch.float32: torch.empty(shape, dtype=dtype, device=dev)
-        xq, sx = empty(T, 512, dtype=torch.int8), empty(T)
+        xq, sx = _ready or (empty(T, 512, dtype=torch.int8), empty(T))
         nt = rows // 128 + E                                                     # bound, the true number stays on the GPU
         rec, tiles = empty(nt, 1552, dtype=torch.uint8), empty(1, dtype=torch.int32)
         xg, hid, sh = empty(nt, 128 * 512, dtype=torch.int8), empty(nt, 128 * 2048, dtype=torch.int8), empty(nt * 128, 8)
@@ -4230,7 +4232,8 @@ def apply(bank, x, tokens, weights, counts, energy=None, _sizes=None, _into=None
             if energy.shape != (rows,) or energy.dtype != torch.float32 or not energy.is_contiguous():
                 raise ValueError("energy must be a contiguous float32 tensor with one value per call")
             energy.zero_()
-        run("quantx", (T + 3) // 4, 128, 0, x, xq, sx, T, x.stride(0) if T > 1 else 512)
+        if _ready is None:
+            run("quantx", (T + 3) // 4, 128, 0, x, xq, sx, T, x.stride(0) if T > 1 else 512)
         run("clear", (len(zero) // 16 + 2047) // 2048, 256, 0, zero, len(zero) // 16)
         run("tiles", E, 1024, 0, counts, int(counts.dtype == torch.int64), tokens, weights, sx, rec, tiles)
         run("gather", nt, 128, 0, xq, rec, tiles, xg)
@@ -4239,11 +4242,33 @@ def apply(bank, x, tokens, weights, counts, energy=None, _sizes=None, _into=None
             run("bound", nt, 128, 0, rec, tiles, sh, sd, big, T)
         if EXACT:
             run("quanta", nt, 128, 0, rec, tiles, big)
-        run("down", sms, WD, DS * 24576 + 2 * 6672 + 16 * DS, hid, sh, wd, sd, rec, tiles, acc, energy, st, big[T:], int(EXACT))
+        down, found = (run, energy) if _shares is None else _shares
+        down("down", sms, WD, DS * 24576 + 2 * 6672 + 16 * DS, hid, sh, wd, sd, rec, tiles, acc, found, st, big[T:], int(EXACT))
         if st is not None:
             run("sums", nt, 128, 0, st, rec, tiles, out, _sizes[0], _sizes[0] + _sizes[1])
+        if _most is not None:
+            _most.copy_(big[T:T + 1])
         if _into is None:
             return acc
         found = empty(3, 256) if st is not None else None
         run("emit", (T + 3) // 4 + (st is not None), 256, 0, acc, _into, T, _into.stride(0), out, big[T:], found)
         return found
+
+
+@torch.inference_mode()
+def quantise(x):
+    """x [T, 512] BF16 -> the 8-bit input of the experts [T, 512] and its scales [T], for apply(_ready=...)."""
+    T = len(x)
+    with torch.cuda.device(x.device):
+        xq, sx = torch.empty((T, 512), dtype=torch.int8, device=x.device), torch.empty(T, device=x.device)
+        _module(x.device)("quantx", (T + 3) // 4, 128, 0, x, xq, sx, T, x.stride(0) if T > 1 else 512)
+    return xq, sx
+
+
+@torch.inference_mode()
+def found(total, most):
+    """Sums of whole numbers [768] and their bound -> [3, 256] float32, as add_head returns it."""
+    with torch.cuda.device(total.device):
+        out = torch.empty((3, 256), device=total.device)
+        _module(total.device)("emit", 1, 256, 0, None, None, 0, 0, total, most, out)
+    return out

@@ -4,7 +4,7 @@ import weakref
 
 from comfy_api.latest import io
 
-from ..nodes import MAGI2HomeSampler
+from ..nodes import MAGI2HomeSampler, look_ahead
 from .official import MAGI2HomeKSampler, MAGI2HomeKSamplerAdvanced, clip_fps
 from .settings import SetupError
 
@@ -54,7 +54,7 @@ class CustomGeneration(Generation):
             return latent, None
         video, sound = latent["samples"].unbind()[:2]
         raw = i["guider"].model_patcher.model.raw or [(Wan22().process_in(video.float())[0], sound[0].T.float().contiguous())]
-        return latent, Samples.of(*raw[0], clip_fps(video.shape[2], sound.shape[2]), still=latent.get("magi2_still", 0))
+        return latent, Samples.of(*raw[0], clip_fps(video.shape[2], sound.shape[2]), still=latent.get("magi2_still", 0), lead=latent.get("magi2_lead", 0))
 
     def about(self):
         i = self.inputs
@@ -83,12 +83,12 @@ class MAGI2HomeGeneration(MAGI2HomeKSampler):
     def __init__(self):
         pass
 
-    def check_lazy_status(self, positive=None, **others):
+    def check_lazy_status(self, positive=None, node_id=None, graph=None, **others):
+        look_ahead(graph, node_id)
         return [] if positive is not None else ["positive"]
 
     def describe(self, node_id=None, graph=None, **inputs):
-        from .alisson import references_wire
-        references_wire(graph, node_id)
+        look_ahead(graph, node_id)
         return (Generation(self.SAMPLER, inputs),)
 
 
@@ -149,7 +149,7 @@ class MAGI2HomeRunTogether(io.ComfyNode):
             outputs=[io.Latent.Output(display_name="latents", is_output_list=True, tooltip="One per clip, in the order of the inputs. One 'MAGI-2 Home Decode' is enough for all. A generation that failed is missing here, and the report says so."),
                      io.String.Output(display_name="report", tooltip="One line per generation, and what the whole run took. Connect 'Preview as Text'."),
                      io.Custom("MAGI2_SAMPLES").Output(display_name="for other MAGI-2 packs", is_output_list=True, tooltip="The same clips, for the decoders of other MAGI-2 packs.")],
-            hidden=[io.Hidden.unique_id])
+            hidden=[io.Hidden.unique_id, io.Hidden.prompt])
 
     @classmethod
     def execute(cls, generations, at_once):
@@ -158,6 +158,7 @@ class MAGI2HomeRunTogether(io.ComfyNode):
         from .preview import Player
         from .together import run
         node_id = cls.hidden.unique_id
+        look_ahead(cls.hidden.prompt, node_id)
         jobs = [(int(name.rsplit("_", 1)[1]), it.make, cls._about(name, it)) for name, it in sorted(generations.items(), key=lambda pair: int(pair[0].rsplit("_", 1)[1])) if it is not None]
         bar = ProgressBar(1, node_id=node_id)
         try:

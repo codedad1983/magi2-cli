@@ -242,6 +242,33 @@ def qkv8(xq, sx, w, sw, q_norm, k_norm, rope, warps=8, stages=3, bm=256):
     return q, sq, k, sk, *pack(v, True)
 
 
+def queries8(xq, sx, w, sw, q_norm, rope):
+    """The queries of qkv8 for some of the tokens."""
+    (T, K), d, bm = xq.shape, xq.device, min(256, most_rows())
+    n, nr = cdiv(T, 128), cdiv(T, bm)
+    q, sq = torch.empty((64, n * 128, 128), dtype=torch.int8, device=d), torch.empty((64, n * 128), device=d)
+    _qk_k[(nr * 64,)](xq, sx, w, sw, q_norm, rope, q, sq, T, n, 64, False, K, 16, bm, 64, num_warps=8, num_stages=3)
+    return q, sq
+
+
+def keys8(xq, sx, w, sw, k_norm, rope):
+    """The keys of qkv8 for some of the tokens, from a multiple of 128 on."""
+    (T, K), d = xq.shape, xq.device
+    n = cdiv(T, 128)
+    k, sk = torch.empty((8, n, 128, 128), dtype=torch.int8, device=d), torch.empty((8, n), device=d)
+    _qk_k[(n * 8,)](xq, sx, w[8192:], sw[8192:], k_norm, rope, k, sk, T, n, 8, True, K, 8, 128, 64, num_warps=8, num_stages=3)
+    return k, sk
+
+
+def attend_part(q, sq, k, sk, v, sv, sinks, T, gate):
+    """attend8 for the queries of some tokens, with the keys and values of all T. gate [tokens, 64] -> [tokens, 64 * 128]."""
+    rows, H, G = len(gate), len(q), len(k)
+    out = torch.empty((rows, H * 128), dtype=torch.bfloat16, device=q.device)
+    kernel, threads, shared = ("attend", 256, 100160) if cards() == "RTX 50" else ("attend2", 512, 99840)
+    cuda("part")(kernel, H * cdiv(rows, 128), threads, shared, q, sq, k, sk, v, sv, sinks, gate, out, T, H, H // G, rows)
+    return out
+
+
 def norm_rope(raw, offset, heads, w, rope, out, start):
     """Heads [offset, offset + heads*128) of raw [n, stride]: normalise, rotate by position, write to out [heads, T, 128].
     rope [T, 96] holds sines, then cosines: only the first 96 features of a head turn."""

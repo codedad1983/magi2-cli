@@ -22,6 +22,11 @@ from triton.backends.nvidia.driver import CudaDriver
 from triton.runtime import driver
 card = CudaDriver(); card.get_current_device = lambda: 0; card.get_current_stream = lambda device: 0; card.get_current_target = lambda: GPUTarget("cuda", chip, 32); driver.set_active(card)
 found, d = {}, torch.device("meta")
+try:
+    from engine import sparse
+    sparse.attend = lambda q, *more: torch.empty(q.shape, dtype=q.dtype, device=d)
+except ImportError:
+    sparse = None
 
 
 def note(self, grid, args, warps, stages):
@@ -48,9 +53,12 @@ class Shapes:
 def dry(layer, sizes):
     T = sum(sizes); x = torch.empty((T, WIDTH), dtype=torch.bfloat16, device=d); clip = SimpleNamespace(T=T, sizes=sizes, rope=torch.empty((T, 96), device=d))
     M.attention(layer, x, clip); ff, src = M.feed_forward(layer, x, sizes)
+    if sparse and not layer.lora:                                              # the attention node: the three methods need the same kernels
+        clip.sparse = SimpleNamespace(tail=sizes[1] + sizes[2], rope=torch.empty((T + 1, 96), device=d), choice=None, shares=None, tau=lambda: 1.)
+        sparse.attention(layer, x, clip)
     if layer.moe:
         k.route_all(src.view(-1, HEADS, 512).contiguous(), layer.router, layer.bias, 5.16)
-        q, s = k.quant_blocks(src); k.mm8(q, s, *layer.merge(), out=ff, bm=256)
+        k.quant_blocks(src[:, :2048].contiguous()); q, s = k.quant_blocks(src); k.mm8(q, s, *layer.merge(), out=ff, bm=256)
 
 
 at = files.SafeFile(trunk).at if trunk else json.load(open(os.path.join(here, "trunk_shapes.json"), encoding="utf-8"))

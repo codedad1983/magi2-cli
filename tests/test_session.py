@@ -24,18 +24,21 @@ S.disk_speed = lambda f: 7.
 session.LAYERS = 2
 session.make_plan = lambda index, budget, least=None: L.Plan([1., 2., 4.], torch.tensor([[.28] * 32, [.115] * 32, [.04] * 32]), torch.ones(2, 3), budget)
 sizes = [1.265e9 if i in (0, 1, 38, 39) else .38e9 for i in range(40)]
+nth, broken = [0], []
 files, models, full = type("File", (), {"at": {f"block.layers.{i}.x": ("I8", (int(n),), 0, int(n)) for i, n in enumerate(sizes)}}), [], [0]
 
 
 class Trunk:
-    def __init__(self, file, away, device):
-        self.away, self.size, self.open = away, sum(sizes[i] for i in away), True
+    def __init__(self, file, away, device, disk=()):
+        self.away, self.disk, self.size, self.open = away, disk, sum(sizes[i] for i in away if i not in disk) + 2 * max((sizes[i] for i in disk), default=0), True
 
     def close(self):
         self.open = False
 
 
 session.Trunk = Trunk
+used_parts, RealParts = [], session.Parts
+session.Parts = lambda piece, waiting, device: used_parts.append((piece, waiting)) or RealParts(piece, waiting, device)
 S.check_trunk = lambda p: files
 
 
@@ -52,6 +55,11 @@ class Model:
     def step(self, clips, states, tv, ta, plan, loader, tick):
         together.append(len(clips))
         assert not torch.is_inference_mode_enabled()
+        nth[0] += 1
+        if nth[0] in broken:
+            broken.remove(nth[0])
+            loader.get((2, 0)); loader.release()
+            raise torch.cuda.OutOfMemoryError("made up, in a later step")
         if full[0]:
             full[0] -= 1
             raise torch.cuda.OutOfMemoryError("made up")
@@ -87,7 +95,7 @@ def prepare(s, **k):
 
 
 def clean():
-    assert not limits or limits[-1] == 1. and .7 < limits[-2] < .97, "PyTorch's limit"
+    assert not limits or limits[-1] == 1. and .49 < limits[-2] < .97, "PyTorch's limit"
     gc.collect()
     assert not [t for t in threading.enumerate() if "MAGI-2" in t.name], "threads left"
     assert not [m for m in models if m()], "a model is still alive"
@@ -112,12 +120,44 @@ print("stopped three times, then a clip:", [round(x / 1e6) for x in a.loader.per
 full[0] = 2
 run(a); clean()
 print("card full twice: finished with", a.report["card_gb"], "GB on the card")
+same, rows = run(a), [r[0] for r in a.report["rows"]]
+for at in ([2], [3], [2, 3], [2, 4, 5]):                     # calls of the model: the third may be the second step again
+    for more in ({}, dict(card_gb=8.)):
+        nth[0], broken[:] = 0, at
+        v = run(a, **more); clean()
+        assert not broken and nth[0] == 3 + len(at) and all(torch.equal(x, y) for x, y in zip(v, same)) and len(a.report["rows"]) == 3 and a.saved is None, (at, nth, a.report["rows"])
+        assert sum("computed again" in n for n in a.report["notes"]) == len(at) and all(r[2] >= 0 for r in a.report["rows"]) and a.report["load_seconds"] >= 0, a.report
+nth[0], broken[:] = 0, [*range(2, 40)]
+try:
+    run(a); raise SystemExit("no error")
+except S.SetupError as e:
+    assert "in step 2" in str(e) and a.saved is None, e
+broken[:] = []
+clean()
+print("card full in a later step: only that step is computed again, the clip is the same, also with a share set by hand")
 full[0] = 1
 try:
-    run(a, card_gb=3.); raise SystemExit("no error")
+    run(a, card_gb=3., options=dict(piece=0)); raise SystemExit("no error")
 except S.SetupError as e:
-    print("card full, share set by hand:", e)
+    print("card full, share set by hand, never in pieces:", e)
 clean()
+full[0] = 1
+run(a, card_gb=3.); clean()
+assert a.report["piece"] and a.report["card_gb"] == 3 and any("goes on from there " + ("in pieces" if a.report["piece"] < a.report["tokens"] else "with") in n for n in a.report["notes"]) and any("data in RAM" in n for n in a.report["notes"]) == ("waits in RAM in between" in a.report["plan"]), a.report
+print("card full, share set by hand: goes on in pieces of", a.report["piece"])
+run(a); clean()
+assert a.report["piece"] == 0 and "at once" in a.report["plan"]
+run(a, options=dict(piece=8192, waiting=16384)); clean()
+assert a.report["piece"] == 8192 and used_parts[-1] == (8192, 16384), a.report
+choice = types.SimpleNamespace(method="spark")
+session.give, give = lambda clip, choice, levels: given.append(choice) or clip, session.give
+given = []
+run(a, options=dict(attention=choice)); clean()
+assert a.report["piece"] == 0 and given[-1] is choice
+run(a, options=dict(attention=choice, piece=8192)); clean()
+assert a.report["piece"] == 8192 and given[-1] is None and any("full attention" in n for n in a.report["notes"])
+session.give = give
+print("pieces set by hand; with cheaper attention the report says that pieces have full attention")
 run(a, ram_gb=.04); clean()
 assert a.loader is not kept and not kept.memory
 print("other RAM setting: old share given back, new one", round(a.loader.host_bytes / 1e9, 3), "GB")
@@ -172,6 +212,11 @@ for gb, early in ((20., False), (60., True)):
     run(a); clean()
     assert a.report["read_ahead"][0] == early
 print("too little RAM for the text and the experts at once: read after the text;", a.report["read_ahead"][1])
+S.free_ram_gb = lambda: 20.
+prepare(a, text_gb=1.)
+assert a.thread is not None and a.setup.read_ahead[0], a.setup.read_ahead
+run(a); clean()
+print("the same RAM with our own text encoder: both at once;", a.report["read_ahead"][1])
 session.OPTIONS["read_ahead"], S.free_ram_gb = "on", free
 c = session.Session()
 prepare(c); thread = c.thread
@@ -215,6 +260,13 @@ led(3); clean()
 assert asked[-2:] == [0, 3]
 print("card full once while it leads: the sampler began again")
 e = None
+b, usual = session.Session(), torch.cuda.mem_get_info                    # no room for experts in RAM, and for the second clip none on the card either, without a full card
+for free, share in ((33e9, True), (27.3e9, False)):
+    torch.cuda.mem_get_info = lambda d: (int(free), int(34.4e9))
+    run(b, ram_gb=.001); clean()
+    assert (b.report["card_gb"] > 0) == share and b.loader.arena is None, b.report["card_gb"]
+b = None
+print("experts on the card only, then nowhere: both clips finished")
 torch.cuda.mem_get_info = lambda d: (int(15e9), int(17e9))
 d = session.Session()
 prepare(d); run(d); clean()
@@ -239,16 +291,68 @@ torch.cuda.mem_get_info = lambda d: (int(6.5e9), int(8.5e9))
 S.told()
 run(d); clean()
 said = S.told()
-assert "By our calculation this needs" in said[0] and "Trying anyway" in said[0] and d.report["card_gb"] == 0 and away[-1] > 30, said
-print("card with 8 GB, tried anyway:", said[0])
-full[0] = 1
+assert not said and d.report["piece"] and d.report["card_gb"] == 0 and away[-1] > 30, (said, d.report)
+print("card with 8 GB:", d.report["plan"])
+run(d, options=dict(piece=0)); clean()
+said = S.told()
+assert "By our calculation this needs" in said[0] and "Trying anyway" in said[0] and d.report["piece"] == 0, said
+print("never in pieces, tried anyway:", said[0])
+nth[0], broken[:] = 0, [*range(1, 400)]
 try:
     run(d); raise SystemExit("no error")
 except S.SetupError as e:
-    assert "ran out of memory in step 1" in str(e) and "At 896 x 512" in str(e) and full[0] == 0, e
-    print("and when it is really full:", e)
+    assert "ran out of memory in step 1" in str(e) and 3 < nth[0] < 40, (e, nth)
+    print("and when it is really full, after", nth[0], "tries:", e)
+broken[:] = []
+S.told()
+f = session.Session()                                              # the card is full again and again. No expert is on it: first more of the trunk goes to RAM, then the clip goes on in smaller and smaller pieces
+torch.cuda.mem_get_info, S.free_ram_gb = lambda d: (int(15e9), int(17e9)), lambda: 60.
+first = run(f, ram_gb=None); clean()
+nth[0], broken[:] = 0, [*range(2, 8)]
+v = run(f, ram_gb=None); clean()
+notes = [n for n in f.report["notes"] if "goes on from there" in n]
+assert not broken and all(torch.equal(x, y) for x, y in zip(v, first)) and any("in pieces" in n for n in notes) and len(f.report["rows"]) == 3 and away[-1] == 40, (nth, away[-9:], f.report["notes"])
+print("card full 6 times in a row: the clip is the same;", notes[-1])
+torch.cuda.mem_get_info, by_hand = lambda d: (int(26e9), int(28e9)), dict(ram_gb=None, options=dict(piece=8192))      # pieces set by hand stay, so layers of the trunk leave the card
+run(f, **by_hand); clean()
+start = away[-1]
+nth[0], broken[:] = 0, [*range(2, 6)]
+v = run(f, **by_hand); clean()
+assert all(torch.equal(x, y) for x, y in zip(v, first)) and start < away[-1] < 40 and f.report["layers_in_ram"] == away[-1] and f.report["piece"] == 8192, (start, away[-9:], f.report)
+assert any("layers on the card" in n for n in f.report["notes"]) and f.key[-1] == tuple(f.trunk.away)
+print("card full 4 times in a row, pieces set by hand:", start, "->", away[-1], "layers in RAM, the clip is the same")
+nth[0], broken[:] = 0, [*range(2, 400)]
+try:
+    run(f, **by_hand); raise SystemExit("no error")
+except S.SetupError as e:
+    assert away[-1] == 40 and nth[0] < 40, (away[-1], nth)
+    print("it stops only when nothing is left to give way, after", nth[0], "tries")
+broken[:], f = [], None
+S.told()
 clean()
 print(lines[-1])
+g, session.can_read_each_step, before = session.Session(), lambda file: True, S.free_ram_gb                    # neither the card nor the RAM holds the trunk: the rest comes from the SSD in every step
+torch.cuda.mem_get_info = lambda d: (int(11e9), int(12.5e9))
+S.free_ram_gb = lambda: 12. - (g.trunk.size / 1e9 if g.trunk else 0) - (g.loader.host_bytes / 1e9 if g.loader else 0)
+S.told()
+run(g, ram_gb=None, ssd_gb_s=3.5); clean()
+trunk, kept = g.trunk, g.loader
+assert trunk.disk and set(trunk.disk) < set(trunk.away) and trunk.size <= 8e9 and g.report["layers_from_ssd"] == len(trunk.disk) and "from the SSD in every step" in g.report["plan"] and "at once" in a.report["plan"], g.report
+assert not [t for t in S.told() if "Trying anyway" in t]
+run(g, ram_gb=None, ssd_gb_s=3.5); clean()
+assert g.trunk is trunk and g.loader is kept
+full[0] = 1
+run(g, ram_gb=None, ssd_gb_s=3.5); clean()
+print("card with 12 GB and 12 GB of RAM free:", len(trunk.disk), "layers from the SSD,", len(trunk.away) - len(trunk.disk), "in RAM, also for the next clip and after a full card")
+steps_before, h = len(together), session.Session()
+S.free_ram_gb = lambda: 60. if len(together) == steps_before else .1
+v = run(h); clean()
+assert h.loader is None and h.trunk is None and len(h.report["rows"]) == 3 and torch.isfinite(v[0]).all()
+print("too little RAM for the pictures after the last step: the share was given back")
+S.free_ram_gb = lambda: 60.
+run(g, ram_gb=None, ssd_gb_s=3.5); clean()
+assert not getattr(g.trunk, "disk", ()) and not trunk.open and g.report["layers_from_ssd"] == 0
+S.free_ram_gb, session.can_read_each_step = before, lambda file: False
 torch.cuda.mem_get_info, S.free_ram_gb = lambda d: (int(22.5e9), int(24e9)), lambda: 26.
 for clips in (2, 4, 8, 5):
     e, bar = session.Session(), []

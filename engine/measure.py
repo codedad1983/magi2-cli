@@ -157,7 +157,7 @@ def measure(device, files=None, where=None, say=lambda text: None, clip=None, si
         if files and files[0]:
             say("Measuring the SSD")
             index = S.check_experts(files[0])
-            S._speeds.pop(os.path.realpath(max(filter(None, index["files"]), key=os.path.getsize)), None)
+            S.forget_speed(index)
             result["ssd_gb_s"] = S.disk_speed(index)
         if files and files[1]:
             result["load_gb_s"] = load_speed(files[1], device)

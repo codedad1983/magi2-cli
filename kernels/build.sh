@@ -8,11 +8,15 @@ gcc -O2 -shared -fPIC -pthread reader.c -o ../engine/reader.so
 x86_64-w64-mingw32-gcc -O2 -shared -static-libgcc -s reader.c -o ../engine/reader.dll
 "$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math attn.cu -o ../engine/attn.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 mix.cu -o ../engine/mix.cubin
+"$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math part.cu -o ../engine/part.cubin
+"$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math -DVEC -DTMA -DSHARES experts7.cu -o ../engine/shares.cubin
 # RTX 30 and 40
+"$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 -use_fast_math -DOLDER part.cu -o ../engine/part.sm86.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 -use_fast_math attn_older.cu -o ../engine/attn.sm86.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 mix.cu -o ../engine/mix.sm86.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math qtip.cu -o ../engine/qtip.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 -use_fast_math qtip.cu -o ../engine/qtip.sm86.cubin
+"$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 -use_fast_math -DCP16 -DSHARES experts7.cu -o ../engine/shares.sm86.cubin
 python3 build_experts.py "$NVCC"
 python3 build_triton.py "" 120
 python3 build_triton.py "" 86

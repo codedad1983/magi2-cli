@@ -8,10 +8,8 @@ Nothing on this page works yet.
 
 ## Next
 
-- Ending with a given picture
-- Cheaper attention (Sol-Attn, Spark-Attn), once it keeps actions right. In our tests, an action happened twice
-- A faster start
+- Cheaper attention in more steps and layers, and in clips computed in pieces
 - Small faces in crowded scenes at 1280×720
-- Tests on Windows
+- Tests on Windows and on cards with less than 20 GB
 
 Something missing? [Open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues).

@@ -123,6 +123,160 @@ def test_batches_of_pictures():
     assert "4 reference pictures (a batch can hold more)" in N.find(g)["also"]
 
 
+def references(*pictures, prompts=2, **more):
+    """A workflow with these pictures one after the other, as in 'magi2_home_references'. pictures: (width, height), or None for one that only a run knows."""
+    g = graph(_10={"class_type": "MAGI2HomeEncodeReferences", "inputs": {"video_scale": 1., "image_scale": 1., "longest_side": 0, "video_fps": 12.5, **more}}, _9=NODE)
+    last = None
+    for i, size in enumerate(pictures):
+        g[f"p{i}"] = {"class_type": "LoadImage", "inputs": {"image": size and "{} x {}".format(*size)}}
+        last = g[f"r{i}"] = {"class_type": "MAGI2HomeReference", "inputs": {"image": [f"p{i}", 0], "too_long": "stop", "video_sound": True, **({"references": [f"r{i - 1}", 0]} if i else {})}}
+    g["10"]["inputs"]["references"] = [f"r{len(pictures) - 1}", 0]
+    g["2"] = {"class_type": "MAGI2HomeTextEncodeSeveral", "inputs": {"text_encoder": "q", "prompts": str(prompts), "references": [f"r{len(pictures) - 1}", 0], **{f"prompts.prompt_{i + 1}": "A fox " * (i + 5) for i in range(prompts)}}}
+    g["3"]["inputs"].update(width=896, height=512, seconds=5., fps=12.5, batch_size=["2", 1])
+    g["9"]["inputs"] = {"model": ["1", 0], "positive": ["2", 0], "latent_image": ["3", 0]}
+    g["4"]["inputs"].update(model=["9", 0], positive=["9", 1], latent_image=["9", 2], ref_latents=["10", 0])
+    return g
+
+
+class Files:
+    """While this is open, the name of a picture is its size."""
+    def __enter__(self):
+        self.old, N._media = N._media, lambda graph, at, name: (lambda v: (*map(int, v.split(" x ")), 1, None, None) if v else None)(graph[at]["inputs"][name])
+
+    def __exit__(self, *_):
+        N._media = self.old
+
+
+EIGHT = (2860, 4195), (3492, 3436), (3063, 3917), (2915, 4116), (4178, 2872), (3557, 3373), (4000, 3000), (4220, 2843)
+
+
+def test_two_measured_runs_with_eight_pictures():
+    """RTX 5090 with 22.5 GiB free before ComfyUI took its half GiB, 32 GB of RAM with 29 free, SSD 3.69 GB/s, two prompts, 6 steps, LoRA, 2 bits: 453.7 s with image_scale 1 (one clip after the
+    other), 257.8 s with 0.5 (both at once). Measured with 2.1.2, so the text takes less now."""
+    old = E._this_card, S.free_ram_gb
+    try:
+        with Files():
+            for ram, card in ((29., 23.63), (28.4, 23.63), (28.4, 24.16), (28., 23.)):
+                E._this_card, S.free_ram_gb = lambda: ("NVIDIA GeForce RTX 5090", 170, card, 33.67), lambda: ram
+                for scale, tokens, measured, at_once in ((1., 32960, 453.7, 1), (.5, 8282, 257.8, 2)):
+                    g = references(*EIGHT, image_scale=scale)
+                    g["5"] = {"class_type": "MAGI2HomeLoadLoRA", "inputs": {"model": ["1", 0], "lora_name": "a.safetensors", "strength_model": 1.}}
+                    g["9"]["inputs"]["model"], g["d"] = ["5", 0], {"class_type": "MAGI2HomeDecode", "inputs": {"samples": ["4", 0]}}
+                    g["1"]["inputs"]["ssd_gb_s"] = 3.69
+                    g["4"]["inputs"].update(steps=6, quality="balanced")
+                    assert N.find(g)["request"]["reference_tokens"] == tokens
+                    a = N.answer(g, me="9")
+                    r = a["now"]
+                    measured -= 18.25 / 3.69 + 8.5 - (E.TEXT_GB / 3.69 + E.TEXT_WORK)        # the text encoder's file is read faster since then
+                    assert abs(r["total_s"] / measured - 1) < .05 and r["plan"]["clips_at_once"] == at_once, (ram, card, scale, r["total_s"], r["plan"]["clips_at_once"])
+                    assert a["references"] is None and "8 reference pictures" in a["also"]
+                    assert next(p for p in r["parts"] if p["key"] == "text")["label"] == "Prompt and references"
+                    assert ("only 1 of the 2 clips fits at once" in r["sentence"] or "It is close" in r["sentence"]) == (scale == 1)
+            E._this_card, S.free_ram_gb = lambda: ("NVIDIA GeForce RTX 5090", 170, 24.4, 33.67), lambda: 29.               # at the edge: both times are in the range
+            g["10"]["inputs"]["image_scale"] = 1.
+            r = N.answer(g, me="9")["now"]
+            assert "It is close" in r["sentence"] and 2 * r["low_s"] <= r["total_s"] and 2 * r["high_s"] > 1.3 * r["total_s"], r
+    finally:
+        E._this_card, S.free_ram_gb = old
+
+
+def test_references_that_are_not_known():
+    with Files():
+        a = N.answer(references(*EIGHT[:2], None, None), me="9")
+        assert a["references"] == "2 of 4 reference pictures, sizes not known yet: counted as 1024 × 1024 each."
+        assert N.answer(references(None), me="9")["references"] == "1 reference picture, size not known yet: counted as 1024 × 1024."
+        g = references(*EIGHT)
+        count = lambda: N.find(g, None, "9")["request"]
+        full = count()
+        del g["4"]["inputs"]["ref_latents"]
+        a = N.answer(g, me="9")
+        assert "connected only to the text node" in a["references"] and "ref_latents" in a["references"]
+        assert count()["reference_tokens"] == 0 and count()["reference_text"] == full["reference_text"]
+        g = references(*EIGHT)
+        g["r3"]["inputs"]["video"], g["v"] = ["v", 0], {"class_type": "LoadVideo", "inputs": {"file": ""}}
+        a = N.answer(g, me="9")
+        assert a["references"] == "Not counted: a reference video, because its length is not known yet." and "1 reference video" in a["also"]
+        g = references(*EIGHT[:2])                                    # a batch gets the size of its first picture
+        g["b"] = {"class_type": "BatchImagesNode", "inputs": {f"images.image{i}": [f"p{i % 2}", 0] for i in (10, 9, 0, 1)}}
+        g["r1"]["inputs"] = {"image": ["b", 0]}
+        assert count()["reference_tokens"] == 4 * 4056
+        g["r1"]["inputs"]["image"] = ["s", 0]
+        g["s"] = {"class_type": "ImageScale", "inputs": {"image": ["p0", 0], "width": 640, "height": 640}}
+        assert count()["reference_tokens"] == 4096 and count()["reference_mp"] == .41
+        assert "references" not in " ".join(N.find(graph())["request"]) and N.answer(graph())["references"] is None
+
+
+def test_reads_the_files():
+    """Real files in ComfyUI's input folder: a picture, a video with sound, a sound. Nothing outside of it."""
+    try:
+        import av
+        import numpy as np
+        from PIL import Image
+    except ImportError:
+        print("     (without PyAV)")
+        return
+    R = importlib.import_module("magi2_pack.engine.references")
+    old = sys.modules.get("folder_paths")
+    with tempfile.TemporaryDirectory() as home:
+        os.mkdir(home + "/input")
+        there = lambda name: os.path.join(home, "input", name)
+        sys.modules["folder_paths"] = types.SimpleNamespace(get_annotated_filepath=there, **{f"get_{k}_directory": lambda k=k: os.path.join(home, k) for k in ("input", "output", "temp")})
+        try:
+            Image.new("RGB", (640, 480)).save(there("a.png"))
+            Image.new("RGB", (64, 48)).save(home + "/outside.png")
+            with av.open(there("a.mp4"), "w") as f:
+                video, sound = f.add_stream("mpeg4", rate=25), f.add_stream("aac", rate=44100)
+                video.width, video.height, video.pix_fmt = 320, 192, "yuv420p"
+                for i in range(75):
+                    f.mux(video.encode(av.VideoFrame.from_ndarray(np.zeros((192, 320, 3), np.uint8), format="rgb24")))
+                for i in range(130):
+                    part = av.AudioFrame.from_ndarray(np.zeros((1, 1024), np.float32), format="fltp", layout="mono")
+                    part.sample_rate, part.pts = 44100, 1024 * i
+                    f.mux(sound.encode(part))
+                f.mux(video.encode())
+                f.mux(sound.encode())
+            g = references(None)
+            g["p0"]["inputs"]["image"], g["v"], g["s"] = "a.png", {"class_type": "LoadVideo", "inputs": {"file": "a.mp4"}}, {"class_type": "LoadAudio", "inputs": {"audio": "a.mp4"}}
+            count = lambda: N._references(g, "10")
+            assert count()["tokens"] == 75 * 56 and count()["unsized"] == 0 and count()["mp"] == 640 * 480 / 1e6                # 1200 x 896
+            g["r0"]["inputs"] = {"video": ["v", 0], "video_sound": False}
+            new = R.fit_video(np.zeros((75, 192, 320, 3), np.uint8), 25.)
+            f = count()
+            assert f["tokens"] == ((len(new) - 1) // 4 + 1) * (new.shape[1] // 16) * (new.shape[2] // 16) and not f["unread"], f
+            silent, text = f["tokens"], f["text"]
+            g["r0"]["inputs"]["video_sound"] = True
+            assert 125 <= count()["tokens"] - silent <= 136, (count(), silent, N._media(g, "v", "file"))
+            g["10"]["inputs"]["video_scale"] = .5
+            assert count()["tokens"] - 125 < .4 * silent and count()["text"] == text
+            g["r0"]["inputs"] = {"audio": ["s", 0]}
+            assert 125 <= count()["tokens"] <= 136 and count()["sounds"] == 1 and not count()["unread"]
+            g["r0"]["inputs"] = {"image": ["p0", 0]}
+            for name in ("../outside.png", home + "/outside.png", "missing.png", None):
+                g["p0"]["inputs"]["image"] = name
+                assert count()["unsized"] == 1, name
+        finally:
+            if old is None:
+                del sys.modules["folder_paths"]
+            else:
+                sys.modules["folder_paths"] = old
+
+
+def test_says_how_it_saves_memory():
+    g = graph()
+    g["3"]["inputs"].update(width=896, height=512, seconds=5., fps=12.5, batch_size=1)
+    ask = lambda **pc: N.answer(g, {"pc": pc})["tried" if pc else "now"]
+    assert "pieces" not in ask()["sentence"] and not ask()["plan"]["piece"]
+    small = ask(card_free_gb=10.8)
+    assert small["fits"] and small["plan"]["piece"] and "computed in pieces" in small["sentence"] and "read from the SSD again" not in small["sentence"], small
+    little = ask(ram_free_gb=11)
+    n = little["plan"]["layers_from_ssd"]
+    assert n and f" {n} of the 40 layers do" in little["sentence"] and not little["exact"], little
+    g["6"] = {"class_type": "MAGI2HomeAttention", "inputs": {"model": ["1", 0], "method": "spark", "tau": .9, "keep": .3, "first_step": 7}}
+    g["4"]["inputs"]["model"] = ["6", 0]
+    g["3"]["inputs"].update(width=1280, height=720, seconds=30.)
+    assert "always use full attention" in ask()["sentence"]
+
+
 def test_says_when_the_size_is_assumed():
     g = graph()
     assert N.find(g)["latent"] == "" and N.answer(g)["latent"] == ""

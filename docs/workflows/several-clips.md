@@ -40,6 +40,8 @@ All clips have the same size, length, steps, first picture, sound and references
 | RTX PRO 4000, 24 GB of RAM, SSD 7.4 GB/s, 640×368 | 4 | — | 2 min 42 s |
 | A40, 50 GB of RAM, SSD 13 GB/s | 2 | 8 min 11 s | 7 min 8 s |
 
+With several reference pictures, [set `image_scale` to 0.5](references.md#time): it saves much time.
+
 The slower the SSD, the more you save. [Time estimate](time-estimate.md) shows the best number for your PC.
 
 ## The same clip as alone?

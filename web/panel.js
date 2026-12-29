@@ -134,6 +134,7 @@ export class Panel {
       this.picker = el("select", { "aria-label": "Sampler", onchange: () => on.pick(this.picker.value) }), this.show = el("button", { textContent: "Show", onclick: () => on.point(this.picker.value) }));
     this.none = el("p", { className: "soft", textContent: "No MAGI-2 sampler in this workflow. This is the time of the clip below." });
     this.assumed = el("p", { className: "soft" });
+    this.refs = el("p", { className: "why", style: "margin-bottom: 8px" });
     this.note = el("p", { className: "why soft" });
     this.whatif = el("div", { className: "whatif" }, this.iftext = el("p"), this.use = el("button", { textContent: "Set in the workflow", onclick: () => on.apply() }), el("button", { textContent: "Undo", onclick: () => on.back() }));
     this.time = el("span", { className: "time" }); this.unit = el("span", { className: "unit" });
@@ -146,7 +147,7 @@ export class Panel {
     this.button = el("button", { textContent: "Measure this PC", title: "Reads from the SSD and computes on the card, for about 10 seconds. The first time takes longer.", onclick: () => on.measure() });
     [this.pc, this.pcline] = fold("pc", "This PC", ...rows("pc", PC), el("div", { className: "head" }, this.when = el("span", { className: "soft" }), this.button));
     [this.more, this.moreline] = fold("more", "Numbers", this.numbers = el("dl"));
-    this.root = el("div", { className: "m2e new" }, el("style", { textContent: STYLE }), this.which, this.none, this.assumed, this.hint, this.whatif, el("div", { className: "top" }, this.time, this.unit), this.range, this.all, this.bar, this.parts, this.why, this.fit, this.note, this.last,
+    this.root = el("div", { className: "m2e new" }, el("style", { textContent: STYLE }), this.which, this.none, this.assumed, this.refs, this.hint, this.whatif, el("div", { className: "top" }, this.time, this.unit), this.range, this.all, this.bar, this.parts, this.why, this.fit, this.note, this.last,
       this.each, this.sweep, this.faster, this.sectionClip = el("section", {}, this.clip), this.sectionPC = el("section", {}, this.pc), this.sectionMore = el("section", {}, this.more));
     this.which.hidden = this.whatif.hidden = this.hint.hidden = this.fit.hidden = this.faster.hidden = this.last.hidden = this.sweep.hidden = this.each.hidden = true;
   }
@@ -202,6 +203,8 @@ export class Panel {
       const { width, height, seconds } = a.clip;
       this.assumed.textContent = `${a.latent === "none" ? "No latent is connected" : "The size of the latent is known only during the run"}: this is the time for ${round(seconds.value)} s at ${width.value} × ${height.value}.`;
     }
+    this.refs.textContent = a.references ?? "";
+    this.refs.hidden = !a.references || !!r.wrong;
     this.name.hidden = choice;
     this.picker.hidden = this.show.hidden = !choice;
     if (choice) { this.picker.replaceChildren(...samplers.map(s => el("option", { value: s.id, textContent: `${s.name} (#${s.id})` }))); this.picker.value = a.sampler; }
@@ -225,8 +228,8 @@ export class Panel {
     this.bar.hidden = this.parts.hidden = !fits;
     const after = fits ? r.parts.reduce((s, p) => s + (p.key === "decode" || p.key === "save" ? p.s : 0), 0) : 0;
     const parts = fits ? [...r.parts.filter(p => p.key !== "decode" && p.key !== "save"), { key: "decode", s: after }].filter(p => p.s >= .5) : [];
-    this.bar.replaceChildren(...parts.map(p => { const i = el("i", { className: p.key, title: `${PARTS[p.key] ?? p.name}: ${time(p.s)}` }); i.style.flex = `${p.s} 1 0`; return i; }));
-    this.parts.replaceChildren(...parts.map(p => el("li", {}, el("i", { className: p.key }), `${PARTS[p.key] ?? p.name} `, el("span", { className: "soft", textContent: rough ? coarse(p.s) : time(p.s) }))));
+    this.bar.replaceChildren(...parts.map(p => { const i = el("i", { className: p.key, title: `${p.label ?? PARTS[p.key] ?? p.name}: ${time(p.s)}` }); i.style.flex = `${p.s} 1 0`; return i; }));
+    this.parts.replaceChildren(...parts.map(p => el("li", {}, el("i", { className: p.key }), `${p.label ?? PARTS[p.key] ?? p.name} `, el("span", { className: "soft", textContent: rough ? coarse(p.s) : time(p.s) }))));
     this.why.textContent = fits ? r.sentence ?? "" : r.why;
     this.fit.hidden = fits || !r.largest;
     if (!this.fit.hidden) { this.fit.textContent = `Try ${said(r.largest.clip)}`; this.fit.onclick = () => this.on.change("clip", null, r.largest.clip); }
@@ -301,6 +304,9 @@ export class Panel {
       ["Bits per weight, by step", have(p.bits, b => b.length > 2 && b.slice(1).every(x => x === b[1]) ? `${round(b[0], 2)}, then ${round(b[1], 2)}` : b.map(x => round(x, 2)).join(" "))],
       ["Experts kept in RAM", have(p.kept_in_ram_gb, x => `${round(x)} GB`)],
       ["Layers that wait in RAM", have(p.layers_in_ram, x => `${x} of 40`)],
+      ["Layers read from the SSD, per step", have(p.layers_from_ssd || null, x => `${x} of 40`)],
+      ["Computed in pieces of", have(p.piece || null, x => `${x.toLocaleString("en")} tokens`)],
+      ["Tokens that wait in RAM", have(p.waiting || null, x => x.toLocaleString("en"))],
       ["Card memory used", have(p.card_gb, x => `${round(x)} GB`)],
       ["RAM used", have(p.ram_gb, x => `${round(x)} GB`)],
       ["PCIe", have(r.pc?.pcie_gb_s?.value, x => `${round(x)} GB/s, ${FROM[r.pc.pcie_gb_s.from] ?? r.pc.pcie_gb_s.from}`)]].filter(([, x]) => x != null);

@@ -52,13 +52,13 @@ class Text(list):
 
 class Samples(tuple):
     """(video [48, T, h, w] normalised, sound [tokens, 64], fps, path of the sound's statistics), as in ComfyUI-MAGI2Wrapper.
-    MAGI-2-ComfyUI reads it as a dict. still: the extra frames at its end, which our Decode removes. The other packs make none."""
-    still = 0
+    MAGI-2-ComfyUI reads it as a dict. still, lead: the extra frames at its end and at its beginning, which our Decode removes. The other packs make none."""
+    still = lead = 0
 
     @classmethod
-    def of(cls, video, sound, fps, stats=STATS, still=0):
+    def of(cls, video, sound, fps, stats=STATS, still=0, lead=0):
         it = cls((video, sound, fps, stats))
-        it.still = still
+        it.still, it.lead = still, lead
         return it
 
     def get(self, name, other=None):
@@ -114,6 +114,24 @@ def references_wire(graph, node):
         not_tested("The text was encoded with references, but this sampler gets none. Trying anyway. To use them, connect them to ref_latents through an 'Encode References' node.")
     if _is_link(inputs.get("ref_latents")) and texts and not text_has_them:
         logging.getLogger("MAGI-2 Home").warning("The text encoder does not see the references. Connect them to the text node too.")
+
+
+def own_encoder(graph, node):
+    """Whether the sampler's text can only come from our own text encoder, which needs next to no RAM. ComfyUI's loader and the other packs may keep the whole file there."""
+    graph, inputs = graph or {}, (graph or {}).get(str(node), {}).get("inputs", {})
+    todo, seen = [inputs[name] for name in ("text", "positive", "negative") if _is_link(inputs.get(name))], set()
+    found = bool(todo)
+    while todo and found:
+        name = todo.pop()[0]
+        if name in seen:
+            continue
+        seen.add(name)
+        kind, before = str(graph.get(name, {}).get("class_type", "")), graph.get(name, {}).get("inputs", {})
+        if kind not in ("MAGI2HomeTextEncode", "MAGI2HomeTextEncodeSeveral", "MAGI2HomeForKSampler"):
+            links = [before["clip"]] if _is_link(before.get("clip")) else [x for x in before.values() if _is_link(x)]       # the words of a prompt load nothing
+            found = bool(links)
+            todo += links
+    return found
 
 
 def frame_size(name, frame, width, height):

@@ -31,9 +31,10 @@
 # Modified for ComfyUI-MAGI2Wrapper: load only decoder weights, use native
 # PyTorch SDPA, and process convolutional activations in overlapping chunks.
 # Taken from there (https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper, version 995bfc7; the encoder from its version of 29 December 2026).
-# Changed: decode and encode share the loading of the weights.
+# Changed: decode and encode share the loading of the weights; decoding goes on in smaller pieces or on the processor when the card is full.
 """64-channel MAGI-2 audio latents to 44.1 kHz stereo waveforms, and back for reference sounds."""
 
+import logging
 import math
 from functools import reduce
 
@@ -47,6 +48,9 @@ from torch import nn
 # parametrization API loads this format and we fold it once at load time.
 from torch.nn.utils.parametrizations import weight_norm
 from torch.nn.utils.parametrize import remove_parametrizations
+
+log = logging.getLogger("MAGI-2 Home")
+CHUNK, LEAST, HALO = 128, 8, 16            # latent rows of 1024 samples each: decoded at once, at least, and beside every piece (the convolutions see 10.1 rows to each side)
 
 
 def WNConv1d(*args, **kwargs) -> nn.Module:
@@ -290,18 +294,24 @@ class AudioDecoder(nn.Module):
         self.transformers = ContinuousTransformer(64, depth=2, dim_heads=32)
         self.decoder = OobleckDecoder(2, 128, 64, [1, 2, 4, 8, 16], [2, 4, 4, 4, 8])
 
-    def forward(self, z, chunk=128, interrupt=None):
-        # Attend over the whole sequence first. The five convolution stages
-        # have a combined receptive radius under 16 latent rows on each side.
+    def forward(self, z, chunk=CHUNK, interrupt=None):
+        # Attend over the whole sequence first: 64 numbers per row, so little even for a long clip.
         h = self.transformers(z).transpose(1, 2)
-        samples = torch.empty(1, 2, h.shape[-1] * 1024, dtype=torch.float32, device="cpu")
-        for start in range(0, h.shape[-1], chunk):
+        samples, start = torch.empty(1, 2, h.shape[-1] * 1024, dtype=torch.float32, device="cpu"), 0
+        while start < h.shape[-1]:
             if interrupt:
                 interrupt()
-            end = min(start + chunk, h.shape[-1])
-            left = max(0, start - 16)
-            decoded = self.decoder(h[:, :, left:end + 16])
-            samples[..., start * 1024:end * 1024].copy_(decoded[..., (start - left) * 1024:(end - left) * 1024])
+            end, left, decoded = min(start + chunk, h.shape[-1]), max(0, start - HALO), None
+            try:
+                decoded = self.decoder(h[:, :, left:end + HALO])
+                samples[..., start * 1024:end * 1024].copy_(decoded[..., (start - left) * 1024:(end - left) * 1024])
+                start = end
+            except Exception as e:
+                if not _card_full(e) or chunk <= LEAST:
+                    raise
+                chunk //= 2                                            # what is finished stays
+            if start != end:                                       # outside of `except`: the error held the tensors
+                _empty()
             del decoded
         return samples
 
@@ -347,11 +357,34 @@ def _load(model, part, path, device):
     return model.eval().requires_grad_(False).to(device)
 
 
+def _card_full(error):
+    from comfy import model_management as mm
+    try:
+        mm.raise_non_oom(error)
+    except Exception:
+        return False
+    return True
+
+
+def _empty():
+    import gc
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 def decode(path, stats, audio, device, interrupt=None):
-    model = _load(AudioDecoder, lambda key: not key.startswith("encoder."), path, device)
+    """Normalised latents [A, 64] -> waveform [1, 2, A * 1024] on the CPU. A long clip takes no more of the card than a short one."""
     stats = load_file(stats)
-    latent = audio.float().cpu() * stats["std"].reshape(1, 64) + stats["mean"].reshape(1, 64)
-    return model(latent[None].to(device), interrupt=interrupt)
+    latent = (audio.float().cpu() * stats["std"].reshape(1, 64) + stats["mean"].reshape(1, 64))[None]
+    try:
+        return _load(AudioDecoder, lambda key: not key.startswith("encoder."), path, device)(latent.to(device), interrupt=interrupt)
+    except Exception as e:
+        if torch.device(device).type == "cpu" or not _card_full(e):
+            raise
+    _empty()
+    log.info("The card is too full for the sound: the processor decodes it, which takes longer")
+    return _load(AudioDecoder, lambda key: not key.startswith("encoder."), path, "cpu")(latent, interrupt=interrupt)
 
 
 def encode(path, stats, waveform, device, interrupt=None):

@@ -4,7 +4,7 @@ import re
 import time
 from pathlib import Path
 
-from .engine.alisson import SOUND_FILES, TEXT_TYPES, Samples, Text, clips, frame_size, is_theirs, references_wire
+from .engine.alisson import SOUND_FILES, TEXT_TYPES, Samples, Text, clips, frame_size, is_theirs, own_encoder, references_wire
 
 log = logging.getLogger("MAGI-2 Home")
 HERE = Path(__file__).parent
@@ -114,6 +114,47 @@ def _part(name, what):
     raise FileNotFoundError(f"{name} was not found: it {what}. Download https://huggingface.co/earlab/EAR_VAE/resolve/main/pretrained_weight/ear_vae_44k.pyt and save it as {_roots()[-1] / name}.")
 
 
+WAN = "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/main/split_files/vae/wan2.2_vae.safetensors"
+
+
+def _after(graph, node):
+    """The nodes that get something from this one, directly or through others."""
+    ways, seen = [str(node)], set()
+    while ways:
+        at = ways.pop()
+        for other, it in graph.items():
+            if other not in seen and any(isinstance(v, (list, tuple)) and len(v) == 2 and str(v[0]) == at for v in it.get("inputs", {}).values()):
+                seen.add(other)
+                ways.append(other)
+    return seen
+
+
+def look_ahead(graph, node):
+    """Before a clip is computed: do the wires fit, and can our Decode behind this node work? ComfyUI drops an output whose file is missing, but still computes
+    the clip for the others, such as the report. graph: the workflow, as ComfyUI's hidden PROMPT."""
+    references_wire(graph, node)
+    behind = [graph[at] for at in _after(graph or {}, node) if graph[at].get("class_type") == "MAGI2HomeDecode"]
+    if not behind:
+        return
+    _part("ear_vae.pyt", "makes the sound")
+    for link in (it["inputs"].get("vae") for it in behind):
+        loader = graph.get(str(link[0]), {}) if isinstance(link, (list, tuple)) and len(link) == 2 else {}
+        name = loader.get("inputs", {}).get("vae_name")
+        if loader.get("class_type") != "VAELoader" or not isinstance(name, str):
+            continue
+        import folder_paths
+        import nodes
+        try:
+            known = name in nodes.VAELoader.vae_list(nodes.VAELoader)
+        except Exception:                                            # another ComfyUI: it says so itself, later
+            continue
+        if not known:
+            where = folder_paths.get_folder_paths("vae")[0]
+            raise FileNotFoundError(f"{name} was not found: download it from {WAN} and put it in {where}, then refresh the page. Without it, the finished clip could not be decoded."
+                                    if Path(name.replace("\\", "/")).name == Path(WAN).name else
+                                    f"{name} was not found. Choose another file in 'Load VAE': the clip needs {Path(WAN).name}. To get it, download it from {WAN} and put it in {where}, then refresh the page.")
+
+
 def _texts():
     """The text encoder's files that fit, the one we use first."""
     import folder_paths
@@ -208,11 +249,11 @@ def _samples(samples):
         raise ValueError("This latent has no sound. Use 'VAE Decode', or connect the latent of a MAGI-2 sampler.")
     video, sound = samples["samples"].unbind()[:2]
     fps = clip_fps(video.shape[2], sound.shape[2])
-    return [Samples.of(v, s.T.float().contiguous(), fps, still=samples.get("magi2_still", 0)) for v, s in zip(Wan22().process_in(video.float()), sound)]
+    return [Samples.of(v, s.T.float().contiguous(), fps, still=samples.get("magi2_still", 0), lead=samples.get("magi2_lead", 0)) for v, s in zip(Wan22().process_in(video.float()), sound)]
 
 
 SEED = "The random numbers that the clip starts from. The same seed gives exactly the same clip only with the same version of these nodes on the same kind of card: other cards round differently."
-NEEDS_VAE = "A picture in first_frame needs a VAE: connect 'Load VAE' with wan2.2_vae.safetensors."
+NEEDS_VAE = "A picture in first_frame or last_frame needs a VAE: connect 'Load VAE' with wan2.2_vae.safetensors."
 WRONG_VAE = "This VAE does not fit. Load wan2.2_vae.safetensors."
 
 
@@ -233,15 +274,18 @@ class MAGI2HomeLoadModel:
             "trunk_layers": ("INT", {"default": -1, "min": -1, "max": 40, "advanced": True, "tooltip": "How many of the trunk's 40 layers stay on the card. The others wait in RAM. -1: as many as fit."}),
         }, "optional": {
             "card_gb": ("FLOAT", {"default": -1.0, "min": -1.0, "max": 10000.0, "step": 0.5, "advanced": True, "tooltip": "GB of the card for experts that stay there. -1: what is left beside the trunk layers and a safe margin."}),
-            "ssd_gb_s": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 100.0, "step": 0.1, "advanced": True, "tooltip": "Reading speed of the SSD in GB/s. 0: measured for 1.5 seconds, once per session."}),
+            "ssd_gb_s": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 100.0, "step": 0.1, "advanced": True, "tooltip": "Reading speed of the SSD in GB/s. 0: measured for 1.5 seconds, once, and remembered."}),
             "read_ahead": (["auto", "on", "off"], {"default": "auto", "advanced": True, "tooltip": "Reserve the RAM and start reading the experts while the text is encoded. auto: only if the RAM is enough for both, otherwise encoding becomes very slow."}),
-            "retries": ("INT", {"default": 3, "min": 0, "max": 100, "advanced": True, "tooltip": "New tries, each with 2.5 GB less for the experts, when the card's memory runs out in the first two steps."}),
+            "retries": ("INT", {"default": 3, "min": 0, "max": 100, "advanced": True, "tooltip": "New tries when the card's memory runs out, each with 2.5 GB less for the experts. Finished steps are kept."}),
             "unload_models": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Move ComfyUI's other models off the card before sampling."}),
             "self_test": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Test the card's arithmetic before the first clip, and again after a new driver, card, PyTorch or version of these nodes."}),
             "keep_timings": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Add one line per finished clip, and one per decoded clip, to magi2_home/runs.jsonl in ComfyUI's user folder: size, settings, times. No prompt, no file names. It stays on this PC; the time estimate learns from it."}),
             "keep_free_gb": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 10000.0, "step": 0.25, "advanced": True, "tooltip": "GB of the card that stay free for the screen and other programs. If they take more during a clip, raise it."}),
             "min_bits": (["auto", "1", "2", "4"], {"default": "auto", "advanced": True, "tooltip": "No effect with Alisson's files. The fewest bits per weight that an expert may get in a step. auto: 1, or 2 with a LoRA and fewer than 10 steps, where experts at 1 bit left coloured streaks. "
                                                                                      "auto does not change bits that you wrote yourself. 2 or 4 also raises those, and more is read from the SSD."}),
+            "piece_tokens": ("INT", {"default": 0, "min": -1, "max": 10000000, "advanced": True, "tooltip": "How many tokens of a clip the card computes at once. 0: auto, the whole clip if it fits, otherwise pieces. -1: always the whole clip. Smaller pieces need less of the card and take longer; the clip stays the same. Rounded to 128. 5 s at 896x512 has about 30,000 tokens."}),
+            "waiting_tokens": ("INT", {"default": -1, "min": -1, "max": 10000000, "advanced": True, "tooltip": "Only with piece_tokens above 0. How many tokens wait in RAM while the card computes others, 49 KB each. More frees more of the card and takes longer. -1: as many as needed."}),
+            "trunk_from_ssd": (["auto", "off"], {"default": "auto", "advanced": True, "tooltip": "auto: trunk layers that fit neither on the card nor in RAM are read from the SSD in every step. That takes longer; the clip stays the same."}),
         }}
 
     @classmethod
@@ -258,10 +302,12 @@ class MAGI2HomeLoadModel:
             return str(e)
         return True
 
-    def load(self, experts, trunk, ram_gb, trunk_layers, card_gb=-1., ssd_gb_s=0., read_ahead="auto", retries=3, unload_models=True, self_test=True, keep_timings=True, keep_free_gb=1., min_bits="auto"):
+    def load(self, experts, trunk, ram_gb, trunk_layers, card_gb=-1., ssd_gb_s=0., read_ahead="auto", retries=3, unload_models=True, self_test=True, keep_timings=True, keep_free_gb=1., min_bits="auto",
+             piece_tokens=0, waiting_tokens=-1, trunk_from_ssd="auto"):
+        from .engine.settings import by_hand
         experts, trunk = _files(experts, trunk)
         return (dict(experts=experts, trunk=trunk, ram_gb=ram_gb or None, trunk_layers=None if trunk_layers < 0 else trunk_layers, card_gb=None if card_gb < 0 else card_gb,
-                     ssd_gb_s=ssd_gb_s or None, options=dict(read_ahead=read_ahead, retries=retries, keep_free_gb=keep_free_gb), unload_models=unload_models, self_test=self_test, keep_timings=keep_timings,
+                     ssd_gb_s=ssd_gb_s or None, options=dict(read_ahead=read_ahead, retries=retries, keep_free_gb=keep_free_gb, **by_hand(piece_tokens, waiting_tokens, trunk_from_ssd)), unload_models=unload_models, self_test=self_test, keep_timings=keep_timings,
                      min_bits=None if min_bits == "auto" else int(min_bits)),)
 
 
@@ -408,6 +454,7 @@ class MAGI2HomeSampler:
         say = _say(node_id)
         import folder_paths
         from .engine import selftest
+        S.speeds_file = str(Path(folder_paths.get_user_directory()) / "magi2_home" / "ssd.json")
         test = model.pop("self_test", True)
         if test:
             selftest.check(device, str(Path(folder_paths.get_user_directory()) / "magi2_home_selftest.json"), say)
@@ -439,15 +486,16 @@ class MAGI2HomeSampler:
         """ComfyUI calls this before it encodes the text. The first step does not depend on the prompt, so its reading starts now;
         and a wrong setting shows at once."""
         from comfy import model_management as mm
+        look_ahead(graph, node_id)
         if text is not None:
             return []
         if vae is None and _is_picture(first_frame):
             raise ValueError(NEEDS_VAE)
         if first_frame is not None and (first_frame.shape[-1] not in (3, 4) or tuple(first_frame.shape[:2]) == (48, 1)):
             frame_size("first_frame", first_frame, settings["width"], settings["height"])
-        references_wire(graph, node_id)
         session, settings = self._begin(node_id=node_id, **settings)
-        session.prepare(**settings, check=mm.throw_exception_if_processing_interrupted)
+        from .engine.settings import TEXT_FILE, TEXT_OWN
+        session.prepare(**settings, check=mm.throw_exception_if_processing_interrupted, text_gb=TEXT_OWN if own_encoder(graph, node_id) else TEXT_FILE)
         return ["text"]
 
     def sample(self, text, seed, node_id=None, graph=None, first_frame=None, vae=None, **settings):
@@ -487,7 +535,7 @@ class MAGI2HomeDecode:
     def INPUT_TYPES(cls):
         return {"required": {"samples": ("MAGI2_SAMPLES,LATENT", {"tooltip": "Video and sound from the sampler. Either of its outputs fits."}), "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE: wan2.2_vae.safetensors."})},
                 "optional": {"video": (["all", *map(str, range(1, 17))], {"default": "all", "advanced": True, "tooltip": "If the sampler made several videos: which one to decode. all: every one, each as its own video."}),
-                             "drop_last_frames": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "The last two frames nearly stand still. They are made in addition and removed here. Nothing is removed from clips of the other MAGI-2 packs, which make none."})}}
+                             "drop_last_frames": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "The last two frames nearly stand still, three with a last_frame. They are made in addition and removed here, and so is the beginning that a last_frame without a first_frame needs. Nothing is removed from clips of the other MAGI-2 packs, which make none."})}}
 
     @classmethod
     def VALIDATE_INPUTS(cls):
@@ -511,21 +559,27 @@ class MAGI2HomeDecode:
     def _decode_one(self, samples, vae, drop_last_frames):
         import torch
         from comfy.latent_formats import Wan22
+        from comfy.utils import ProgressBar
         from .engine.ear_vae import decode
-        from .engine import report
+        from .engine import frames, report
+        from .engine.rescue import Rescue
+        from .engine.settings import free_ram_gb
         start = time.time()
         file, mm = _part("ear_vae.pyt", "makes the sound"), _empty_card()
         video, sound, fps, stats = samples
         if getattr(vae, "latent_channels", 48) != 48:
             raise ValueError(WRONG_VAE)
-        images = vae.decode(Wan22().process_out(video.float()[None]))
-        images = images.reshape(-1, *images.shape[-3:])
-        _empty_card()
-        try:
-            with torch.inference_mode():
-                wave = decode(file, stats, sound, mm.get_torch_device(), interrupt=mm.throw_exception_if_processing_interrupted)
-        finally:
-            mm.soft_empty_cache()
+        bar, least = ProgressBar(1), video.shape[1] * 4 * video.shape[2] * video.shape[3] * 256 * 3 * 2 / 1e9            # GB of the frames with 16 bits
+        with Rescue(samples, risky=least > .8 * free_ram_gb()):
+            images, how = frames.decode(vae, Wan22().process_out(video.float()[None]), mm.throw_exception_if_processing_interrupted, lambda done, total: bar.update_absolute(done, total))
+            if how:
+                log.info("Decode: %s", how)
+            _empty_card()
+            try:
+                with torch.inference_mode():
+                    wave = decode(file, stats, sound, mm.get_torch_device(), interrupt=mm.throw_exception_if_processing_interrupted)
+            finally:
+                mm.soft_empty_cache()
         if report.parts["file"]:
             try:
                 report.keep(dict(part="decode", width=images.shape[2], height=images.shape[1], frames=len(images), decode_seconds=time.time() - start), report.parts["file"],
@@ -533,10 +587,15 @@ class MAGI2HomeDecode:
             except (OSError, RuntimeError, AssertionError) as e:
                 log.warning("The time of decoding could not be written to %s: %s", report.parts["file"], e)
         if drop_last_frames:
-            images = images[:max(1, len(images) - samples.still)]    # after decoding: with one latent less, the frames before would change too
+            if samples.still == 3:                                  # a last picture: of its four frames, the first is blended with the clip, the last is the picture itself
+                images[-4] = images[-1]
+            images = images[samples.lead:max(samples.lead + 1, len(images) - samples.still)]    # after decoding: with one latent less, the frames before would change too
+            wave = wave[..., round(samples.lead * 44100 / fps):]
         return images, {"waveform": wave[..., :round(len(images) * 44100 / fps)], "sample_rate": 44100}, fps
 
 
-NODE_CLASS_MAPPINGS = {"MAGI2HomeLoadModel": MAGI2HomeLoadModel, "MAGI2HomeLoadLoRA": MAGI2HomeLoadLoRA, "MAGI2HomeTextEncode": MAGI2HomeTextEncode, "MAGI2HomeSampler": MAGI2HomeSampler, "MAGI2HomeDecode": MAGI2HomeDecode}
+from .engine.rescue import MAGI2HomeLoadLatent  # noqa: E402
+
+NODE_CLASS_MAPPINGS = {"MAGI2HomeLoadModel": MAGI2HomeLoadModel, "MAGI2HomeLoadLoRA": MAGI2HomeLoadLoRA, "MAGI2HomeTextEncode": MAGI2HomeTextEncode, "MAGI2HomeSampler": MAGI2HomeSampler, "MAGI2HomeDecode": MAGI2HomeDecode, "MAGI2HomeLoadLatent": MAGI2HomeLoadLatent}
 NODE_DISPLAY_NAME_MAPPINGS = {"MAGI2HomeLoadModel": "MAGI-2 Home Load Model", "MAGI2HomeLoadLoRA": "MAGI-2 Home Load LoRA", "MAGI2HomeTextEncode": "MAGI-2 Home Text Encode",
-                              "MAGI2HomeSampler": "MAGI-2 Home Sampler (old)", "MAGI2HomeDecode": "MAGI-2 Home Decode"}
+                              "MAGI2HomeSampler": "MAGI-2 Home Sampler (old)", "MAGI2HomeDecode": "MAGI-2 Home Decode", "MAGI2HomeLoadLatent": "MAGI-2 Home Load Latent"}

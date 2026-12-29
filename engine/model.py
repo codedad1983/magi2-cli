@@ -152,6 +152,8 @@ def feed_forward(layer, x, sizes):
 class Clip:
     """One clip: its tokens, positions, text, references and first noise. Reference pictures and videos stand behind the video, reference
     sounds behind the sound: every kind stays together, as the layers want it."""
+    sparse = None                                                    # what the attention node chose, sparse.Sparse
+
     def __init__(self, model, text, width, height, seconds, seed, fps=FPS, start=None, refs=None, frames=None, sound=None):
         """frames: given latent frames, {number: [48, 1, h, w]}. sound: the given beginning of the sound, [up to A, 64]."""
         t, a = lengths(seconds, fps)
@@ -195,6 +197,15 @@ class Model:
             self.text = {id(t): F.linear(t.to(self.device).float(), *matrix).bfloat16() for t in texts}
         return self.text[id(texts[0])]
 
+    parts = None                                                    # parts.Parts for clips that are computed in pieces
+
+    def layer(self, i):
+        return self.layers.get(i) or Layer(self.shuttle.get(i), i, self.device, self.loras.get(i))
+
+    def layer_done(self, i):
+        if i not in self.layers:
+            self.shuttle.done(i)
+
     def note(self, plan, layer, head, found):
         """What each expert added in this step to each clip, for video, sound and text: the next step's plan follows it. All clips count the same."""
         self.energy[head] = found[0] if len(found) == 1 else sum(e / e.sum(-1, keepdim=True).clamp_min(1) for e in found)
@@ -204,6 +215,8 @@ class Model:
     def embed_state(self, c, video, audio, tv, ta):
         """The four residual streams [T, 4 * 6144] at the start of a step. tv, ta: the noise levels, one number or one per token.
         References are clean, at time 0, in every step."""
+        if c.sparse:
+            c.sparse.begin(tv)
         s = torch.empty((c.T, STREAMS * WIDTH), device=self.device, dtype=torch.bfloat16)
         for name, rows, more, first in (("video", tokens(video), c.refs[0], 0), ("audio", audio, c.refs[1], c.S)):
             rows = (rows if more is None else torch.cat((rows, more))).float()
@@ -220,20 +233,22 @@ class Model:
         """One pass over the whole model: the velocities of video and sound of every clip. The clips take turns in every layer and share
         each head of experts. `tick` runs after every layer and may raise. tv, ta: the noise levels of video and sound, or lists with those of
         every clip. A plan with split() and note() gives every clip bits of its own."""
+        if self.parts:
+            return self.parts.step(self, clips, states, tv, ta, plan, loader, tick)
         each = lambda t: t if isinstance(t, list) else [t] * len(clips)
         streams = [self.embed_state(c, *state, *t) for c, state, *t in zip(clips, states, each(tv), each(ta))]
         split, note = getattr(plan, "split", None), getattr(plan, "note", None)
         done = [None] * len(clips)                                  # per clip, results of the last two branches with their mixing weights, not
         #                                                             yet in its streams: both are added together, so those are written once a layer
         for i in range(LAYERS):
-            layer = self.layers.get(i) or Layer(self.shuttle.get(i), i, self.device, self.loras.get(i))
+            layer = self.layer(i)
             waiting = []
             for j, c in enumerate(clips):
                 s, last = streams[j], done[j] or (None, None)
                 done[j] = None
                 x, post, res = k.mix(s, last[1], layer.mixers[0], c.sizes, last[0])
                 del last
-                attention(layer, x, c)
+                c.sparse(layer, x, c, attention) if c.sparse else attention(layer, x, c)
                 first = x, post, res
                 x, post, res = k.mix(s, None, layer.mixers[1], c.sizes, first)
                 ff, src = feed_forward(layer, x, c.sizes)
@@ -273,8 +288,7 @@ class Model:
                     del q, scale
                     self.look(i)
             del layer
-            if i not in self.layers:
-                self.shuttle.done(i)
+            self.layer_done(i)
             tick()
         return [self.velocities(c, s) for c, s in zip(clips, streams)]
 

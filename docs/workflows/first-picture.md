@@ -1,4 +1,4 @@
-# Start with your picture
+# Start or end with your picture
 
 The first frame of the clip is your picture; the model makes the rest.
 
@@ -29,4 +29,28 @@ About the same as [text to video](text-to-video.md#time).
 - **A movement breaks.** Try another seed.
 - **Your picture is cut.** Set the clip to the picture's shape, or `frame_fit` to `pad`.
 
-Ending with a given picture is on the [roadmap](../roadmap.md). To show a person without starting from the picture, use [references](references.md).
+## The last picture
+
+**Experimental:** the model was not made for it. 2 of our 5 test clips came out right.
+
+**File:** `magi2_home_first_last_frame_lora_6_steps.json`
+
+1. Choose your pictures in *First picture* and *Last picture*. A last picture alone works less well.
+2. In the prompt, say how the scene gets from the first picture to the last.
+3. Make several seeds, for example with `batch_size`, and keep the best.
+
+The workflow makes [6 steps with Alissonerdx's LoRA](lora-6-steps.md). For 16 steps, bypass *MAGI-2 Home Load LoRA* and set `steps` to 16. In a workflow of your own, connect the picture to `last_frame` of *MAGI-2 Home Empty Latent*.
+
+Our tests, at 640×368 with 16 steps and without the LoRA:
+
+| Given | Scene, seed | Result |
+|---|---|---|
+| first and last | dancer, 42 | right: she spins and lands in the given pose |
+| first and last | station, 42 | wrong: a second man in the same suit gets the hug |
+| last | station, 42 | right |
+| last | station, 7 | wrong: they hug at the start too |
+| last | dancer, 42 | wrong: a cut to the picture at the very end |
+
+With a last picture alone, the model often shows it at the beginning too. All pictures came from our own clips; photos are not tested.
+
+To show a person without starting from the picture, use [references](references.md).

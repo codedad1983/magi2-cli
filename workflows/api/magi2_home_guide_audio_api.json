@@ -14,7 +14,10 @@
       "self_test": true,
       "keep_timings": true,
       "keep_free_gb": 1.0,
-      "min_bits": "auto"
+      "min_bits": "auto",
+      "piece_tokens": 0,
+      "waiting_tokens": -1,
+      "trunk_from_ssd": "auto"
     },
     "_meta": {
       "title": "MAGI-2 Home Load Model"

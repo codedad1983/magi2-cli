@@ -18,10 +18,10 @@ def schedule(steps=STEPS, shift=SHIFT, sound_shift=SOUND_SHIFT, sigmas=None):
     return tuple(video), tuple(sound_shift * t / (1 + (sound_shift - 1) * t) for t in even)
 
 
-def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda step, clean: None):
+def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda step, clean: None, begin=None, keep=lambda step, states: None):
     """Clips of one size. Returns the finished video [48, T, H, W] and sound [A, 64] of each. The frames and the sound that a clip was given stay clean,
     at time 0, in every step; all clips have been given the same. `tick` runs after every layer, `after` after every step with the model's current idea
-    of the clips. Clean estimates D = x - t v are kept, not velocities."""
+    of the clips. Clean estimates D = x - t v are kept, not velocities. begin: (step, states) to go on from; keep gets the same before every step but the first."""
     x, grid, frames, sound = [[clip.video, clip.audio] for clip in clips], clips[0].grid, clips[0].frames, clips[0].sound
     n = 0 if sound is None else len(sound)
 
@@ -32,7 +32,9 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
             if n:
                 audio[:n] = sound
 
-    for i in range(len(levels[0]) - 1):
+    if begin:
+        x = [[a.to(b.device, copy=True) for a, b in zip(state, own)] for state, own in zip(begin[1], x)]
+    for i in range(begin[0] if begin else 0, len(levels[0]) - 1):
         t = [level[i] for level in levels]
         times = list(t)
         hold(x)
@@ -53,4 +55,6 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
             for state, d in zip(x, clean):
                 state[j] = state[j] * r + d[j] * (1 - r)
         after(i, [d[0] for d in clean])
+        if i + 2 < len(levels[0]):
+            keep(i + 1, x)
     return x

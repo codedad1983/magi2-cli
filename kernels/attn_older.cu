@@ -28,6 +28,15 @@ template <int N> DEV void waitg() { asm volatile("cp.async.wait_group %0;" :: "n
 DEV u32 prmt(u32 a, u32 b, u32 c) { u32 y; asm("prmt.b32 %0, %1, %2, %3;" : "=r"(y) : "r"(a), "r"(b), "r"(c)); return y; }
 DEV float ex2(float x) { float y; asm("ex2.approx.ftz.f32 %0, %1;" : "=f"(y) : "f"(x)); return y; }
 DEV float lg2(float x) { float y; asm("lg2.approx.ftz.f32 %0, %1;" : "=f"(y) : "f"(x)); return y; }
+#ifdef PART      // part.cu: the queries of some tokens (rows), the keys and values of all (T)
+#define MORE , int rows
+#define QT rows
+#define QN ((rows + 127) / 128)
+#else
+#define MORE
+#define QT T
+#define QN n
+#endif
 template <class T> DEV T max4(T x) { x = max(x, __shfl_xor_sync(~0u, x, 1)); return max(x, __shfl_xor_sync(~0u, x, 2)); }
 DEV float sum4(float x) { x += __shfl_xor_sync(~0u, x, 1); return x + __shfl_xor_sync(~0u, x, 2); }
 
@@ -39,9 +48,9 @@ DEV float sum4(float x) { x += __shfl_xor_sync(~0u, x, 1); return x + __shfl_xor
 struct Hand { u32 P[4][4]; };                       // of one thread: weights of its 2 rows for 128 keys
 extern "C" __global__ __launch_bounds__(512, 1) void attend2(const int8_t* __restrict__ Q, const float* __restrict__ SQ, const int8_t* __restrict__ K, const float* __restrict__ SK,
                                   const int8_t* __restrict__ V, const float* __restrict__ SV, const float* __restrict__ Sink, const float* __restrict__ Gate,
-                                  uint16_t* __restrict__ Out, int T, int H, int per) {
+                                  uint16_t* __restrict__ Out, int T, int H, int per MORE) {
   extern __shared__ __align__(128) char smem[];     // K: 2 tiles, V: 2 tiles, weights: 2 x 16 KB, changes of unit: 2 x 512 bytes, sums 512 bytes: 99,840 bytes
-  const int TILE = 128 * 128, n = (T + 127) / 128, h = blockIdx.x / n, b = blockIdx.x % n, g = h / per;
+  const int TILE = 128 * 128, n = (T + 127) / 128, h = blockIdx.x / QN, b = blockIdx.x % QN, g = h / per;
   const int id = threadIdx.x, W = id / 32, t = id % 32, tr = t / 4, q = t % 4, m8 = t % 8, mt = t / 8, valid = T - (n - 1) * 128;
   const bool second = W >> 2 & 1;                   // warps 0-3 and 8-11 find weights, 4-7 and 12-15 sum values: every tensor core has both
   const int w = (W & 3) | (W >> 3) << 2, row = b * 128 + w * 16 + tr, me = w * 32 + t;
@@ -52,10 +61,10 @@ extern "C" __global__ __launch_bounds__(512, 1) void attend2(const int8_t* __res
   load(0, 0, kt); commit();
   if (!second) {
     u32 A[4][4];
-    const u32* p = (const u32*)(Q + ((i64)h * n * 128 + row) * 128);
+    const u32* p = (const u32*)(Q + ((i64)h * QN * 128 + row) * 128);
     U_ for (int c = 0; c < 4; c++) { A[c][0] = p[c * 8 + q]; A[c][2] = p[c * 8 + 4 + q]; A[c][1] = p[256 + c * 8 + q]; A[c][3] = p[256 + c * 8 + 4 + q]; }
     const float LOG = 0.08838834764831845f * 1.4426950408889634f;       // scores in powers of two: q.k / sqrt(128) * log2(e)
-    const float a0 = SQ[(i64)h * n * 128 + row] * LOG, a1 = SQ[(i64)h * n * 128 + row + 8] * LOG;
+    const float a0 = SQ[(i64)h * QN * 128 + row] * LOG, a1 = SQ[(i64)h * QN * 128 + row + 8] * LOG;
     // Running softmax of a row: U is the exponent of its unit, M the summed weights in 1/255 units.
     float U0 = Sink[h] * 1.4426950408889634f, U1 = U0, M0 = 255.f, M1 = 255.f;
     for (int s = 0; s < n; s++) {
@@ -125,10 +134,10 @@ extern "C" __global__ __launch_bounds__(512, 1) void attend2(const int8_t* __res
   const float2 M = sums[mine];
   U_ for (int y = 0; y < 2; y++) {
     const int R = row + y * 8;
-    if (R < T) {
+    if (R < QT) {
       float f = 1.f / (y ? M.y : M.x);
       if (Gate) f = f / (1.f + __expf(-Gate[(i64)R * H + h]));
-      uint16_t* o = Out + (Gate ? ((i64)R * H + h) * 128 : ((i64)h * T + R) * 128);
+      uint16_t* o = Out + (Gate ? ((i64)R * H + h) * 128 : ((i64)h * QT + R) * 128);
       U_ for (int j = 0; j < 16; j++) {
         const int d = j * 8 + 2 * q; u32 v[2];
         U_ for (int i = 0; i < 2; i++) { u32 u = __float_as_uint((float)acc[j][y * 2 + i] * f * SV[g * 128 + d + i]); u += 0x7fff + ((u >> 16) & 1); v[i] = u >> 16; }

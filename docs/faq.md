@@ -20,7 +20,7 @@ Yes, from several prompts or seeds, or with a different size and length for each
 
 ### Can I use Sol, Spark or Sage attention to make it faster?
 
-Not yet: our nodes compute full attention, in 8-bit math. In our tests with cheaper attention, an action happened twice. [Roadmap](roadmap.md)
+Spark and Sol, yes, as an experiment: the *Attention* node. It saves time only when the card, not the SSD, sets the pace, for example with a long or large clip and a fast SSD. Sage is not built in. [Cheaper attention](workflows/attention.md)
 
 ## Quality
 
@@ -40,7 +40,7 @@ Both, you choose: `fps` in *Empty Latent* is 12.5 by default, which can look cho
 
 We tested 5 seconds, at up to 1280×720: that took 5 min 15 s on an RTX 5090 with 24 GB in use and 7 min 43 s on an RTX 4090. In a crowd at this size, a small face can smear for a few frames. One clip of 10 seconds at 896×512 took 7 min 11 s on an RTX 5090 with 24 GB in use, 32 GB of RAM and an SSD at 3.7 GB/s. It runs through without a break, but a suitcase disappears behind a passer-by. With a faster SSD, the length counts more.
 
-You can set a longer or larger clip: *Time Estimate* shows the time, and the sampler warns if it may not fit on your card. [1280×720](workflows/720p.md), [length and size](workflows/text-to-video.md#settings-that-matter)
+Longer clips fit too: by our calculation, up to 44 seconds at 1280×720 with a 24 GB card and 32 GB of RAM. They take long: about 83 minutes for 30 seconds on an RTX 5090, also calculated. [The longest clip for your card](your-pc.md#the-longest-clip), [1280×720](workflows/720p.md)
 
 ### How much quality do I lose below 2 bits?
 
@@ -50,15 +50,15 @@ At our 1.58 bits on average, the error in the picture is the same as with 2 bits
 
 ### Does it run on my card?
 
-Yes, if it is an NVIDIA card of the RTX 30, 40 or 50 generation with 20 GB or more. Of the RTX 30 generation we tested only an A40, not an RTX 3090. [Your PC](your-pc.md)
+Yes, if it is an NVIDIA card of the RTX 30, 40 or 50 generation. We tested 20 to 48 GB; for less, see the next question. Of the RTX 30 generation we tested only an A40, not an RTX 3090. [Your PC](your-pc.md)
 
 ### Does it run with 16 GB of VRAM or less?
 
-Not tested yet. The nodes try it, and warn if a clip may not fit: start with 3 seconds at 640×368 and [tell us what happens](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues). [Smaller cards](your-pc.md#a-card-with-less-than-20-gb)
+The nodes compute a clip in pieces if it does not fit. An RTX 5090 limited to 8 GB, with 32 GB of RAM, made 5 seconds at 640×368 in 3 min 42 s, in 6 steps; limited to 12 GB, with 16 GB of RAM, it took 3 min 57 s. We have no real card of this size: start with 3 seconds and [tell us what happens](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues). [Smaller cards](your-pc.md#a-card-with-less-than-20-gb)
 
 ### Does the model have to fit in VRAM or RAM?
 
-No, the nodes read what each step needs from the SSD. 32 GB of RAM is enough, and 24 GB also worked. With more RAM, less is read. [How it works](reference/how-it-works.md#one-step)
+No, the nodes read what each step needs from the SSD. The clip's own data can wait in RAM. 32 GB of RAM is enough, 24 GB also worked, and 16 GB for 5 seconds at 640×368. With more RAM, less is read. [How it works](reference/how-it-works.md#one-step)
 
 ### What do I gain with 128 GB of RAM or more?
 
@@ -70,7 +70,7 @@ We tested 3.5 to 13 GB/s; the faster it is, the shorter the wait, because every 
 
 ### The card runs out of memory. What can I do?
 
-Make the clip smaller or shorter, or close other programs that use the card. 25 frames per second need more memory than 12.5. [Troubleshooting](troubleshooting.md#the-card)
+The nodes repeat the step with less on the card. If the clip still stops, close other programs that use the card, or make it smaller or shorter. 25 frames per second need more memory than 12.5. [Troubleshooting](troubleshooting.md#the-card)
 
 ### Does it run on Windows, AMD, Intel or a Mac?
 
@@ -98,7 +98,7 @@ The nodes do not rewrite it, so write it in detail: what happens, one thing afte
 
 ### Can I start from a picture, or show it a person?
 
-Yes. A clip that starts with your picture works; ending with one does not yet. A person or a movement to follow is experimental: with a picture, four of five test clips had a hard cut. [Start with your picture](workflows/first-picture.md), [References](workflows/references.md)
+Yes. A clip that starts with your picture works. Ending on one is experimental: 2 of our 5 test clips came out right, so make several seeds. A person or a movement to follow is experimental: with a picture, four of five test clips had a hard cut. [Start or end with your picture](workflows/first-picture.md), [References](workflows/references.md)
 
 ### Can I give it a character sheet or a storyboard?
 

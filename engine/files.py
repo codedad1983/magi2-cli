@@ -89,6 +89,58 @@ class SafeFile:
             L.close_file(fd)
         return Tensors(tensors)
 
+    def each(self, groups, device, check=lambda: None, part=2 << 20, gap=1 << 20):
+        """The tensors of one group of keys after the other on the card. While the caller works with one group, the next is read. Only the pages that hold these tensors are read,
+        because a file may spread the parts of a layer over its whole length. One locked buffer, twice the largest group, serves them all. Close it, for example with contextlib.closing."""
+        from . import loader as L
+        size, plans = os.path.getsize(self.path), []
+        whole = size // L.PAGE * L.PAGE                                                         # direct reads end at a whole page
+        for keys in groups:
+            runs, places, at = [], [], 0                                                        # [first byte, end, place in the buffer]
+            for key in sorted(keys, key=lambda key: self.at[key][2]):
+                _, _, offset, length = self.at[key]
+                begin, end = offset // L.PAGE * L.PAGE, -(-(offset + length) // L.PAGE) * L.PAGE
+                if runs and begin <= runs[-1][1] + gap:                                         # near the one before: one read
+                    runs[-1][1] = max(runs[-1][1], end)
+                else:
+                    at += runs[-1][1] - runs[-1][0] if runs else 0
+                    runs.append([begin, end, at])
+                places.append((key, runs[-1][2] + offset - runs[-1][0]))
+            plans.append((runs, places, at + (runs[-1][1] - runs[-1][0] if runs else 0)))
+        half, lib, (fd, _) = max((n for *_, n in plans), default=0), L.library(), L.open_direct(self.path)
+        memory, reads = None, L.Reads(lib, [fd], L.THREADS)
+
+        def ask(turn):
+            reads.submit([(at, min(part, min(end, whole) - at), memory.address + turn % 2 * half + place + at - begin)
+                          for begin, end, place in plans[turn][0] for at in range(begin, min(end, whole), part)])
+        try:
+            memory = L.Memory(2 * half, device)
+            if plans:
+                ask(0)
+            for turn, (runs, places, _) in enumerate(plans):
+                check()
+                if turn + 1 < len(plans):
+                    ask(turn + 1)                                                               # its half is free: the group that was there is on the card
+                reads.wait()
+                start, tensors = turn % 2 * half, {}
+                for begin, end, place in runs:
+                    if end > whole and whole < size:                                            # the few bytes after the last whole page
+                        with open(self.path, "rb") as f:
+                            f.seek(whole)
+                            rest, to = f.read(), start + place + whole - begin
+                            memory.data[to:to + len(rest)] = torch.frombuffer(bytearray(rest), dtype=torch.uint8)
+                for key, place in places:
+                    dtype, shape, _, length = self.at[key]
+                    tensors[key] = memory.data[start + place:start + place + length].to(device, copy=True).view(TYPES[dtype]).view(shape)
+                yield Tensors(tensors)
+                del tensors
+        finally:
+            reads.drain()                                                                       # the threads write into the memory until then
+            if memory is not None:
+                memory.close()
+            L.forget(fd)
+            L.close_file(fd)
+
 
 class Tensors:
     """What load() read. Every tensor is handed out once, so that nothing is kept twice."""

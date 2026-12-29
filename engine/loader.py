@@ -4,6 +4,7 @@ An expert is stored in pieces: A is a 1-bit version, B a 2-bit version, C two mo
 per expert, from what it added to this clip one step earlier. The disk brings only the pieces that this step needs. Evenly spread
 heads keep theirs in RAM or on the card, and there only what changed is read again. The RAM share outlives the clip.
 The first step reads every expert at 1 bit whatever the prompt is, so warm() can fetch a part of it while the text is still being encoded."""
+import copy
 import contextlib
 import ctypes
 import json
@@ -212,6 +213,15 @@ class Plan:
         self.informed = prior is not None                                                           # the first step's plan is already good
         self.level = torch.zeros(layers, 16, 256, dtype=torch.int64)
         self.coming, self.price, self.means, self.late, self.cancelled = {}, 0., [], AHEAD // 16 + 1, False
+        self.follows, self.count, self.seen, self.scores = False, 0, {}, {}                         # follows: a step before this plan's first one is known. The rest is for again()
+
+    def again(self, r):
+        """The same plan from step r > 0 on, as it was before that step began. What it chooses then is the same, wherever the step was broken off."""
+        new = copy.copy(self)
+        new.budget, new.lows, new.score, new.level = self.budget[r:], self.lows[r:], self.scores[r].clone(), self.level.clone()
+        new.coming, new.seen = dict(self.seen[r - 1]), {-1: self.seen[r - 1]}
+        new.scores, new.means, new.count, new.cancelled, new.follows = {}, [], 0, False, True
+        return new
 
     def pick(self, score, harm):
         return (score[..., None] * harm + self.price * self.bits)[..., self.low:].argmin(-1) + self.low
@@ -219,6 +229,9 @@ class Plan:
     def saw(self, layer, energy):
         """energy [16, 3, 256]: what each expert of this layer added in this step. Still on the GPU: copied without waiting."""
         self.coming[layer] = energy.to("cpu", non_blocking=True), torch.cuda.current_stream().record_event()
+        step, self.count = self.count // len(self.score), self.count + 1
+        self.seen.setdefault(step, {})[layer] = self.coming[layer]
+        self.seen.pop(step - 2, None)
 
     def learn(self, layer):
         energy, event = self.coming.pop(layer)
@@ -230,7 +243,9 @@ class Plan:
     def begin(self, r):
         """Before step r: solves the mean over what the layers used in the step before. The last ones are still computing: see layer().
         Always the same layers, whatever the card's pace, so that two runs of a clip choose the same bits."""
-        if r:
+        self.scores[r] = self.score.clone()                                                         # the card may still work at the step before, so two are kept
+        self.scores.pop(r - 2, None)
+        if r or self.follows:
             for i in range(len(self.score) - self.late):
                 while i not in self.coming and not self.cancelled:                                  # soon there
                     time.sleep(.0005)
@@ -473,7 +488,7 @@ class Loader:
                 self.plan.begin(r)
             self.plan.layer(layer)
             self.margin = self.plan.margins(layer)
-        if k == 0 and (self.arena is not None or self.card_bytes):
+        if k == 0 and (self.arena is not None or self.card_bytes or self.regions):
             self._share_for()
         need, level = self._need(k)
         region = self.regions.get(k)

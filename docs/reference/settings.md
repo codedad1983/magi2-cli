@@ -10,9 +10,11 @@ The defaults work as they are. ComfyUI shows the same texts beside each node: se
 | faster steps | `ram_gb` higher | RAM |
 | less RAM used | `ram_gb` lower | slower steps with a slow SSD |
 | less card memory used | `keep_free_gb` higher, smaller `width`, `height` or `seconds` | fewer experts or layers on the card |
+| a longer or larger clip | nothing: [the nodes plan the memory](../your-pc.md#how-the-nodes-use-your-memory) | time |
+| cheaper attention | [*Attention*](../workflows/attention.md) | small changes in the picture |
 | a clip in fewer steps | *Load LoRA*, `steps` at 6 | quality: see [the page](../workflows/lora-6-steps.md) |
 | a sharper preview, or none | [see here](../workflows/text-to-video.md#the-preview) | — |
-| faster references | `video_scale`, `image_scale` lower | detail |
+| faster references | `image_scale` at 0.5: [times](../workflows/references.md#time); `video_scale` at 0.5 | detail |
 
 ## MAGI-2 Home Load Model
 
@@ -25,13 +27,16 @@ Chooses the weights and how much RAM and card memory they may use. The defaults 
 | `trunk` ᴬ | auto | auto | The 4% of the model outside the experts. auto: from the model file |
 | `trunk_layers` ᴬ | -1 | -1 to 40 | How many of these 40 layers stay on the card; the others wait in RAM. -1: as many as fit. Fewer: room for larger clips, but slower steps |
 | `card_gb` ᴬ | -1 | -1 to 10000, steps of 0.5 | GB of the card for experts. -1: what is left beside the layers and a margin. Too high: the clip stops with an error |
-| `ssd_gb_s` ᴬ | 0 | 0 to 100, steps of 0.1 | The SSD's speed, for planning. 0: measured. The measurement takes 1.5 s per session |
+| `ssd_gb_s` ᴬ | 0 | 0 to 100, steps of 0.1 | The SSD's speed, for planning. 0: measured for 1.5 s, once, and remembered in `user/magi2_home/ssd.json`. If a clip shows another speed, the next one measures again |
 | `read_ahead` ᴬ | auto | auto, on, off | Reads the first step while the prompt is encoded. auto: only if the RAM is enough for both. on, with 30 GB of RAM: the first clip took 350 instead of 272 s |
-| `retries` ᴬ | 3 | 0 to 100 | New tries if the card's memory runs out in the first two steps, each with 2.5 GB less for experts. None with your own `trunk_layers` or `card_gb`. The lost steps are computed again |
+| `retries` ᴬ | 3 | 0 to 100 | New tries if the card's memory runs out, each with 2.5 GB less for experts. Finished steps are kept, and the clip stays the same. If that isn't enough, the clip goes on in pieces, unless *Attention* is on |
 | `unload_models` ᴬ | on | on, off | Moves ComfyUI's other models off the card before sampling. They load again later |
 | `self_test` ᴬ | on | on, off | Tests the card's arithmetic before the first clip, and after a new driver, card, PyTorch or version of these nodes. It takes up to 30 s, once |
 | `keep_timings` ᴬ | on | on, off | Adds size, settings and times of each clip to `user/magi2_home/runs.jsonl`, for *Time Estimate*. No prompts, no file names. The file stays on your PC |
 | `keep_free_gb` ᴬ | 1 | 0 to 10000, steps of 0.25 | GB of the card that stay free for the screen and other programs. If they take more during a clip, raise it |
+| `piece_tokens` ᴬ | 0 | -1 to 10,000,000 | How many tokens of a clip the card computes at once. 0: the whole clip if it fits, otherwise pieces. -1: always the whole clip. Smaller pieces need less card memory and take longer; the clip stays the same. 5 s at 896×512 has about 30,000 tokens |
+| `waiting_tokens` ᴬ | -1 | -1 to 10,000,000 | How many tokens wait in RAM meanwhile, 49 KB each. More frees more of the card and takes longer. -1: as many as needed. Only with `piece_tokens` above 0 |
+| `trunk_from_ssd` ᴬ | auto | auto, off | Reads the layers of the trunk that fit neither on the card nor in RAM from the SSD in every step. That takes longer; the clip stays the same |
 | `min_bits` ᴬ | auto | auto, 1, 2, 4 | The fewest bits an expert may get: 1, 2 or 4. auto: 2 with a LoRA and fewer than 10 steps, otherwise 1. 2 or 4 also raises bits that you set in the sampler |
 
 Only *MAGI-2 Home* samplers and *for KSampler* accept this `model`. The nodes of MAGI-2-ComfyUI cannot read our file. More: [Which weights?](../weights.md)
@@ -105,10 +110,10 @@ Connect `batch_size` to *Empty Latent*, so that every prompt gets its clip.
 
 A person, an object, a place, a style, a movement or a voice for the clip to follow. Experimental.
 
-- Picture: the clip takes over face, hair and clothes. Four of our five test clips had a hard cut; two of them begin with the picture itself.
+- Picture: the clip takes over face, hair and clothes. Four of our five test clips had a hard cut; two of them begin with the picture itself. Try several seeds and keep the best clip.
 - Video: the clip can follow the movements. In two of three clips the robot follows the dancer's turns for 3.4 seconds. None follows her sudden change of direction (`video_scale` 0.5).
 
-One node behind the other gives `ref_1`, `ref_2` and so on. Connect the last one to *Text Encode* and to *Encode References*, and use the names in the prompt.
+One node behind the other gives `ref_1`, `ref_2` and so on. Connect the last one to *Text Encode* and to *Encode References*, use the names in the prompt, and say what to keep from each picture.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
@@ -149,9 +154,10 @@ Size, length and number of clips. The latent holds video and sound and fits our 
 | `fps` | 12.5 | 12.5, 25 | 12.5 or 25 frames per second. 25: twice the frames, so a longer time |
 | `batch_size` | 1 | 1 to 4096 | Several clips: one prompt with `seed`, `seed` + 1 and so on, or one prompt per clip. Only with euler and cfg 1. Each further clip takes 2.84 GB of card memory. What doesn't fit runs in the next round. All clips get the same picture and sound |
 | `first_frame` | — | wire | The clip starts with this picture. The contrast can come out harder than from text alone, and in a crowd, a similar person can appear twice |
+| `last_frame` | — | wire | The clip ends on this picture. Experimental: the model was not made for it. It works better together with `first_frame` |
 | `frame_fit` | crop | crop, pad, stretch | A picture of another shape: crop, pad or stretch |
 | `guide_audio` | — | wire | This is the clip's sound, and the model makes a video with it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use *Reference* |
-| `vae` | — | wire | The Wan 2.2 VAE, needed for the picture |
+| `vae` | — | wire | The Wan 2.2 VAE, needed for the pictures |
 
 Clips that are computed together are as good as alone, but not the same: they share the choice of the experts that get more bits. Clips that don't fit on the card together are computed one after the other and are the same as alone.
 
@@ -273,6 +279,26 @@ ComfyUI makes the noise, so a seed gives another clip than in *MAGI-2 Home Sampl
 
 `audio_vae` decodes the sound with ComfyUI's own nodes.
 
+## MAGI-2 Home Attention
+
+Cheaper attention, between *Load Model* or *Load LoRA* and the sampler. Experimental. It changes the picture a little, and can change what happens. Without this node, and with `method` on full, every token meets every other token.
+
+It is faster only when the card, not the SSD, sets the pace: long or large clips, or experts in RAM. *Time Estimate* counts it. Tested on an RTX 5090 only. It needs a current ComfyUI. Sound and text always use full attention.
+
+A clip that is computed in pieces gets full attention. With this node on, a clip doesn't change to pieces when the card gets full: after the `retries` of *Load Model*, it stops with an error.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `method` | full | full, sol, spark, spark adaptive | sol compares the blocks of 64 tokens that score high one by one, and the others by their mean. spark groups similar tokens first. spark adaptive groups them and chooses by `tau` |
+| `tau` | 0.9 | -10 to 10, steps of 0.05 | For sol and spark adaptive. Higher: fewer exact pairs, so faster and further from full attention. We judged sol at 0.9, and no clip with spark adaptive |
+| `tau_noise` | 0 | 0 to 10, steps of 0.05 | `tau` at pure noise; it rises to `tau` as the noise falls. 0: `tau` in all steps |
+| `keep` | 0.3 | 0.01 to 1 | For spark, the share of the blocks that stay exact. We judged 0.3 |
+| `extra_tokens` | 256 | 256, 192, 128, 64, 0 | For sol, single tokens that stay exact beside the blocks |
+| `first_step` | 7 | 1 to 10000 | The steps before it use full attention. They decide what happens in the clip: our cheaper attention changed actions there. With 6 steps, set it to 2 or 3, or this node does nothing; we have not judged such clips |
+| `last_step` | 10000 | 1 to 10000 | The steps after it use full attention |
+| `full_layers` | 0, 1, 38, 39 | text | Layers from 0 to 39 that always use full attention. Ranges work: `0-3, 36-39` |
+| `model` | — | wire | From *Load Model* or *Load LoRA* |
+
 ## MAGI-2 Home Decode
 
 Turns the result into pictures and sound. Connect `images`, `audio` and `fps` to *Create Video*. Several clips become several videos.
@@ -282,7 +308,17 @@ Turns the result into pictures and sound. Connect `images`, `audio` and `fps` to
 | `samples` | — | wire | `latent` from any sampler, also from MAGI-2-ComfyUI |
 | `vae` | — | wire | The Wan 2.2 VAE |
 | `video` ᴬ | all | all, 1 to 16 | The number of one video to decode, if the sampler made several |
-| `drop_last_frames` ᴬ | on | on, off | Every clip gets two more frames, which nearly stand still; they are removed here with their sound. *VAE Decode* keeps them |
+| `drop_last_frames` ᴬ | on | on, off | Every clip gets two more frames, which nearly stand still; they are removed here with their sound. With `last_frame` it is three, and without a `first_frame` also the beginning that it needs. *VAE Decode* keeps them |
+
+If decoding fails, the clip is saved in `output/latents`; *Load Latent* reads it.
+
+## MAGI-2 Home Load Latent
+
+Loads a clip whose decoding failed, so that it doesn't have to be computed again. *Decode* saves such a clip in `output/latents`. Connect `samples` to *Decode*.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `file` | — | saved clips | A clip from that folder, the newest first |
 
 ## MAGI-2 Home Sampler (old)
 

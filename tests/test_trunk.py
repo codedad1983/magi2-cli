@@ -1,6 +1,6 @@
 """Layers that wait in RAM, without a card: a made-up trunk file, and a card whose two streams run in any order that their events allow.
 python tests/test_trunk.py FOLDER"""
-import contextlib, json, os, random, struct, sys
+import contextlib, json, os, random, struct, sys, threading, time
 import torch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from engine import files, trunk as T
@@ -23,6 +23,13 @@ want = dict(zip(header, blobs))
 class Event:
     done = False
 
+    def query(self):
+        return self.done
+
+    def synchronize(self):
+        while not self.done:                                         # called by the thread that reads
+            one_job(self)
+
 
 class Stream:
     def __init__(self, device=None):
@@ -38,7 +45,7 @@ class Stream:
         return e
 
 
-streams, now = [], [None]
+streams, now, lock = [], [None], threading.Lock()
 main = Stream()
 
 
@@ -58,6 +65,13 @@ torch.Tensor.copy_ = lambda self, src, **k: copy(self, src) if now[0] is None el
 def play():
     """Runs what was handed in, the streams in a random order."""
     while any(s.jobs for s in streams):
+        one_job()
+
+
+def one_job(until=None):
+    with lock:                                                       # two threads may play
+        if until and until.done or not any(s.jobs for s in streams):
+            return
         ready = [s for s in streams if s.jobs and not (s.jobs[0][0] == "wait" and not s.jobs[0][1].done)]
         assert ready, "both streams wait for each other"
         job = random.choice(ready).jobs.pop(0)
@@ -94,5 +108,58 @@ for away in ([*range(40)], [5], [0], [0, 39], [*range(2, 38)], [*range(0, 40, 3)
         play()
         streams[1:] = []
     t.close()
+    if len(s.room) == 0 or len(away) < 2:
+        continue
+    for disk in (away, away[:1], sorted(random.sample(away, 2)), sorted(random.sample(away, len(away) // 2 + 1))):
+        t = T.Trunk(file, away, device, disk=disk)
+        assert t.size == sum(sizes[i] for i in away if i not in disk) + 2 * t.feed.each and t.feed.each >= max(sizes[i] for i in disk) - 256 * 3
+        for clip in range(6):
+            s = T.Shuttle(t, sizes, device)
+            for step in range(3):
+                for i in away[:len(away) // 2] if clip == 2 and step == 2 else away:             # one clip is stopped half way
+                    v = s.get(i)
+                    main.jobs.append(("check", [(k, v.tensor(k)) for k in keys[i]]))
+                    s.done(i)
+                    if random.random() < .2:
+                        play()
+            play()
+            streams[1:] = []
+        t.close()
+        print(len(disk), "of", len(away), "layers from the SSD in every step: every layer right in every order")
     print(len(away), "layers in RAM, room on the card", round(len(s.room) / 1e6, 2), "MB: every layer right in every order")
+t = T.Trunk(file, [2, 3, 4], device, disk=[2, 3, 4])
+read, told, seen = t.feed._read, [], []
+
+
+def slow(i, place, copied):                                          # how far ahead it reads, and what one failure does
+    told.append(i)
+    if len(told) == 4:
+        raise OSError("once")
+    read(i, place, copied)
+
+
+t.feed._read = slow
+s = T.Shuttle(t, sizes, device)
+while len(told) < 2:
+    time.sleep(.001)
+assert told == [2, 3], told                                          # before anybody asks
+for step in range(3):
+    for i in (2, 3, 4):
+        v = s.get(i)
+        main.jobs.append(("check", [(k, v.tensor(k)) for k in keys[i]]))
+        later = {2: {3, 4}, 3: {4, 2}, 4: {2, 3}}[i]
+        assert later <= {slot[0] for slot in t.feed.slots}, (i, t.feed.slots)          # both of the next ones are on their way as soon as this one is used
+        s.done(i)
+play()
+assert len(told) > 8, told                                           # one of them twice
+streams[1:] = []
+t.close()
+t = T.Trunk(file, [2, 3, 4], device, disk=[2, 3, 4])
+t.feed.path = path + "x"                                             # the file is gone, or the SSD fails
+try:
+    T.Shuttle(t, sizes, device).get(2)
+    raise SystemExit("no error")
+except OSError as e:
+    print("a failed reading is told:", e)
+t.close()
 os.remove(path)

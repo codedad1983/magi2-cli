@@ -40,6 +40,12 @@ for case, tail in enumerate((0, 1, 4095, 2048)):
             t = got.tensor(key)
             assert list(t.shape) == header[key]["shape"] and t.dtype == TYPES[header[key]["dtype"]]
             assert torch.equal(t.contiguous().view(-1).view(torch.uint8), data), (case, block, key)
+    for groups, part in (([list(want)], 1 << 16), ([list(want)[i::7] for i in range(7)], 4096), ([[key] for key in list(want)[::9]] + [list(want)[-3:]], 2 << 20)):
+        for gap in (0, 1 << 20):
+            for keys, got in zip(groups, file.each(groups, "cpu", part=part, gap=gap), strict=True):
+                for key in keys:
+                    t = got.tensor(key)
+                    assert list(t.shape) == header[key]["shape"] and t.dtype == TYPES[header[key]["dtype"]] and torch.equal(t.contiguous().view(-1).view(torch.uint8), want[key]), (case, gap, key)
     print(f"file of {os.path.getsize(path)} bytes ({os.path.getsize(path) % 4096} after the last page): every tensor right")
 
 
@@ -60,4 +66,36 @@ try:
     raise SystemExit("did not stop")
 except Stop:
     print("stopped halfway: clean")
+calls = iter(range(3))
+try:
+    list(SafeFile(path).each([[key] for key in want], "cpu", check))
+    raise SystemExit("did not stop")
+except Stop:
+    print("stopped between two groups: clean")
 os.remove(path)
+
+# the SSD's speed, remembered from one session to the next
+import tempfile
+from types import SimpleNamespace
+from engine import settings as S
+with tempfile.TemporaryDirectory() as folder:
+    with open(folder + "/experts.bin", "wb") as f:
+        f.truncate(300 << 20)
+    index, S.speeds_file, again = dict(files=[None, folder + "/experts.bin"]), folder + "/user/ssd.json", lambda: (S._speeds.clear(), S._days.clear())
+    assert not S.speed_known(index) and S.speed_day(index) is None
+    first = S.disk_speed(index, .05)
+    assert S.speed_day(index) is None and S.doubt_speed(index, 10., 9., 1e6, 1e6) is None               # measured now: not in doubt
+    assert "experts" not in open(S.speeds_file).read()
+    again()
+    assert S.speed_known(index) and abs(S.disk_speed(index, .05) - first) < 1e-3 and S.speed_day(index)
+    speed = S._speeds[S._experts_file(index)[0]]
+    assert S.doubt_speed(index, 10., 9., .9e10 * speed, .97e10 * speed) is None and S.speed_known(index)     # nearly as fast
+    assert S.doubt_speed(index, 10., 1., .5e10 * speed, .5e10 * speed) is None                                 # the card was the slower one: says nothing about the SSD
+    assert "The next clip measures it again" in S.doubt_speed(index, 10., 9., .7e10 * speed, .8e10 * speed)
+    assert not S.speed_known(index)
+    S.disk_speed(index, .05); again(); S.disk_speed(index, .05); speed = S._speeds[S._experts_file(index)[0]]
+    assert S.doubt_speed(index, 10., 0., 1.3e10 * speed, 1.4e10 * speed) and not S.speed_known(index)      # quicker than remembered
+    for text in ("", "[1]", '{"a": 1}', "{"):
+        open(S.speeds_file, "w").write(text); assert not S.speed_known(index)
+    S.speeds_file = folder + "/experts.bin/not a folder/ssd.json"; again(); assert S.disk_speed(index, .05) > 0
+print("the SSD's speed: remembered, doubted, measured again")

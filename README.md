@@ -10,11 +10,12 @@
 - **[1, 2 or 4 bits per expert, chosen in every step](docs/reference/how-it-works.md#one-step).** The experts that matter most for your clip get more bits. Against 2 bits for all: a fifth less to read, the same error in the picture, about half in the sound.
 - **[Our own kernels](docs/reference/how-it-works.md#the-kernels)** for experts, attention and shared matrices, in 8-bit math, compiled for RTX 30, 40 and 50. Attention runs 2.5 times as fast as in 16 bits.
 - **[Loading ahead](docs/reference/how-it-works.md#one-step).** 64 reads at once, straight from the SSD, while the card computes. RAM and card keep as much as fits for the next step.
+- **[Memory planned for you](docs/your-pc.md#how-the-nodes-use-your-memory).** The nodes choose the fastest way that fits your card, RAM, size and length. A clip too large for the card is computed in pieces; the steps give the same result, bit for bit. If the card fills up, only the current step is repeated.
 
 ### More control
 
 - **[Your own sound](docs/workflows/your-sound.md).** Give a voice or music: it is kept, and the model makes a video with it.
-- **[Your own first picture](docs/workflows/first-picture.md).** The clip starts with it. Experimental: [a person, object, place, movement or voice to follow](docs/workflows/references.md).
+- **[Your own first picture](docs/workflows/first-picture.md).** The clip starts with it. Experimental: [a last picture](docs/workflows/first-picture.md#the-last-picture), and [a person, object, place, movement or voice to follow](docs/workflows/references.md).
 - **[A moving preview](docs/workflows/text-to-video.md#the-preview)** in the sampler after every step.
 - **[The time before you start](docs/workflows/time-estimate.md),** for your PC, prompt and size.
 - **[Your nodes and weights](docs/workflows/other-packs.md).** [ComfyUI's *KSampler*](docs/workflows/comfyui-samplers.md), [LoRAs](docs/workflows/lora-6-steps.md) without converting anything, [Alissonerdx's QTIP 2-bit and 4-bit files](docs/weights.md), and the nodes of Alissonerdx and mesmerlord.
@@ -38,8 +39,8 @@
 
 ## What you need
 
-- An NVIDIA card: RTX 30, 40 or 50, or a workstation card of these generations. We tested [20 to 48 GB](docs/your-pc.md). On other NVIDIA cards the nodes try, and most likely stop when they load the kernels
-- 32 GB of RAM. [24 GB also worked](docs/your-pc.md#24-gb-of-ram)
+- An NVIDIA card: RTX 30, 40 or 50, or a workstation card of these generations. We tested [20 to 48 GB](docs/your-pc.md), and [8 and 12 GB on a limited RTX 5090](docs/your-pc.md#a-card-with-less-than-20-gb). On other NVIDIA cards the nodes try, and most likely stop when they load the kernels
+- 32 GB of RAM. [24 GB also worked, and 16 GB for 5 seconds at 640×368](docs/your-pc.md#less-than-32-gb-of-ram)
 - An NVMe SSD with 340 GB free
 - NVIDIA driver 580 or newer
 - [ComfyUI](https://github.com/comfyanonymous/ComfyUI) 0.50 or newer, with PyTorch for CUDA 12.8 or newer
@@ -87,13 +88,16 @@ Next, write [your own prompt](docs/workflows/text-to-video.md). If a message sto
 | Goal | Page |
 |---|---|
 | make a video from a text | [Text to video](docs/workflows/text-to-video.md) |
-| start with my picture | [Start with your picture](docs/workflows/first-picture.md) |
+| start or end with my picture | [Start or end with your picture](docs/workflows/first-picture.md) |
 | give the clip my own sound | [A video for your sound](docs/workflows/your-sound.md) |
 | show a person, object, place, movement or voice to follow | [References](docs/workflows/references.md) |
+| put several reference pictures into several clips, in 6 steps | [Several pictures and prompts](docs/workflows/references.md#several-pictures-several-prompts-6-steps) |
 | make several clips from several prompts or seeds | [Several clips in one run](docs/workflows/several-clips.md) |
 | try prompts in fewer steps | [6 steps with Alissonerdx's LoRA](docs/workflows/lora-6-steps.md) |
 | make clips of different size, length or steps in one run | [Clips with different settings](docs/workflows/different-clips.md) |
 | have a larger picture | [1280×720](docs/workflows/720p.md) |
+| make a longer clip | [The longest clip for your card](docs/your-pc.md#the-longest-clip) |
+| try cheaper attention | [Spark and Sol](docs/workflows/attention.md) |
 | use *KSampler* or other sampler nodes | [ComfyUI's own samplers](docs/workflows/comfyui-samplers.md) |
 | keep nodes by Alissonerdx or mesmerlord | [With other MAGI-2 nodes](docs/workflows/other-packs.md) |
 | know the time before I start | [Time estimate](docs/workflows/time-estimate.md) |
@@ -103,9 +107,9 @@ Next, write [your own prompt](docs/workflows/text-to-video.md). If a message sto
 | PC | What to do |
 |---|---|
 | a 24 GB card and 32 GB of RAM | [nothing: the defaults are made for it](docs/your-pc.md#a-24-gb-card-and-32-gb-of-ram) |
-| 24 GB of RAM | [close other programs](docs/your-pc.md#24-gb-of-ram) |
+| less than 32 GB of RAM | [close other programs](docs/your-pc.md#less-than-32-gb-of-ram) |
 | a card with 20 GB | [nothing: layers that do not fit wait in RAM](docs/your-pc.md#a-card-with-20-gb) |
-| a smaller card | [start with a small, short clip](docs/your-pc.md#a-card-with-less-than-20-gb) |
+| a smaller card | [close other programs, and start with a small, short clip](docs/your-pc.md#a-card-with-less-than-20-gb) |
 | a card with 48 to 96 GB | [nothing: the nodes use the memory](docs/your-pc.md#a-card-with-48-to-96-gb) |
 | a slow SSD | [make several clips in one run, or add RAM](docs/your-pc.md#a-slow-ssd) |
 | a rented machine or a container | [check its SSD, RAM and driver](docs/your-pc.md#a-rented-machine-or-a-container) |
@@ -124,6 +128,7 @@ Next, write [your own prompt](docs/workflows/text-to-video.md). If a message sto
 
 - Fast turns of a body came out wrong in half of our 12 test clips.
 - In a crowd at 1280×720, a small face can smear for a few frames, after somebody walks past.
+- Ending on a given picture is experimental: 2 of 5 test clips came out right.
 - References are experimental: with a picture, one of five clips came out without a hard cut; with a video, two of three followed the dancer's turns for 3.4 seconds, none her sudden change of direction.
 - At 640×368, small faces break. For people far from the camera, use 896×512.
 - Writing in the picture can be misspelled.

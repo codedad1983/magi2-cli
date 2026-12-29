@@ -3,7 +3,7 @@ import json
 import os
 import time
 
-VERSION = "2.1.2"                                # as in pyproject.toml
+VERSION = "2.2.0"                                # as in pyproject.toml
 parts = dict(text_seconds=None, file=None)       # what the text encoder took since the last clip; where the last clip's timings went, None if keep_timings is off
 
 
@@ -11,7 +11,7 @@ def keep(r, file, **more):
     """Adds one line of JSON to the file. No prompt, no seed, no file names."""
     os.makedirs(os.path.dirname(file), exist_ok=True)
     short = lambda x: round(x, 3) if isinstance(x, float) else [short(y) for y in x] if isinstance(x, (list, tuple)) else x
-    line = {"version": 1, "nodes": VERSION, "time": time.strftime("%Y-%m-%d %H:%M:%S"), **more, **{k: short(v) for k, v in r.items() if k not in ("seed", "notes", "which")}}
+    line = {"version": 1, "nodes": VERSION, "time": time.strftime("%Y-%m-%d %H:%M:%S"), **more, **{k: short(v) for k, v in r.items() if k not in ("seed", "notes", "which", "plan")}}
     with open(file, "a", encoding="utf-8") as f:
         f.write(json.dumps(line) + "\n")
 
@@ -29,17 +29,19 @@ def text(r):
     auto = lambda chosen: "chosen automatically" if chosen else "set by you"
     ram = [f"{r['stay']:.1f} GB of experts", f"{r['ring']:.1f} GB for experts on their way", f"{r['side']:.1f} GB of tables"]
     if r["layers_in_ram"]:
-        ram.append(f"{r['away_gb']:.1f} GB for {r['layers_in_ram']} layers of the trunk")
-    lines += ["", f"Loading: {r['load_seconds']:.1f} s. Steps: {sum(row[2] for row in r['rows']):.1f} s.", "",
+        more = r.get("layers_from_ssd")
+        ram.append(f"{r['away_gb']:.1f} GB for {r['layers_in_ram']} layers of the trunk" + (f" and for bringing {more} more from the SSD in every step" if more else ""))
+    lines += ["", *([f"Plan: {r['plan']}"] if r.get("plan") else []), f"Loading: {r['load_seconds']:.1f} s. Steps: {sum(row[2] for row in r['rows']):.1f} s.", "",
               f"Bits per weight: {r['chosen']} ({ {None: 'from quality', 'file': 'fixed by the model file', 'rise': 'from the speed of the SSD'}.get(r['asked_bits'], 'set by you')}{'' if r['asked_bits'] == 'file' else '; settings: quality, bits'})",
               f"RAM: {r['ram_whole'][0]:.1f} GB, {'limit of this container' if r['ram_whole'][1] else 'all of this PC'}. For this clip: {', '.join(ram)} ({auto(r['auto_ram'])}; setting: ram_gb)",
-              f"Card: {r['layers'] - r['layers_in_ram']} of {r['layers']} trunk layers ({auto(r['auto_layers'])}; setting: trunk_layers) and {r['card_gb']:g} GB of experts "
+              f"Card: {r['layers'] - r['layers_in_ram'] - r.get('layers_from_ssd', 0)} of {r['layers']} trunk layers ({auto(r['auto_layers'])}; setting: trunk_layers) and {r['card_gb']:g} GB of experts "
               f"({auto(r['auto_card'])}; setting: card_gb)",
               f"Card memory: PyTorch took {r['card_taken_gb']:.1f} GB, at least {r['card_least_free_gb']:.2f} GB stayed free (goal: {r['keep_free_gb']:g} GB; setting: keep_free_gb). "
               f"Its pool was emptied {r['emptied']} times, {r['emptied_seconds']:.1f} s in all",
+              *([f"Pieces: {r['waiting_gb']:.1f} GB of the clip waited in RAM, and bringing it took {r['copy_seconds']:.1f} s of the last step" + (f". The card's memory ran out {r['repeated']} times, and each time only that part was computed again" if r["repeated"] else "")] if r.get("piece") else []),
               f"Kernels: for {r['kernels']} (chosen by the card; no setting, because each version runs only on its own cards)",
               f"Threads: {r['torch_threads'][0]} for PyTorch on the processor ({'limit of this container' if r['torch_threads'][1] else 'as PyTorch has it'})",
-              f"SSD: {r['disk']:.1f} GB/s ({'measured' if r['auto_disk'] else 'set by you'}; setting: ssd_gb_s), {r['threads']} reads at once (no setting)"
+              f"SSD: {r['disk']:.1f} GB/s ({'set by you' if not r['auto_disk'] else 'measured on ' + str(r['disk_day']) + ' and remembered' if r.get('disk_day') else 'measured now'}; setting: ssd_gb_s), {r['threads']} reads at once (no setting)"
               + ("" if r["direct"] else ". They go through the file cache, because this file system offers no direct reads"),
               *(["Reader: Python threads, because the ready-made library does not load here and gcc could not build it. It can be slower"] if r["reader"] == "python" else []),
               *([f"Reference pictures: {r['ref_pictures']}, shown to the text encoder at about 1 megapixel at most (no setting)"] if r.get("ref_pictures") else []),

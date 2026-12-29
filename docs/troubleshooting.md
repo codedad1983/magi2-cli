@@ -26,6 +26,10 @@ Not here? When one of our nodes fails, ComfyUI's window shows a block that begin
 
 The file is missing, or in another folder than the message names. Check the folder, then refresh the page. The commands are in the [README](../README.md#your-first-clip).
 
+### … was not found. Choose another file in 'Load VAE': the clip needs ….
+
+The workflow names a VAE that is not on your PC. Choose `wan2.2_vae.safetensors` in *Load VAE*.
+
 ### … is incomplete: … of … GB. Download it again.
 
 The download stopped early. Run the same command again.
@@ -76,13 +80,25 @@ Update the driver and restart the PC.
 
 Undo any overclocking, install the newest driver and restart ComfyUI. If it fails again, please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line.
 
+### By our calculation … GB of card memory … is missing. Trying anyway.
+
+Even in pieces, the clip may not fit. If it stops, make it smaller or shorter, or close other programs that use the card.
+
 ### By our calculation this needs … GB of the card, and … GB is free. Trying anyway.
 
 If the clip then stops, make it smaller or shorter, or close other programs that use the card. The end of the message says how many seconds should fit at this size.
 
 ### The card ran out of memory in step ….
 
-Make the clip smaller or shorter, or close other programs that use the card. If another program took memory during the clip, raise `keep_free_gb` in *Load Model*. If you set `trunk_layers` or `card_gb` yourself, set them back to -1.
+Make the clip smaller or shorter, or close other programs that use the card. If another program took memory during the clip, raise `keep_free_gb` in *Load Model*. If you set `trunk_layers` or `card_gb` yourself, set them back to -1. With *Attention*, set `method` to `full`: the clip can then go on in pieces.
+
+### The card's memory ran out in step …. The finished steps are kept, and this one is computed again with less on the card
+
+Nothing to do. The clip stays the same. If it happens often, another program uses the card: close it, or raise `keep_free_gb` in *Load Model*.
+
+### The card's memory ran out in step …. The clip goes on from there …
+
+Nothing to do. From this step on, the clip is computed [in pieces](your-pc.md#how-the-nodes-use-your-memory) or its data waits in RAM. It stays the same clip.
 
 ### The card is fuller than expected: trying again with a smaller share for the experts
 
@@ -102,6 +118,14 @@ The clip will be right, only slow. See [A slow SSD](your-pc.md#a-slow-ssd).
 
 The nodes took what the clip needs. Nothing to do.
 
+### Reading layer … of the trunk from … failed. The file may be incomplete, or the SSD has a problem.
+
+Compare the size of the file with the table in the [README](../README.md#your-first-clip). If it is smaller, download it again.
+
+### In the first step the SSD gave about … GB/s, not the … GB/s measured on ….
+
+Nothing to do. The next clip measures the speed again.
+
 ### This is Alisson's … file, with … bits for every expert: quality, bits and min_bits change nothing.
 
 Nothing to do. The line appears with [Alissonerdx's weights](weights.md).
@@ -112,13 +136,45 @@ Nothing to do. The line appears with [Alissonerdx's weights](weights.md).
 
 Use for example 896×512, 640×368 or 1280×720.
 
-### A picture in first_frame needs a VAE: connect 'Load VAE' with wan2.2_vae.safetensors.
+### A picture in first_frame or last_frame needs a VAE: connect 'Load VAE' with wan2.2_vae.safetensors.
 
 Connect *Load VAE* to `vae` of *Empty Latent*.
 
 ### … is … x …, but the clip is … x …. Both must have the same size.
 
 A picture that another pack encoded has another size than the clip. Encode it at the size of the clip.
+
+### The clip is too short for a first and a last frame. Make it longer.
+
+Raise `seconds` in *Empty Latent*.
+
+## Decoding
+
+### Decoding failed: … The clip is not lost. It was saved as ….
+
+Do what the first part of the message says. Then connect *MAGI-2 Home Load Latent* to *MAGI-2 Home Decode*, choose the file and press Run.
+
+### The card is too full for this decoding: again in … pieces
+
+Nothing to do. The pieces overlap; the picture differs a little from one decoded whole.
+
+### The card has too little free memory even for decoding in the smallest pieces.
+
+Close other programs that use the card and press Run again. Only the decoding is repeated.
+
+## Cheaper attention
+
+### In pieces a clip gets full attention, so 'MAGI-2 Home Attention' changes nothing in this one.
+
+The clip does not fit on the card at once. A smaller or shorter one may.
+
+### This version of comfy_kitchen has no Sol-Attn and Spark-Attn for this card. Update ComfyUI.
+
+If the message stays after the update, set `method` in *Attention* to `full`.
+
+### The attention '…' does not work here. No step was made. Set 'MAGI-2 Home Attention' to full, or bypass it. Reason: …
+
+Then please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with the reason.
 
 ## Prompts and samplers
 

@@ -610,7 +610,11 @@ extern "C" __global__ void down(const int8_t* __restrict__ Hid, const float* __r
       if (En) {                                                                // squared length of the call's weighted output
         const u32 quad = 0xfu << (t & ~3);
         en += __shfl_sync(quad, en, t ^ 1); en += __shfl_sync(quad, en, t ^ 2);
+#ifdef SHARES     // shares.cubin, for engine/parts.py: the 8 shares of a call one by one, because St rounds each of them
+        if (q == 0) En[((i64)f->r.row + row) * 8 + (u & 1) * 4 + wc] = en;
+#else
         if (q == 0) atomicAdd(En + f->r.row + row, en);
+#endif
       }
     }
   }
