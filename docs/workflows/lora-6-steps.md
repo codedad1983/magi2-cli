@@ -21,7 +21,7 @@ This LoRA by Alissonerdx (work in progress) lets MAGI-2 finish in 6 steps instea
 
 At 1280×720 use 6 steps, too, and leave out layers 0, 1, 38 and 39. In our test scene, both clips with 4 steps failed: a person appeared twice, a cake smeared. With the whole LoRA, a man's head disappeared for more than a second. 4 steps also failed in a crowd at 896×512.
 
-In this scene, a street market, all four 6-step clips with the LoRA's layers 0 and 1 failed, and all three without them were good. It is one scene, not a general rule.
+In this scene, a street market, all four 6-step clips with the LoRA's layers 0 and 1 failed. Of the four without them, three are right; in one, a man in the background is see-through. It is one scene, not a general rule.
 
 ## Time
 
