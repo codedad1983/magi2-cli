@@ -2,7 +2,7 @@
 
 [Sand AI’s MAGI-2](https://huggingface.co/sand-ai/MAGI-2) generates video and stereo audio together. These ComfyUI nodes stream the 482B model from an SSD to a single GPU.
 
-[Watch the renders](https://mesmer.tools/blog/magi-2) · [Workflows](#choose-a-workflow) · [GPU benchmarks](BENCHMARKS.md)
+[Watch the renders](https://mesmer.tools/blog/magi-2) · [Workflows](#choose-a-workflow) · [Multi-GPU](#multi-gpu-experimental) · [GPU benchmarks](BENCHMARKS.md)
 
 ## Get started
 
@@ -23,6 +23,22 @@ The last command checks free space. **Run it again without `--dry-run` to downlo
 1. Restart ComfyUI. Open **Workflow → Browse Workflow Templates** and pick **MAGI-2_NVFP4_480p_T2V**, or drag [the JSON file](examples/MAGI-2_NVFP4_480p_T2V.json) onto the canvas.
 2. Edit **Describe motion and sound**. Leave memory settings on automatic and queue the workflow.
 3. Find the MP4 in `ComfyUI/output/video/MAGI-2/`. The templates use 16 steps at 12.5 fps. A five-second request rounds up to 65 frames (5.2 seconds).
+
+## Multi-GPU (experimental)
+
+Multi-GPU parallel inference for **2, 4 or 8 NVIDIA GPUs** (optimized for **NVFP4** and **INT8 ConvRot** on Linux, with automatic RAM/VRAM planning, warnings and fallback) lives on the [`feat/multi-gpu-parallel`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/tree/feat/multi-gpu-parallel) branch. **You need to switch to that branch to use it** — it is not merged into `main` yet.
+
+```bash
+# Fresh install on the multi-GPU branch
+git clone -b feat/multi-gpu-parallel https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper custom_nodes/ComfyUI-MAGI2Wrapper
+
+# Or switch an existing install
+cd custom_nodes/ComfyUI-MAGI2Wrapper
+git fetch origin feat/multi-gpu-parallel
+git checkout feat/multi-gpu-parallel
+```
+
+Restart ComfyUI normally (no `torchrun` or manual environment variables required), connect **MAGI-2 Multi-GPU** to **MAGI-2 Load Model**, and queue your workflow. See the [multi-GPU branch README](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/blob/feat/multi-gpu-parallel/README.md) for GPU/quant recommendations, memory guidelines and templates.
 
 ## Choose a workflow
 
