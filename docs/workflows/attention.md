@@ -4,6 +4,13 @@ Full attention compares every token of the clip with every other. Mamad-Attn, Sp
 
 **File:** `magi2_home_attention.json`
 
+## Which method?
+
+- `spark` to be safe: we have judged it in more scenes.
+- `mamad` to try our own.
+
+For 5 seconds at 1280×720, both save about the same time.
+
 ## Does it help on my PC?
 
 Only when the card, not the SSD, sets the pace. Look at the [report](../reference/report.md): if `card waited for the SSD` is near 0, it can help.
@@ -34,11 +41,12 @@ Our own method, `mamad`: tokens are grouped, and each group picks the single tok
 
 **Experimental.** Tuned on two scenes. Other scenes may come out worse.
 
-We have judged one clip so far, 5 seconds at 640×368 in 6 steps on an RTX 5090: it looked like the one with full attention, except for a faint spot in the first two frames.
+We have judged two scenes, 5 seconds each. A knight at 1280×720, with Alissonerdx's LoRA, looked as good as with full attention, but it is one of the scenes we tuned on. A moose at 640×368, a new scene, passed too: with 16 steps without spots, with the LoRA in some clips with a faint pale spot in the first two frames.
 
-- **Size:** at 640×368, it is slower than full attention. Use it from 1280×720 on, or for long clips.
-- **RTX 50:** with our own kernels.
-- **RTX 30 and 40:** no gain yet. `mamad` runs in plain PyTorch there, much slower than full attention. We measured this on an RTX 5090 without our kernels, not yet on these cards. Faster kernels for them come next. Until then you can try `spark`, which we have not tested on these cards either.
+- **Size:** on an RTX 5090 that does not wait for the SSD, it is faster than full attention from 1056×608 at 5 seconds, or 896×512 at 10 seconds. 5 seconds at 1280×720 in 8 steps took 146 instead of 165 s: 14.7 instead of 17.2 s per step.
+- **For experts:** its time grows about as fast as the number of tokens, that of full attention much faster. On the same card, a layer takes 52 against 21 ms with full attention for 5 seconds at 640×368, and 163 against 244 ms at 1280×720. They are equal at about 35,000 tokens, with the kernels for RTX 30 at about 42,000.
+- **RTX 30, 40 and 50:** with our own kernels. We tested all three sets on an RTX 5090. We have no times from cards such as an RTX 3090 or RTX 4090 yet: please send us yours.
+- **Older cards:** in plain PyTorch, much slower than full attention.
 - Clips with references, clips computed in pieces, several clips at once and `cfg` above 1 get full attention. The report says so.
 
 [Send us your clips and times](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues), good or bad, above all if you see spots.

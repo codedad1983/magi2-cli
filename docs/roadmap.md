@@ -8,7 +8,7 @@ Nothing on this page works yet.
 
 ## Next
 
-- Mamad-Attn: faster on RTX 30 and 40, for more kinds of clips, tuned on more scenes
+- Mamad-Attn: for more kinds of clips, tuned on more scenes
 - Small faces in crowded scenes at 1280×720
 - Tests on Windows and on cards with less than 20 GB
 

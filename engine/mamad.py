@@ -22,18 +22,28 @@ PIECE = 32768                                                        # tokens at
 CLIP = 6.0                                                           # the largest key in INT8, in units of the keys' rms: all keys of a head share one scale
 CUTS = 8                                                             # rounds for each cut of the sorting
 LOG = math.log2(math.e) / 128 ** .5
-FILES = {name: f"mamad_{name}.cubin" for name in ("sort", "table", "pick", "near")}
+FILES = {card: {name: file.format(name) for name in ("sort", "table", "pick", "near")} for card, file in ((50, "mamad_{}.cubin"), (40, "mamad_{}.sm89.cubin"), (30, "mamad.sm86.cubin"))}
+FILES[30]["sort"] = FILES[40]["sort"] = "mamad_sort.sm86.cubin"                       # the same code
 SHARES = "mamad_shares.safetensors"
+TEST = [z for z in os.environ.get("MAMAD_TEST", "").split(":", 1) if z]             # only for tests: "40:/folder" runs the kernels for RTX 40 (or 30) on an RTX 50, from the PTX files in that folder
 P, I = ctypes.c_void_p, ctypes.c_int
 _modules, _shares, _turn = {}, {}, {}
 
 
+def card():
+    """Which set of kernels: RTX 50, 40 or 30. RTX 40 has no TMA: its threads copy the keys. RTX 30 has no 8-bit floats either: it takes the values in INT8."""
+    if TEST:
+        return int(TEST[0])
+    chip = tuple(torch.cuda.get_device_capability())
+    return 50 if chip[0] >= 10 else 40 if chip >= (8, 9) else 30
+
+
 def ready(device="cuda"):
     """Why it cannot run here, or None."""
-    chip = torch.cuda.get_device_capability(device)
-    if chip[0] != 12:
-        return f"Mamad-Attn needs an RTX 50 card so far, and this is {torch.cuda.get_device_name(device)}. Choose spark or sol."
-    lacking = [name for name in (*FILES.values(), SHARES) if not os.path.exists(os.path.join(HERE, name))]
+    chip = tuple(torch.cuda.get_device_capability(device))
+    if chip not in ((8, 6), (8, 9)) and chip[0] != 12:
+        return f"Mamad-Attn is made for RTX 30, 40 and 50 cards, and this is {torch.cuda.get_device_name(device)}. Choose spark or sol."
+    lacking = [name for name in (*dict.fromkeys(FILES[card()].values()), SHARES) if not os.path.exists(os.path.join(HERE, name))]
     return f"engine/ lacks {', '.join(lacking)}. Install this pack again." if lacking else None
 
 
@@ -63,9 +73,10 @@ def _struct(kind, **v):
 
 
 def _go(file, name, grid, threads, memory, *args):
+    file = FILES[card()][file]
     if file not in _modules:
-        with open(os.path.join(HERE, FILES[file]), "rb") as f:
-            _modules[file] = cu.Module(f.read())
+        with open(os.path.join(TEST[1], file.replace(".cubin", ".ptx")) if TEST else os.path.join(HERE, file), "rb") as f:
+            _modules[file] = cu.Module(f.read() + b"\0" * bool(TEST))
     m = _modules[file]
     m.smem(name, memory)
     vals = [a if isinstance(a, (ctypes.Structure, ctypes.Array)) else P(a.data_ptr()) if torch.is_tensor(a) else I(a) for a in args]
@@ -210,7 +221,9 @@ def _tables(packed, sinks, T, V, look):
     del y, z
     m, sv = T // 8 * 8, sv.view(8, 128)
     mu = (_swap(v.view(8, Tn, 128)[:, :m].reshape(8, -1, 8, 128).sum(1, dtype=torch.int32)).sum(1) * sv / m).contiguous()
-    vs = ((127 * sv + mu.abs()) / 4).contiguous()
+    vs = ((127 * sv + mu.abs()) / 4).contiguous()                    # values are 8-bit floats up to 4, with their mean taken off
+    if card() == 30:
+        mu, vs = torch.zeros_like(mu), sv.contiguous()               # INT8 as they are
     K, V8 = torch.empty((8, Tn, 128), dtype=torch.int8, device=d), torch.empty((8, Tn, 128), dtype=torch.uint8, device=d)
     Kb, Vb = torch.zeros((8, G, 128), dtype=torch.int8, device=d), torch.zeros((8, G, 128), dtype=torch.uint8, device=d)
     _go("table", "arrange", 8 * Tn // 128, 256, 8192, key, v, order, sv.contiguous(), mu, vs, K, V8, Kb, Vb, T, Tn, V, G)
@@ -314,7 +327,10 @@ def _choose(t, keys_map, qs, l, mk, groups, single, kv):
         l.keep[n].zero_()
     mk.keep["Count"].zero_()
     mk.keep["Order"].copy_(mk.keep["Work"].argsort(descending=True, stable=True))
-    _go("pick", "keysb1", min(170, 8 * mk.tiles), 288, 5 * 18432 + 80, t, l, mk, keys_map, b4, sb4, g4, single, kv, mb4)
+    if keys_map is None:
+        _go("pick", "keysb1", min(170, 8 * mk.tiles), 256, 3 * 18432 + 16 + 16 * mk.ng, t, l, mk, b4, sb4, g4, single, kv, mb4)
+    else:
+        _go("pick", "keysb1", min(170, 8 * mk.tiles), 288, 5 * 18432 + 80, t, l, mk, keys_map, b4, sb4, g4, single, kv, mb4)
     _go("pick", "pack4b", 8 * t.nb, 128, 0, l, mk)
 
 
@@ -325,8 +341,8 @@ def _sound_and_text(tab, order, gate, out, ranges=4):
     per, N = _up(_up(t.T, 64), ranges), 8 * groups * ranges * 8 * 32
     g = _struct(Long, M=torch.empty(N, device=d), L=torch.empty(N, device=d), O=torch.empty((N, 64), dtype=torch.int32, device=d), Count=torch.zeros(1, dtype=torch.int32, device=d),
                 groups=groups, ranges=ranges, per=per)
-    maps = [_map(t.keep[n], 8 * t.Tn, 64) for n in "KV"]
-    _go("pick", "long_", min(170, 8 * groups * ranges), 256, 4 * 16384 + 1024 + 32768, t, g, *maps, tab["q"], tab["sq"], order)
+    maps, tiles = ([_map(t.keep[n], 8 * t.Tn, 64) for n in "KV"], 4) if card() == 50 else ([], 3)
+    _go("pick", "long_", min(170, 8 * groups * ranges), 256, tiles * 16384 + 1024 + 32768, t, g, *maps, tab["q"], tab["sq"], order)
     _go("pick", "long_end", 64 * groups * 32 // 8, 256, 0, t, g, order, gate, tab["vs"], tab["mu"], out)
 
 
@@ -344,7 +360,7 @@ def run(packed, sinks, T, V, gate, read, chosen, kept, level):
         most = lambda x: float(x.view(8, 8).mean(1).max())
         kept.room, kept.level = [min(1.05, 2.2 * most(chosen) + .002) * V, min(1., 1.6 * most(read) + .02) * t.G], level
     out, share, todo, again = torch.empty((T, 8192), dtype=torch.bfloat16, device=d), torch.zeros(8, 8, device=d), list(range(8)), 0
-    keys_map = _map(t.keep["K"], 8 * t.Tn, 32)
+    keys_map = _map(t.keep["K"], 8 * t.Tn, 32) if card() == 50 else None
     while todo:
         l = _lists(t, d, *kept.room)
         mk, seen = _marks(t, d, qs[4], l), []

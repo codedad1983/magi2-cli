@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.1
+
+**Better**
+
+- Mamad-Attn has kernels for RTX 30 and 40. We tested them on an RTX 5090, not yet on these cards
+- The report names the version of Mamad-Attn, and says when full attention is faster at this size
+
 ## 2.3.0
 
 **New**

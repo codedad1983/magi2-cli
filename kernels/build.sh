@@ -20,6 +20,12 @@ for n in pick near table; do "$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fas
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math qtip.cu -o ../engine/qtip.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 -use_fast_math qtip.cu -o ../engine/qtip.sm86.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 -use_fast_math -DCP16 -DSHARES experts7.cu -o ../engine/shares.sm86.cubin
+# Mamad-Attn, RTX 40 and 30
+"$NVCC" -cubin -O3 -std=c++20 -arch=sm_89 -use_fast_math mamad_table.cu -o ../engine/mamad_table.sm89.cubin
+"$NVCC" -cubin -O3 -std=c++20 -arch=sm_89 -use_fast_math mamad_near.cu -o ../engine/mamad_near.sm89.cubin
+"$NVCC" -cubin -O3 -std=c++20 -arch=sm_89 -use_fast_math mamad_pick89.cu -o ../engine/mamad_pick.sm89.cubin
+"$NVCC" -cubin -O3 -std=c++20 -arch=sm_86 -use_fast_math mamad_sort.cu -o ../engine/mamad_sort.sm86.cubin
+"$NVCC" -cubin -O3 -std=c++20 -arch=sm_86 -use_fast_math mamad_older.cu -o ../engine/mamad.sm86.cubin
 python3 build_experts.py "$NVCC"
 python3 build_triton.py "" 120
 python3 build_triton.py "" 86

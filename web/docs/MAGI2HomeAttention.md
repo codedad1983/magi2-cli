@@ -2,7 +2,7 @@ Cheaper attention, between *Load Model* or *Load LoRA* and the sampler. Experime
 
 It is faster only when the card, not the SSD, sets the pace: long or large clips, or experts in RAM. *Time Estimate* counts sol and spark, not mamad yet. Tested on an RTX 5090 only. Sound and text always use full attention.
 
-**mamad** is Mamad-Attn, our own: it compares about 1 in 5 pairs exactly, chosen token by token; the rest counts through averages. Tested on one clip only: if you see specks or dark spots, use full. Use it for 1280×720 and larger, or long clips; at 640×368 it is slower than full attention. It runs on every card these nodes support: RTX 50 with our own kernels, others with plain PyTorch, for now much slower than full attention. We measured that on an RTX 5090 without our kernels, not yet on other cards. Clips with references, several clips at once and `cfg` above 1 get full attention.
+**mamad** is Mamad-Attn, our own: it compares about 1 in 5 pairs exactly, chosen token by token; the rest counts through averages. Judged in two scenes so far, one of them a scene it was tuned on: if you see specks or dark spots, use full. On an RTX 5090, it is faster than full attention from 1056×608 at 5 seconds, or 896×512 at 10 seconds, if the card does not wait for the SSD. RTX 30, 40 and 50 use our own kernels. We tested all three sets on an RTX 5090, and have no times from an RTX 30 or 40 yet. Older cards use plain PyTorch, much slower than full attention. Clips with references, several clips at once and `cfg` above 1 get full attention.
 
 **sol** and **spark** need a current ComfyUI. With them, a clip doesn't change to pieces when the card gets full: after the `retries` of *Load Model*, it stops with an error.
 

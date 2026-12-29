@@ -20,6 +20,8 @@ from .layout import LAYERS, SHIFT, first_step
 log = logging.getLogger(__name__)
 BLOCK, ROWS = 64, 32768
 METHODS = ("full", "mamad", "sol", "spark", "spark adaptive")
+MAMAD = "Mamad-Attn 0.3"                                             # its version, for the report and the log
+SLOWER_BELOW = {50: 35000, 40: 35000, 30: 42000}                     # tokens. Full attention is faster below: measured on an RTX 5090, also with the kernels for RTX 40 and 30
 KERNELS = tuple(f"_qk|bfloat16.float32.float32.bfloat16|1024.8.128.0.96|4.3|{start}" for start in ("even", "any"))      # in triton.zip only for this file; the three methods need the same
 _rehearsed = set()
 
@@ -103,12 +105,17 @@ def rehearse(choice, device):
 
 def _start(choice, steps):
     """The first step with cheaper attention, and the line about it for the report."""
-    first, last, name = choice.first or first_step(choice.method, steps), min(choice.last, steps), "Mamad-Attn" if choice.method == "mamad" else choice.method
+    first, last, name = choice.first or first_step(choice.method, steps), min(choice.last, steps), MAMAD if choice.method == "mamad" else choice.method
     if first > steps:
         return first, f"Attention: full in the whole clip. {name} was to start in step {first}, and the clip has {steps}. Lower first_step."
     if first > last:
         return first, f"Attention: full in the whole clip, because last_step {choice.last} comes before step {first}."
     return first, f"Attention: {name} from step {first} to {last}{'' if choice.first else ', first step chosen by the node'} (setting: first_step)."
+
+
+def _card():
+    from . import mamad
+    return mamad.card()
 
 
 def _without_kernels(device):
@@ -127,15 +134,17 @@ def give(clip, choice, levels, together=1):
     if choice is not None and choice.method != "full":
         given = any(rows is not None for rows in getattr(clip, "refs", ()))
         if choice.method == "mamad" and (given or together > 1):
-            clip.attention_note = f"Attention: full. Mamad-Attn does not work yet with {'references' if given else 'several clips at once, or with cfg above 1'}."
+            clip.attention_note = f"Attention: full. {MAMAD} does not work yet with {'references' if given else 'several clips at once, or with cfg above 1'}."
             return clip
         if choice.method != "mamad":
             rehearse(choice, clip.rope.device)
         clip.sparse = Sparse(choice, levels, SHIFT, clip.rope, sum(clip.sizes[1:]))
-        if choice.method == "mamad" and _without_kernels(clip.rope.device):
+        why = _without_kernels(clip.rope.device) if choice.method == "mamad" else None
+        if why:
+            log.info("%s: %s", MAMAD, why)
             clip.sparse.plain = True
-            clip.sparse.note += " Mamad-Attn runs in plain PyTorch on this card, slower than full attention. Faster kernels for RTX 30 and 40 are being made."
-        elif choice.method == "mamad" and sum(clip.sizes) < 20000 and clip.sparse.first <= min(choice.last, len(levels) - 1):
+            clip.sparse.note += " Mamad-Attn runs in plain PyTorch on this card, slower than full attention."
+        elif choice.method == "mamad" and sum(clip.sizes) < SLOWER_BELOW[_card()] and clip.sparse.first <= min(choice.last, len(levels) - 1):
             clip.sparse.note += " At this size full attention is faster."
         clip.attention_note = clip.sparse.note
         if any(rows is not None for rows in getattr(clip, "refs", ())):
@@ -170,7 +179,7 @@ class Sparse:
         return x
 
     def mamad(self, layer, x, clip, full):
-        """Mamad-Attn: our kernels, or plain PyTorch where they cannot run. Full attention for a layer that finds no room, and for the rest of the clip after an error: x is still the input then."""
+        """Mamad-Attn: our kernels for RTX 30, 40 and 50, or plain PyTorch where they cannot run. Full attention for a layer that finds no room, and for the rest of the clip after an error: x is still the input then."""
         if self.broken:
             self.failed += 1
             return full(layer, x, clip)
@@ -186,7 +195,7 @@ class Sparse:
         except Exception as e:
             traceback.clear_frames(e.__traceback__)
             self.broken, self.failed = True, self.failed + 1
-            log.warning("Mamad-Attn failed in step %d, layer %d. The rest of the clip gets full attention. Please report this: %s: %s", self.step, layer.i, type(e).__name__, e)
+            log.warning("%s failed in step %d, layer %d. The rest of the clip gets full attention. Please report this: %s: %s", MAMAD, self.step, layer.i, type(e).__name__, e)
             self.kept.clear()
         self.kept.pop(layer.i, None)
         torch.cuda.empty_cache()
@@ -205,7 +214,7 @@ class Sparse:
             return
         if c.method == "mamad":
             share = torch.stack([torch.as_tensor(s, dtype=torch.float32).cpu().reshape(()) for s in self.shares]) if self.shares else None
-            log.info("Attention, step %d: %s%s. All pairs in layers %s", self.step, "Mamad-Attn computed no layer, all pairs in all layers" if share is None else f"Mamad-Attn, {100 * share.mean():.1f}% of the pairs exact in {len(share)} layers ({100 * share.min():.1f} to {100 * share.max():.1f}% per layer)",
+            log.info("Attention, step %d: %s%s. All pairs in layers %s", self.step, f"{MAMAD} computed no layer, all pairs in all layers" if share is None else f"{MAMAD}, {100 * share.mean():.1f}% of the pairs exact in {len(share)} layers ({100 * share.min():.1f} to {100 * share.max():.1f}% per layer)",
                      (f", all pairs in {self.full} more because the card had no room" if self.full else "") + (f", all pairs in {self.failed} more after an error" if self.failed else "") + (", plain PyTorch" if self.plain else ""), ", ".join(map(str, c.full_layers)) or "none")
             return
         rule = f"{100 * c.keep:g}% of the blocks" if c.method == "spark" else f"tau {self.tau():.2f}"

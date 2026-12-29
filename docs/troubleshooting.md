@@ -168,7 +168,7 @@ Close other programs that use the card and press Run again. Only the decoding is
 
 The clip does not fit on the card at once. A smaller or shorter one may.
 
-### Attention: full. Mamad-Attn does not work yet with ….
+### Attention: full. Mamad-Attn 0.3 does not work yet with ….
 
 Nothing to do. Mamad-Attn works with one clip at a time, without references and with `cfg` 1.
 
@@ -176,9 +176,9 @@ Nothing to do. Mamad-Attn works with one clip at a time, without references and 
 
 Set `first_step` in *Attention* to 0: the node then chooses the step.
 
-### Mamad-Attn failed in step …, layer …. … Please report this: …
+### Mamad-Attn 0.3 failed in step …, layer …. The rest of the clip gets full attention. Please report this: …
 
-The clip goes on with full attention. Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line.
+Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line.
 
 ### This version of comfy_kitchen has no Sol-Attn and Spark-Attn for this card. Update ComfyUI.
 
