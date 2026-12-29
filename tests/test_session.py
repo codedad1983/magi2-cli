@@ -150,7 +150,7 @@ assert a.report["piece"] == 0 and "at once" in a.report["plan"]
 run(a, options=dict(piece=8192, waiting=16384)); clean()
 assert a.report["piece"] == 8192 and used_parts[-1] == (8192, 16384), a.report
 choice = types.SimpleNamespace(method="spark")
-session.give, give = lambda clip, choice, levels, together=1: given.append(choice) or clip, session.give
+session.give, give = lambda clip, choice, *more: given.append(choice) or clip, session.give
 given = []
 run(a, options=dict(attention=choice)); clean()
 assert a.report["piece"] == 0 and given[-1] is choice

@@ -1,11 +1,11 @@
-"""Mamad-Attn 0.3 (experimental): attention that computes only the important pairs of video tokens exactly.
+"""Mamad-Attn 0.3.1 (experimental): attention that computes only the important pairs of video tokens exactly.
 
 Queries are sorted into blocks of 128 like ones, in four parts of 32. Keys are sorted into groups of 32 like ones. A block looks at the mean key of every group,
 reads the groups that matter, and each part takes the single keys that matter to it. Every other key still counts, through the mean of its group.
-Sound and text are exact: as keys for every token, and as queries for all keys. How many groups and keys a head gets was learned beforehand
+Sound, text and all references are exact: as keys for every token, and as queries for all keys. How many groups and keys a head gets was learned beforehand
 (mamad_shares.safetensors: for each noise level, layer and head). This changes the clip a little.
 
-Made for RTX 50 cards. attention() writes into x only at the end, so that after an error x is still the input."""
+With its own kernels for RTX 50, 40 and 30 cards; older ones use mamad_any.py. attention() writes into x only at the end, so that after an error x is still the input."""
 import ctypes
 import math
 import os
@@ -15,11 +15,13 @@ import torch
 
 from . import cu, kernels as k
 from .files import SafeFile
+from .mamad_check import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LEAST = 2048                                                         # fewer video tokens: full attention
 PIECE = 32768                                                        # tokens at a time while queries are made with a LoRA
 CLIP = 6.0                                                           # the largest key in INT8, in units of the keys' rms: all keys of a head share one scale
+TAIL = 2048                                                          # exact queries (sound, text, references) at a time: 0.14 GB
 CUTS = 8                                                             # rounds for each cut of the sorting
 LOG = math.log2(math.e) / 128 ** .5
 FILES = {card: {name: file.format(name) for name in ("sort", "table", "pick", "near")} for card, file in ((50, "mamad_{}.cubin"), (40, "mamad_{}.sm89.cubin"), (30, "mamad.sm86.cubin"))}
@@ -27,7 +29,7 @@ FILES[30]["sort"] = FILES[40]["sort"] = "mamad_sort.sm86.cubin"                 
 SHARES = "mamad_shares.safetensors"
 TEST = [z for z in os.environ.get("MAMAD_TEST", "").split(":", 1) if z]             # only for tests: "40:/folder" runs the kernels for RTX 40 (or 30) on an RTX 50, from the PTX files in that folder
 P, I = ctypes.c_void_p, ctypes.c_int
-_modules, _shares, _turn = {}, {}, {}
+_modules, _shares, _turn, _pieces, _plans = {}, {}, {}, {}, {}
 
 
 def card():
@@ -47,8 +49,8 @@ def ready(device="cuda"):
     return f"engine/ lacks {', '.join(lacking)}. Install this pack again." if lacking else None
 
 
-def extra_gb(tokens):
-    """Card memory beyond full attention, in GB."""
+def extra_gb(tokens, tail=0):
+    """Card memory beyond full attention, in GB. tail: how many of these tokens are exact: sound, text and references."""
     return .1 + 2.3e-5 * tokens                                      # measured: 0.14 at 15,900 tokens, 1.37 at 61,700, where two thirds of the keys were taken
 
 
@@ -95,8 +97,10 @@ def _spread(n, m, device):
 
 def _swap(x):
     """Rows [.., m * 128, 128]: the 16-byte pieces of row j in the order c ^ (j & 7), or back."""
-    at = (torch.arange(8, device=x.device)[None] ^ torch.arange(8, device=x.device)[:, None])[:, :, None] * 16 + torch.arange(16, device=x.device)
-    return x.gather(-1, at.view(8, 128).repeat(x.shape[-2] // 8, 1).expand(x.shape))
+    d = x.device
+    if d not in _pieces:
+        _pieces[d] = ((torch.arange(8, device=d)[None] ^ torch.arange(8, device=d)[:, None])[:, :, None] * 16 + torch.arange(16, device=d)).view(8, 128)
+    return x.gather(-1, _pieces[d].repeat(x.shape[-2] // 8, 1).expand(x.shape))
 
 
 # ---- the inputs in 8 bits
@@ -147,7 +151,7 @@ def value_matrix(w, sw):
 
 
 def value_sizes(v, size, V, n):
-    """log2 of the length of value x output matrix [64, n * 128]. Sound and text count as endless, so that they are always read."""
+    """log2 of the length of value x output matrix [64, n * 128]. The exact tokens count as endless, so that they are always read."""
     T, s = v.shape[1], torch.full((64, n * 128), -1e30, device=v.device)
     s[:, V:T] = 1e30
     for a in range(0, V, PIECE):
@@ -183,13 +187,26 @@ def _key_directions(key, q, sq, V):
     return root @ torch.linalg.eigh(z.transpose(1, 2) @ z / z.shape[1])[1].flip(2)[:, :, :16]
 
 
+def _halves(V, device):
+    """How _cut() cuts V rows: for each round the borders and the middles, then the last borders. Made once for each size."""
+    if (V, device) not in _plans:
+        up, cut, rounds = lambda x: torch.tensor(x, dtype=torch.int32, device=device), [0, V], []
+        while max(b - a for a, b in zip(cut, cut[1:])) > 1024:
+            mid = [a + (b - a + 128) // 256 * 128 for a, b in zip(cut, cut[1:])]
+            rounds.append((len(mid), up(cut), up(mid)))
+            cut = sorted({*cut, *mid})
+        if len(_plans) > 7:
+            _plans.clear()
+        _plans[V, device] = rounds, len(cut) - 1, up(cut)
+    return _plans[V, device]
+
+
 def _cut(y, V):
     """y [H, V, 16] in 16 bits, lengths up to 1 -> places [H, V] in which neighbours are alike. Every part is cut along its own main direction, down to 1,024 rows, then by a tree."""
     d, H, go, i32 = y.device, len(y), lambda *a: _go("sort", *a), torch.int32
-    order, cut, chunks = torch.arange(V, dtype=i32, device=d).expand(H, -1).contiguous(), [0, V], V // 128
-    while max(b - a for a, b in zip(cut, cut[1:])) > 1024:
-        parts, mid = len(cut) - 1, [a + (b - a + 128) // 256 * 128 for a, b in zip(cut, cut[1:])]
-        c, m = torch.tensor(cut, dtype=i32, device=d), torch.tensor(mid, dtype=i32, device=d)
+    order, chunks = torch.arange(V, dtype=i32, device=d).expand(H, -1).contiguous(), V // 128
+    rounds, last, c_last = _halves(V, d)
+    for parts, c, m in rounds:
         way = torch.empty((H, parts, 17), device=d)
         go("dirs", H * parts, 256, 83968, y, order, c, way, V, parts, CUTS)
         pos, hist, lim = torch.empty((H, V), dtype=torch.uint16, device=d), torch.zeros((H, parts, 1024), dtype=i32, device=d), torch.empty((H, parts, 2), dtype=i32, device=d)
@@ -200,9 +217,8 @@ def _cut(y, V):
         total = torch.zeros((H, chunks + 1, 2), dtype=i32, device=d)
         total[:, 1:] = count.cumsum(1, dtype=i32)
         go("move", _up(H * chunks, 8), 256, 0, pos, order, c, m, lim, total, new, V, parts, H)
-        order, cut = new, sorted({*cut, *mid})
-    c = torch.tensor(cut, dtype=i32, device=d).expand(H, -1).contiguous()
-    go("tree2", H * (len(cut) - 1), 256, 42240, y, c, order, V, len(cut) - 1, CUTS)
+        order = new
+    go("tree2", H * last, 256, 42240, y, c_last.expand(H, -1).contiguous(), order, V, last, CUTS)
     return order
 
 
@@ -278,19 +294,19 @@ def _ranks(t, nb, means, blocks, keys):
 
 def _border(x, n):
     """The threshold that keeps the n largest of x."""
-    return 1e9 if n <= 0 else -1e9 if n >= len(x) else float(x.sort(descending=True).values[n])
+    return 1e9 if n <= 0 else -1e9 if n >= len(x) else x.sort(descending=True).values[n]
 
 
 def _thresholds(tab, qs, read, chosen, blocks=48, keys=65536):
     """For each head: from which weight on a block reads a group, and a part takes a key, so that they get the shares `read` and `chosen`."""
     t, d = tab["t"], tab["q"].device
     _, b, sb, g, _, b4, sb4, g4, _ = qs
-    groups, single, read, chosen = torch.empty(64), torch.empty(64), read.tolist(), chosen.tolist()
+    groups, single, read, chosen = torch.empty(64, device=d), torch.empty(64, device=d), read.tolist(), chosen.tolist()
     for h, rg, _, _ in _ranks(t, t.nb, (b, sb, g), blocks, 1024):
         groups[h] = _border(rg, int(read[h] * len(rg)))
     for h, rg, rk, own in _ranks(t, 4 * t.nb, (b4, sb4, g4), blocks, keys):
-        single[h] = _border(rk[own > _border(rg, int(read[h] * len(rg)))], int(chosen[h] * len(rk))) if chosen[h] < 1 else -1e9
-    return groups.to(d), single.to(d)
+        single[h] = _border(rk.masked_fill(own <= _border(rg, int(read[h] * len(rg))), -1e9), int(chosen[h] * len(rk))) if chosen[h] < 1 else -1e9
+    return groups, single
 
 
 def _lists(t, d, keys, groups):
@@ -334,20 +350,21 @@ def _choose(t, keys_map, qs, l, mk, groups, single, kv):
     _go("pick", "pack4b", 8 * t.nb, 128, 0, l, mk)
 
 
-def _sound_and_text(tab, order, gate, out, ranges=4):
-    """The rows of the sound and text queries, against all keys."""
+def _exact(tab, order, gate, out, ranges=4):
+    """The rows of the exact queries, against all keys: sound, text, references and the last few tokens of the video. In parts, because references can be many."""
     t, d = tab["t"], gate.device
-    groups = (t.n - t.nb) * 4
-    per, N = _up(_up(t.T, 64), ranges), 8 * groups * ranges * 8 * 32
-    g = _struct(Long, M=torch.empty(N, device=d), L=torch.empty(N, device=d), O=torch.empty((N, 64), dtype=torch.int32, device=d), Count=torch.zeros(1, dtype=torch.int32, device=d),
-                groups=groups, ranges=ranges, per=per)
     maps, tiles = ([_map(t.keep[n], 8 * t.Tn, 64) for n in "KV"], 4) if card() == 50 else ([], 3)
-    _go("pick", "long_", min(170, 8 * groups * ranges), 256, tiles * 16384 + 1024 + 32768, t, g, *maps, tab["q"], tab["sq"], order)
-    _go("pick", "long_end", 64 * groups * 32 // 8, 256, 0, t, g, order, gate, tab["vs"], tab["mu"], out)
+    for first in range(t.nb, t.n, TAIL // 128):
+        groups = min(TAIL // 128, t.n - first) * 4
+        N, part = 8 * groups * ranges * 8 * 32, _struct(Tables, **{**t.keep, "nb": first})                 # the two kernels begin at block nb
+        g = _struct(Long, M=torch.empty(N, device=d), L=torch.empty(N, device=d), O=torch.empty((N, 64), dtype=torch.int32, device=d), Count=torch.zeros(1, dtype=torch.int32, device=d),
+                    groups=groups, ranges=ranges, per=_up(_up(t.T, 64), ranges))
+        _go("pick", "long_", min(170, 8 * groups * ranges), 256, tiles * 16384 + 1024 + 32768, part, g, *maps, tab["q"], tab["sq"], order)
+        _go("pick", "long_end", 64 * groups * 32 // 8, 256, 0, part, g, order, gate, tab["vs"], tab["mu"], out)
 
 
 def run(packed, sinks, T, V, gate, read, chosen, kept, level):
-    """packed: queries INT8 [64, n * 128, 128] and scales, keys and scale, values and scales, value sizes. V: video tokens, a multiple of 128. kept: a namespace for this layer and clip.
+    """packed: queries INT8 [64, n * 128, 128] and scales, keys and scale, values and scales, value sizes. V: tokens of the clip's own video, a multiple of 128; all behind them are exact. kept: a namespace for this layer and clip.
     -> [T, 8192] BF16 and, for each head, the share of the video keys that a block took."""
     d, packed = gate.device, list(packed)
     fresh = getattr(kept, "level", None) != level                    # once per noise level: some samplers run the model twice there
@@ -366,7 +383,7 @@ def run(packed, sinks, T, V, gate, read, chosen, kept, level):
         mk, seen = _marks(t, d, qs[4], l), []
         for kv in todo:
             _choose(t, keys_map, qs, l, mk, *kept.thr, kv)
-            _go("near", "near4", 8 * t.nb, 128, 3 * 16384 + 1536, t, l, tab["q"], tab["sq"], qs[0], gate, tab["vs"], tab["mu"], out, kv)
+            _go("near", "near4", 8 * t.nb, 128, 3 * 16384 + 1024, t, l, tab["q"], tab["sq"], qs[0], gate, tab["vs"], tab["mu"], out, kv)
             share[kv] = l.keep["KCount"].float().mean(1) / V
             seen.append(l.keep["Next"].clone())
         seen = torch.stack(seen).tolist()
@@ -378,7 +395,7 @@ def run(packed, sinks, T, V, gate, read, chosen, kept, level):
             need, N = [max(z[j] for z in seen) for j in (0, 1)], 8 * t.nb
             kept.room = [max(1.3 * kept.room[j], 1.3 * need[j] / N * n) if need[j] > there else kept.room[j] for j, (n, there) in enumerate(((512, l.room), (128, l.groom)))]
         del l, mk
-    _sound_and_text(tab, qs[0], gate, out)
+    _exact(tab, qs[0], gate, out)
     return out, share.view(64)
 
 
@@ -395,15 +412,15 @@ def shares(level, layer):
     return _shares["read"][i, j], _shares["chosen"][i, j]
 
 
-def fits(layer, sizes):
-    """Whether this layer and clip can use it: one matrix for video, sound and text (layers 2 to 37), and some sound or text."""
-    return layer.qkv.mods == 1 and layer.proj.mods == 1 and len(layer.q_norm) == 1 and sizes[0] >= LEAST and sum(sizes[1:]) > 0
+def fits(layer, clip):
+    """Whether it can work here at all: one matrix for video, sound and text (layers 2 to 37), and enough video to sort."""
+    return layer.qkv.mods == layer.proj.mods == len(layer.gate) == len(layer.q_norm) == 1 and clip.V >= LEAST
 
 
 def branch(layer, x, clip, gate, run):
     """x [T, 6144] -> the result of the attention [T, 8192] before the output matrix. Leaves x alone."""
     s, sizes, T, d = clip.sparse, clip.sizes, len(x), x.device
-    V, n = sizes[0] // 128 * 128, _up(T, 128)
+    V, n = clip.V // 128 * 128, _up(T, 128)                          # reference pictures and videos stand behind the clip's own video: exact, like sound and text
     lora = (getattr(layer, "lora", None) or {}).get("attention.linear_qkv")
     more = lora.down(x, sizes, layer.norm) if lora else None
     xq, sx = k.quant_in(x, layer.norm, sizes)
@@ -447,9 +464,14 @@ def output(layer, out, x, sizes):
 
 def attention(layer, x, clip, run=run):
     """The same as model.attention, with the pairs chosen. x [T, 6144] -> [T, 6144], in place. run: another way to compute it (mamad_any.py)."""
+    if not fits(layer, clip):
+        from .model import attention as full
+        return full(layer, x, clip)
     gate = torch.empty((len(x), 64), device=x.device)
     start = 0
     for kind, n in enumerate(clip.sizes if len(layer.gate) > 1 else [len(x)]):
         k.gates(x[start:start + n], layer.gate[kind], gate[start:start + n])
         start += n
-    return output(layer, branch(layer, x, clip, gate, run), x, clip.sizes)
+    out = branch(layer, x, clip, gate, run)
+    check(layer, x, clip, gate, out)                                 # x is still the input: a wrong result can be thrown away
+    return output(layer, out, x, clip.sizes)

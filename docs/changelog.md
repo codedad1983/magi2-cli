@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.3.2
+
+**New**
+
+- Mamad-Attn works with references and several clips at once. With `cfg` above 1, it runs, but we have not tested it
+- *Attention* sets itself: pick `method`, and the rest is automatic. Numbers you type win, and the report shows what was used
+- The nodes run what you choose. If something runs differently, a line with CHANGED at the top of the report says what and why
+
+**Changed**
+
+- `first_step` 0 starts Mamad-Attn at step 7 of 16, no longer at step 1, so the clip stays close to the one with full attention. Clips come out differently than in 2.3.1; set `first_step` to 1 for the old start
+- `tau` 0 in *Attention* now means automatic. Workflows saved with 0: 0.01 gives nearly the same. All other saved numbers stay
+
+**Better**
+
+- Every clip with Mamad-Attn checks the first result on your card against full attention. If it is wrong, the clip gets full attention. The report says so
+- A weights file with empty parts, left by a download that broke off, is found before step 1
+- Mamad-Attn 0.3.1: faster, same clips with the same `first_step`
+- *Time Estimate* counts Mamad-Attn
+- `at_once` in *Run Together*: the number you type is tried, even if our calculation finds no room for it. If the card's memory runs out, fewer clips are computed at once
+- `image_scale` and `video_scale` above 1 now enlarge references. We have not tested this yet
+- Sounds with more than two channels are mixed down to stereo, no longer refused
+
+**Fixed**
+
+- Clips with cheaper attention no longer change the card speed that *Time Estimate* learns
+- `first_step` and `last_step` count steps, also with `cfg` above 1 and with samplers that run the model several times per step
+- Mamad-Attn computed layers 0, 1, 38 and 39 wrongly if you took them out of `full_layers`. They always keep full attention now
+
 ## 2.3.1
 
 **Better**

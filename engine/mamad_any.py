@@ -1,7 +1,7 @@
 """Mamad-Attn for every NVIDIA card, in plain PyTorch: no kernels of our own. The rule of mamad.py in a simpler form.
 
 Per head, queries alike are sorted into blocks and keys alike into small groups. A block meets the groups that matter most to it key by key, and every other group as one mean key that
-counts as often as it has keys. Sound, text and the learned sink are exact as keys, and as queries they meet every key. A number per key (how often it counts) is a 129th feature:
+counts as often as it has keys. Sound, text, references and the learned sink are exact as keys, and as queries they meet every key. A number per key (how often it counts) is a 129th feature:
 attention then needs no mask, and PyTorch can take its fastest kernel."""
 import math
 
@@ -56,7 +56,7 @@ def _attend(q, k, v):
 
 
 def run(packed, sinks, T, V, gate, read, chosen, kept=None, level=None):
-    """As run() of mamad.py. packed: q, sq, key, sk, v, sv, size. V: video tokens, a multiple of 128; the tokens from V to T are always exact.
+    """As run() of mamad.py. packed: q, sq, key, sk, v, sv, size. V: tokens of the clip's own video, a multiple of 128; the tokens from V to T are always exact.
     -> [T, 8192] BF16 times the gates, and the share of the video's keys that each head met one by one [64]"""
     q, sq, key, sk, v, sv, size = packed
     d, kind, share = gate.device, torch.bfloat16, torch.ones(64)
@@ -121,7 +121,7 @@ def run(packed, sinks, T, V, gate, read, chosen, kept=None, level=None):
     return out.view(T, 8192), share
 
 
-def extra_gb(tokens):
+def extra_gb(tokens, tail=0):
     """Memory beyond full attention, for the plan."""
     return .6 + 1.6 * tokens / 61700
 

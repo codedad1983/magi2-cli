@@ -4,7 +4,7 @@ Search this page for the message on your screen. "…" stands for the part that 
 
 A message with **"Trying anyway"** stops nothing. It says what we did not test or what our calculation doubts. The clip is made if your PC can make it.
 
-These stop a clip before it starts: no NVIDIA card; a missing, damaged or wrong file; a size that is not a multiple of 16; inputs that do not belong together; `bits` outside 1 to 4.
+These stop a clip before it starts: no NVIDIA card; a missing, damaged or wrong file; a size that is not a multiple of 16, except in *Empty Latent*, which rounds it down; inputs that do not belong together; `bits` outside 1 to 4.
 
 **No message, but something is wrong?**
 
@@ -41,6 +41,10 @@ The file is damaged, or it is a web page saved under this name. Delete it and do
 ### Choose … in '…' first.
 
 A *Load Video*, *Load Image* or *Load Audio* node has no file. Choose yours in the node that the message names.
+
+### … has empty parts: … of … samples hold only zeros, the first at … of … GB (…). The download probably broke off. Download the file again.
+
+Delete the file, then run the same command again.
 
 ### … was written again by another program: its experts no longer start at a multiple of 4096 bytes. Download the original file.
 
@@ -162,21 +166,45 @@ Nothing to do. The pieces overlap; the picture differs a little from one decoded
 
 Close other programs that use the card and press Run again. Only the decoding is repeated.
 
+### CHANGED: at_once: … instead of …, because the card's memory ran out.
+
+The first try cost time. Next time, set `at_once` to 0 or to a smaller number.
+
+### CHANGED: The clip is … x …, not … x …: width and height must be multiples of 16.
+
+Type multiples of 16, such as 896 and 512.
+
 ## Cheaper attention
 
-### In pieces a clip gets full attention, so 'MAGI-2 Home Attention' changes nothing in this one.
+### CHANGED: Attention: full instead of …, because this clip is computed in pieces, and pieces can only use full attention.
 
 The clip does not fit on the card at once. A smaller or shorter one may.
 
-### Attention: full. Mamad-Attn 0.3 does not work yet with ….
-
-Nothing to do. Mamad-Attn works with one clip at a time, without references and with `cfg` 1.
-
-### Attention: full in the whole clip. … was to start in step …, and the clip has …. Lower first_step.
+### CHANGED: Attention: full in the whole clip. … was to start in step …, and the clip has …. Lower first_step.
 
 Set `first_step` in *Attention* to 0: the node then chooses the step.
 
-### Mamad-Attn 0.3 failed in step …, layer …. The rest of the clip gets full attention. Please report this: …
+### CHANGED: Attention: full in the whole clip, because last_step … comes before step ….
+
+Set `last_step` in *Attention* to 10000 and `first_step` to 0.
+
+### CHANGED: Attention: full instead of Mamad-Attn 0.3.1, which needs at least … picture tokens. This clip has ….
+
+The clip is too small for `mamad`. Full attention is faster at this size.
+
+### CHANGED: Attention: … times a layer got full attention instead of Mamad-Attn 0.3.1, because the card had no room for it, first in step ….
+
+The clip is fine, but takes longer. Close other programs that use the card, or make the clip smaller or shorter.
+
+### Layers … keep full attention: Mamad-Attn 0.3.1 cannot compute them, because they have separate matrices for picture, sound and text.
+
+Nothing to do. With `mamad`, layers 0, 1, 38 and 39 always get full attention.
+
+### Mamad-Attn 0.3.1 gave a wrong result on this card (…), so the clip gets full attention. Please open an issue on … with this line: ….
+
+Mamad-Attn does not work on your card yet. Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line, so that we can repair it.
+
+### Mamad-Attn 0.3.1 failed in step …, layer …. The rest of the clip gets full attention. Please report this: …
 
 Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line.
 

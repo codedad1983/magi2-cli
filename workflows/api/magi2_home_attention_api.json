@@ -50,13 +50,13 @@
   "4": {
     "inputs": {
       "method": "full",
-      "tau": 0.9,
-      "tau_noise": 0,
-      "keep": 0.3,
-      "extra_tokens": 256,
+      "tau": 0.0,
+      "tau_noise": -1.0,
+      "keep": 0.0,
+      "extra_tokens": "auto",
       "first_step": 0,
       "last_step": 10000,
-      "full_layers": "0, 1, 38, 39",
+      "full_layers": "auto",
       "model": [
         "1",
         0

@@ -26,9 +26,30 @@ def lengths(seconds, fps=FPS):
     return video, max(1, math.ceil((1 + 4 * (video - 1) + tail) / fps * 44100 / 1024))
 
 
+# What the attention node takes for everything that is left automatic, for each method. The only place for these numbers: saved workflows with automatic values follow it.
+# start: sixteenths of a clip's steps that keep full attention, 6 is step 7 of 16. Started at step 1, a clip becomes another one, even with a small error
+BEST = {
+    "mamad": dict(start=6, full_layers=(0, 1, 38, 39)),
+    "spark": dict(start=6, full_layers=(0, 1, 38, 39), keep=.3),
+    "sol": dict(start=6, full_layers=(0, 1, 38, 39), tau=.9, tau_noise=0., extra_tokens=256),
+    "spark adaptive": dict(start=6, full_layers=(0, 1, 38, 39), tau=.9, tau_noise=0.),          # tau: about as many exact pairs as spark with keep .3 (27%, one clip)
+}
+UNUSED = dict(tau=.9, tau_noise=0., keep=.3, extra_tokens=256)         # for a method that has no such number in its row: it does nothing there
+
+
+def attention_settings(method, tau=0., tau_noise=-1., keep=0., extra_tokens="auto", first_step=0, last_step=10000, full_layers="auto"):
+    """The inputs of the attention node with every automatic one filled in, and the names of those that were set. Automatic: what is the default here, or None.
+    first_step stays 0 if it is automatic, because it follows from the number of steps: first_step() below."""
+    word = lambda x: isinstance(x, str) and x.strip().lower() == "auto"
+    given = dict(tau=tau or None, tau_noise=None if tau_noise is None or tau_noise < 0 else tau_noise, keep=keep if keep and keep > 0 else None, extra_tokens=None if word(extra_tokens) else extra_tokens,
+                 first_step=first_step or None, last_step=None if last_step is None or last_step >= 10000 else last_step, full_layers=None if word(full_layers) else full_layers)
+    best = {**UNUSED, "first_step": 0, "last_step": 10000, **BEST.get(method, BEST["spark"])}
+    return {name: best[name] if value is None else value for name, value in given.items()}, tuple(name for name, value in given.items() if value is not None)
+
+
 def first_step(method, steps):
-    """The first step with cheaper attention if the node is set to 0: for Sol and Spark step 7 of 16, or the same point of another run."""
-    return 1 if method == "mamad" else 1 + int(6 * steps / 16 + .5)
+    """The first step with cheaper attention if the node is set to 0: the same point of the clip for every number of steps."""
+    return 1 + int(BEST.get(method, BEST["spark"])["start"] * steps / 16 + .5)
 
 
 def with_last(frames, first):

@@ -12,7 +12,7 @@ import re
 
 import torch
 
-from .files import SafeFile
+from .files import SafeFile, check_full
 
 HEADS, FILE = 576, 1 << 40
 NAMES = ["magi2_experts_1bit.safetensors", "magi2_experts_2bit.safetensors", "magi2_experts_2bit_to_4bit.safetensors"]
@@ -77,6 +77,7 @@ def read_index(source):
                 raise ValueError(f"{path} is not the file with the experts' {('1 bit', '2 bits', '2 more bits')[p]} that this version can read: {key} is missing or has another form.")
         if not file.complete:
             raise ValueError(f"{path} is incomplete: {os.path.getsize(path) / 1e9:.1f} of {file.end / 1e9:.1f} GB. Download it again.")
+        check_full(path, {key: file.at[key][2:] for key in want if ".codes_" in key})
         first = [file.at[_name(layer, f"experts.codes_{tag}")][2] for layer in range(2, 38)]
         if any(at % PAGE for at in first):
             raise ValueError(f"{path} was written again by another program: its experts no longer start at a multiple of {PAGE} bytes. Download the original file.")
@@ -102,6 +103,7 @@ def _planes(folder):
         there = os.path.getsize(name) if os.path.isfile(name) else 0
         if there < size:
             raise ValueError(f"{name} is missing or incomplete: {there / 1e9:.1f} of {size / 1e9:.1f} GB. Download it again.")
+    check_full(path, {"experts": (0, heads * whole)})
     return dict(name=folder, files=[path], pieces=index["pieces"], side_bytes=index["side_bytes"], side=side, levels=index["levels"], error=index.get("error"), folder=folder,
                 at=[[k * whole + 256 * sum(index["pieces"][:p]) for k in range(heads)] for p in range(3)], id=str((path, os.path.getsize(path), os.stat(path).st_mtime_ns)))
 

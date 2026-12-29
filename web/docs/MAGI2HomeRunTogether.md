@@ -3,7 +3,7 @@ Computes several clips in one run, each with its own prompt, size, length, frame
 Connect one *Generation* per clip. To add a clip, copy a *Generation* with its prompt and latent and paste with Ctrl+Shift+V, which keeps the wires.
 
 - **`generation_1`, `generation_2` …** (wires): up to 100, from the *Generation* nodes, all with the same model and LoRAs. A new slot appears when the last one is connected
-- **`at_once`** (advanced, default 0): how many are computed at the same time; when one is finished, the next one starts. 0: as many as are fastest and fit on the card
+- **`at_once`** (advanced, default 0): how many are computed at the same time; when one is finished, the next one starts. 0: as many as are fastest and fit on the card. Your own number is always tried first; if the card gets full, fewer are computed at once
 
 `latents` goes to one *Decode* and one *Save Video* for all. `report` has a line per clip and the time of the run. If a clip fails, the others go on, and the report says why.
 

@@ -6,7 +6,7 @@ from comfy_api.latest import io
 
 from ..nodes import MAGI2HomeSampler, look_ahead
 from .official import MAGI2HomeKSampler, MAGI2HomeKSamplerAdvanced, clip_fps
-from .settings import SetupError
+from .settings import SetupError, note
 
 MOST = 100
 KIND = "MAGI2_GENERATION"
@@ -48,6 +48,9 @@ class CustomGeneration(Generation):
         from comfy.latent_formats import Wan22
         from comfy_extras.nodes_custom_sampler import SamplerCustomAdvanced
         from .alisson import Samples
+        from .inputs import NOTES
+        for line in self.inputs["latent_image"].get(NOTES, ()):
+            note(line)
         i = dict(self.inputs, guider=self._own(self.inputs["guider"], home))
         latent = SamplerCustomAdvanced.execute(i["noise"], i["guider"], i["sampler"], i["sigmas"], i["latent_image"])[0]
         if not getattr(latent["samples"], "is_nested", False):
@@ -145,7 +148,7 @@ class MAGI2HomeRunTogether(io.ComfyNode):
             description="Runs several generations at once. They share the reading of the model, which saves time where the SSD is the brake. Every one keeps its own size, length, steps and sampler.",
             inputs=[io.Autogrow.Input("generations", template=io.Autogrow.TemplateNames(io.Custom(KIND).Input("generation"), names=[f"generation_{i}" for i in range(1, MOST + 1)], min=1),
                                       tooltip="A new slot appears when the last one is connected."),
-                    io.Int.Input("at_once", default=0, min=0, max=MOST, advanced=True, tooltip="How many clips are computed at once. The next one starts when one is finished. 0: the number that is fastest and fits on the card.")],
+                    io.Int.Input("at_once", default=0, min=0, max=MOST, advanced=True, tooltip="How many clips are computed at once. The next one starts when one is finished. 0: the number that is fastest and fits on the card. Your own number is always tried first. If the card's memory runs out, fewer are computed at once.")],
             outputs=[io.Latent.Output(display_name="latents", is_output_list=True, tooltip="One per clip, in the order of the inputs. One 'MAGI-2 Home Decode' is enough for all. A generation that failed is missing here, and the report says so."),
                      io.String.Output(display_name="report", tooltip="One line per generation, and what the whole run took. Connect 'Preview as Text'."),
                      io.Custom("MAGI2_SAMPLES").Output(display_name="for other MAGI-2 packs", is_output_list=True, tooltip="The same clips, for the decoders of other MAGI-2 packs.")],

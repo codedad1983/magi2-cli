@@ -8,7 +8,7 @@ typedef uint32_t u32; typedef int64_t i64;
 #ifndef RW
 #define RW 1
 #endif
-#define MS 3
+#define MS 2      // parts of the matrix in shared memory: with three, only one block fits on a processor
 DEV void cp16(u32 dst, const void* src) { asm volatile("cp.async.cg.shared.global [%0], [%1], 16;" :: "r"(dst), "l"(src)); }
 DEV void commit() { asm volatile("cp.async.commit_group;"); }
 template <int N> DEV void waitg() { asm volatile("cp.async.wait_group %0;" :: "n"(N)); }
@@ -50,7 +50,7 @@ template <bool FIRST, bool POST, bool PRE, bool WRITE> DEV void body(const uint1
   };
   if (PRE) for (int k = 0; k < MS - 1; k++) { load(k); commit(); }
   for (int k = 0; k < steps; k++) {
-    if (PRE) { waitg<MS - 2>(); __syncthreads(); }
+    if (PRE) { waitg<MS - 2>(); __syncthreads(); load(k + MS - 1); commit(); }      // all threads are past the step before, so its part may be replaced
     float v[RW][4][2];
     U_ for (int r = 0; r < RW; r++) {
       const int row = base + r; if (row >= T) { U_ for (int j = 0; j < 4; j++) v[r][j][0] = v[r][j][1] = 0; continue; }
@@ -68,7 +68,6 @@ template <bool FIRST, bool POST, bool PRE, bool WRITE> DEV void body(const uint1
         const float2 z = q[(n * 4 + j) * 32];
         U_ for (int r = 0; r < RW; r++) acc[r][n] = fmaf(z.x, v[r][j][0], fmaf(z.y, v[r][j][1], acc[r][n]));
       }
-      load(k + MS - 1); commit();
     }
   }
   if (!PRE) return;

@@ -304,6 +304,84 @@ assert equal(results, three) and "1 at once" in report and "does not fit on the 
 room[0] = 99
 print("a card with room for none: tried all the same, as alone")
 
+# a number of clips that was typed is tried, even if the calculation finds no room for it
+room[0] = 1e-9
+results, report = together(three, at_once=2)
+assert equal(results, three) and ", 2 at once" in report and "at_once is 2, but by our calculation there is not enough memory for 2 at once. Trying anyway." in report, report
+rounds = 0
+
+
+def step(*a):
+    global rounds
+    rounds += 1
+    if rounds == 1:
+        raise torch.cuda.OutOfMemoryError("made up")
+    return real(*a)
+M.Model.step = step
+S.told()
+results, report = together(three, at_once=2)
+assert equal(results, three) and ", 1 at once" in report and "CHANGED: at_once: 1 instead of 2, because the card's memory ran out." in report, report
+M.Model.step = real
+S.told()
+results, report = together(three, at_once=1)
+assert equal(results, three) and "Note:" not in report and "CHANGED:" not in report
+room[0] = 99
+assert "Note:" not in together(three, at_once=2)[1]
+print("at_once: the typed number is tried; if the card is full, fewer")
+
+# retries, and settings without effect here
+jobs["set"] = lambda home: euler(home, 0, B(1.8, 3), options=dict(retries=5, piece=4096, waiting=0, read_ahead="on"))
+truth["set"], tries = truth["moose"], 0
+
+
+def step(*a):
+    global tries
+    tries += 1
+    if tries <= 5:
+        raise torch.cuda.OutOfMemoryError("made up")
+    return real(*a)
+M.Model.step = step
+results, report = together(["moose", "set"])
+assert equal(results, ["moose", "set"]) and tries > 5 and "CHANGED: piece_tokens, waiting_tokens and read_ahead have no effect" in report, report
+jobs["never"], tries = (lambda home: euler(home, 0, B(1.8, 3), options=dict(retries=0, piece=0, read_ahead="off"))), 0
+try:
+    together(["never"])
+    raise SystemExit("tried again")
+except S.SetupError as e:
+    assert tries == 1 and "ran out of memory" in str(e)
+M.Model.step = real
+truth["never"] = truth["moose"]
+assert equal(together(["never"])[0], ["never"]) and "Note:" not in together(["never"])[1]
+print("retries is used; the report names the settings that have no effect here")
+
+# what the attention node says about every generation
+from engine import sparse
+
+
+class Cheaper:
+    notes = ()
+    begin = lambda self, *a: None
+
+    def __call__(self, layer, x, c, full):
+        if "checked" not in self.notes:
+            self.notes.append("checked")
+        return full(layer, x, c)
+
+
+def give(clip, choice, *more):
+    if choice:
+        clip.attention_note, clip.sparse = f"Attention: {choice}.", Cheaper()
+    return clip
+
+
+old, sparse.give, sessions_gb, session.tables_gb = sparse.give, give, session.tables_gb, lambda *a: 0.
+jobs["cheaper"] = lambda home: euler(home, 0, B(1.8, 3), options=dict(attention="made up"))
+truth["cheaper"] = truth["moose"]
+results, report = together(["station", "cheaper"])
+assert equal(results, ["station", "cheaper"]) and report.endswith("Note: Generation 2: Attention: made up.\nNote: Generation 2: checked"), report
+sparse.give, session.tables_gb = old, sessions_gb
+print("the report has the attention's lines of every generation")
+
 for bad, words in ((lambda h: euler(h, 0, None, width=65), "Generation 2: Width and height"), (lambda h: euler(h, 0, B(1.8, 3), ram_gb=5.), "differ in ram_gb"),
                    (lambda h: h._begin()[0].run([texts[0], texts[1]], 64, 48, .5, [1, 2], steps.schedule(2), FPS), "It holds 2 clips")):
     jobs["bad"] = bad

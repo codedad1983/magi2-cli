@@ -139,10 +139,11 @@ def encode(path, prompt, device, check=lambda: None, progress=lambda done, total
     """[tokens, 5120] on the CPU. Needs about 1 GB of the card and next to no RAM, and more for large references. A list of prompts gives a list, for one
     reading of the file. groups: those of a bundle of references.py, for all prompts."""
     prompts = prompt if isinstance(prompt, list) else [prompt]
-    from .files import SafeFile
+    from .files import SafeFile, check_full
     qwen, ops = _qwen()
     device, dtype, file = torch.device(device), torch.bfloat16, SafeFile(path)
     _check(file, file.at)
+    check_full(path, {key: place[2:] for key, place in file.at.items() if key.startswith(ROOT)})
     tokenizer = qwen.Qwen35Tokenizer(embedding_size=WIDTH, embedding_key=MODEL).tokenizer
     asked = [(p, 0, []) if isinstance(p, list) else request(tokenizer, p, groups) for p in prompts]       # a list: tokens with their frame
     row = {i: file.row(TABLE, i).float() * (file.row(TABLE + "_scale", i).float() if TABLE + "_scale" in file.at else 1) for i in {i for ids, *_ in asked for i in ids}}       # only the rows in use

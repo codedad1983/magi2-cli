@@ -1,6 +1,6 @@
 # The report
 
-The samplers have an output `report`. It says what every step did, what was chosen for you, and which setting changes it. In most of our workflows it is connected to *Preview as Text*.
+The samplers have an output `report`. It says what every step did, what was chosen for you, and which setting changes it. If something runs differently from what you chose, a line with CHANGED at the top says what and why. In most of our workflows it is connected to *Preview as Text*.
 
 ## An example
 
@@ -33,7 +33,7 @@ Most say *chosen automatically* or *set by you*, and name their setting.
 |---|---|---|
 | Plan | only if card or RAM is too small for the usual way: whether the clip is computed [in pieces](../your-pc.md#how-the-nodes-use-your-memory), how much of its data waits in RAM, and how many layers are read from the SSD in every step | `piece_tokens`, `waiting_tokens`, `trunk_from_ssd` |
 | Pieces | how many GB waited in RAM, how long bringing them took, and how often a part was repeated because the card was full | the same |
-| Attention | only with the *Attention* node: the method and its steps, why the clip gets full attention, or that full attention is faster at this size | `method`, `first_step`, `last_step` |
+| Attention | only with the *Attention* node: the method, its steps and values, which of them you set, and whether full attention is faster at this size | `method`, `first_step`, `last_step` |
 | Bits per weight | 1 bit in the first step, then the number of `quality`. `1*1+1.58*15` means one step at 1 bit and 15 at 1.58 | `quality` or `bits` in the sampler, `min_bits` |
 | RAM | all free RAM, minus 6 GB and room for the pictures, at most 140 GB. It stays reserved for the next clip | `ram_gb` |
 | Card | as many of the 40 trunk layers as fit, then experts in the rest | `trunk_layers`, `card_gb` |

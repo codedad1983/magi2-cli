@@ -9,10 +9,11 @@ import torch
 
 from ..nodes import HERE, SEED, STILL, MAGI2HomeLoadLoRA, MAGI2HomeSampler, MAGI2HomeTextEncode, _empty_card, _part, _with_lora, TEXTS, _embeddings, conditioning, look_ahead
 from .alisson import Samples, check_layer, ids, numbers, own_encoder
-from .inputs import INPUTS, REFS, kept, put_in
+from .inputs import INPUTS, NOTES, REFS, kept, put_in
 from .layout import SHIFT, SOUND_SHIFT, lengths, with_last, noise as seeded
 from .references import latents
-from .settings import TEXT_FILE, TEXT_OWN, not_tested
+from .report import Changed
+from .settings import TEXT_FILE, TEXT_OWN, changed, not_tested, note
 from .steps import schedule
 from .text import LAYERS, WIDTH
 from .preview import Player
@@ -85,17 +86,19 @@ class SoundVAE:
         return self.decode(latent)
 
     def encode(self, wave, *args, **kwargs):
-        """[1, samples, channels] at 44.1 kHz -> [1, 64, tokens]"""
+        """[clips, samples, channels] at 44.1 kHz -> [clips, 64, tokens]"""
         from . import ear_vae, references as R
-        if wave.ndim != 3 or wave.shape[-1] > 2:
+        if wave.ndim != 3:
             _refuse("This VAE is for MAGI-2's sound. For pictures, use 'Load VAE' with wan2.2_vae.safetensors.")
+        if wave.shape[-1] > 2:
+            note(R.mixed("The sound for 'VAE Encode Audio'", wave.shape[-1]))
         file, mm = _part("ear_vae.pyt", "reads the sound"), _empty_card()
         try:
-            latent = ear_vae.encode(file, HERE / "engine" / "audio_latent_stats.safetensors", R.fit_sound(R.Sound(wave[0].float().cpu().T, 44100), None),
-                                    mm.get_torch_device(), interrupt=mm.throw_exception_if_processing_interrupted)
+            latent = torch.stack([ear_vae.encode(file, HERE / "engine" / "audio_latent_stats.safetensors", R.fit_sound(R.Sound(R.stereo(one.float().cpu().T), 44100), None, max(R.LONGEST, len(one) / 44100)),
+                                                 mm.get_torch_device(), interrupt=mm.throw_exception_if_processing_interrupted) for one in wave])
         finally:
             mm.soft_empty_cache()
-        return latent.T[None].contiguous()
+        return latent.mT.contiguous()
 
 
 # ---- the model
@@ -303,6 +306,10 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
             _refuse(f"There are {len(texts)} prompts, but batch_size is {video[0]}. Set batch_size in 'MAGI-2 Home Empty Latent' to {len(texts)}, or connect the text node's batch_size to it.")
         if not own_way:
             _refuse("Several prompts at once need the sampler euler, cfg 1, all steps and the same given pictures and sound. Change that, or connect one prompt.")
+    for name, part in guider.conds.items():                          # the others have no clip of their own
+        most = max((len(c.get(TEXTS) or ()) for c in part), default=0)
+        if most > 1 and (len(part) > 1 if name == "positive" else name == "negative" and guider.cfg != 1):
+            changed(f"The {name} prompt holds {most} prompts" + (" and is joined with others" if name == "positive" else "") + ". Only the first of them is used.")
     if own_way:
         sigmas, steps = [float(s) for s in sigmas], len(sigmas) - 1
         levels, own = schedule(shift=shift, sound_shift=sound_shift, sigmas=sigmas), schedule(steps, shift, sound_shift)
@@ -340,9 +347,9 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
 
     name = getattr(getattr(sampler, "sampler_function", None), "__name__", "").removeprefix("sample_").removesuffix("_function")
     if name in ("dpm_fast", "dpm_adaptive"):
-        log.warning("%s leaves noise in the clip, because it was not made for models such as MAGI-2.", name)
+        note(f"{name} leaves noise in the clip, because it was not made for models such as MAGI-2.", log.warning)
     if name in CARRIES:
-        log.warning("%s carries the small errors of the compressed model %g times as strongly into the clip as euler does (calculated).", name, CARRIES[name])
+        note(f"{name} carries the small errors of the compressed model {CARRIES[name]:g} times as strongly into the clip as euler does (calculated).", log.warning)
 
     # ComfyUI's sampler leads. It first runs with an empty model: that shows how often it asks, and at which levels, so that the bits can be chosen and read ahead.
     sigmas, device = sigmas.float(), guider.model_patcher.load_device
@@ -462,6 +469,8 @@ class MAGI2HomeKSampler:
         """What KSampler and KSampler (Advanced) do, with MAGI-2's own noise: a seed gives the clip that Sand.ai's code would give."""
         import comfy.sample
         import comfy.samplers
+        for line in (*latent.get(NOTES, ()), *getattr(refs, "notes", ())):
+            note(line)
         from comfy.latent_formats import Wan22
         from comfy.nested_tensor import NestedTensor
         from comfy.utils import ProgressBar
@@ -496,7 +505,7 @@ class MAGI2HomeKSampler:
             sigmas = sigmas[:end + 1]
             if not leftover:
                 sigmas[-1] = 0
-        out, raw, report = {k: v for k, v in latent.items() if not k.startswith("downscale_ratio")}, None, "No step was made."
+        out, raw, report = {k: v for k, v in latent.items() if not k.startswith("downscale_ratio") and k != NOTES}, None, "No step was made."
         if start >= len(sigmas) - 1:                                 # nothing to do, as in KSampler
             out["samples"] = x
         else:
@@ -624,12 +633,20 @@ class MAGI2HomeEmptyLatent:
 
     def make(self, width, height, seconds, fps, batch_size=1, node_id=None, **given):
         from comfy.nested_tensor import NestedTensor
-        fps = float(fps)
+        fps, notes, asked = float(fps), [], (width, height)
+        width, height = width // 16 * 16, height // 16 * 16
+        if (width, height) != asked:
+            notes.append(Changed(f"The clip is {width} x {height}, not {asked[0]} x {asked[1]}: width and height must be multiples of 16."))
         frames, still, lead = lengths(seconds + (STILL + (fps == 25)) / fps, fps)[0], STILL, 0                     # Decode takes the still frames at the end away again
         if given.get("last_frame") is not None:
             frames, still, lead = with_last(seconds * fps, given.get("first_frame") is not None)
+            shown = 4 * frames - 3 - still - lead
+            if abs(shown - seconds * fps) >= 1:
+                notes.append(Changed(f"With a first and a last frame the clip runs {shown / fps:.2f} s, not {seconds:g} s: its length goes in steps of four frames."))
+        for line in notes:                                           # and the sampler puts them into its report
+            log.warning(line)
         sound = lengths(((frames - 1) * 4 + 1 + (fps == 25)) / fps, fps)[1]
-        empty = {"samples": NestedTensor([torch.zeros(batch_size, 48, frames, height // 16, width // 16), torch.zeros(batch_size, 64, sound)]), "magi2_still": still, "magi2_lead": lead}
+        empty = {"samples": NestedTensor([torch.zeros(batch_size, 48, frames, height // 16, width // 16), torch.zeros(batch_size, 64, sound)]), "magi2_still": still, "magi2_lead": lead, **({NOTES: notes} if notes else {})}
         return (put_in(empty, seconds, node_id, **given),)
 
 

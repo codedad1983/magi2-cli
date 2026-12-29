@@ -46,7 +46,7 @@ The slower the SSD, the more you save. [Time estimate](time-estimate.md) shows t
 
 ## The same clip as alone?
 
-Clips that are computed together also share the choice of the experts that get more bits. They come out as good as alone, but differ a little. For the same clip as alone, use [*Generation* and *Run Together*](different-clips.md). Where the clips are computed one after the other, as on the A40, each is the clip that it would be alone. The [report](../reference/report.md) shows which happened.
+Clips that are computed together also share the choice of the experts that get more bits. They come out as good as alone, but not as the same clip: details and movements can differ. For the same clip as alone, use [*Generation* and *Run Together*](different-clips.md). Where the clips are computed one after the other, as on the A40, each is the clip that it would be alone. The [report](../reference/report.md) shows which happened.
 
 ## What goes wrong most often
 

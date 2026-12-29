@@ -152,10 +152,10 @@ class Worker:
 
 class Seat:
     """What a sampler finds in the place of its Session. run() takes the same settings and gives the same result."""
-    reports = ()
+    reports, many = (), 1                                            # many: generations of the run
 
     def __init__(self, worker):
-        self.worker, self.bar = worker, (0, 1)
+        self.worker, self.bar, self.notes = worker, (0, 1), []
 
     def run(self, text, width, height, seconds, seed, levels, fps, frames=None, sound=None, noise=None, refs=None, drive=None, progress=lambda done, total, clean: None, bits=None,
             min_bits=None, quality="balanced", check=None, say=None, device=None, **pc):
@@ -175,12 +175,18 @@ class Seat:
         with torch.inference_mode(False), torch.no_grad():
             texts = [t.detach().float().clone() for t in texts]
         model = self.worker.ask("ready", SimpleNamespace(             # comes back when its first round begins
-            texts=texts, passes=passes, levels=levels, bits=bits, quality=quality, pc=pc, tokens=token_count(width, height, seconds, S.TEXT, fps, refs),
+            texts=texts, passes=passes, levels=levels, bits=bits, quality=quality, pc=pc, tokens=token_count(width, height, seconds, S.TEXT, fps, refs), refs=R.count(refs),
             least=S.least_bits(min_bits, levels[0], pc.get("loras") or (), bits not in (None, "rise")), pixels_gb=fps * seconds * width * height * 12 / 1e9, size=f"{width}x{height}"))
         with torch.inference_mode(False), torch.no_grad():
             put = lambda x: x.detach().to(model.device, torch.float32, copy=True)
             given = dict(refs=R.ready(refs, STATS, model.device) if R.count(refs) else None, frames={i: put(x) for i, x in frames.items()}, sound=None if sound is None else put(sound))
-            clips = [give(Clip(model, t, width, height, seconds, seeds[0], fps, noises[0], **given), (pc.get("options") or {}).get("attention"), levels[0], len(texts)) for t in texts]
+            clips = [give(Clip(model, t, width, height, seconds, seeds[0], fps, noises[0], **given), (pc.get("options") or {}).get("attention"), levels[0], max(len(texts), self.many),
+                          f"Text {i + 1}: " if len(texts) > 1 else "", len(texts) > 1) for i, t in enumerate(texts)]
+            for clip in clips:
+                if getattr(clip, "sparse", None):
+                    clip.sparse.notes = self.notes
+            if getattr(clips[0], "attention_note", None):
+                self.notes.append(clips[0].attention_note)
             if drive is None:
                 states = sample(self, None, None, clips, levels, after=lambda i, clean: self._show(clean[0]))
                 result = [tuple(x.cpu() for x in state) for state in states]
@@ -359,11 +365,17 @@ class Shared:
 
 def _setup(session, requests, exact, at_once, extra, say, check, device):
     """Files, memory, bits and the order. Fills what session._open() needs, and returns it."""
+    again = extra > 0                                                # the card was full in the last try
+    from . import session as sessions
     session.warming = False
     session._join(check)
     pc = requests[0].request.pc
     options = {**dict(retries=3, keep_free_gb=S.KEEP), **(pc.get("options") or {})}
-    options["keep_free_gb"] = max((g.request.pc.get("options") or {}).get("keep_free_gb", S.KEEP) for g in requests)
+    every = [g.request.pc.get("options") or {} for g in requests]
+    options["keep_free_gb"], options["retries"] = max(o.get("keep_free_gb", S.KEEP) for o in every), max(o.get("retries", 3) for o in every)
+    unused = [name for name, used in (("piece_tokens", lambda o: o.get("piece")), ("waiting_tokens", lambda o: o.get("piece") and o.get("waiting") is not None), ("read_ahead", lambda o: o.get("read_ahead") == "on")) if any(map(used, every))]
+    if unused:
+        S.changed(f"{' and '.join(filter(None, (', '.join(unused[:-1]), unused[-1])))} {'have' if len(unused) > 1 else 'has'} no effect here, because 'MAGI-2 Home Run Together' computes whole clips and plans the reading itself.")
     index, file, slow, n = S.check_experts(pc["experts"]), S.check_trunk(pc["trunk"]), S.slower(device), len(requests)
     gc.collect()
     torch.cuda.empty_cache()
@@ -377,6 +389,7 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
     if pc.get("ram_gb") is None and not (held and free > S.leave_gb(pictures) - 2):
         free = S.settled_ram_gb(check)                               # another session may have given its RAM back a moment ago
     loras = pc.get("loras") or ()
+    tables = lambda g, clips=1: sessions.tables_gb(g.request.pc.get("options") or {}, g.request.tokens, clips, g.request.refs)       # for Mamad-Attn
     sizes, most = S.layer_sizes(file), max(float(b) for b in index["levels"])
 
     def budget(q, kept):
@@ -386,22 +399,23 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
         bits = S.choose_bits(q.tokens, disk, kept, q.quality, slow, q.levels[0], q.bits == "rise") if q.bits in (None, "rise") else list(q.bits)
         return [min(max(b, m), most) for b, m in zip(bits, q.least)]
 
-    def attempt(m, tight=False):
-        """The run with m clips at once, or None if they don't fit. tight: with the least that can be tried."""
+    def attempt(m, tight=False, typed=False):
+        """The run with m clips at once, or None if they don't fit. tight: with the least that can be tried. typed: the user wants this number, so it is tried."""
         largest, others = busiest(timetable([g.request.passes for g in requests], m), tokens)
         try:
             card, away = S.choose_card(pc.get("card_gb"), largest, file, index, device,
-                                       extra + lora.size_gb(loras) + ROOM * (m - 1) + FURTHER * others / 1e9 + S.fragments_gb(largest + .8 * others) - S.fragments_gb(largest), pc.get("trunk_layers"), keep, spare=options["keep_free_gb"])
+                                       extra + lora.size_gb(loras) + max(tables(g, m) for g in requests) + ROOM * (m - 1) + FURTHER * others / 1e9 + S.fragments_gb(largest + .8 * others) - S.fragments_gb(largest), pc.get("trunk_layers"), keep, spare=options["keep_free_gb"])
         except S.CardFull as e:
-            if not tight:
+            if not tight and not typed:
                 return None
             card, away = e.plan
             g = max(requests, key=lambda g: g.request.tokens)
-            S.not_tested(f"Generation {g.number} ({g.request.size}, {g.about['seconds']}) does not fit on the card by our calculation, not even alone. {e.line}")
+            if tight:
+                S.not_tested(f"Generation {g.number} ({g.request.size}, {g.about['seconds']}) does not fit on the card by our calculation, not even alone. {e.line}")
         away_gb = sum(sizes[i] for i in away) / 1e9 + lora.size_gb(loras, True)
         stays = held and session.key[-1] == tuple(away) and free > S.leave_gb(pictures) - 2        # once chosen it stays, while the PC has room left
         ram = pc.get("ram_gb") or (session.key[2] if stays else S.auto_ram(index, free, held, pictures))
-        if m > 1 and S.host_gb(ram, index, away_gb) + S.RAM_RESERVE > free + held:
+        if m > 1 and not typed and S.host_gb(ram, index, away_gb) + S.RAM_RESERVE > free + held:
             return None
         stay, ring = S.split_ram(ram, disk, index, away_gb, m)
         budgets = [budget(g.request, stay + card) for g in requests]
@@ -421,6 +435,13 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
     tight = c is None
     if tight:                                                        # not even one alone, by calculation: try it with the least on the card
         c = attempt(1, True)
+    wanted = min(at_once, n)
+    if at_once and c.together < wanted:
+        if again:
+            S.changed(f"at_once: {c.together} instead of {at_once}, because the card's memory ran out.")
+        else:
+            S.not_tested(f"at_once is {at_once}, but by our calculation there is not enough memory for {wanted} at once. Trying anyway.")
+            c, tight = attempt(wanted, typed=True), False
     c.tight = tight
     c.file, c.index, c.device, c.disk, c.slow, c.options, c.tokens, c.exact, c.passed = file, index, device, disk, slow, options, tokens, exact, 0
     c.disk_day, c.doubt = None if pc.get("ssd_gb_s") else S.speed_day(index), None
@@ -432,7 +453,7 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
     c.alone = []
     for g in requests:                                               # what each would take by itself with the same RAM and SSD
         try:
-            card, away = S.choose_card(pc.get("card_gb"), g.request.tokens + 1000, file, index, device, lora.size_gb(loras), pc.get("trunk_layers"), None, spare=options["keep_free_gb"])
+            card, away = S.choose_card(pc.get("card_gb"), g.request.tokens + 1000, file, index, device, lora.size_gb(loras) + tables(g), pc.get("trunk_layers"), None, spare=options["keep_free_gb"])
         except S.CardFull:
             card, away = c.card_gb, c.away
         stay, _ = S.split_ram(c.ram_gb, disk, index, sum(sizes[i] for i in away) / 1e9 + lora.size_gb(loras, True))
@@ -457,7 +478,7 @@ def run(home, jobs, exact=True, at_once=0, node_id=None, check=lambda: None, pro
                 return _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, 2.5 * tries, player)
         except torch.cuda.OutOfMemoryError as e:
             traceback.clear_frames(e.__traceback__)
-            if tries >= 3 or session.setup is None or session.setup.passed > 2 or session.setup.tight:
+            if session.setup is None or tries >= session.setup.options["retries"] or session.setup.passed > 2 or session.setup.tight:
                 raise S.SetupError("The card ran out of memory. Set at_once to a smaller number, or choose smaller or shorter clips.") from None
             tries += 1
             log.info("The card is fuller than expected: starting again with %.1f GB more left free", 2.5 * tries)
@@ -492,6 +513,7 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
     # every generation prepares itself: noise, noise levels, and for ComfyUI's samplers a rehearsal that counts the passes
     for number, make, about in jobs:
         g = Generation(number, make, about, home, device, Place(player, len(crew)) if player else None)
+        g.seat.many = len(jobs)
         crew.append(g)
         kind, what = g.worker.resume()
         if kind == "failed":
@@ -596,7 +618,7 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
                         break
                 collect()
         except Exception as e:                                       # the card or the SSD failed: what is finished must not be lost
-            again = isinstance(e, torch.cuda.OutOfMemoryError) and c.passed <= 2 and extra < 7.5       # run() tries once more with more room
+            again = isinstance(e, torch.cuda.OutOfMemoryError) and c.passed <= 2 and extra < 2.5 * c.options["retries"]       # run() tries once more with more room
             if type(e).__name__ == "InterruptProcessingException" or again or not any(g.result is not None for g in requests):
                 raise
             log.error("%s", e, exc_info=e)
@@ -613,7 +635,10 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
 
 
 def _report(c, requests, order, ready, clock, read, bits, waited, bumped, spare):
-    lines = [order + ".", f"{ready:.0f} s to load, {clock[-1]:.0f} s for {len(clock) - 1} rounds. One after the other, the steps would take about {sum(c.alone):.0f} s (calculated).", ""]
+    from .report import Changed
+    said = [(isinstance(note, Changed), f"Generation {g.number}: {note}") for g in requests for note in g.seat.notes]
+    more = S.told()
+    lines = [*(f"CHANGED: {line}" for line in [line for changed, line in said if changed] + [line for line in more if isinstance(line, Changed)]), order + ".", f"{ready:.0f} s to load, {clock[-1]:.0f} s for {len(clock) - 1} rounds. One after the other, the steps would take about {sum(c.alone):.0f} s (calculated).", ""]
     for g, alone in zip(requests, c.alone):
         lines.append(f"Generation {g.number}: {g.request.size}, {g.about['seconds']}, {g.about['steps']}, {g.about['sampler']}, "
                      + (f"FAILED: {str(g.error).strip() or type(g.error).__name__}" if g.error else f"{precision.text(g.plan.budget[:g.done])} bits. {g.share:.0f} s of the rounds, alone about {alone:.0f} s. Ready after {g.seconds:.0f} s."))
@@ -627,4 +652,4 @@ def _report(c, requests, order, ready, clock, read, bits, waited, bumped, spare)
               *([c.doubt] if c.doubt else []), "", "Round: generations | bits read per weight | GB read | seconds"]
     for r, (b, n) in enumerate(zip(bits, read)):
         lines.append(f"{r + 1}: {', '.join(str(g.number) for g in requests if r + 1 in g.rounds)} | {b:.2f} | {n / 1e9:.1f} | {clock[r + 1] - clock[r]:.1f}")
-    return "\n".join(lines + [f"Note: {line}" for line in S.told()])
+    return "\n".join(lines + [f"Note: {line}" for line in [line for changed, line in said if not changed] + [line for line in more if not isinstance(line, Changed)]])

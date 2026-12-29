@@ -9,8 +9,6 @@ Full attention compares every token of the clip with every other. Mamad-Attn, Sp
 - `spark` to be safe: we have judged it in more scenes.
 - `mamad` to try our own.
 
-For 5 seconds at 1280×720, both save about the same time.
-
 ## Does it help on my PC?
 
 Only when the card, not the SSD, sets the pace. Look at the [report](../reference/report.md): if `card waited for the SSD` is near 0, it can help.
@@ -24,7 +22,7 @@ Calculated for an RTX 5090 with 24 GB in use, 32 GB of RAM and Spark at 30% from
 | 5 s at 1280×720 | no gain | 328 → 285 s | 326 → 284 s |
 | four prompts, 5 s at 896×512 | 543 → 525 s | 532 → 499 s | 527 → 495 s |
 
-[Time estimate](time-estimate.md) calculates it for your PC, but counts Mamad-Attn as full attention. A clip that is computed [in pieces](../your-pc.md#how-the-nodes-use-your-memory) always gets full attention.
+[Time estimate](time-estimate.md) calculates it for your PC. A clip that is computed [in pieces](../your-pc.md#how-the-nodes-use-your-memory) always gets full attention.
 
 ## Steps
 
@@ -41,25 +39,31 @@ Our own method, `mamad`: tokens are grouped, and each group picks the single tok
 
 **Experimental.** Tuned on two scenes. Other scenes may come out worse.
 
-We have judged two scenes, 5 seconds each. A knight at 1280×720, with Alissonerdx's LoRA, looked as good as with full attention, but it is one of the scenes we tuned on. A moose at 640×368, a new scene, passed too: with 16 steps without spots, with the LoRA in some clips with a faint pale spot in the first two frames.
+We have judged two scenes, 5 seconds each, with `first_step` 1. A knight at 1280×720, with Alissonerdx's LoRA, looked as good as with full attention, but it is one of the scenes we tuned on. A moose at 640×368, a new scene, passed too: with 16 steps without spots, with the LoRA in some clips with a faint pale spot in the first two frames.
 
-- **Size:** on an RTX 5090 that does not wait for the SSD, it is faster than full attention from 1056×608 at 5 seconds, or 896×512 at 10 seconds. 5 seconds at 1280×720 in 8 steps took 146 instead of 165 s: 14.7 instead of 17.2 s per step.
-- **For experts:** its time grows about as fast as the number of tokens, that of full attention much faster. On the same card, a layer takes 52 against 21 ms with full attention for 5 seconds at 640×368, and 163 against 244 ms at 1280×720. They are equal at about 35,000 tokens, with the kernels for RTX 30 at about 42,000.
+- **Start:** automatic is step 7 of 16, so the clip stays close to the one with full attention. Set `first_step` to 1 for more speed: the clip will differ. In one test clip, the picture was 6% away from full attention with a start at step 7, and 50% with step 1, where one of four people in the background was missing.
+- **Size:** on an RTX 5090 that does not wait for the SSD, it takes as long as full attention at 896×512 and 5 seconds. Larger or longer clips are faster with it, smaller ones slower. With `first_step` 1, 5 seconds at 1280×720 in 8 steps took 146 instead of 165 s: 14.7 instead of 17.2 s per step.
+- **For experts:** its time grows about as fast as the number of tokens, that of full attention much faster. On the same card, the attention of one layer, without the experts, takes 50 against 33 ms with full attention for 5 seconds at 640×368, and 146 against 246 ms at 1280×720. They are equal at about 31,000 tokens, with the kernels for RTX 30 and 40 at about 34,000.
 - **RTX 30, 40 and 50:** with our own kernels. We tested all three sets on an RTX 5090. We have no times from cards such as an RTX 3090 or RTX 4090 yet: please send us yours.
 - **Older cards:** in plain PyTorch, much slower than full attention.
-- Clips with references, clips computed in pieces, several clips at once and `cfg` above 1 get full attention. The report says so.
+- **Check:** in every clip, the first result is compared with full attention for 256 tokens. The report names the error. Above 30%, the clip gets full attention.
+- **References and several clips at once** work: with 8 reference pictures and two prompts at 896×512, actions, faces and text were the same as with full attention. References are always computed exactly, so with many of them it saves less or nothing.
+- **`cfg` above 1** runs, but we have not tested it.
+- **Clips computed in pieces** get full attention. The report says so.
 
 [Send us your clips and times](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues), good or bad, above all if you see spots.
 
 ## Settings that matter
 
-| Setting | What to do |
+Pick `method`. The node sets the rest, and the report shows what it used. To set a value yourself, open the node's advanced inputs. A number you type wins:
+
+| Setting | What it does |
 |---|---|
-| `method` | `spark` keeps a fixed share of the pairs. `sol` and `spark adaptive` keep more or fewer, by `tau`. We have not judged a clip with `spark adaptive` |
-| `keep` | For `spark`. Lower is faster and further from full attention. We judged 0.3, the default |
-| `tau` | For `sol` and `spark adaptive`. Higher is faster and further from full attention. We judged `sol` at 0.9, the default |
-| `first_step` | Keep 0, automatic: `mamad` starts at step 1, the others at step 7 of 16, 4 of 8 or 3 of 6. The first steps decide what happens in the clip: with `spark` and `sol` there, an action happened twice. We have judged these two only with 16 steps |
-| `full_layers` | Keep `0, 1, 38, 39` |
+| `first_step` | 1: more speed, but the clip will differ from the one with full attention |
+| `keep` | For `spark`, automatic 0.3. Lower: faster, further from full attention |
+| `tau` | For `sol` and `spark adaptive`, automatic 0.9. Higher: faster, further from full attention |
+
+`spark adaptive`: one clip judged, without full attention beside it.
 
 [All settings](../reference/settings.md#magi-2-home-attention)
 

@@ -13,8 +13,9 @@ import torch
 
 from . import loader as L, precision
 from .layout import LAYERS, SHIFT
-from .files import SafeFile
+from .files import SafeFile, check_full
 from .pieces import read_index
+from .report import Changed
 from .system import lockable_gb, promise_left
 from .trunk import layer_sizes, room_size
 
@@ -34,8 +35,9 @@ log = logging.getLogger("MAGI-2 Home")
 _told = {"run": None, "lines": []}
 
 
-def not_tested(text):
-    """Nobody is stopped before trying. What our tests do not cover, or our calculation doubts, is said once per run: in the console, on the page and in the report."""
+def note(text, how=None):
+    """What became of a setting or an input: one line for the log, and once per run for the report. True if it is new there."""
+    (how or (log.warning if isinstance(text, Changed) else log.info))("%s", text)
     try:
         from comfy_execution.utils import get_executing_context
         run = get_executing_context().prompt_id
@@ -44,8 +46,20 @@ def not_tested(text):
     if run != _told["run"]:
         _told.update(run=run, lines=[])
     if text in _told["lines"]:
-        return
+        return False
     _told["lines"].append(text)
+    return True
+
+
+def changed(text):
+    """As note(), for something that runs differently from what the user chose. It stands at the top of the report."""
+    note(Changed(text))
+
+
+def not_tested(text):
+    """Nobody is stopped before trying. What our tests do not cover, or our calculation doubts, is said once per run: in the console, on the page and in the report."""
+    if not note(text, lambda *a: None):
+        return
     log.warning(text)
     try:
         from server import PromptServer
@@ -85,6 +99,9 @@ def check_experts(source):
 OTHERS = re.compile(r"(codes|scale|mix|table|error)_[124]bit$|^padding$")          # in the file with the whole model: not the trunk's
 
 
+ZEROS = "block.layers.39.mlp.gate_up_proj.weight"                          # its last sixth, for the text, is zeros in the model itself: nothing reads the text after the last layer
+
+
 def check_trunk(path):
     """The trunk's tensors, from a file of its own or from the one with the whole model."""
     from . import one_size
@@ -104,6 +121,10 @@ def check_trunk(path):
     if not file.complete:
         raise SetupError(f"{path} is incomplete: {os.path.getsize(path) / 1e9:.1f} of {file.end / 1e9:.1f} GB. Download it again.")
     file.at = {key: place for key, place in file.at.items() if not OTHERS.search(key)}
+    try:
+        check_full(path, {key: (at, size * 5 // 6 if key == ZEROS else size) for key, (_, _, at, size) in file.at.items()})
+    except ValueError as e:
+        raise SetupError(str(e)) from None
     return file
 
 

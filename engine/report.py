@@ -3,8 +3,20 @@ import json
 import os
 import time
 
-VERSION = "2.3.1"                                # as in pyproject.toml
+VERSION = "2.3.2"                                # as in pyproject.toml
 parts = dict(text_seconds=None, file=None)       # what the text encoder took since the last clip; where the last clip's timings went, None if keep_timings is off
+
+
+class Changed(str):
+    """A note about something that ran differently from what the user chose. It stands at the top of the report."""
+
+
+def add(text, lines):
+    """The report with more notes. lines: some of them may be Changed."""
+    if not lines:
+        return text
+    head, *rest = text.split("\n")
+    return "\n".join([head, *(f"CHANGED: {line}" for line in lines if isinstance(line, Changed)), *rest, *(f"Note: {line}" for line in lines if not isinstance(line, Changed))])
 
 
 def keep(r, file, **more):
@@ -21,7 +33,7 @@ def text(r):
     n, total = len(r["seed"]), sum(row[2] for row in r["rows"])
     seeds = f"seed {r['seed'][0]}" if n == 1 else f"{n} clips at once"
     more = f" ({r['ref_tokens']} of them from the references)" if r.get("ref_tokens") else ""
-    lines = [f"ComfyUI-MAGI2-Mamad {VERSION}", f"{r['which']}{r['width']} x {r['height']}, {r['frames']} frames computed, at {r['fps']:g} per second, {r['tokens']} tokens{more}, {seeds}",
+    lines = [f"ComfyUI-MAGI2-Mamad {VERSION}", *(f"CHANGED: {note}" for note in r["notes"] if isinstance(note, Changed)), f"{r['which']}{r['width']} x {r['height']}, {r['frames']} frames computed, at {r['fps']:g} per second, {r['tokens']} tokens{more}, {seeds}",
              *([f"Clip {int(r['which'].split()[1]) + i}: seed {seed}, {total / n:.0f} s of the {total:.0f} s that the steps took" for i, seed in enumerate(r["seed"])] if n > 1 else []), "",
              "step   bits   read      time     card waited for the SSD"]
     for i, (bits, read, seconds, waited) in enumerate(r["rows"]):
@@ -50,4 +62,4 @@ def text(r):
         lines.append("Step 2 is planned before the last layers of step 1 are done, so its bits differ a little from the plan. This depends on the clip, not on the PC.")
     if r["tries"]:
         lines.append(f"The card's memory ran out {r['tries']} times: started again with a smaller share for the experts (setting: retries)")
-    return "\n".join(lines + [f"Note: {note}" for note in r["notes"]])
+    return "\n".join(lines + [f"Note: {note}" for note in r["notes"] if not isinstance(note, Changed)])

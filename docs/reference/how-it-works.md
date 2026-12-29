@@ -32,7 +32,7 @@ Before the steps, Qwen3.5-27B encodes the prompt, one layer at a time, with abou
 
 ## The kernels
 
-The programs for the card are written in CUDA and Triton and compiled in advance for RTX 30, 40 and 50. Nothing is compiled on your PC. The self-test compares each with the same formula in plain PyTorch, except those of Mamad-Attn.
+The programs for the card are written in CUDA and Triton and compiled in advance for RTX 30, 40 and 50. Nothing is compiled on your PC. The self-test compares each with the same formula in plain PyTorch. Those of Mamad-Attn are [checked in every clip](../workflows/attention.md#mamad-attn).
 
 ## Why the same seed can give another clip
 

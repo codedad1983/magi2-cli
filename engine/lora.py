@@ -17,7 +17,7 @@ import torch.nn.functional as F
 from .experts import plain
 from .files import SafeFile
 from .layout import LAYERS
-from .settings import not_tested
+from .settings import changed, not_tested, note
 
 ROWS = 2048                                                          # tokens at a time: the sums are made in 32 bits
 PARTS = {"attention.linear_qkv": 10240, "attention.linear_proj": 6144, "mlp.gate_up_proj": 32768, "mlp.down_proj": 6144, "mlp.shared_gate_up_proj": 4096, "mlp.shared_down_proj": 6144,
@@ -43,18 +43,19 @@ def _open(path):
 
 
 def _read(path):
-    """{layer: (A, B, alpha / rank)} of one file, on the CPU."""
-    (file, meta), found = _open(path), {}
+    """{layer: (A, B, alpha / rank)} of one file, on the CPU, and the names of the tensors that are none of these."""
+    (file, meta), found, used = _open(path), {}, set()
     for key in file.at:
         for down, up in FORMS:
             layer = key[:-len(down)]
             if key.endswith(down) and layer + up in file.at:
+                used |= {key, layer + up, layer + ".alpha"}
                 a, b = file.tensor(key).float(), file.tensor(layer + up).float()
                 alpha = float(file.tensor(layer + ".alpha").float()) if layer + ".alpha" in file.at else float(meta.get("lora_alpha", a.shape[-2]))
                 for prefix in PREFIXES:
                     layer = layer.removeprefix(prefix)
                 found[layer] = a, b, alpha / a.shape[-2]
-    return found
+    return found, [key for key in file.at if key not in used]
 
 
 class Lora:
@@ -214,7 +215,9 @@ def load(specs, trunk, device, log=lambda line: None):
         if not strength:
             continue
         fits, others, skip, skipped, wrong = 0, [], set(spec.get("skip", ())), 0, []
-        for layer, (a, b, scale) in _read(str(spec["path"])).items():
+        layers, unknown = _read(str(spec["path"]))
+        unknown = [key for key in unknown if _number(key) not in skip]
+        for layer, (a, b, scale) in layers.items():
             if _number(layer) in skip:
                 skipped += 1
                 continue
@@ -245,13 +248,16 @@ def load(specs, trunk, device, log=lambda line: None):
             if b.any():                                                                     # one of zeros changes nothing
                 sums.setdefault((int(words[2]), words[3]), []).append((a, b * (strength * scale)))
         if skipped and not fits:
-            raise ValueError(f"skip_layers leaves nothing of {name}: write fewer layers, or set strength_model to 0.")
+            note(f"skip_layers leaves nothing of {name}, so this LoRA changes nothing.")
+            continue
         if wrong and not fits:
             raise ValueError(f"{name} was not made for MAGI-2: {wrong[0]}")
         if wrong:
             not_tested(f"{len(wrong)} matrices of {name} have another shape than MAGI-2's layers and are left out: {wrong[0]}")
         if not fits:
             raise ValueError(f"{name} has no LoRA for MAGI-2" + (f": its layers have names like {others[0]}." if others else "."))
+        if others or unknown:
+            changed(f"{name}: {len(others)} matrices for other layers and {len(unknown)} tensors of other kinds are not used, such as {(others or unknown)[0]}.")
         log(f"{name}: {fits} matrices, strength {strength:g}" + (f", {skipped} left out in the layers {_ranges(skip)}" if skip else "") + (f". {len(others)} others are NOT used, such as {others[0]}" if others else ""))
     result = {}
     for (i, part), pairs in sums.items():

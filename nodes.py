@@ -480,7 +480,7 @@ class MAGI2HomeSampler:
             except OSError as e:
                 log.warning("The timings of this clip could not be written to %s: %s", file, e)
         from .engine.settings import told
-        return "\n".join(["\n\n\n".join(report.text(r) for r in session.reports)] + [f"Note: {line}" for line in told()])
+        return report.add("\n\n\n".join(report.text(r) for r in session.reports), told())
 
     def check_lazy_status(self, text=None, seed=0, node_id=None, graph=None, first_frame=None, vae=None, **settings):
         """ComfyUI calls this before it encodes the text. The first step does not depend on the prompt, so its reading starts now;
@@ -505,7 +505,11 @@ class MAGI2HomeSampler:
 
         text = _embedding(text)
         from .engine.inputs import latent_frame
-        frames = {} if first_frame is None else {0: latent_frame("first_frame", first_frame, vae, settings["width"], settings["height"], "crop", _say(node_id))}
+        notes = []
+        frames = {} if first_frame is None else {0: latent_frame("first_frame", first_frame, vae, settings["width"], settings["height"], "crop", _say(node_id), notes)}
+        from .engine.settings import note
+        for line in notes:
+            note(line)
         session, settings = self._begin(node_id=node_id, **settings)
         check, bar = mm.throw_exception_if_processing_interrupted, ProgressBar(1, node_id=node_id)
 

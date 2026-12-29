@@ -28,7 +28,7 @@ All clips use the same *Load Model* and the same LoRAs. *Generation* takes no re
 
 | Setting | Node | What to do |
 |---|---|---|
-| `at_once` | *Run Together*, advanced | 0: the number that is fastest and fits on the card. When one clip is finished, the next one starts |
+| `at_once` | *Run Together*, advanced | 0: the number that is fastest and fits on the card. A number you type is tried first; if the card gets full, fewer clips are computed at once. When one clip is finished, the next one starts |
 
 ## The same clip as alone?
 

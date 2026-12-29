@@ -21,6 +21,8 @@ from .loader import THREADS, Loader, make_plan
 from .one_size import OneSizeLoader
 from .model import Clip, Model
 from .parts import Parts
+from . import sparse
+from .report import Changed
 from .sparse import give
 from .steps import sample, schedule
 from .system import names_the_test
@@ -45,13 +47,11 @@ def _cheaper(options):
     return options["attention"] is not None and options["attention"].method != "full"
 
 
-def tables_gb(options, tokens):
+def tables_gb(options, tokens, clips=1, refs=0):
     """The card's memory that Mamad-Attn needs beyond full attention."""
-    if options["attention"] is None or options["attention"].method != "mamad":
+    if options.get("attention") is None or options["attention"].method != "mamad":
         return 0.
-    from . import mamad
-    from .sparse import _without_kernels
-    return .6 + 1.6 * tokens / 61700 if _without_kernels("cuda") else max(1., mamad.extra_gb(tokens))
+    return sparse.tables_gb(tokens, clips, refs, bool(sparse._without_kernels("cuda")))
 
 
 def _way_out(options):
@@ -114,10 +114,12 @@ class Session:
             say("Testing the SSD")
         disk = ssd_gb_s or S.disk_speed(index)
         day = None if ssd_gb_s else S.speed_day(index)
-        together = 1 if clips == 1 or card_gb is not None else share_out(clips, size, file, index, device, disk, ram_gb, held, pictures, quality, bits, slow, levels[0], trunk_layers, keep, options["keep_free_gb"], loras=loras, min_bits=min_bits)
+        tables = tables_gb(options, size, clips, more)
+        together = 1 if clips == 1 or card_gb is not None else share_out(clips, size, file, index, device, disk, ram_gb, held, pictures, quality, bits, slow, levels[0], trunk_layers, keep, options["keep_free_gb"], loras=loras, min_bits=min_bits,
+                                                                                    **({"lora_gb": lora.size_gb(loras) + tables} if tables else {}))
         tight = small = None
         try:
-            card, away = S.choose_card(card_gb, size + 1000, file, index, device, lora.size_gb(loras) + tables_gb(options, size), trunk_layers, keep, together, options["keep_free_gb"])
+            card, away = S.choose_card(card_gb, size + 1000, file, index, device, lora.size_gb(loras) + tables, trunk_layers, keep, together, options["keep_free_gb"])
         except S.CardFull as e:
             (card, away), together, small = e.plan, 1, e
         away_gb, asked = sum(S.layer_sizes(file)[i] for i in away) / 1e9 + lora.size_gb(loras, True), ram_gb
@@ -131,12 +133,15 @@ class Session:
         clip, pc = self._ask(file, index, device, size, clips, disk, slow, held, pictures, loras, options, levels[0], bits, quality, min_bits)
         if small or options["piece"] or S.host_gb(ram_gb, index, away_gb) + S.RAM_RESERVE > S.free_ram_gb() + held:            # today's way has no room: engine/plan.py looks for another
             by_hand, cheaper = dict(card_gb=card_gb, ram_gb=asked, trunk_layers=trunk_layers, piece=options["piece"], waiting=options["waiting"] if options["piece"] else None, disk=options["disk"]), _cheaper(options)
-            p = self._other_way(file, clip, pc, {**by_hand, "piece": 0} if cheaper else by_hand)
+            whole = SimpleNamespace(**{**vars(clip), "lora_gb": clip.lora_gb + tables})                # in pieces there are no tables
+            p = self._other_way(file, whole, pc, {**by_hand, "piece": 0} if cheaper else by_hand)
             if cheaper and (options["piece"] or not (p and p.fits)):                             # parts.py knows only full attention
                 q = self._other_way(file, clip, pc, by_hand)
                 if q and q.piece:
+                    was = options["attention"].method
                     p, options = q, {**options, "attention": None}
-                    notes.append("In pieces a clip gets full attention, so 'MAGI-2 Home Attention' changes nothing in this one.")
+                    notes.append(Changed(f"Attention: full instead of {sparse.MAMAD if was == 'mamad' else was}, because this clip is computed in pieces, and pieces can only use full attention."))
+                    log.warning("%s", notes[-1])
             if p and not p.fits and not p.piece:
                 p = None
         if p:
@@ -200,7 +205,7 @@ class Session:
         self.setup = SimpleNamespace(wish=wish, file=file, index=index, key=key, device=device, ram_gb=ram_gb, stay=stay, ring=ring, card_gb=card,
                                      auto=card_gb is None and trunk_layers is None, ram_asked=asked, away=away, away_gb=away_gb, from_ssd=from_ssd, plan=p, piece=p.piece if p else 0, waiting=p.waiting if p else 0, clip=clip, pc=pc, pictures=pictures, tokens=size + 1000, ref_tokens=more, ref_pictures=0 if refs is None else len(refs.images), together=together,
                                      budget=budget, least=least, chosen=chosen, disk=disk, disk_day=day, levels=levels, fps=fps, options=options, notes=notes, loras=list(loras), tight=tight,
-                                     asked=dict(quality=quality, asked_bits="file" if "bits" in index else bits if bits in (None, "rise") else "own", auto_ram=asked is None, auto_card=card_gb is None, auto_layers=trunk_layers is None, auto_disk=ssd_gb_s is None))
+                                     asked=dict(attention=options["attention"].method if _cheaper(options) else None, quality=quality, asked_bits="file" if "bits" in index else bits if bits in (None, "rise") else "own", auto_ram=asked is None, auto_card=card_gb is None, auto_layers=trunk_layers is None, auto_disk=ssd_gb_s is None))
         _holder = weakref.ref(self)
         if not ahead:
             early, why = False, "the text was there already"
@@ -384,7 +389,7 @@ class Session:
                         card, away = c.card_gb, c.away
                         break
                     try:
-                        card, away = S.choose_card(None, c.tokens, c.file, c.index, device, 2.5 * tries + lora.size_gb(c.loras) + tables_gb(c.options, c.tokens), clips=c.together, spare=c.options["keep_free_gb"])
+                        card, away = S.choose_card(None, c.tokens, c.file, c.index, device, 2.5 * tries + lora.size_gb(c.loras) + tables_gb(c.options, c.tokens, c.together, c.ref_tokens), clips=c.together, spare=c.options["keep_free_gb"])
                         break
                     except S.CardFull as e:
                         pieces = self._in_pieces(c) if c.together == 1 or kept else None
@@ -424,8 +429,12 @@ class Session:
         count = len(wanted)
         if count > 1:
             model.project(*(text for text, _, _ in wanted))
-        def clips(some):
-            out = [give(Clip(model, text, *size, seed, fps, noise, **given), c.options["attention"], c.levels[0], len(some)) for text, seed, noise in some]
+        def clips(some, first=0):
+            name = lambda i: "" if count == 1 else f"Text {i + 1}: " if drive else f"Clip {first + i + 1}: "
+            out = [give(Clip(model, text, *size, seed, fps, noise, **given), c.options["attention"], c.levels[0], len(some), name(i), drive is not None) for i, (text, seed, noise) in enumerate(some)]
+            for one in out:
+                if getattr(one, "sparse", None):
+                    one.sparse.notes = c.notes
             note = getattr(out[0], "attention_note", None) if out else None
             if note and note not in c.notes:
                 c.notes.append(note)
@@ -437,7 +446,7 @@ class Session:
         while len(made) < count:
             left = count - len(made)
             at = slice(len(made), len(made) + -(-left // -(-left // c.together)))              # groups of nearly the same size
-            made += self._group(c, model, clips(wanted[at]), size, fps, [seed for _, seed, _ in wanted[at]], len(made), count, start, say, check, progress)
+            made += self._group(c, model, clips(wanted[at], len(made)), size, fps, [seed for _, seed, _ in wanted[at]], len(made), count, start, say, check, progress)
             start = time.time()
         return made
 

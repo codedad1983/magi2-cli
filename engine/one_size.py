@@ -12,7 +12,7 @@ import threading
 
 import torch
 
-from .files import SafeFile, Tensors
+from .files import SafeFile, Tensors, check_full
 from .loader import CARD_SLOTS, UNIT, Loader
 from .pieces import FILE, PAGE
 
@@ -78,6 +78,8 @@ def read_index(path):
         forms      [head] -> (bits, weights per scale, name of the table) of its two matrices
         gb, bits   what a step reads, and the bits per weight"""
     file = Files(path)
+    for part in file.parts:
+        check_full(part.path, {key: part.at[key][2:] for key in (_name(layer, w, "weight") for layer in LAYERS_WITH for w, *_ in MATRICES) if key in part.at})
     segments, forms, codes, weights = [], [], 0, 0
     for layer in LAYERS_WITH:
         places, form = [], []
@@ -287,6 +289,8 @@ class OneSizeTrunk:
     def __init__(self, path):
         self.path, self.file, self.complete, self.at, self.quantised = str(path), Files(path), True, {}, set()
         given = {key: place for key, place in self.file.at.items() if ".moe_mlp.W_" not in key and not key.endswith("comfy_quant")}
+        for part in self.file.parts:
+            check_full(part.path, {key: part.at[key][2:] for key in given if key in part.at})
         for key, (dtype, shape, at, size) in given.items():
             name, _, rest = key.rpartition(".")
             if f"{name}.weight_s_rel" not in given:

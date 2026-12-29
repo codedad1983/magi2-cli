@@ -78,10 +78,25 @@ for setting, short, long in ((dict(method="spark", keep=.1), 36, 1327), (dict(me
     for tokens, full, ms in ((30714, 70.5, short), (343755, 7396, long)):
         left = full - 1000 * E.attention_saved(one, 0, tokens) / E.LAYERS
         assert abs(left - ms) < max(4, .04 * full), (setting, tokens, left, ms)
-one = E._attention({"method": "sol", "tau_noise": .4})
+one = E._attention({"method": "sol", "tau_noise": .4, "first_step": 7})
+from engine import sparse
+for method in sparse.METHODS[1:]:                                                           # the same automatic values as the attention node, from its inputs and from its object
+    auto = dict(method=method, tau=0., tau_noise=-1., keep=0., extra_tokens="auto", first_step=0, last_step=10000, full_layers="auto")
+    assert E._attention(auto) == E._attention({"method": method}) == E._attention(sparse.choose(**auto)) and E._attention(auto)["full_layers"] == 4
+    assert E._attention({**auto, "keep": .2, "tau": 1.1, "full_layers": "0-9"}) == E._attention(sparse.choose(**{**auto, "keep": .2, "tau": 1.1, "full_layers": "0-9"}))
 assert E.attention_saved(one, 5, 60000) == 0 < E.attention_saved(one, 6, 60000, .9) < E.attention_saved(one, 6, 60000)
-assert E.attention_saved(E._attention({"method": "spark", "keep": 1.}), 9, 60000) == 0 == E.attention_saved({**E._attention({"method": "mamad", "first_step": 1})}, 9, 60000)
-for method, steps, first in (("mamad", 6, 1), ("spark", 16, 7), ("spark", 8, 4), ("sol", 6, 3)):
+assert E.attention_saved(E._attention({"method": "spark", "keep": 1.}), 9, 60000) == 0
+# Mamad-Attn 0.3.1: T's times of one layer on the RTX 5090, ms: picture tokens, full, RTX 50 kernels, RTX 30 kernels
+one = E._attention({"method": "mamad", "first_step": 7})
+for picture, full, *times in ((15640, 33, 50, 54), (23800, 53, 64, 69), (30464, 75, 76, 80), (42636, 129, 100, 113), (61200, 246, 146, 165)):
+    for card, ms in zip(("NVIDIA GeForce RTX 5090", "RTX 3090"), times):
+        assert abs(full - 1000 * E.attention_saved(one, 6, picture + 357, 0., picture, card) / 36 - ms) < 2.6, (picture, card)
+assert E.attention_saved(one, 5, 60000, 0., 60000) == 0 == E.attention_saved(one, 6, 5000, 0., 2000)                                         # before its first step, and too few picture tokens
+assert E.attention_saved(one, 6, 80000, 0., 60000) == E.attention_saved(one, 6, 60357, 0., 60000)                                           # references save nothing
+assert [E.mamad_kernels(n) for n in ("NVIDIA GeForce RTX 5070 Ti", "NVIDIA RTX PRO 4500 Blackwell", "RTX 4090", "NVIDIA RTX 4000 Ada Generation", "NVIDIA GeForce RTX 3060", "NVIDIA A40", "NVIDIA RTX A6000", "Tesla T4", "NVIDIA GeForce RTX 2080 Ti")] == [50, 50, 40, 40, 30, 30, 30, 0, 0]
+line = dict(tokens=30814, disk=3.5, rows=[[1.6, 40, 8, 0]] * 4)
+assert E._line(json.dumps(line)) and E._line(json.dumps({**line, "attention": None})) and not E._line(json.dumps({**line, "attention": "mamad"}))   # a clip with cheaper attention does not teach the speed of the card
+for method, steps, first in (("mamad", 6, 3), ("mamad", 16, 7), ("spark", 16, 7), ("spark", 8, 4), ("sol", 6, 3)):
     assert E.read_clip(dict(width=640, height=368, seconds=5., steps=steps, attention=dict(method=method, first_step=0))).attention["first"] == first
 
 E.whole_plan.BUILT["disk"], disk = True, E.whole_plan.BUILT["disk"]                                # little RAM: layers of the trunk come from the SSD, and that time is only calculated

@@ -298,7 +298,7 @@ extern "C" __global__ __launch_bounds__(CG, 8) void pack4b(const __grid_constant
 
 // ==== the exact part ====
 // All nb blocks of 128 sorted queries of the 8 heads of key head kv. A block loads tiles of 64 keys: sound and text, the keys that one of its four parts wants, the means of the groups that one of them read.
-// A part of 32 is a warp; it leaves out the tiles it does not want. Shared memory: 3 tiles of keys and values, beside each 512 bytes: first the 64 list entries, for tiles of groups then their weights for the four parts.
+// A part of 32 is a warp; it leaves out the tiles it does not want. Shared memory: 3 tiles of keys and values, then 1,024 bytes: the 64 list entries of 3 tiles of keys, later the weights of 2 tiles of groups for the four parts (the first of them is copied after the last entries were read). With 512 bytes more a processor would take only one block at a time.
 extern "C" __global__ __launch_bounds__(128, 2) void near4(const __grid_constant__ Tables a, const __grid_constant__ Lists4 l, const int8_t* __restrict__ Q, const float* __restrict__ Sq, const int* __restrict__ Perm, const float* __restrict__ Gate,
     const float* __restrict__ Vs, const float* __restrict__ Mu, uint16_t* __restrict__ Out, int kv) {
   constexpr int ST = 3; extern __shared__ __align__(128) uint8_t sm[];
@@ -314,7 +314,7 @@ extern "C" __global__ __launch_bounds__(128, 2) void near4(const __grid_constant
   const int ns = a.T - a.Vn, ts = (ns + 63) / 64, tk = ts + (l.KCount[blk] + 63) / 64, gs = l.GCount[blk], tiles = tk + (gs + 63) / 64;
   const int8_t *K = a.K + (i64)kv * a.Tn * 128, *Kb = a.Kb + (i64)kv * a.G * 128; const uint8_t *V = a.V + (i64)kv * a.Tn * 128, *Vb = a.Vb + (i64)kv * a.G * 128;
   const float sink = a.Sink[h] * LOG2E; Run R[2]; start(R[0], sink); start(R[1], sink);
-  auto side = [&](int s) { return sm + ST * 16384 + s % ST * 512; };
+  auto side = [&](int s) { return sm + ST * 16384 + s % ST * 256; }; auto weights = [&](int s) { return sm + ST * 16384 + s % 2 * 512; };
   int want[ST] = {15, 15, 15}, full[ST] = {64, 64, 64};                    // which parts want the tile, how many of its places are filled
   auto prep = [&](int s) {                                                 // the entries for tile s of keys. Not for groups: their weights are still in use in the place where the entries of a tile three later would go
     if (s < ts || s >= tk || tid >= 16) return;
@@ -327,7 +327,7 @@ extern "C" __global__ __launch_bounds__(128, 2) void near4(const __grid_constant
       else if (s < tk) { U_ for (int i = 0; i < 4; i++) { const int x = e[(tid >> 3) + i * 16]; j[i] = x < 0 ? 0 : x & 0xffffff; } const int last = e[63]; want[s % ST] = e[0] >> 24 & 15; full[s % ST] = last < 0 ? -last : 64; }
       else {
         const int u = s - tk; const i64 at = (i64)l.GChunk[blk * l.gwide + u / 2] * CG + u % 2 * 64; full[s % ST] = min(64, gs - u * 64); want[s % ST] = 15;
-        if (tid < 32) cp16(side(s) + tid * 16, l.GRest + (at + tid * 2) * 4);
+        if (tid < 32) cp16(weights(s) + tid * 16, l.GRest + (at + tid * 2) * 4);
         U_ for (int i = 0; i < 4; i++) { const int x = (tid >> 3) + i * 16; j[i] = x < full[s % ST] ? l.GList[at + x] & 0xffffff : 0; }
       }
       U_ for (int i = 0; i < 4; i++) { const int row = (tid >> 3) + i * 16; uint8_t* dst = sm + s % ST * 16384 + row * 128 + (c ^ (row & 7)) * 16; cp16(dst, pk + (i64)j[i] * 128 + c * 16); cp16(dst + 8192, pv + (i64)j[i] * 128 + c * 16); }
@@ -342,7 +342,7 @@ extern "C" __global__ __launch_bounds__(128, 2) void near4(const __grid_constant
       const int n = full[s % ST]; const float sk = s < tk ? a.Sk[kv] : a.Skb[kv];
       if (s < tk && n == 64) U_ for (int y = 0; y < 2; y++) run16(R[y], A[y], qsc[2 * y] * sk, qsc[2 * y + 1] * sk, p, p + 8192, [](int) { return 0.f; }, t4, sub_row, col_bit);
       else {
-        const __half* z = s < tk ? nullptr : (const __half*)side(s) + w;
+        const __half* z = s < tk ? nullptr : (const __half*)weights(s) + w;
         auto weight = [&](int x) { return x >= n ? -1e9f : z ? __half2float(z[x * 4]) : 0.f; };
         U_ for (int y = 0; y < 2; y++) run16(R[y], A[y], qsc[2 * y] * sk, qsc[2 * y + 1] * sk, p, p + 8192, weight, t4, sub_row, col_bit);
       }

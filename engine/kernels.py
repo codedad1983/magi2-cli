@@ -130,7 +130,7 @@ def mix(s, last=None, nxt=None, sizes=None, first=None):
     for kind, n in enumerate(sizes if nxt and len(proj) > 1 else [T]):
         if n:
             at = lambda a: a[start:start + n] if a.numel() else a
-            mod(name, -(-n // (8 * MIX_ROWS)), 256, 73728 if nxt else 0, at(out0), at(post0), at(res0), at(s), at(out), at(post), at(res), proj[kind] if nxt else e, bias, at(x), at(post2), at(res2), n, D)
+            mod(name, -(-n // (8 * MIX_ROWS)), 256, 49152 if nxt else 0, at(out0), at(post0), at(res0), at(s), at(out), at(post), at(res), proj[kind] if nxt else e, bias, at(x), at(post2), at(res2), n, D)
         start += n
     return x, post2, res2
 

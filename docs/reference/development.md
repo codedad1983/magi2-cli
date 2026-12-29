@@ -9,7 +9,7 @@
 | `engine/official.py` | the samplers, *for KSampler*, *Empty Latent* |
 | `engine/texts.py` | several prompts |
 | `engine/inputs.py`, `engine/references.py` | first and last picture, own sound, references |
-| `attention_node.py`, `engine/sparse.py`, `engine/mamad.py`, `engine/mamad_any.py` | *Attention*: Spark, Sol and Mamad-Attn |
+| `attention_node.py`, `engine/sparse.py`, `engine/mamad.py`, `engine/mamad_any.py`, `engine/mamad_check.py` | *Attention*: Spark, Sol and Mamad-Attn |
 | `engine/frames.py`, `engine/ear_vae.py`, `engine/rescue.py` | decoding pictures and sound, saving a clip whose decoding failed |
 | `engine/session.py` | one run: checks, planning, new tries, what stays in RAM |
 | `engine/settings.py`, `engine/plan.py` | what fits the PC, bits per step |

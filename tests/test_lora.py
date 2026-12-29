@@ -79,12 +79,14 @@ assert sorted(get()) == sorted(get(skip=())) == [3, 9, 30] and said[0] == said[1
 assert said[2].endswith("1 left out in the layers 3") and L.size_gb([dict(spec, skip=(3,))]) == L.size_gb([spec]) / 2 and L.size_gb([dict(spec, skip=(9,))], True) == 0
 from engine import estimate
 assert [estimate.lora(path, 1., skip)["matrices"] for skip in ((), (3,), (3, 30))] == [2, 1, 0]
-try:
-    get(skip=(3, 9, 30))
-except ValueError as e:
-    assert "leaves nothing" in str(e)
-else:
-    raise AssertionError("nothing left")
+S.told()
+get()
+assert not S.told()                                                  # everything is used: nothing to say
+assert get(skip=(3, 9, 30)) == {} and "leaves nothing of" in S.told()[0]
+save_file({**part(3), "block.layers.3.attention.linear_proj.dora_scale": torch.ones(6144), "text.q.lora_A": torch.ones(4, 8), "text.q.lora_B": torch.ones(8, 4)}, path)
+assert list(get()) == [3]
+rest = S.told()
+assert len(rest) == 1 and "1 matrices for other layers and 1 tensors of other kinds are not used, such as text.q" in rest[0], rest
 os.remove(path)
 
 # the fewest bits per expert

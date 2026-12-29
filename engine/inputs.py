@@ -4,9 +4,11 @@ import torch
 
 from . import ear_vae, references as R
 from .alisson import frame_size
+from .report import Changed
 from .settings import SetupError
 from ..nodes import HERE, NEEDS_VAE, WRONG_VAE, _empty_card, _is_picture, _part, _say
 
+NOTES = "magi2_notes"                                                # in a LATENT: lines for the sampler's report
 STATS = HERE / "engine" / "audio_latent_stats.safetensors"
 
 
@@ -19,9 +21,9 @@ def wan(vae, frames):
     return Wan22().process_in(latent.float().cpu())[0]
 
 
-def latent_frame(name, frame, vae, width, height, how, say):
+def latent_frame(name, frame, vae, width, height, how, say, notes=None):
     """A picture -> [48, 1, height / 16, width / 16], normalised. Encoded frames of the other MAGI-2 packs pass through.
-    The first latent frame stands for one frame of the clip, every other for four: so a last frame is encoded as the end of a still video."""
+    The first latent frame stands for one frame of the clip, every other for four: so a last frame is encoded as the end of a still video. notes: a list that gets lines for the report."""
     if not _is_picture(frame):
         return frame
     from comfy.utils import common_upscale
@@ -38,12 +40,14 @@ def latent_frame(name, frame, vae, width, height, how, say):
         picture = common_upscale(picture, width, height, "lanczos", "center" if how == "crop" else "disabled")
     more = f" Only the first of {len(frame)} pictures is used." if len(frame) > 1 else ""
     say(f"{name}: {w} x {h} -> {width} x {height} ({how}).{more}")
+    if more and notes is not None:
+        notes.append(Changed(f"{name}:{more}"))
     picture = picture.movedim(1, -1)
     return wan(vae, picture if name == "first_frame" else picture.expand(9, -1, -1, -1))[:, -1:]
 
 
-def guide(audio, seconds, say, before=0.):
-    """The user's own sound -> normalised latents [n, 64], as loud as it is. before: seconds of silence in front of it."""
+def guide(audio, seconds, say, before=0., notes=None):
+    """The user's own sound -> normalised latents [n, 64], as loud as it is. before: seconds of silence in front of it. notes: a list that gets lines for the report."""
     track, mm = R.sound(audio), _empty_card()
     new = R.fit_sound(track, None, R.LONGEST if seconds < R.LONGEST + 1 else seconds)
     if before:
@@ -56,6 +60,9 @@ def guide(audio, seconds, say, before=0.):
         mm.soft_empty_cache()
     rest = " The rest of it is not used." if track.seconds > seconds + .1 else " The model makes the sound after it." if track.seconds < seconds - .1 else ""
     say(f"guide_audio: {track.seconds:.1f} s at {track.sample_rate} Hz -> 44100 Hz, for a clip of {seconds:.1f} s.{rest}")
+    if notes is not None:
+        notes += [R.mixed("guide_audio", track.channels)] * (track.channels > 2)
+        notes += [f"guide_audio runs {track.seconds:.1f} s and the clip {seconds:.1f} s.{rest}"] * (track.seconds > seconds + .1)
     return latent
 
 
@@ -77,18 +84,19 @@ def put_in(latent, seconds, node_id=None, first_frame=None, last_frame=None, fra
     if first_frame is None and last_frame is None and guide_audio is None:
         return latent
     video, sound = (x.clone() for x in latent["samples"].unbind())
+    notes = list(latent.get(NOTES, ()))
     new, say, pictures = [torch.ones_like(x[:, :1]) for x in (video, sound)], _say(node_id), ((0, "first_frame", first_frame), (-1, "last_frame", last_frame))
     if video.shape[2] < 2 and first_frame is not None and last_frame is not None:
         raise SetupError("The clip is too short for a first and a last frame. Make it longer.")
     for i, name, frame in pictures:
         if frame is not None:
-            frame = latent_frame(name, frame, vae, video.shape[4] * 16, video.shape[3] * 16, frame_fit, say)
+            frame = latent_frame(name, frame, vae, video.shape[4] * 16, video.shape[3] * 16, frame_fit, say, notes)
             frame_size(name, frame, video.shape[4] * 16, video.shape[3] * 16)
             video[:, :, i], new[0][:, :, i] = Wan22().process_out(frame.float().cpu()[None])[:, :, 0], 0          # as ComfyUI's own latents
     if guide_audio is not None:
-        given = guide(guide_audio, seconds, say, latent.get("magi2_lead", 0) / clip_fps(video.shape[2], sound.shape[2]))[:sound.shape[2]]
+        given = guide(guide_audio, seconds, say, latent.get("magi2_lead", 0) / clip_fps(video.shape[2], sound.shape[2]), notes)[:sound.shape[2]]
         sound[:, :, :len(given)], new[1][:, :, :len(given)] = given.T, 0
-    return {**latent, "samples": NestedTensor([video, sound]), "noise_mask": NestedTensor(new)}
+    return {**latent, "samples": NestedTensor([video, sound]), "noise_mask": NestedTensor(new), **({NOTES: notes} if notes else {})}
 
 
 def kept(mask, video=None, sound=None):
@@ -144,7 +152,7 @@ class MAGI2HomeEncodeReferences:
         return {"required": {
             "references": ("MAGI2_REFERENCES,MAGI2_REF_SPEC",),
             "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE: wan2.2_vae.safetensors."}),
-            "video_scale": ("FLOAT", {"default": 1.0, "min": 0.05, "max": 4.0, "step": 0.05, "tooltip": "1: the size the model was made for, at most 896 x 512 pixels in area. 0.5 has a quarter of the tokens: faster steps, less detail."}),
+            "video_scale": ("FLOAT", {"default": 1.0, "min": 0.05, "max": 4.0, "step": 0.05, "tooltip": "1: the size the model was made for, at most 896 x 512 pixels in area. 0.5 has a quarter of the tokens: faster steps, less detail. Above 1 is larger, and not tested yet."}),
             "image_scale": ("FLOAT", {"default": 1.0, "min": 0.05, "max": 4.0, "step": 0.05, "tooltip": "The same for pictures. 1: about 1 megapixel, 4,096 tokens each."}),
             "longest_side": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "The most pixels on the long side of a video or picture. 0: no limit."}),
             "video_fps": ("FLOAT", {"default": 12.5, "min": 1.0, "max": 120.0, "step": 0.5, "advanced": True, "tooltip": "Frames taken from every second of a reference video. 12.5 is what the model was made for. Fewer are faster to compute, but quick movements get lost. Other values work only with 'MAGI-2 Home Sampler'."}),

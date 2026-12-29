@@ -30,6 +30,7 @@ class BadReference(ValueError):
 class Sound:
     waveform: torch.Tensor                                 # [1 or 2, samples]
     sample_rate: int
+    channels: int = 2                                      # before stereo() mixed them
     seconds = property(lambda self: self.waveform.shape[-1] / self.sample_rate)
 
 
@@ -52,6 +53,7 @@ class Latents(dict):
     """audios [A, 64], images [48, 1, h, w], videos [48, t, h, w]; audio_parents: the number of the video that a sound belongs to, or -1.
     video_fps: the frames per second of every video. A dict with the keys of MAGI-2-ComfyUI, so that its sampler reads it too."""
     def __init__(self, audios=(), images=(), videos=(), audio_parents=(), video_fps=None):
+        self.notes = []                                    # for the sampler's report
         super().__init__(ref_audios=list(audios), ref_images=list(images), ref_videos=list(videos), audio_parents=list(audio_parents),
                          video_fps=[FPS] * len(videos) if video_fps is None else list(video_fps))
 
@@ -94,12 +96,19 @@ def pictures(images):
     return out.numpy()
 
 
+def stereo(wave):
+    """[channels, samples] -> at most 2 channels. The first two are left and right, and the others are heard on both sides."""
+    return wave if len(wave) <= 2 else (wave[:2] + .7 * wave[2:].mean(0)) / 1.7
+
+
+def mixed(name, channels):
+    return f"{name} has {channels} channels. They are mixed down to stereo."
+
+
 def sound(audio):
     wave = audio["waveform"].detach().float().cpu()
     wave = wave[0] if wave.ndim == 3 else wave
-    if wave.shape[0] > 2:
-        raise BadReference(f"A reference sound must be mono or stereo, not {wave.shape[0]} channels.")
-    return Sound(wave.contiguous(), int(audio["sample_rate"]))
+    return Sound(stereo(wave).contiguous(), int(audio["sample_rate"]), len(wave))
 
 
 def add(previous=None, image=None, video=None, audio=None, fps=FPS, own=True, cut=False, say=lambda text: None):
@@ -130,7 +139,7 @@ def add(previous=None, image=None, video=None, audio=None, fps=FPS, own=True, cu
     elif track is not None:
         if cut and track.seconds > LONGEST:
             say(f"The reference sound runs {track.seconds:.1f} s. Its first {LONGEST:g} s are used.")
-            track = Sound(track.waveform[:, :round(LONGEST * track.sample_rate)], track.sample_rate)
+            track = Sound(track.waveform[:, :round(LONGEST * track.sample_rate)], track.sample_rate, track.channels)
         groups.append(Group("audio", audio=track))                  # check() follows once, with the whole bundle: before the text and the pictures are encoded
     return Bundle(tuple(groups))
 
@@ -168,9 +177,9 @@ def names(prompt):
 # ---- as the model wants them
 
 def shrink(w, h, scale=1., longest=0):
-    """A smaller size of nearly the same shape, in steps of 16. longest: the most pixels on the long side, 0 is no limit."""
+    """Another size of nearly the same shape, in steps of 16. longest: the most pixels on the long side, 0 is no limit."""
     scale = min(scale, longest / max(w, h)) if longest else scale
-    return (w, h) if scale >= 1 else tuple(max(16, round(v * scale / 16) * 16) for v in (w, h))
+    return (w, h) if scale == 1 else tuple(max(16, round(v * scale / 16) * 16) for v in (w, h))
 
 
 def fit(image, w, h, how):
@@ -259,7 +268,12 @@ def decibels(wave):
 def encode(bundle, picture, listen, step=lambda: None, say=lambda text: None, image_scale=1., video_scale=1., longest=0, how="pad", loudest=LOUDEST, video_fps=FPS):
     """picture: frames [T, H, W, 3] from 0 to 1 -> normalised latent [48, t, h, w]. listen: wave [2, samples] -> normalised [A, 64].
     `say` gets a line about every change to a reference."""
+    from .settings import not_tested
     out, scaled = Latents(), lambda x: torch.from_numpy(x.copy()).float() / 255
+    for kind, scale in (("image", image_scale), ("video", video_scale)):
+        if scale > 1 and any(g.kind == kind for g in bundle.groups):
+            out.notes.append(f"{kind}_scale is {scale:g}: larger than the size that MAGI-2 was made for, and not tested yet.")
+            not_tested(out.notes[-1])
     for i, g in enumerate(bundle.groups, 1):
         if g.kind == "image":
             new = fit_image(g.image, image_scale, longest, how)
@@ -275,6 +289,8 @@ def encode(bundle, picture, listen, step=lambda: None, say=lambda text: None, im
             new, old = fit_sound(g.audio, loudest, most_seconds(g.audio.seconds if g.kind == "audio" else len(g.video_frames) / g.video_fps)), g.audio
             out.audios.append(listen(new))
             out.audio_parents.append(len(out.videos) - 1 if g.kind == "video" else -1)
+            if old.channels > 2:
+                out.notes.append(mixed(f"The sound of ref_{i}", old.channels))
             say(f"ref_{i}, sound: {old.seconds:.1f} s at {old.sample_rate} Hz, {decibels(old.waveform):.0f} dB -> {new.shape[1] / SOUND_HZ:.1f} s at {SOUND_HZ} Hz, {decibels(new):.0f} dB, "
                 f"{len(out.audios[-1]):,} tokens")
         step()

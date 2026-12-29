@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 from . import precision, settings as S
 from . import plan as whole_plan
-from .layout import FPS, HEADS, LAYERS, first_step, lengths, with_last
+from .layout import FPS, HEADS, LAYERS, attention_settings, first_step, lengths, with_last
 from .loader import CARD_SLOTS, slot_size
 from .steps import schedule
 from .trunk import room_size
@@ -56,6 +56,10 @@ VAE_GB, LEFT_GB, LEFT_CARD = 1.41, .5, .3                                     # 
 TRUNK_GB_S, TRUNK_WORK = 4., .8                                               # the trunk's way to the card: strict 5 s for 13 GB, whole 5.4 s for 18.7 GB, pro4500 4 to 9 s for 14 GB
 FIRST = .6                                                                    # the first step, on top. strict .4, pod_U_896_1 1.1
 BITS_WORK = .33                                                               # card seconds more per bit above 1.58, RTX 5090. pro4500: 14.8 s at 1.58 bits, 15.9 to 16.3 s at 3.05, where SSD and card are also about equal
+# Mamad-Attn 0.3.1 against full attention, RTX 5090, ms per layer: saved per square of 10,000 picture tokens, lost per 10,000, always lost. T's table of five sizes, 15,640 to 61,200 tokens, with
+# sound and text but no references; within 2 ms. By kernels: the RTX 40 set took as long as the RTX 50 set (version 0.3), the RTX 30 set ran on an RTX 5090, no older card was tried
+MAMAD = {50: (4.88, 11.62, 10.81), 40: (4.88, 11.62, 10.81), 30: (4.04, 8.94, 16.95), 0: (-97.7, 0., 0.)}       # 0: plain PyTorch, from one clip of 15,640 tokens (15.0 s per step instead of 6.4). With the square of the tokens it gives 150 s per step at 1280 x 720, where a stopped run allows 75 to 190
+MAMAD_SEEN = 15000, 62000                                                     # picture tokens of that table
 LORA_GB = .18                                                                 # of the card, told by R
 LORA = 1.                                                                     # card seconds per step at 30,814 tokens, linear. 00_R_3_R_lora_cost: +0.99 s, and +2.04 s at 61,565 tokens
 ATTENTION, SORTING = 2.32, .56                                                # of settings.gpu_seconds, attention at 30,814 tokens: what grows with the square, and what cheaper attention adds. A's times of one layer, by 40
@@ -136,16 +140,38 @@ def lora_seconds(loras, tokens):
     return LORA * tokens / 30814 * min(1.2, max(x["matrices"] for x in loras) / 160) * (.95 + .05 * sum(x["rank"] for x in loras) / 32)
 
 
-def attention_saved(attention, i, tokens, even=0.):
+def mamad_kernels(card):
+    """Which kernels of Mamad-Attn a card takes, by its name, as mamad.card(). 0: none, so plain PyTorch."""
+    name = " ".join(str(card or "").upper().replace("NVIDIA", "").replace("GEFORCE", "").split())
+    if name.startswith(("RTX 50", "RTX PRO")):
+        return 50
+    if name.startswith(("RTX 40", "L4")) or " ADA" in name:
+        return 40
+    return 30 if name.startswith(("RTX 30", "RTX A", "A40", "A10")) else 0
+
+
+def mamad_saved(attention, picture, card):
+    """The seconds per step that Mamad-Attn saves an RTX 5090, below 0 where full attention is faster. Only the pairs between picture tokens change: those with sound, text and references cost the same."""
+    from .sparse import LEAST
+    if picture < LEAST:                                                                     # the sampler takes full attention
+        return 0.
+    square, each, always = MAMAD[mamad_kernels(card)]
+    v = picture / 1e4
+    return (square * v * v - each * v - always) / 1000 * (LAYERS - attention["full_layers"])
+
+
+def attention_saved(attention, i, tokens, even=0., picture=None, card="RTX 5090"):
     """The seconds that cheaper attention saves an RTX 5090 in step i (from 0). Two parts, fitted to A's times of one layer at 30,714 and 343,755 tokens: less of the work that
     grows with the square of the tokens, and SORTING on top, which grows with the tokens. So a short clip gains much less than a long one. Sizes in between, other cards and
-    whole clips: calculated. mamad: counted as full attention, its time is not measured yet. even: the noise level without the schedule's shift, for tau_noise."""
+    whole clips: calculated. mamad: mamad_saved(). even: the noise level without the schedule's shift, for tau_noise. picture: tokens of the clip's own picture."""
     if attention["method"] == "full" or not attention["first"] <= i + 1 <= attention["last"]:
         return 0.
+    if attention["method"] == "mamad":
+        return mamad_saved(attention, tokens if picture is None else picture, card)
     tau, low, n = attention["tau"], attention["tau_noise"], tokens / 30814
     if 0 < low < tau:
         tau -= (tau - low) * even ** 4                                                      # as sparse.py
-    left = {"mamad": 1., "spark": .025 + 1.155 * attention["keep"], "spark adaptive": .25 * math.exp(-1.04 * (tau - .9))}.get(attention["method"], .218 * math.exp(-1.35 * (tau - .9)) + .024 * attention["extra"] / 256)
+    left = {"spark": .025 + 1.155 * attention["keep"], "spark adaptive": .25 * math.exp(-1.04 * (tau - .9))}.get(attention["method"], .218 * math.exp(-1.35 * (tau - .9)) + .024 * attention["extra"] / 256)
     return max(0., ATTENTION * n * n * (1 - min(1., left)) - SORTING * n) * (LAYERS - attention["full_layers"]) / LAYERS
 
 
@@ -156,14 +182,16 @@ def _attention(given):
     if given is True:                                                                       # only known to be there
         given = {}
     get = lambda *names: next((given[n] for n in names if n in given) if isinstance(given, dict) else (getattr(given, n) for n in names if hasattr(given, n)), None)
-    layers, first, last, keep = get("full_layers"), get("first", "first_step"), get("last", "last_step"), get("keep")
-    tau, low, extra = get("tau"), get("tau_noise"), get("extra", "extra_tokens")
+    names = dict(tau=("tau",), tau_noise=("tau_noise",), keep=("keep",), extra_tokens=("extra_tokens", "extra"), first_step=("first_step", "first"), last_step=("last_step", "last"), full_layers=("full_layers",))
+    method = get("method") or "sol"
+    s, _ = attention_settings(method, **{n: get(*of) for n, of in names.items()})
+    layers = s["full_layers"]
     if isinstance(layers, str):                                                             # "0, 1, 38-39"
         try:
             layers = {i for a, _, b in (part.partition("-") for part in layers.split(",") if part.strip()) for i in range(int(a), int(b or a) + 1)}
         except ValueError:
             layers = None
-    return {"method": get("method") or "sol", "tau": .9 if tau is None else float(tau), "tau_noise": float(low or 0), "extra": 256 if extra is None else int(extra), "keep": .3 if keep is None else float(keep), "first": 7 if first is None else int(first), "last": 10000 if last is None else int(last),
+    return {"method": method, "tau": float(s["tau"]), "tau_noise": float(s["tau_noise"]), "extra": int(s["extra_tokens"]), "keep": float(s["keep"]), "first": int(s["first_step"]), "last": int(s["last_step"]),
             "full_layers": layers if isinstance(layers, int) else 4 if layers is None else len(layers)}
 
 
@@ -292,7 +320,7 @@ def _finished(where, part=0):
 def _line(text):
     try:
         r = json.loads(text)
-        return r if not r.get("piece") and not r.get("layers_from_ssd") and r["tokens"] > 0 and r["disk"] > 0 and r["rows"] and all(len(row) == 4 for row in r["rows"]) else None
+        return r if not r.get("attention") and not r.get("piece") and not r.get("layers_from_ssd") and r["tokens"] > 0 and r["disk"] > 0 and r["rows"] and all(len(row) == 4 for row in r["rows"]) else None
     except (ValueError, KeyError, TypeError):
         return None
 
@@ -541,7 +569,7 @@ def plan(c, pc, together=None, bits=None, pictures=None, others=None):
         return _whole(c, pc, index, bits, slow, spare, pictures, together or (1 if c.clips == 1 or c.card_gb is not None or c.sampler != "euler" or c.cfg != 1 else None))
     together = together or 1
     try:
-        share, away = S.choose_card(c.card_gb, c.tokens + 1000, TRUNK, index, None, lora_gb(c.loras) + 93e3 * (others or 0) / 1e9, c.trunk_layers, clips=together if others is None else 1, spare=spare, card=card)
+        share, away = S.choose_card(c.card_gb, c.tokens + 1000, TRUNK, index, None, lora_gb(c.loras) + _tables(c, together) + 93e3 * (others or 0) / 1e9, c.trunk_layers, clips=together if others is None else 1, spare=spare, card=card)
     except S.CardFull as e:
         raise DoesNotFit(str(e).split(" Close other")[0].rstrip(".")) from None
     away_gb = sum(SIZES[i] for i in away) / 1e9
@@ -556,13 +584,22 @@ def plan(c, pc, together=None, bits=None, pictures=None, others=None):
     return SimpleNamespace(card=pc.card, whole=c.one and c.one["gb"], index=index, decode=getattr(pc, "decode", None), own=getattr(pc, "own", NEUTRAL), early=early, share=share, away=away, away_gb=away_gb, stay=stay, ring=ring, bits=budget, together=together, need=need, card_gb=on_card + S.fragments_gb(S.together_tokens(c.tokens + 1000, together)) + S.CONTEXT, slow=slow)
 
 
+def _tables(c, clips=1):
+    """GB of the card for Mamad-Attn's tables."""
+    if not c.attention or c.attention["method"] != "mamad":
+        return 0.
+    from .sparse import tables_gb
+    return tables_gb(c.tokens, clips, getattr(c, "reference_tokens", 0) or 0)
+
+
 def _whole(c, pc, index, bits, slow, spare, pictures, together):
     """The plan of one kind of clip: plan.choose(), as in the session."""
     fixed = bits if bits and bits != "rise" else None
     usual = _raise(c, fixed, lambda: S.choose_bits(c.tokens, pc.disk, 0., c.quality, slow, c.levels)) if not c.one else fixed
     clip = whole_plan.clip_of(c.tokens, usual, c.clips, c.one and c.one["gb"], pictures, lora_gb(c.loras), asked=bits, quality=c.quality, levels=c.levels, min_bits=1 if c.one or fixed and not c.raised else c.least)
     wish = {k: v for k, v in dict(together=together, trunk_layers=c.trunk_layers, card_gb=c.card_gb, ram_gb=pc.ram_gb, piece=c.piece, waiting=c.waiting if c.piece else None, disk=False if c.one else c.disk).items() if v is not None}              # disk: as session._other_way, these files are not read layer by layer
-    p = whole_plan.choose(clip, whole_plan.pc_of(pc.free, pc.total, pc.ram, pc.disk, SIZES, index, pc.link, slow, keep_free_gb=spare), {**wish, "piece": 0} if (cheaper := bool(c.attention) and c.attention["method"] != "full") else wish)
+    tabled = SimpleNamespace(**{**vars(clip), "lora_gb": clip.lora_gb + _tables(c, c.clips)})                   # in pieces there are no tables
+    p = whole_plan.choose(tabled, whole_plan.pc_of(pc.free, pc.total, pc.ram, pc.disk, SIZES, index, pc.link, slow, keep_free_gb=spare), {**wish, "piece": 0} if (cheaper := bool(c.attention) and c.attention["method"] != "full") else wish)
     if cheaper and (c.piece or not p.fits):                                               # as in the session: pieces know only full attention, see work()
         q = whole_plan.choose(clip, whole_plan.pc_of(pc.free, pc.total, pc.ram, pc.disk, SIZES, index, pc.link, slow, keep_free_gb=spare), wish)
         p = q if q.piece else p
@@ -651,10 +688,15 @@ def one_size(path):
 _ones = {}
 
 
+def _guessed_mamad(c, pc):
+    """Whether Mamad-Attn's time was never measured for this kind of card or clip."""
+    return bool(c.attention) and c.attention["method"] == "mamad" and (mamad_kernels(pc.card) != 50 or bool(c.reference_tokens) or not MAMAD_SEEN[0] <= c.video <= MAMAD_SEEN[1])
+
+
 def work(c, pc, p, i):
     """The card's seconds for one clip in pass i."""
     size, x = c.work / 30814, c.levels[i]
-    saved = attention_saved(c.attention, c.at[i], c.work, x / (c.video_shift - (c.video_shift - 1) * x)) if c.attention and not getattr(getattr(p, "chosen", None), "piece", 0) else 0.
+    saved = attention_saved(c.attention, c.at[i], c.work, x / (c.video_shift - (c.video_shift - 1) * x), c.video, pc.card) if c.attention and not getattr(getattr(p, "chosen", None), "piece", 0) else 0.
     return p.slow * getattr(pc, "own", NEUTRAL)["card"] * (S.gpu_seconds(c.work) + lora_seconds(c.loras, c.work) - saved + bits_work(p.bits[i], c.one, size)) + getattr(p, "extra", 0.)
 
 
@@ -781,7 +823,7 @@ def _spread(c, pc, seen, p, parts, steps):
     if not known:                                                                           # calculated speeds were wrong by up to 2 on the first other card
         return _wide(c, _known(pc.card), seen, parts, steps)
     size = abs(math.log(c.work / 30814)) * .05                                            # the card's time was measured at one size
-    more = (.1 if p.together > 1 else 0) + (.2 if getattr(p, "extra", 0.) else 0) + (.1 if c.attention else 0) + (.05 if c.calls > c.steps else 0) + (.05 if c.loras else 0)
+    more = (.1 if p.together > 1 else 0) + (.2 if getattr(p, "extra", 0.) else 0) + (.2 if _guessed_mamad(c, pc) else .1 if c.attention else 0) + (.05 if c.calls > c.steps else 0) + (.05 if c.loras else 0)
     disk = {"learned": (.05, .1), "guessed": (.35, .5)}.get(where[0], (.12, .35) if c.one else (.06, .17))           # the pod's SSD gave 3.0 to 3.7 GB/s on one day
     card, link = math.hypot(.03, size, more), .3
     early, late = card if where[1] == "learned" else max(card, .12), card                 # the RTX PRO 4000 and 4500 were up to 8% faster at 896 x 512 with 2.0.0 and 2.1.0 than when they were measured
@@ -1022,6 +1064,8 @@ def estimate(request, files=None, where=None, held=0.):
     chosen = getattr(p, "chosen", None)
     if chosen and (chosen.piece or chosen.disk):
         exact, note = False, "This clip needs a way of computing that saves memory. Its time is only calculated, not measured."
+    elif any(_guessed_mamad(one, pc) for one in several or [c]):
+        exact, note = False, "The time of Mamad-Attn is only calculated here, not measured."
     if len(several) > 1:
         exact, note = False, ("Three or more different generations at once are only calculated, not measured yet." if p.together > 2 else "Different generations at once were measured in only one run so far.") + (" The speed of this card is only calculated too." if "only calculated" in note else "")
     if several:

@@ -135,8 +135,8 @@ For reference videos, set `video_scale` to 0.5: this is the tested setting, and 
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `video_scale` | 1 | 0.05 to 4, steps of 0.05 | The size of reference videos. 1: at most 896×512 pixels in area. 0.5: a quarter of the tokens, less detail |
-| `image_scale` | 1 | 0.05 to 4, steps of 0.05 | The size of reference pictures. 1: about 1 megapixel. 0.5: a quarter of the tokens, less detail |
+| `video_scale` | 1 | 0.05 to 4, steps of 0.05 | The size of reference videos. 1: at most 896×512 pixels in area. 0.5: a quarter of the tokens, less detail. Above 1: larger, not tested yet |
+| `image_scale` | 1 | 0.05 to 4, steps of 0.05 | The size of reference pictures. 1: about 1 megapixel. 0.5: a quarter of the tokens, less detail. Above 1: larger, not tested yet |
 | `longest_side` ᴬ | 0 | 0 to 16384, steps of 16 | The most pixels on the long side. 0: no limit |
 | `video_fps` ᴬ | 12.5 | 1 to 120, steps of 0.5 | Frames taken from each second of a video. Other values only with our samplers. Fewer: faster, but quick movements get lost |
 | `image_fit` ᴬ | pad | pad, crop, stretch | How a picture gets one of the model's 14 shapes. pad: black around it, as in Sand.ai's code |
@@ -254,7 +254,7 @@ Connect one *Generation* per clip. To add a clip, copy a *Generation* with its p
 | Setting | Default | Range | What it does |
 |---|---|---|---|
 | `generation_1`, `generation_2` … | — | wire | Up to 100, from the *Generation* nodes, all with the same model and LoRAs. A new slot appears when the last one is connected |
-| `at_once` ᴬ | 0 | 0 to 100 | How many are computed at the same time; when one is finished, the next one starts. 0: as many as are fastest and fit on the card |
+| `at_once` ᴬ | 0 | 0 to 100 | How many are computed at the same time; when one is finished, the next one starts. 0: as many as are fastest and fit on the card. Your own number is always tried first; if the card gets full, fewer are computed at once |
 
 `latents` goes to one *Decode* and one *Save Video* for all. `report` has a line per clip and the time of the run. If a clip fails, the others go on, and the report says why.
 
@@ -283,24 +283,28 @@ ComfyUI makes the noise, so a seed gives another clip than in *MAGI-2 Home Sampl
 
 Cheaper attention, between *Load Model* or *Load LoRA* and the sampler. Experimental. It changes the picture a little, and can change what happens. Without this node, and with `method` on full, every token meets every other token.
 
-It is faster only when the card, not the SSD, sets the pace: long or large clips, or experts in RAM. *Time Estimate* counts sol and spark, not mamad yet. Tested on an RTX 5090 only. Sound and text always use full attention.
+Choose `method`; the node sets the rest, and the report shows what it used. Values that you set stay, also those in saved workflows. If something runs differently from what you chose, the first lines of the report say CHANGED and why.
 
-**mamad** is Mamad-Attn, our own: it compares about 1 in 5 pairs exactly, chosen token by token; the rest counts through averages. Judged in two scenes so far, one of them a scene it was tuned on: if you see specks or dark spots, use full. On an RTX 5090, it is faster than full attention from 1056×608 at 5 seconds, or 896×512 at 10 seconds, if the card does not wait for the SSD. RTX 30, 40 and 50 use our own kernels. We tested all three sets on an RTX 5090, and have no times from an RTX 30 or 40 yet. Older cards use plain PyTorch, much slower than full attention. Clips with references, several clips at once and `cfg` above 1 get full attention.
+It is faster only when the card, not the SSD, sets the pace: long or large clips, or experts in RAM. *Time Estimate* counts it. Tested on an RTX 5090 only. Sound and text always use full attention; with mamad, references too. With sol and spark, parts of references can be left out, which we have not tested. A clip that is computed in pieces gets full attention.
+
+**mamad** is Mamad-Attn, our own: it compares about 1 in 5 pairs exactly, chosen token by token; the rest counts through averages. Judged in two scenes so far, both with `first_step` 1, one of them a scene it was tuned on: if you see specks or dark spots, use full.
+
+On an RTX 5090, mamad takes as long as full attention at 896×512 and 5 seconds. Larger or longer clips are faster with it, if the card does not wait for the SSD; smaller ones are slower, and very small ones, below 2,048 picture tokens, get full attention. With many references it saves less or nothing. Not tested with `cfg` above 1.
+
+RTX 30, 40 and 50 use our own kernels for mamad. We tested all three sets on an RTX 5090, and have no times from an RTX 30 or 40 yet. In every clip, their first result on your card is compared with full attention for 256 tokens; if the error is above 30%, the clip gets full attention. Older cards use plain PyTorch, much slower than full attention.
 
 **sol** and **spark** need a current ComfyUI. With them, a clip doesn't change to pieces when the card gets full: after the `retries` of *Load Model*, it stops with an error.
 
-A clip that is computed in pieces always gets full attention.
-
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `method` | full | full, mamad, sol, spark, spark adaptive | mamad chooses single tokens to compare exactly. sol does so with the blocks of 64 tokens that score high. spark groups similar tokens first. spark adaptive groups them and chooses by `tau` |
-| `tau` | 0.9 | -10 to 10, steps of 0.05 | For sol and spark adaptive. Higher: fewer exact pairs, so faster and further from full attention. We judged sol at 0.9, and no clip with spark adaptive |
-| `tau_noise` | 0 | 0 to 10, steps of 0.05 | For sol and spark adaptive, `tau` at pure noise; it rises to `tau` as the noise falls. 0: `tau` in all steps |
-| `keep` | 0.3 | 0.01 to 1 | For spark, the share of the blocks that stay exact. We judged 0.3 |
-| `extra_tokens` | 256 | 256, 192, 128, 64, 0 | For sol, single tokens that stay exact beside the blocks |
-| `first_step` | 0 | 0 to 10000 | The steps before it use full attention. 0: auto. mamad then starts in step 1; sol and spark in step 7 of 16, 4 of 8 or 3 of 6. The first steps decide what happens in the clip, and sol and spark changed actions there. We have not judged them with 6 steps. Workflows saved before 2.3.0 keep their 7: set it to 0 for mamad |
-| `last_step` | 10000 | 1 to 10000 | The steps after it use full attention |
-| `full_layers` | 0, 1, 38, 39 | text | Layers from 0 to 39 that always use full attention. Ranges work: `0-3, 36-39` |
+| `method` | full | full, mamad, sol, spark, spark adaptive | mamad chooses single tokens to compare exactly. sol does so with the blocks of 64 tokens that score high. spark groups similar tokens first and keeps a fixed share of the blocks. spark adaptive groups them and chooses by `tau`. We judged one clip with spark adaptive, without full attention beside it |
+| `tau` ᴬ | 0 | -10 to 10, steps of 0.05 | For sol and spark adaptive. Higher: fewer exact pairs, so faster and further from full attention. 0: automatic, 0.9. For a real 0, type 0.01 |
+| `tau_noise` ᴬ | -1 | -1 to 10, steps of 0.05 | For sol and spark adaptive, `tau` at pure noise; it rises to `tau` as the noise falls. 0: `tau` in all steps. -1: automatic, 0 |
+| `keep` ᴬ | 0 | 0 to 1 | For spark, the share of the blocks that stay exact. Lower: faster and further from full attention. 0: automatic, 0.3 |
+| `extra_tokens` ᴬ | auto | auto, 256, 192, 128, 64, 0 | For sol, single tokens that stay exact beside the blocks. auto: 256 |
+| `first_step` ᴬ | 0 | 0 to 10000 | The steps before it use full attention. 0: automatic, step 7 of 16, 4 of 8 or 3 of 6. The first steps decide what happens in the clip. 1: more speed, but the clip will differ from the one with full attention. In our one test, mamad then made another clip, with one of four people in the background missing; sol and spark changed actions |
+| `last_step` ᴬ | 10000 | 1 to 10000 | The steps after it use full attention. 10000: none |
+| `full_layers` ᴬ | auto | text | Layers from 0 to 39 that always use full attention. Ranges work: `0-3, 36-39`. Empty: none, except with mamad, where 0, 1, 38 and 39 always do. auto: 0, 1, 38, 39 |
 | `model` | — | wire | From *Load Model* or *Load LoRA* |
 
 ## MAGI-2 Home Decode

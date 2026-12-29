@@ -1,11 +1,51 @@
 """Reads safetensors files tensor by tensor. Kept apart from the kernels, so that the checks also run where those cannot be loaded."""
 import json
 import os
+import re
 import struct
+from concurrent.futures import ThreadPoolExecutor
 
 import torch
 
 TYPES = {"F32": torch.float32, "I8": torch.int8, "I16": torch.int16, "U8": torch.uint8, "BF16": torch.bfloat16, "F16": torch.float16, "F8_E4M3": torch.float8_e4m3fn}
+
+
+SAMPLE, SAMPLES, LARGE = 64 << 10, 256, 16 << 20                                                # bytes of a sample, how many over the whole file, the smallest tensor that is looked at
+_full = set()
+
+
+def check_full(path, places):
+    """Raises ValueError if a part of the file was never written: some programs reserve the whole size first, and when the download breaks off, the rest is zeros. places: name -> (place, bytes).
+    Reads samples spread evenly over the large tensors, and the end of every one. Small ones and padding are left out: there, zeros can be right."""
+    large = sorted((at, size, name) for name, (at, size) in places.items() if size >= LARGE)
+    info, total = os.stat(path), sum(size for _, size, _ in large)
+    key = (str(path), info.st_size, info.st_mtime_ns, total)
+    if not large or key in _full:
+        return
+    points, before, i = [(at + size - SAMPLE, name) for at, size, name in large], 0, 0
+    for n in range(SAMPLES):
+        goal = (2 * n + 1) * total // (2 * SAMPLES)
+        while goal >= before + large[i][1]:
+            before, i = before + large[i][1], i + 1
+        at, size, name = large[i]
+        points.append((at + min(goal - before, size - SAMPLE), name))
+    threads = 32
+
+    def look(turn):
+        found = []
+        with open(path, "rb", buffering=0) as f:
+            for at, name in points[turn::threads]:
+                f.seek(at)
+                if f.read(SAMPLE) == bytes(SAMPLE):
+                    found.append((at, name))
+        return found
+    with ThreadPoolExecutor(threads) as pool:
+        empty = sorted(x for found in pool.map(look, range(threads)) for x in found)
+    if empty:
+        name = re.sub(r"^.*?layers\.(\d+)\..*?(\w+)$", r"layer \1, \2", empty[0][1])
+        raise ValueError(f"{path} has empty parts: {len(empty)} of {len(points)} samples hold only zeros, the first at {empty[0][0] / 1e9:.1f} of {info.st_size / 1e9:.1f} GB ({name}). "
+                         "The download probably broke off. Download the file again.")
+    _full.add(key)
 
 
 class SafeFile:
