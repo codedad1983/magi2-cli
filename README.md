@@ -43,13 +43,19 @@ For the ComfyUI API, send the matching [`*_api.json`](examples/api/) as the `pro
 
 ### Reference to video
 
+| [ref_1 · Pilot](examples/media/aviator.jpg) | [ref_2 · Fox](examples/media/fox.jpg) | [Watch Wing Walker with sound](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/benchmarks/rtx5090/wing-walker.mp4) |
+| :---: | :---: | :---: |
+| ![Pilot](examples/media/aviator.jpg) | ![Fox](examples/media/fox.jpg) | [![Generated clip](examples/benchmarks/rtx5090/wing-walker.jpg)](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/raw/refs/heads/main/examples/benchmarks/rtx5090/wing-walker.mp4) |
+
+[Workflow](examples/benchmarks/rtx5090/wing-walker-workflow.json) · [API](examples/benchmarks/rtx5090/wing-walker-api.json) · [Timings](examples/benchmarks/rtx5090/wing-walker-results.json) · NVFP4 · 848 × 480 · 12.5 fps · 5.2s · RTX 5090 · **12m 36s**
+
 Already have T2V or I2V? Run this once from `ComfyUI/` and restart ComfyUI. It reuses your transformer, text encoder and any installed Wan VAE.
 
 ```bash
 python custom_nodes/ComfyUI-MAGI2Wrapper/download.py --r2v-only
 ```
 
-Open an R2V workflow above. Copy [aviator.jpg](examples/media/aviator.jpg) and [fox.jpg](examples/media/fox.jpg) to `ComfyUI/input/` or drop your own images onto the two loaders. Refer to them in order, e.g. “The pilot from ref_1 holds out her glove. The fox from ref_2 hops onto the wing and sniffs it.”
+Drag the Wing Walker MP4 or an R2V workflow onto ComfyUI. Copy [aviator.jpg](examples/media/aviator.jpg) and [fox.jpg](examples/media/fox.jpg) to `ComfyUI/input/` or drop your own images onto the two loaders. Refer to them in order, e.g. “The pilot from ref_1 holds out her glove. The fox from ref_2 hops onto the wing and sniffs it.”
 
 - Each image in a batch gets its own number. Chain **Reference Image**, **Reference Video** and **Reference Audio** for more inputs. Videos can include sound or use a separate audio track. [Clip lengths and limits](https://github.com/SandAI-org/MAGI-2#references)
 - Connect the last `references` output to **Text Encode** and **Encode References**. Connect `ref_latents` to **Sampler**. To fix the opening shot too, connect **Encode First Frame** to `first_frame`.

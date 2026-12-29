@@ -683,6 +683,24 @@
       "mode": "t2v",
       "seed": 89551,
       "base": "examples/media/riftshort"
+    },
+    {
+      "id": "rtx5090-wing-walker",
+      "title": "Wing Walker",
+      "format": "nvfp4",
+      "gpu": "5090",
+      "width": 848,
+      "height": 480,
+      "fps": 12.5,
+      "frames": 65,
+      "steps": 16,
+      "elapsed": 756.0,
+      "denoise": 718.1,
+      "resumed": false,
+      "qwen": "Q4_K_M",
+      "mode": "r2v",
+      "seed": 80041,
+      "base": "examples/benchmarks/rtx5090/wing-walker"
     }
   ]
 }
