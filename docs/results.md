@@ -1,0 +1,55 @@
+# Results
+
+What we measured and saw, with the failures. 29 December 2026.
+
+## Clips
+
+5 seconds at 12.5 frames per second, with sound, seed 42, the full Wan 2.2 decoder. The time runs from Run to the finished MP4, for the first clip after a start of ComfyUI. We checked still frames of every clip. They came out right, with one small fault: in the clip from the 4-bit file, a briefcase changes hands.
+
+| Card | Card memory | RAM | SSD | Size | Length | Steps | Workflow | Time | Per step |
+|---|---|---|---|---|---|---|---|---|---|
+| RTX 5090 | 24 GB ¹ | 32 GB | 11.4 GB/s | 896×512 | 5 s | 16 | Text to video | 2 min 11 s | 7.0 s |
+| RTX 4090 | 24 GB | 61 GB | 7.4 GB/s | 896×512 | 5 s | 16 | Text to video | 3 min 45 s | 12.2 s |
+| RTX PRO 4500 | 24 GB ¹ | 30 GB | 11.4 GB/s | 896×512 | 5 s | 16 | Text to video | 4 min 6 s | 13.8 s |
+| RTX PRO 4000 | 24 GB | 24 GB | 7.4 GB/s | 896×512 | 5 s | 16 | Text to video | 5 min 54 s | 20.2 s |
+| RTX 5090 | 24 GB ¹ | 32 GB | 3.5 GB/s | 896×512 | 5 s | 16 | Text to video | 6 min 35 s | 22.0 s |
+| A40 | 48 GB | 50 GB | 13.3 GB/s | 896×512 | 5 s | 16 | Text to video | 8 min 11 s | 25.0 s |
+| RTX 4000 Ada | 20 GB | 71 GB | 6.4 GB/s | 896×512 | 5 s | 16 | Text to video | 9 min 26 s | 32.4 s |
+| RTX PRO 6000, a 24 GB slice | 24 GB | 31 GB | 9.0 GB/s | 896×512 | 5 s | 16 | Text to video | 7 min 51 s | 24.4 s |
+| RTX 5090 | 24 GB ¹ | 32 GB | 11.4 GB/s | 1280×720 | 5 s | 16 | Text to video | 5 min 15 s | — |
+| RTX 4090 | 24 GB | 61 GB | 7.3 GB/s | 1280×720 | 5 s | 16 | Text to video | 7 min 43 s | 25.6 s |
+| RTX PRO 4000 | 24 GB | 24 GB | 7.4 GB/s | 1280×720 | 5 s | 16 | Text to video | 16 min 6 s | 56.3 s |
+| RTX 4000 Ada | 20 GB | 71 GB | 6.5 GB/s | 1280×720 | 5 s | 16 | Text to video | 23 min 3 s | 81.4 s |
+| RTX 5090 | 24 GB ¹ | 32 GB | 3.5 GB/s | 896×512 | 5 s | 16 | Several clips: 4 prompts | 8 min 20 s | 27.5 s |
+| RTX PRO 4000 | 24 GB | 24 GB | 7.4 GB/s | 640×368 | 5 s | 16 | Several clips: 4 prompts | 10 min 49 s | 36.9 s |
+| A40 | 48 GB | 50 GB | 13.1 GB/s | 896×512 | 5 s | 16 | Several clips: 2 clips | 14 min 16 s | 24.7 s |
+| RTX PRO 6000 | 24 GB ² | 32 GB | 8.9 GB/s | 896×512 | 5 s | 16 | Text to video: QTIP file | 3 min 30 s | 11.6 s |
+| RTX 4090 | 24 GB | 61 GB | 7.3 GB/s | 896×512 | 5 s | 16 | Text to video: QTIP file | 4 min 32 s | 14.3 s |
+| RTX 5090 | 24 GB ¹ | 32 GB | 11.5 GB/s | 896×512 | 5 s | 16 | Text to video: 4-bit file | 5 min 31 s | 19.5 s |
+
+¹ Of 32 GB. ² Of 96 GB.
+
+RAM is what the PC or container allowed. For several clips, the time is for all of them.
+
+## What was judged
+
+Does every action happen once and have a cause, does everybody stay the same person, is every line said once? Then stains, sharpness and sound. Most rows rest on one to three clips.
+
+| What | What we saw |
+|---|---|
+| People, animals and speech at 896×512: [moose](../samples/moose.mp4), [station](../samples/station.mp4), [fox](../samples/fox.mp4) | right, with every word |
+| [One person near the camera at 1280×720](../samples/moose_720p.mp4) | right |
+| Crowd at 1280×720 | a small face breaks for a few frames after somebody walks past. Use 896×512 |
+| Fast turns of a body | wrong in half of 12 clips at 1280×720 |
+| Letters on boards and shirts | can be misspelled or garbled |
+| "Nobody touches the chess pieces" | a hand lies on a piece |
+| First picture | works. In a crowd, a similar person can appear twice; in haze, the contrast gets harder |
+| Your own sound | kept, and the model makes a video for it: a ball falls through the net with its loud hit |
+| Reference picture | Face, hair and jacket are right in all five clips. Four have a hard cut; two of them begin with the picture itself |
+| Reference video | one of two clips follows the movements well |
+| LoRA, strength 1, `skip_layers` 0,1,38,39 | 6 steps: a calm chess scene is right; of three clips of a crowd, one is right, one too dark, one misses an action; a fast dance fails. 4 steps fail in a crowd |
+| 640×368, with our file and with Alissonerdx's | small faces break in a few frames. For people far from the camera, use 896×512. |
+
+The same seed on the same card gives the same clip to the last bit, also after a stop. Clips with [different settings in one run](workflows/different-clips.md) were identical to the clips made alone.
+
+What we tried and did not use is in [How it works](reference/how-it-works.md#tried-and-not-used).

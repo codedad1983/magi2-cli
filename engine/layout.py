@@ -1,6 +1,7 @@
-# Adapted from Sand AI's MAGI-2 (data_proxy.py, magi2.py) through ComfyUI-MAGI2Wrapper (sampler.py): one clip without references.
+# Adapted from Sand AI's MAGI-2 (data_proxy.py, magi2.py) through ComfyUI-MAGI2Wrapper (sampler.py): one clip, with the references beside their own kind.
 # Copyright (c) 2026 SandAI. All Rights Reserved. Use is governed by the license in the LICENSE file of this pack.
-"""Facts about the model, and where its tokens sit: video first, then sound, then text."""
+"""Facts about the model, and where its tokens sit: video first, then sound, then text. Reference pictures and videos stand behind the
+video, reference sounds behind the sound. The model's attention knows no order of rows: only their positions count."""
 import hashlib
 import math
 
@@ -25,9 +26,11 @@ def lengths(seconds, fps=FPS):
     return video, max(1, math.ceil((1 + 4 * (video - 1) + tail) / fps * 44100 / 1024))
 
 
-def token_count(width, height, seconds, text, fps=FPS):
+def token_count(width, height, seconds, text, fps=FPS, refs=None):
+    """All tokens of a clip. text: how many the prompt has. refs: reference latents, which add their own."""
+    from .references import count
     video, sound = lengths(seconds, fps)
-    return video * (width // 16) * (height // 16) + sound + text
+    return video * (width // 16) * (height // 16) + sound + text + count(refs)
 
 
 def noise(shape, seed, stream, device):
@@ -61,18 +64,53 @@ def _grid(shape, ref, group, times, device, text=False):
     return torch.cat([order[:, None].float(), torch.zeros_like(thw) if text else thw, meta], dim=-1)
 
 
-def rope(grid, sound, text, device, fps=FPS):
+def _video_seconds(T, fps):
+    return (1.0 + (T - 1) * 4) / fps
+
+
+def _video_times(T, fps, seconds, device):
+    zero = torch.zeros(1, device=device)
+    if T == 1:
+        return zero
+    share = (seconds - 1.0 / fps) / (T - 1)    # the first latent is one frame, the others share the rest of the clip
+    return torch.cat([zero, 1.0 / fps + share * (torch.arange(T - 1, device=device, dtype=torch.float32) + 0.5)]) * TIME_FPS
+
+
+def _references(refs, group, start, device):
+    """Positions of the reference pictures and videos, and of the reference sounds. Each reference has one place in the text order; in time
+    they follow the clip one after the other, a second apart: first sounds, then pictures, then videos, each with its own sound."""
+    tracks, seen, heard = {p: i for i, p in enumerate(refs.audio_parents) if p != -1}, [], [None] * len(refs.audios)
+
+    def hear(i):
+        n = len(refs.audios[i])
+        heard[i] = _grid((n, 1, 1), (n, 1, 1), group, start + (torch.arange(n, device=device, dtype=torch.float32) + 0.5) * (1.0 / SOUND_FPS) * TIME_FPS, device)
+        return n / SOUND_FPS
+
+    def after(seconds):
+        nonlocal group, start
+        group, start = group + 1, start + (seconds + 1.0) * TIME_FPS
+
+    for i, parent in enumerate(refs.audio_parents):
+        if parent == -1:
+            after(hear(i))
+    for x in refs.images:
+        seen.append(_grid((1, *x.shape[2:]), (1, *x.shape[2:]), group, torch.tensor([start], device=device), device))
+        after(0.0)
+    for i, x in enumerate(refs.videos):
+        shape, seconds = tuple(x.shape[1:]), _video_seconds(x.shape[1], refs.video_fps[i])
+        seen.append(_grid(shape, shape, group, start + _video_times(shape[0], refs.video_fps[i], seconds, device), device))
+        after(max(seconds, hear(tracks[i])) if i in tracks else seconds)
+    return seen, heard
+
+
+def rope(grid, sound, text, device, fps=FPS, refs=None):
     """[tokens, 96]: sines, then cosines, of every token's position."""
     T, H, W = grid
-    seconds = max((1.0 + (T - 1) * 4) / fps, sound / SOUND_FPS)
-    zero = torch.zeros(1, device=device)
-    if T > 1:                                  # the first latent is one frame, the others share the rest of the clip
-        share = (seconds - 1.0 / fps) / (T - 1)
-        times = torch.cat([zero, 1.0 / fps + share * (torch.arange(T - 1, device=device, dtype=torch.float32) + 0.5)]) * TIME_FPS
-    else:
-        times = zero
+    seconds = max(_video_seconds(T, fps), sound / SOUND_FPS)
+    times = _video_times(T, fps, seconds, device)
     heard = 0.0 + (torch.arange(sound, device=device, dtype=torch.float32) + 0.5) * (seconds / sound) * TIME_FPS
-    coords = torch.cat([_grid((T, H, W), (T, H, W), 0, times, device), _grid((sound, 1, 1), (sound, 1, 1), 1, heard, device),
+    more = _references(refs, 3 + text, (seconds + 1.0) * TIME_FPS, device) if refs else ([], [])
+    coords = torch.cat([_grid((T, H, W), (T, H, W), 0, times, device), *more[0], _grid((sound, 1, 1), (sound, 1, 1), 1, heard, device), *more[1],
                         _grid((text, 1, 1), (1, 1, 1), 2, None, device, text=True)])
     thw, sizes, refs = coords[:, 1:4], coords[:, 4:7], coords[:, 7:10]
     scales = (refs - 1) / (sizes - 1)

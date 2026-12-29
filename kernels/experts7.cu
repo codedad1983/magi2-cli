@@ -43,6 +43,11 @@ typedef uint32_t u32; typedef int64_t i64;
 #ifndef DS
 #define DS 3
 #endif
+#ifdef CP16           // cards without the copy engine of Hopper: RTX 30 and 40
+const bool CP = true;
+#else
+const bool CP = false;
+#endif
 #define TANH(x) tanh_a(x)
 const int R = 128;    // rows of a tile
 struct Rec { float s[R]; int e, n, row, pad; int tok[R]; float w[R]; };   // input scales; expert, rows, first row among all calls; tokens, routing weights
@@ -112,6 +117,25 @@ DEV void bulk(u32 dst, const void* src, int bytes, u32 b) {
 #else
 #define DATA(...) __VA_ARGS__
 #define EXPECT(b, info) mb_expect(b, SLOT + (info))
+#endif
+// RTX 30 and 40 have no such engine (CP16): every thread copies its share, 16 bytes at a time, two steps ahead. One barrier a step says two
+// things: the data of this step are there, and everybody has left the slot that is filled next.
+DEV void cp16(u32 dst, const void* src) { asm volatile("cp.async.cg.shared.global [%0], [%1], 16;" :: "r"(dst), "l"(src)); }
+DEV void commit() { asm volatile("cp.async.commit_group;"); }
+template <int N> DEV void waitg() { asm volatile("cp.async.wait_group %0;" :: "n"(N)); }
+DEV void share(u32 dst, const void* src, int bytes) { for (int i = threadIdx.x * 16; i < bytes; i += 4096) cp16(dst + i, (const char*)src + i); }   // 256 threads
+#ifdef CP16
+#define STEP_DATA(n) { waitg<1>(); __syncthreads(); refill((n) + 2); }
+#define STEP_LEFT(n)
+#define COPY(dst, src, bytes, b) share(dst, src, bytes)
+#undef EXPECT
+#define EXPECT(b, info)
+#define FIRST_STEPS(slots) { refill(0); refill(1); }
+#else
+#define STEP_DATA(n) mb_wait(full + z * 8, par);
+#define STEP_LEFT(n) if (t == 0 && (count(used + z * 4) & 7) == 7) refill(n);
+#define COPY(dst, src, bytes, b) bulk(dst, src, bytes, b)
+#define FIRST_STEPS(slots) if (T == 0) for (int n = 0; n < slots; n++) refill(n);
 #endif
 template <int N> DEV void bar(int id) { asm volatile("bar.sync %0, %1;" :: "r"(id), "n"(N) : "memory"); }   // N threads of the block
 // H4 = ones - 2 * antidiagonal
@@ -317,25 +341,26 @@ extern "C" __global__ void gate(const int8_t* __restrict__ X, const int8_t* __re
   const int T = threadIdx.x, units = ntiles[0] * 8, u0 = blockIdx.x, du = gridDim.x;
   if (u0 >= units) return;
   const int mine = (units - u0 + du - 1) / du;
-  if (T == 0) for (int n = 0; n < GS; n++) { mb_init(full + n * 8, 1); ((int*)(info + 1))[2 * GS + n] = 0; }
+  if (!CP && T == 0) for (int n = 0; n < GS; n++) { mb_init(full + n * 8, 1); ((int*)(info + 1))[2 * GS + n] = 0; }
   __syncthreads();
   int e0 = early(&rec[u0 / 8].e), e1 = mine > 1 ? early(&rec[(u0 + du) / 8].e) : 0, now = 0;   // experts of this tile and the next
   auto refill = [&](int n) {                                                   // one thread asks for step n
-    if (n >= mine * 16) return;
+    if (n >= mine * 16) { if (CP) commit(); return; }
     const int lz = n % GS, i = n / 16, k = n % 16, e = i == now ? e0 : e1, u = u0 + i * du, tile = u / 8, blk = u % 8, c = (k + PH) & 7;
       const u32 m = full + lz * 8, s = s0 + lz * SLOT;
       EXPECT(m, k == 7 ? sizeof(InfoG) : 0);
-      DATA(bulk(s + ASZ, W + (i64)FB(e) * (4096 * 512) + (blk * 16 + (k & 8) + c) * BSZ, BSZ, m); bulk(s, X + (i64)FA(tile) * (R * 512) + c * ASZ, ASZ, m);)
+      DATA(COPY(s + ASZ, W + (i64)FB(e) * (4096 * 512) + (blk * 16 + (k & 8) + c) * BSZ, BSZ, m); COPY(s, X + (i64)FA(tile) * (R * 512) + c * ASZ, ASZ, m);)
       if (PG && n + PG < mine * 16) {
         const int N = n + PG, I = N / 16, K = N % 16, U = u0 + I * du;
         if (I - now < 2) fetch(W + (i64)(I == now ? e0 : e1) * (4096 * 512) + (U % 8 * 16 + (K & 8) + ((K + PH) & 7)) * BSZ, BSZ);
       }
       if (k == 7) {                                                            // everybody has left the previous tile by now
         const float* g = SW + (i64)e * 4096 + blk * 256;
-        bulk(sm(info), rec + tile, R * 4 + 16, m); bulk(sm(info->g), g, 1024, m); bulk(sm(info->u), g + 2048, 1024, m);
+        COPY(sm(info), rec + tile, R * 4 + 16, m); COPY(sm(info->g), g, 1024, m); COPY(sm(info->u), g + 2048, 1024, m);
       }
+      if (CP) commit();
   };
-  if (T == 0) for (int n = 0; n < GS; n++) refill(n);
+  FIRST_STEPS(GS)
   const int w = T / 32, t = T % 32, wr = w / 4, wc = w % 4, q = t % 4, tr = t / 4, m8 = t % 8, mt = t / 8, hi = wc * 4 + q;
   const u32 oa = (wr * 64 + (mt & 1) * 8 + m8) * 64, ob = ASZ + (wc * 32 + (mt >> 1) * 8 + m8) * 64;
   int z = 0, par = 0; int g[4][4][4], up[4][4][4]; half2 keep[4][8];
@@ -345,7 +370,7 @@ extern "C" __global__ void gate(const int8_t* __restrict__ X, const int8_t* __re
     for (int h = 0; h < 2; h++) {
       U_ for (int m = 0; m < 4; m++) U_ for (int j = 0; j < 4; j++) U_ for (int a = 0; a < 4; a++) g[m][j][a] = up[m][j][a] = 0;
       for (int k = 0; k < 8; k++) {
-        mb_wait(full + z * 8, par);
+        STEP_DATA(i * 16 + h * 8 + k)
         const u32 s = s0 + z * SLOT, sa = s + oa, sb = s + ob;
         U_ for (int y = 0; y < 2; y++) {
           u32 A[4][4], B[2][4]; const u32 qa = (((y * 2 + (mt >> 1)) ^ (m8 >> 1)) & 3) * 16, qb = (((y * 2 + (mt & 1)) ^ (m8 >> 1)) & 3) * 16;
@@ -359,7 +384,7 @@ extern "C" __global__ void gate(const int8_t* __restrict__ X, const int8_t* __re
             }
           }
         }
-        if (t == 0 && (count(used + z * 4) & 7) == 7) refill(i * 16 + h * 8 + k + GS);   // the last warp to have read it
+        STEP_LEFT(i * 16 + h * 8 + k + GS)   // the last warp to have read it
         if (++z == GS) { z = 0; par ^= 1; }
       }
       // h = g sigmoid(1.702 g) (u + 1) = a (1 + tanh a) (u + 1) / 1.702 with a = 0.851 g. The constant and the 1/16 of the
@@ -499,25 +524,26 @@ extern "C" __global__ void down(const int8_t* __restrict__ Hid, const float* __r
   const int T = threadIdx.x, units = ntiles[0] * 2, u0 = blockIdx.x, du = gridDim.x;
   if (u0 >= units) return;
   const int mine = (units - u0 + du - 1) / du;
-  if (T == 0) for (int n = 0; n < DS; n++) { mb_init(full + n * 8, 1); ((int*)(infos + 2))[2 * DS + n] = 0; }
+  if (!CP && T == 0) for (int n = 0; n < DS; n++) { mb_init(full + n * 8, 1); ((int*)(infos + 2))[2 * DS + n] = 0; }
   __syncthreads();
   int e0 = early(&rec[u0 / 2].e), e1 = mine > 1 ? early(&rec[(u0 + du) / 2].e) : 0, now = 0;   // experts of this tile and the next
   auto refill = [&](int n) {                                                   // one thread asks for step n
-    if (n >= mine * 32) return;
+    if (n >= mine * 32) { if (CP) commit(); return; }
     const int lz = n % DS, i = n / 32, k = n % 32, e = i == now ? e0 : e1, u = u0 + i * du, tile = u / 2, c = (k + PD * 4) & 31;
       const u32 m = full + lz * 8, s = s0 + lz * SLOT;
       EXPECT(m, k == 0 ? sizeof(InfoD) : 0);
-      DATA(bulk(s + ASZ, W + (i64)FB(e) * (512 * 2048) + ((u & 1) * 32 + c) * BSZ, BSZ, m); bulk(s, Hid + (i64)FA(tile) * (R * 2048) + c * ASZ, ASZ, m);)
+      DATA(COPY(s + ASZ, W + (i64)FB(e) * (512 * 2048) + ((u & 1) * 32 + c) * BSZ, BSZ, m); COPY(s, Hid + (i64)FA(tile) * (R * 2048) + c * ASZ, ASZ, m);)
       if (PW && n + PW < mine * 32) {
         const int N = n + PW, I = N / 32, K = N % 32, U = u0 + I * du, C = (K + PD * 4) & 31;
         if (I - now < 2) { fetch(W + (i64)(I == now ? e0 : e1) * (512 * 2048) + ((U & 1) * 32 + C) * BSZ, BSZ); fetch(Hid + (i64)(U / 2) * (R * 2048) + C * ASZ, ASZ); }
       }
       if (k == 0) {
         InfoD* o = infos + (i & 1);
-        bulk(sm(o), rec + tile, sizeof(Rec), m); bulk(sm(o->sh), SH + (i64)tile * (R * 8), R * 32, m); bulk(sm(o->w), SW + (i64)e * 512 + (u & 1) * 256, 1024, m);
+        COPY(sm(o), rec + tile, sizeof(Rec), m); COPY(sm(o->sh), SH + (i64)tile * (R * 8), R * 32, m); COPY(sm(o->w), SW + (i64)e * 512 + (u & 1) * 256, 1024, m);
       }
+      if (CP) commit();
   };
-  if (T == 0) for (int n = 0; n < DS; n++) refill(n);
+  FIRST_STEPS(DS)
   const int w = T / 32, t = T % 32, wr = w / 4, wc = w % 4, q = t % 4, tr = t / 4, m8 = t % 8, mt = t / 8;
   const u32 oa = (wr * 64 + (mt & 1) * 8 + m8) * 64, ob = ASZ + (wc * 64 + (mt >> 1) * 8 + m8) * 64;
   int z = 0, par = 0; int c[4][8][4];
@@ -528,7 +554,7 @@ extern "C" __global__ void down(const int8_t* __restrict__ Hid, const float* __r
     if (i) { now = i; e0 = e1; if (i + 1 < mine) e1 = early(&rec[(u + du) / 2].e); }
     U_ for (int m = 0; m < 4; m++) U_ for (int j = 0; j < 8; j++) U_ for (int a = 0; a < 4; a++) c[m][j][a] = 0;
     for (int k = 0; k < 32; k++) {
-      mb_wait(full + z * 8, par);
+      STEP_DATA(i * 32 + k)
 #ifdef NORES
       if (0) {
 #else
@@ -550,7 +576,7 @@ extern "C" __global__ void down(const int8_t* __restrict__ Hid, const float* __r
           U_ for (int m = 0; m < 4; m++) { mma(c[m][2 * b], A[m], B[b & 1]); mma(c[m][2 * b + 1], A[m], B[b & 1] + 2); }
         }
       }
-      if (t == 0 && (count(used + z * 4) & 7) == 7) refill(i * 32 + k + DS);
+      STEP_LEFT(i * 32 + k + DS)
       if (++z == DS) { z = 0; par ^= 1; }
     }
     const int gr = (7 + g0) & 7, n = f->r.n;

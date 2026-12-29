@@ -1,7 +1,7 @@
 """Where every piece of every expert lies on the SSD, and the scales and tables that the card needs beside them.
 
-The download is three safetensors files, one per piece: 1 bit, 2 bits, and 2 more bits that turn the second into 4. Only their headers are
-read as usual. The rows of an expert are read straight from their place in the file, by the loader's own threads. An index is
+The download is one safetensors file with the whole model, or three with one piece each: 1 bit, 2 bits, and 2 more bits that turn the second
+into 4. Only the headers are read as usual. The rows of an expert are read straight from their place in the file, by the loader's own threads. An index is
     files    path of each file            at       [piece][head] -> place of the first expert (the file's number stands above the 40 bits of it)
     pieces   bytes of a piece             levels   bits -> the pieces that they need, as far as the files are there
     error    bits -> error of each head   side     path of side.bin, or None: made from the scales in the files
@@ -26,29 +26,42 @@ def partners(path):
     return [os.path.join(folder, re.sub("1bit", tag, name, flags=re.I)) for tag in ("1bit", "2bit", "2bit_to_4bit")]
 
 
+def is_whole(file):
+    """True for the file that holds the trunk and all three pieces."""
+    return all(_name(2, f"experts.codes_{tag}") in file.at for tag in TAGS)
+
+
 def _name(layer, rest):
     return f"block.layers.{layer}.mlp.moe_mlp.{rest}"
 
 
 def read_index(source):
-    """source: a folder with planes.bin, or the three paths, where the third may be None. Raises ValueError with a text for the user."""
+    """source: a folder with planes.bin, the file with the whole model, the 1-bit file with the others beside it, or the three paths, where the third may be None. Raises ValueError with a text for the user."""
+    from . import one_size
+    first = source if isinstance(source, (str, os.PathLike)) else source[0]
+    if first and one_size.is_one(first):
+        return one_size.read_index(first)
     if isinstance(source, (str, os.PathLike)):
         if os.path.isdir(source):
             return _planes(str(source))
-        source = partners(source)
+        try:
+            source = [source] * 3 if is_whole(SafeFile(source)) else partners(source)
+        except (ValueError, KeyError, OSError):                   # the reason comes below, with the file's name
+            source = partners(source)
     paths = [str(p) if p and os.path.isfile(p) else None for p in source]
     if not paths[0] or not paths[1]:
         name = NAMES[0] if not paths[0] else os.path.basename(partners(paths[0])[1])
         raise ValueError(f"The experts file {name} is missing. Put it beside the other one.")
     index = dict(name=os.path.dirname(paths[0]), files=[p or "" for p in paths], pieces=PIECES, side_bytes=SIDE, side=None, at=[], parts=[], error={}, folder=None,
                  levels={b: level for b, level in LEVELS.items() if all(paths[p] for p in level)}, id=str([(p, os.path.getsize(p), os.stat(p).st_mtime_ns) for p in paths if p]))
+    files = {}
     for p, (path, tag, size) in enumerate(zip(paths, TAGS, PIECES)):
         if not path:
             index["at"].append([-1] * HEADS)
             index["parts"].append(None)
             continue
         try:
-            file = SafeFile(path)
+            file = files[path] = files.get(path) or SafeFile(path)
         except (ValueError, KeyError, OSError) as e:
             raise ValueError(f"{path} cannot be read as a safetensors file: {e}") from None
         want = {_name(layer, f"experts.codes_{tag}"): ("U8", [4096, size]) for layer in range(2, 38)}

@@ -6,8 +6,11 @@ from types import SimpleNamespace
 import torch
 
 from . import experts, kernels as k, model
+from .cu import driver_version
+from .lora import Lora
 from .layout import HEADS, ROUTE_SCALE, STREAMS, WIDTH
-from .settings import SetupError
+from .settings import not_tested
+from .system import names_the_test
 
 LIMIT = dict(unpacking=0., routing=.01, mixing=.01, attention=.05, feed_forward=.05, experts=.05)      # largest relative error; INT8 rounding alone gives under half of it
 
@@ -39,7 +42,7 @@ def _glu(x, w):
 class _Matrix:
     """Random INT8 weights, one matrix for all tokens or one each for video, sound and text."""
     def __init__(self, rows, columns, mods, gen):
-        self.mods, d = mods, gen.device
+        self.mods, self.lora, d = mods, None, gen.device
         self.parts = [(torch.randint(-90, 91, (rows, columns), dtype=torch.int8, device=d, generator=gen),
                        (torch.rand(rows, device=d, generator=gen) + .5) / (52 * columns ** .5)) for _ in range(mods)]
 
@@ -48,10 +51,21 @@ class _Matrix:
 
     def plain(self, kind):
         w, s = self(kind)
-        return w.float() * s[:, None]
+        w = w.float() * s[:, None]
+        if self.lora:
+            a, b = self.lora.parts[kind if self.mods > 1 else 0]
+            w += b.float() @ _turn(a.float())
+        return w
+
+    def add_lora(self, gen):
+        """A random one of rank 4 that changes this matrix by about a third."""
+        rows, columns = self.parts[0][0].shape
+        normal = lambda *n: torch.randn(n, device=gen.device, generator=gen)
+        self.lora = Lora([(normal(4, columns).bfloat16(), (normal(rows, 4) * (.17 * s.mean() * 52)).bfloat16()) for _, s in self.parts])
+        return self.lora
 
 
-def _layer(gen, moe, mods):
+def _layer(gen, moe, mods, lora=False):
     d, r = gen.device, lambda *s: torch.rand(s, device=d, generator=gen) + .5
     m = lambda rows, columns: _Matrix(rows, columns, mods, gen)
     f = SimpleNamespace(moe=moe, norm=r(mods, WIDTH), mlp_norm=r(mods, WIDTH), q_norm=r(mods, 128), k_norm=r(mods, 128), sinks=torch.randn(64, device=d, generator=gen))
@@ -60,6 +74,14 @@ def _layer(gen, moe, mods):
     f.ffn = [(m(4096, WIDTH), m(WIDTH, 2048)) for _ in range(2)] if moe else [(m(32768, WIDTH), m(WIDTH, 16384))]
     if moe:
         f.split, f.merge = m(8192, WIDTH), m(WIDTH, 8192)
+    f.lora = {}
+    if lora:
+        named = {"attention.linear_qkv": f.qkv, "attention.linear_proj": f.proj}
+        for prefix, (up, down) in zip(("mlp.shared_", "mlp.modality_") if moe else ("mlp.",), f.ffn):
+            named |= {prefix + "gate_up_proj": up, prefix + "down_proj": down}
+        if moe:
+            named["mlp.split_linear"] = f.split
+        f.lora = {name: matrix.add_lora(gen) for name, matrix in named.items()}
     return f
 
 
@@ -159,6 +181,21 @@ def _bank(gen):
 
 
 @torch.inference_mode()
+def lora_errors(device):
+    """{kernel group: relative error} of layers with a LoRA on every matrix"""
+    gen, off, sizes = torch.Generator(device).manual_seed(6), dict(attention=0., feed_forward=0.), [200, 60, 45]
+    clip = SimpleNamespace(sizes=sizes, T=sum(sizes))
+    angle = torch.randn((clip.T, 48), device=device, generator=gen) * 3
+    clip.rope = torch.cat((angle.sin(), angle.cos()), 1)
+    for moe, mods in ((True, 1), (False, 3)):
+        f, x = _layer(gen, moe, mods, lora=True), torch.randn((clip.T, WIDTH), device=device, generator=gen).bfloat16()
+        off["attention"] = max(off["attention"], _off(model.attention(f, x.clone(), clip), _attention(f, x, clip)))
+        want, got = _feed_forward(f, x, sizes), model.feed_forward(f, x, sizes)
+        off["feed_forward"] = max([off["feed_forward"]] + [_off(a, b) for a, b in zip(got, want) if b is not None])
+    return off
+
+
+@torch.inference_mode()
 def errors(device):
     """{kernel group: relative error}"""
     gen, off = torch.Generator(device).manual_seed(5), dict.fromkeys(LIMIT, 0.)
@@ -237,17 +274,21 @@ def _place(device):
     try:
         with open("/proc/driver/nvidia/version") as f:
             driver = f.readline().strip()
-    except OSError:
-        driver = str(torch._C._cuda_getDriverVersion())
+    except OSError:                                                           # Windows and WSL
+        driver = str(driver_version())
     code, here = hashlib.sha256(), os.path.dirname(os.path.abspath(__file__))
-    for name in ("attn.cubin", "mix.cubin", "experts.py", "kernels.py", "model.py", "selftest.py"):
+    for name in ("attn.cubin", "mix.cubin", "attn.sm86.cubin", "mix.sm86.cubin", "triton.zip", "triton.sm86.zip", "experts.py", "kernels.py", "cu.py", "model.py", "lora.py", "selftest.py"):
         with open(os.path.join(here, name), "rb") as f:
             code.update(f.read())
     return " | ".join((torch.cuda.get_device_name(device), driver, torch.__version__, code.hexdigest()[:16]))
 
 
-def check(device, file=None, say=lambda line: None):
-    """Stops with one sentence if a kernel is wrong on this card. file: where a good result is remembered. Call it before the model is loaded: it needs 2.5 GB of the card for a moment.
+_failed = {}                                                       # {with a LoRA or not: what was said}
+
+
+@names_the_test
+def check(device, file=None, say=lambda line: None, lora=False):
+    """Says so loudly if a kernel is wrong on this card. file: where a good result is remembered. Call it before the model is loaded: it needs 2.5 GB of the card for a moment.
     -> seconds, or None if this card has passed before"""
     device, place = torch.device(device), None
     if file:
@@ -258,14 +299,19 @@ def check(device, file=None, say=lambda line: None):
                     return None
         except (OSError, ValueError):
             pass
+    if lora in _failed:                                             # known since this ComfyUI started
+        return not_tested(_failed[lora])
     say("Checking the kernels on this card. Only the first time, about half a minute.")
     start = time.time()
     with torch.cuda.device(device):
-        off = errors(device)
+        off = lora_errors(device) if lora else errors(device)
         torch.cuda.empty_cache()
-    bad = [f"{name.replace('_', ' ')} {off[name]:.3g}, allowed {limit:g}" for name, limit in LIMIT.items() if not off[name] <= limit]
+    bad = [f"{name.replace('_', ' ')} {off[name]:.3g}, allowed {limit:g}" for name, limit in LIMIT.items() if name in off and not off[name] <= limit]
     if bad:
-        raise SetupError(f"The self-test failed: this card computes wrong results ({'; '.join(bad)}). Undo any overclocking, install the newest NVIDIA driver and restart ComfyUI. If it fails again, please report this message with the name of your card.")
+        _failed[lora] = (f"The self-test failed: {torch.cuda.get_device_name(device)} computes different results than ours ({'; '.join(bad)}). The clip may be noise. Trying anyway. "
+                         "Please report this line. What can help: undo any overclocking, install the newest NVIDIA driver, restart ComfyUI.")
+        not_tested(_failed[lora])
+        return time.time() - start
     if file:
         try:
             os.makedirs(os.path.dirname(file), exist_ok=True)

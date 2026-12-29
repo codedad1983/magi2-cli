@@ -9,7 +9,7 @@ sums = add_head(bank, src, head, tokens, weights, counts, sizes)    # the same i
 A bank is opaque: INT8 weights in the order in which apply reads them (see experts7.cu) and one scale per output row.
 `plain(bank)` gives the usual [256, 4096, 512] and [256, 512, 2048] matrices, for tests.
 counts may be a CPU list or a tensor on either device; it is never read back. Everything is queued on the current CUDA stream.
-The kernels are hand-written CUDA (source: kernels/experts7.cu, built by kernels/build_experts.py), stored here as machine code for the RTX 50 cards, and as PTX text for
+The kernels are hand-written CUDA (source: kernels/experts7.cu, built by kernels/build_experts.py), stored here as machine code for RTX 50 and for RTX 30 and 40, and as PTX text for
 others, which the driver compiles at first use (a few seconds, then cached on disk), and launched with ctypes. A token's
 results are rounded to a common step (2e-4 of the output) before they are added, so that the additions are exact and two runs agree
 bit for bit. EXPERTS_REPEATABLE=0 adds without the rounding: 0.03 ms less per head, the last bit then varies. The summed energies
@@ -20,6 +20,7 @@ import torch
 
 PTX120 = "@PTX120@"
 PTX80 = "@PTX80@"
+BIN86 = "@BIN86@"  # compute capability 8.6 (RTX 30), which NVIDIA also supports on 8.9 (RTX 40)
 WG, WD = 256, 256  # threads of a block
 EXACT = os.environ.get("EXPERTS_REPEATABLE", "1") != "0"  # sums that do not depend on the order in which threads finish
 ROOM = 2.0 ** 25  # as compiled
@@ -38,7 +39,8 @@ class _Module:
         vals = (ctypes.c_void_p * 3)(255, ctypes.cast(log, ctypes.c_void_p), 8192)
         r = self.d.cuModuleLoadDataEx(ctypes.byref(self.m), text + b"\0", 3, opts, vals)
         if r:
-            raise RuntimeError(f"CUDA driver error {r} while loading the expert kernels. NVIDIA driver 580 or newer is needed. {log.value.decode()}")
+            from .cu import not_loaded
+            raise RuntimeError(not_loaded(r, "the expert kernels", log.value))
         self.f = {}
 
     def check(self, r, name):
@@ -66,11 +68,9 @@ def _module(device):
     i = torch.cuda.current_device() if i is None else i
     if i not in _modules:
         with torch.cuda.device(i):
-            major = torch.cuda.get_device_capability(i)[0]
-            if major < 9:
-                raise RuntimeError("The INT8 experts need a Hopper or Blackwell card (RTX 50 series)")
-            new = major == 12
-            _modules[i] = _Module(zlib.decompress(base64.b85decode(PTX120 if new else PTX80)), new)
+            major, minor = torch.cuda.get_device_capability(i)
+            new = major >= 10
+            _modules[i] = _Module(zlib.decompress(base64.b85decode(PTX120 if new else BIN86 if major == 8 else PTX80)), new)
     return _modules[i]
 
 

@@ -1,0 +1,50 @@
+"""What a clip used and what was chosen for it: as text for the 'report' output of the sampler, and as one line in a file for the time estimate."""
+import json
+import os
+import time
+
+VERSION = "2.1.0"                                # as in pyproject.toml
+parts = dict(text_seconds=None, file=None)       # what the text encoder took since the last clip; where the last clip's timings went, None if keep_timings is off
+
+
+def keep(r, file, **more):
+    """Adds one line of JSON to the file. No prompt, no seed, no file names."""
+    os.makedirs(os.path.dirname(file), exist_ok=True)
+    short = lambda x: round(x, 3) if isinstance(x, float) else [short(y) for y in x] if isinstance(x, (list, tuple)) else x
+    line = {"version": 1, "nodes": VERSION, "time": time.strftime("%Y-%m-%d %H:%M:%S"), **more, **{k: short(v) for k, v in r.items() if k not in ("seed", "notes", "which")}}
+    with open(file, "a", encoding="utf-8") as f:
+        f.write(json.dumps(line) + "\n")
+
+
+def text(r):
+    """r: one of Session.reports, for the clips that were computed together."""
+    n, total = len(r["seed"]), sum(row[2] for row in r["rows"])
+    seeds = f"seed {r['seed'][0]}" if n == 1 else f"{n} clips at once"
+    more = f" ({r['ref_tokens']} of them from the references)" if r.get("ref_tokens") else ""
+    lines = [f"ComfyUI-MAGI2-Mamad {VERSION}", f"{r['which']}{r['width']} x {r['height']}, {r['frames']} frames computed, at {r['fps']:g} per second, {r['tokens']} tokens{more}, {seeds}",
+             *([f"Clip {int(r['which'].split()[1]) + i}: seed {seed}, {total / n:.0f} s of the {total:.0f} s that the steps took" for i, seed in enumerate(r["seed"])] if n > 1 else []), "",
+             "step   bits   read      time     card waited for the SSD"]
+    for i, (bits, read, seconds, waited) in enumerate(r["rows"]):
+        lines.append(f"{i + 1:>4}   {bits:.2f}   {read:>5.1f} GB   {seconds:>5.1f} s   {waited:>5.1f} s")
+    auto = lambda chosen: "chosen automatically" if chosen else "set by you"
+    ram = [f"{r['stay']:.1f} GB of experts", f"{r['ring']:.1f} GB for experts on their way", f"{r['side']:.1f} GB of tables"]
+    if r["layers_in_ram"]:
+        ram.append(f"{r['away_gb']:.1f} GB for {r['layers_in_ram']} layers of the trunk")
+    lines += ["", f"Loading: {r['load_seconds']:.1f} s. Steps: {sum(row[2] for row in r['rows']):.1f} s.", "",
+              f"Bits per weight: {r['chosen']} ({ {None: 'from quality', 'file': 'fixed by the model file', 'rise': 'from the speed of the SSD'}.get(r['asked_bits'], 'set by you')}{'' if r['asked_bits'] == 'file' else '; settings: quality, bits'})",
+              f"RAM: {r['ram_whole'][0]:.1f} GB, {'limit of this container' if r['ram_whole'][1] else 'all of this PC'}. For this clip: {', '.join(ram)} ({auto(r['auto_ram'])}; setting: ram_gb)",
+              f"Card: {r['layers'] - r['layers_in_ram']} of {r['layers']} trunk layers ({auto(r['auto_layers'])}; setting: trunk_layers) and {r['card_gb']:g} GB of experts "
+              f"({auto(r['auto_card'])}; setting: card_gb)",
+              f"Card memory: PyTorch took {r['card_taken_gb']:.1f} GB, at least {r['card_least_free_gb']:.2f} GB stayed free (goal: {r['keep_free_gb']:g} GB; setting: keep_free_gb). "
+              f"Its pool was emptied {r['emptied']} times, {r['emptied_seconds']:.1f} s in all",
+              f"Kernels: for {r['kernels']} (chosen by the card; no setting, because each version runs only on its own cards)",
+              f"Threads: {r['torch_threads'][0]} for PyTorch on the processor ({'limit of this container' if r['torch_threads'][1] else 'as PyTorch has it'})",
+              f"SSD: {r['disk']:.1f} GB/s ({'measured' if r['auto_disk'] else 'set by you'}; setting: ssd_gb_s), {r['threads']} reads at once (no setting)"
+              + ("" if r["direct"] else ". They go through the file cache, because this file system offers no direct reads"),
+              *(["Reader: Python threads, because the ready-made library does not load here and gcc could not build it. It can be slower"] if r["reader"] == "python" else []),
+              f"Reading ahead while the text is encoded: {'yes' if r['read_ahead'][0] else 'no'} ({r['read_ahead'][1]}; setting: read_ahead)"]
+    if any(abs(row[0] - bits) > .05 for row, bits in zip(r["rows"][1:2], r["budget"][1:2])):
+        lines.append("Step 2 is planned before the last layers of step 1 are done, so its bits differ a little from the plan. This depends on the clip, not on the PC.")
+    if r["tries"]:
+        lines.append(f"The card's memory ran out {r['tries']} times: started again with a smaller share for the experts (setting: retries)")
+    return "\n".join(lines + [f"Note: {note}" for note in r["notes"]])

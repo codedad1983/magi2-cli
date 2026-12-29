@@ -1,23 +1,60 @@
 """What fits this PC: checks of the files, memory and SSD, and the choice of bits per weight."""
+import functools
+import gc
+import logging
 import os
 import random
+import re
 import time
 
 import torch
 
 from . import loader as L, precision
-from .layout import LAYERS
+from .layout import LAYERS, SHIFT
 from .files import SafeFile
 from .pieces import read_index
+from .system import lockable_gb, promise_left
 from .trunk import layer_sizes, room_size
 
 DESKTOP, CONTEXT = 1.5, .55                        # GB of the card counted for the desktop, and for CUDA itself in this process
-DRIVER, FRAGMENTS, RAM_RESERVE = 2.25, 1.5, 4.0    # GB left alone: for the driver and its kernels, for PyTorch's fragments, for the system with ComfyUI
+DRIVER, KEEP, RAM_RESERVE = 1.25, 1.0, 4.0         # GB left alone: for the driver and its kernels, for the screen and other programs (keep_free_gb), for the system with ComfyUI
+RAM_WAIT = 10.                                     # seconds: RAM that was just given back is not counted as free at once
+TEXT_FILE = 18.3                                   # GB of the text encoder's file, qwen3.5_27b_w4a8_int
 TEXT = 126                                         # text tokens assumed where the prompt should not change the settings
 
 
 class SetupError(RuntimeError):
     """Something the user can fix. The message says how."""
+
+
+log = logging.getLogger("MAGI-2 Home")
+_told = {"run": None, "lines": []}
+
+
+def not_tested(text):
+    """Nobody is stopped before trying. What our tests do not cover, or our calculation doubts, is said once per run: in the console, on the page and in the report."""
+    try:
+        from comfy_execution.utils import get_executing_context
+        run = get_executing_context().prompt_id
+    except Exception:                                              # another thread, or a test without ComfyUI
+        run = _told["run"]
+    if run != _told["run"]:
+        _told.update(run=run, lines=[])
+    if text in _told["lines"]:
+        return
+    _told["lines"].append(text)
+    log.warning(text)
+    try:
+        from server import PromptServer
+        PromptServer.instance.send_sync("magi2_home_notice", {"text": text})
+    except Exception:                                              # only a notice on the page
+        pass
+
+
+def told():
+    """The lines of this run, for its report."""
+    lines, _told["lines"] = _told["lines"], []
+    return lines
 
 
 def number(text, name, low, high):
@@ -42,7 +79,17 @@ def check_experts(source):
         raise SetupError(str(e) if type(e) is ValueError else f"The description of the experts in {source} cannot be read: {e!r}") from None
 
 
+OTHERS = re.compile(r"(codes|scale|mix|table|error)_[124]bit$|^padding$")          # in the file with the whole model: not the trunk's
+
+
 def check_trunk(path):
+    """The trunk's tensors, from a file of its own or from the one with the whole model."""
+    from . import one_size
+    try:
+        if one_size.is_one(path):
+            return one_size.OneSizeTrunk(path)
+    except ValueError as e:
+        raise SetupError(str(e)) from None
     if not os.path.isfile(path):
         raise SetupError(f"The trunk file {path} is missing.")
     try:
@@ -50,22 +97,26 @@ def check_trunk(path):
     except (ValueError, KeyError, OSError) as e:
         raise SetupError(f"{path} cannot be read as a safetensors file: {e}") from None
     if "block.layers.0.attention.linear_qkv.weight_scale" not in file.at or "post_adapter.final_linear_video.weight" not in file.at:
-        raise SetupError(f"{path} is not the 8-bit trunk of MAGI-2 (magi2_trunk_int8.safetensors).")
+        raise SetupError(f"{path} holds no 8-bit trunk of MAGI-2. It is in magi2_1-2-4bit.safetensors, or alone in magi2_trunk_int8.safetensors.")
     if not file.complete:
         raise SetupError(f"{path} is incomplete: {os.path.getsize(path) / 1e9:.1f} of {file.end / 1e9:.1f} GB. Download it again.")
+    file.at = {key: place for key, place in file.at.items() if not OTHERS.search(key)}
     return file
 
 
 def check_card(device):
-    """The kernels are compiled for the RTX 50 generation."""
-    if os.name != "posix" or not hasattr(os, "O_DIRECT"):
-        raise SetupError("Windows is not supported yet: use Linux." if os.name == "nt" else "This sampler runs on Linux only.")
+    """There is code for NVIDIA cards only. Which of them were tested: see name_card()."""
     if device.type != "cuda" or not torch.cuda.is_available():
         raise SetupError("This sampler needs an NVIDIA card. ComfyUI is running without one.")
-    if torch.cuda.get_device_capability(device)[0] != 12:
-        raise SetupError(f"This sampler runs only on cards of the RTX 50 generation, and {torch.cuda.get_device_name(device)} is not one: use a PC with an RTX 50 card with 24 GB or more.")
-    if "sm_120" not in torch.cuda.get_arch_list():
-        raise SetupError("This PyTorch does not know RTX 50 cards: install PyTorch for CUDA 12.8 or newer in ComfyUI's Python.")
+
+
+def name_card(device):
+    """Says so if the kernels are not made for this card: they are compiled for the RTX 30, 40 and 50 generations."""
+    chip = tuple(torch.cuda.get_device_capability(device))
+    if chip not in ((8, 6), (8, 9)) and chip[0] != 12:
+        not_tested(f"The kernels are made for RTX 30, 40 and 50 cards, and {torch.cuda.get_device_name(device)} (chip {chip[0]}.{chip[1]}) is not one. Trying anyway.")
+    if chip[0] == 12 and "sm_120" not in torch.cuda.get_arch_list():
+        not_tested("This PyTorch does not know RTX 50 cards. Trying anyway. If it fails, install PyTorch for CUDA 12.8 or newer in ComfyUI's Python.")
 
 
 # ---- memory
@@ -76,36 +127,52 @@ def host_gb(ram_gb, index, away_gb=0.):
     return max(ram_gb, away_gb + L.HOST_SLOTS * L.slot_size(index) / 1e9) + L.HEADS * index["side_bytes"] / 1e9
 
 
-def split_ram(ram_gb, disk, index, away_gb=0.):
-    """(GB for the experts that stay, GB for the ring). Between two steps the card does without experts for 1.3 s, and the SSD should not
-    have to stop in that time. But what the ring takes, the experts that stay lose: by calculation 1.2 s of reading is about the best."""
+def split_ram(ram_gb, disk, index, away_gb=0., clips=1):
+    """(GB for the experts that stay, GB for the ring). Between two steps the card does without experts for 1.3 s per clip, and the SSD should not
+    have to stop in that time. But what the ring takes, the experts that stay lose: by calculation 1.2 s of reading per clip is about the best."""
     ram_gb = max(0., ram_gb - away_gb)
-    ring = max(L.HOST_SLOTS * L.slot_size(index) / 1e9, min(1.2 * disk, 12., ram_gb / 3))
+    ring = max(L.HOST_SLOTS * L.slot_size(index) / 1e9, min(1.2 * disk * clips, 12., ram_gb / 3))
     return max(0., ram_gb - ring), ring
 
 
 class CardFull(SetupError):
-    """This size does not fit. tokens: about how many would."""
-    def __init__(self, tokens, text):
+    """This size does not fit. tokens: about how many would. plan: what choose_card() would return for the least that can be tried, line: what to say then."""
+    def __init__(self, tokens, text, plan=(0., []), line=""):
         super().__init__(text)
-        self.tokens = tokens
+        self.tokens, self.plan, self.line = tokens, plan, line or text
+
+
+def card_was_full(e):
+    """Whether an error of the driver means that the card's memory ran out: without CardLimit it can be the driver, not PyTorch, that finds no room."""
+    return "CUDA driver error 2 " in str(e) or "out of memory" in str(e).lower()
 
 
 def free_ram_gb():
-    """What the system can still give, or what is left of this container's limit if that is less."""
+    """What the system can still give, or what is left of this container's limit if that is less. Files in the page cache count as free,
+    because they are given back when needed."""
     import psutil
-    free = psutil.virtual_memory().available
-    try:
-        with open("/sys/fs/cgroup/memory.max") as f:
-            limit = int(f.read())
-        with open("/sys/fs/cgroup/memory.current") as f:
-            used = int(f.read())
-        with open("/sys/fs/cgroup/memory.stat") as f:                 # files in the page cache are given back when needed
-            cache = sum(int(v) for k, v in (line.split() for line in f) if k in ("inactive_file", "active_file"))
-        free = min(free, limit - used + cache)
-    except (OSError, ValueError):
-        pass
-    return free / 1e9
+    free, box = min(psutil.virtual_memory().available, promise_left()), L.container_ram()
+    return (free if box is None else min(free, box[0] - box[1] + box[2])) / 1e9
+
+
+def whole_ram_gb():
+    """(GB of RAM that this program can have at most, whether a container's limit sets it and not the PC)."""
+    import psutil
+    total, box = psutil.virtual_memory().total, L.container_ram()
+    return (total / 1e9, False) if box is None or box[0] >= total else (box[0] / 1e9, True)
+
+
+def settled_ram_gb(check=lambda: None):
+    """Free RAM once it no longer rises: two readings in a row that found no more. `check` may raise to stop."""
+    gc.collect()
+    end, best, calm = time.monotonic() + RAM_WAIT, free_ram_gb(), 0
+    while calm < 2 and time.monotonic() < end:
+        check()
+        time.sleep(.25)
+        free = free_ram_gb()
+        calm = 0 if free > best + .1 else calm + 1
+        best = free
+    return best
 
 
 def leave_gb(pictures):
@@ -113,21 +180,39 @@ def leave_gb(pictures):
     return 6. + 2 * pictures
 
 
-def auto_ram(index, held=0., pictures=0.):
+def auto_ram(index, free, held=0., pictures=0.):
     """ram_gb for this PC: what is free, with what this node holds already, but not more than the clip can use."""
     side = L.HEADS * index["side_bytes"] / 1e9
-    return float(max(0, min(140, int(free_ram_gb() + held - leave_gb(pictures) - side))))
+    return float(max(0, min(140, int(min(free + held - leave_gb(pictures), lockable_gb()) - side))))
 
 
-def check_ram(ram_gb, index, away_gb=0., auto=False):
-    need, free = host_gb(ram_gb, index, away_gb), free_ram_gb()
+def check_ram(ram_gb, index, away_gb=0., auto=False, check=lambda: None):
+    need, free, end = host_gb(ram_gb, index, away_gb), free_ram_gb(), time.monotonic() + RAM_WAIT
+    if need > lockable_gb(.5):
+        fits = int(ram_gb - (need - lockable_gb(.45)))
+        not_tested(f"Windows lets the card use about half of the RAM directly, here {lockable_gb(.5):.0f} GB, and this needs {need:.0f} GB. Trying anyway. If it fails: "
+                   + (f"set 'ram_gb' to {fits} or less." if fits >= 0 and not auto else "make the clip smaller or shorter."))
+    while need + RAM_RESERVE > free and time.monotonic() < end:                 # the last clip's RAM may still be on its way back
+        check()
+        gc.collect()
+        time.sleep(.25)
+        free = free_ram_gb()
     if need + RAM_RESERVE > free:
         least, fits = host_gb(0., index, away_gb), int(ram_gb - (need + RAM_RESERVE - free))
         hint = f"Set 'ram_gb' to {fits} or less, or close other programs." if fits >= 0 and not auto and least + RAM_RESERVE <= free else \
             "Close other programs, or make the clip smaller or shorter."
         if away_gb:
             hint = f"{away_gb:.0f} GB of it are layers that do not fit on the card. " + hint
-        raise SetupError(f"Not enough free RAM: this needs {need:.0f} GB and leaves {RAM_RESERVE:.0f} GB for the rest, but only {free:.0f} GB is free. {hint}")
+        not_tested(f"By our calculation there is not enough free RAM: this needs {need:.0f} GB and leaves {RAM_RESERVE:.0f} GB for the rest, but only {free:.0f} GB is free. Trying anyway. "
+                   f"If ComfyUI closes without a message, the RAM was full. {hint}")
+
+
+def ahead_now(wish, ram_gb, index, away_gb, held=0., free=None):
+    """(reserve the RAM and read while the text is encoded?, why). On a PC with 30 GB, encoding took 81 to 130 s with both at once."""
+    if wish != "auto":
+        return wish == "on", "set by you"
+    free, need = (free_ram_gb() if free is None else free) + held, host_gb(ram_gb, index, away_gb) + TEXT_FILE + RAM_RESERVE
+    return free >= need, f"chosen automatically: {free:.0f} GB of RAM free, {need:.0f} GB needed for both at once"
 
 
 def used_ram_gb():
@@ -141,19 +226,43 @@ def used_ram_gb():
     return rss / 1e9, torch_pinned / 1e9
 
 
-def work_gb(tokens):
-    """Card memory of one step besides the trunk and the experts. Counted from every tensor that the model asks for, at 16 sizes up to 343,000 tokens."""
-    return .95 + 116e3 * tokens / 1e9
+def work_gb(tokens, clips=1):
+    """Card memory of one step besides the trunk and the experts. Counted from every tensor that the model asks for, at 16 sizes up to 343,000 tokens.
+    Every further clip keeps its streams, the results of two branches and the input of the experts there: counted from their shapes, not measured."""
+    return .95 + (116e3 + 93e3 * (clips - 1)) * tokens / 1e9
 
 
-def choose_card(asked, tokens, file, index, device, extra=0., layers=None, keep=None):
-    """(GB of the card for experts that stay there, layers that wait in RAM), after a safe margin. The trunk comes first: what the card
-    cannot hold of it takes RAM from the experts. layers: how many stay on the card, None = as many as fit.
-    keep: the layers that wait in RAM now. A small gain is not worth reading everything again."""
-    (free, total), sizes = (x / 1e9 for x in torch.cuda.mem_get_info(device)), layer_sizes(file)
-    if asked is None and layers is None:
-        free = min(free, total - DESKTOP - CONTEXT)                                     # a desktop that takes little now may take more during the clip
-    rest = .03 + L.CARD_SLOTS * L.slot_size(index) / 1e9 + work_gb(tokens) + DRIVER + FRAGMENTS + extra
+def together_tokens(tokens, clips):
+    """The tokens of clips that share every layer, counted as work_gb does. What the pool holds and how it grows is taken to follow them: assumed, not measured."""
+    return tokens * (1 + .8 * (clips - 1))
+
+
+def fragments_gb(tokens):
+    """What PyTorch's pool holds beside the memory in use, right after it was emptied. Measured: 0.6 GB at 30,800 tokens; the rest is a margin."""
+    return max(1.5, .5 + 20e3 * tokens / 1e9)
+
+
+class Spare:
+    """Called after every layer: keeps `keep` GB of the card free during a clip. ComfyUI starts PyTorch with cudaMallocAsync. That pool keeps
+    freed memory, takes more beside it, and heeds no limit (see CardLimit) until the card is full. It grows by at most 36 KB per token in a layer
+    where the sizes change, and by 23 in the others (measured), so it is emptied before the next layer could take what should stay free. That
+    takes 0.02 to 0.14 s, about once per step. Between two emptyings the pool only grows: what is free after a layer is also the least in it."""
+    def __init__(self, device, keep, tokens):
+        self.device, self.keep, self.tokens, self.least, self.times, self.seconds = device, keep * 1e9, tokens, 1 << 60, 0, 0.
+
+    def __call__(self, layer):
+        free, following = torch.cuda.mem_get_info(self.device)[0], (layer + 1) % LAYERS
+        self.least = min(self.least, free)
+        growth = (40e3 if following < 3 or following > LAYERS - 3 else 25e3) * self.tokens
+        if free < self.keep + growth and torch.cuda.memory_reserved(self.device) - torch.cuda.memory_allocated(self.device) > 3e8:
+            start = time.perf_counter()
+            torch.cuda.empty_cache()
+            self.times, self.seconds = self.times + 1, self.seconds + time.perf_counter() - start
+
+
+@functools.lru_cache(8)
+def _plans(sizes):
+    """Every way to divide the trunk: (GB that stay on the card, GB of room for the others, those layers)."""
     large = [i for i, n in enumerate(sizes) if n > 2 * min(sizes)]                      # the first two and the last two
     small = [i for i in range(LAYERS) if i not in large]
     plans = []
@@ -162,29 +271,46 @@ def choose_card(asked, tokens, file, index, device, extra=0., layers=None, keep=
             stay = {*large[:a], *(small[(2 * n + 1) * len(small) // (2 * b)] for n in range(b))}          # evenly spread: time to bring the others
             away = [i for i in range(LAYERS) if i not in stay]
             plans.append((sum(sizes[i] for i in stay) / 1e9, room_size(sizes, away) / 1e9, away))
+    return plans
+
+
+def choose_card(asked, tokens, file, index, device, extra=0., layers=None, keep=None, clips=1, spare=KEEP, card=None):
+    """(GB of the card for experts that stay there, layers that wait in RAM), after a safe margin. The trunk comes first: what the card
+    cannot hold of it takes RAM from the experts. layers: how many stay on the card, None = as many as fit.
+    keep: the layers that wait in RAM now. A small gain is not worth reading everything again. spare: GB that stay free, see Spare.
+    card: (free, total) GB of a card to plan for, None = this one."""
+    fragments = fragments_gb(together_tokens(tokens, clips))
+    (free, total), sizes = card or (x / 1e9 for x in torch.cuda.mem_get_info(device)), layer_sizes(file)
+    if asked is None and layers is None:
+        free = min(free, total - DESKTOP - CONTEXT)                                     # a desktop that takes little now may take more during the clip
+    rest = .03 + L.CARD_SLOTS * L.slot_size(index) / 1e9 + work_gb(tokens, clips) + DRIVER + spare + fragments + extra
+    plans = _plans(tuple(sizes))
     if layers is not None:
         plans = [p for p in plans if LAYERS - len(p[2]) == layers]
     room = free - rest - (asked or 0)
-    fits = [p for p in plans if p[0] + p[1] <= room + (FRAGMENTS if layers is not None or asked else 0)]
+    fits = [p for p in plans if p[0] + p[1] <= room + (fragments if layers is not None or asked else 0)]
     if not fits:
-        need = rest + (asked or 0) + min(p[0] + p[1] for p in plans)
-        raise CardFull(tokens - (need - free) / 116e-6, f"Not enough free memory on the card: this size needs {need:.1f} GB and {free:.1f} GB is free. Close other programs that use the card, or choose a smaller or shorter clip"
-                         + (", or set trunk_layers to -1." if layers is not None else "."))
+        least = min(plans, key=lambda p: p[0] + p[1])
+        need = rest + (asked or 0) + least[0] + least[1]
+        raise CardFull(tokens - (need - free) / 136e-6, f"Not enough free memory on the card: this size needs {need:.1f} GB and {free:.1f} GB is free. Close other programs that use the card, or choose a smaller or shorter clip"
+                         + (f", or lower keep_free_gb ({spare:g})" if spare > KEEP else "")
+                         + (", or set trunk_layers to -1." if layers is not None else "."),
+                       (float(asked or 0), least[2]), f"By our calculation this needs {need:.1f} GB of the card, and {free:.1f} GB is free. Trying anyway.")
     stay, moving, away = max(fits, key=lambda p: (p[0], -p[1]))
     stay, moving, away = next((p for p in fits if p[2] == keep and p[0] > stay - 3), (stay, moving, away))
     return (max(0., int((room - stay - moving) * 2) / 2) if asked is None else asked), away
 
 
 class CardLimit:
-    """While it is open, PyTorch leaves DRIVER GB of the card free: kernels are loaded beside its own memory. It gives its spare blocks
+    """While it is open, PyTorch leaves DRIVER + spare GB of the card free: kernels are loaded beside its own memory. It gives its spare blocks
     back when it reaches the limit, instead of taking the last GB from the driver, the desktop or another program."""
-    def __init__(self, device):
-        self.device = device
+    def __init__(self, device, spare=KEEP):
+        self.device, self.spare = torch.device("cuda", torch.cuda.current_device()) if str(device) == "cuda" else device, spare      # PyTorch's limit wants a number
 
     def __enter__(self):
         torch.cuda.empty_cache()
         free, total = torch.cuda.mem_get_info(self.device)
-        limit = free + torch.cuda.memory_reserved(self.device) - DRIVER * 1e9
+        limit = free + torch.cuda.memory_reserved(self.device) - (DRIVER + self.spare) * 1e9
         get = getattr(torch.cuda, "get_per_process_memory_fraction", None)
         self.before = min(1., get(self.device)) if get else 1.       # never set before: PyTorch answers with a huge number
         torch.cuda.set_per_process_memory_fraction(min(self.before, max(0., limit / total)), self.device)
@@ -222,43 +348,64 @@ def disk_speed(index, seconds=1.5, threads=L.THREADS):
         finally:
             reads.drain()
             memory.close()
-            os.close(fd)
+            L.close_file(fd)
     return _speeds[path]
 
 
-def slower(device):
-    """How many times slower than the RTX 5090 this card should be, from its number of processors. Not measured."""
-    return max(1., 170 / torch.cuda.get_device_properties(device).multi_processor_count)
+def slower(device, processors=None):
+    """How many times slower than the RTX 5090 this card should be, from its number of processors. Fits the RTX PRO 4500 (82): 14.8 s per step where the
+    RTX 5090 (170) takes 7.0. The RTX PRO 4000 (70) needs 1.3 times as long as this says, older cards up to twice as long."""
+    return max(1., 170 / (processors or torch.cuda.get_device_properties(device).multi_processor_count))
 
 
 def gpu_seconds(tokens):
-    """The card's own work per step. Measured on an RTX 5090: 7.1 s at 30,700 tokens, of which attention about 2.8 s, which grows with the square."""
-    n = tokens / 30700
-    return 4.3 * n + 2.8 * n * n
+    """The card's own work per step on an RTX 5090. Attention grows with the square: 2.4 s at 30,800 tokens, 297 s at 343,352. The rest is linear:
+    4.6 s and 47 s. Measured whole: 7.0 s at 30,814 tokens (jobs/log/00_R_1e2_N_ksampler.log, steps 7 to 16, where the card sets the pace)."""
+    n = tokens / 30814
+    return .4 + 4.2 * n + 2.4 * n * n
 
 
 LEAST = 1.4                                                        # with 1.25 after the first step, a person in the background turned into another
-QUALITY = {"fast": LEAST, "balanced": 1.58, "best": 2.25}                         # bits per weight at least
+QUALITY = {"fast": LEAST, "balanced": 1.58, "best": 2.25}                         # bits per weight
 
 
-def fixed_bits(text, count=16):
-    """'auto' -> None. '2.25' -> 1 bit in the first step, then 2.25. '1*1+2.25*15' -> just that."""
+def few_bits(steps):
+    """What to say about a plan with fewer bits than we would choose, or None."""
+    if isinstance(steps, list) and min(steps[1:], default=4) < LEAST:
+        return f"Below {LEAST} bits after the first step, people in the background changed in our tests."
+
+
+def fixed_bits(text, count=16, start=1.):
+    """'auto' -> None, 'rise' -> 'rise'. '2.25' -> 1 bit in the first step, then 2.25. '1*1+2.25*15' -> just that. start: the first noise level. A clip that goes on
+    from the middle has no step that hardly moves it."""
     text = str(text).strip().lower().lstrip("e")
     if text in ("", "auto"):
         return None
+    if text == "rise":
+        return text
     try:
         parts = [(float(b), int(n or 1)) for b, _, n in (p.partition("*") for p in text.replace(",", ".").split("+"))]
-        steps = [1.] + [parts[0][0]] * (count - 1) if "+" not in text and "*" not in text else [b for b, n in parts for _ in range(n)]
+        steps = [1. if start > .97 else parts[0][0]] + [parts[0][0]] * (count - 1) if "+" not in text and "*" not in text else [b for b, n in parts for _ in range(n)]
     except ValueError:
         steps = []
-    if len(steps) != count or not 1 <= steps[0] <= 4 or not all(LEAST <= b <= 4 for b in steps[1:]):
-        raise SetupError(f"bits: write auto, a number from {LEAST} to 4, or a plan for the {count} steps like 1*1+2.25*{count - 1}, not '{text}'. "
-                         f"Only the first step can have less than {LEAST}: with fewer in the others, people in the clip changed or broke.")
+    if len(steps) != count or not all(1 <= b <= 4 for b in steps):
+        raise SetupError(f"bits: write auto, rise, a number from 1 to 4, or a plan for the {count} steps like 1*1+2.25*{count - 1}, not '{text}'.")
     return steps
 
 
-def choose_bits(tokens, disk, kept_gb, quality, slow, levels):
-    """levels: the video's noise levels. 1 bit in the first step if it hardly moves the clip, then the same number in all others. A plan with few bits early and many at the
+def least_bits(wish, levels, loras, typed=False, shift=SHIFT):
+    """The fewest bits that an expert may get, for every step. wish: 1, 2 or 4, one number per step, or None for auto: 2 with a LoRA and few steps, otherwise 1.
+    There, experts at 1 bit left coloured streaks and ghost letters in the clip. typed: the user wrote the bits himself, auto leaves them alone.
+    levels: the video's noise levels. Few steps are large ones, whatever their number: a sampler may call the model twice per step."""
+    even = [v / (shift - (shift - 1) * v) for v in levels]
+    if wish is None:
+        wish = 2 if any(float(l["strength"]) for l in loras) and not typed and max(a - b for a, b in zip(even, even[1:])) > 1 / 9.5 else 1
+    return list(wish) if isinstance(wish, (list, tuple)) else [wish] * (len(levels) - 1)
+
+
+def choose_bits(tokens, disk, kept_gb, quality, slow, levels, rise=False, clips=1):
+    """The same on every PC, so that a seed gives the same clip; only rise adds what the SSD can bring while the card works. levels: the video's noise levels. 1 bit in the first step if it hardly moves the clip, then the same number in all others. A plan with few bits early and many at the
     end looked better by calculation, but in a finished clip it broke the movement of a body."""
-    bits = max(QUALITY[quality], precision.free(kept_gb, disk, slow * gpu_seconds(tokens)))
-    return [1. if levels[1] > .97 else bits] + [bits] * (len(levels) - 2)
+    bits = max(QUALITY[quality], precision.free(kept_gb, disk, slow * clips * gpu_seconds(tokens))) if rise else QUALITY[quality]
+    n = next(i for i, level in enumerate(levels) if level != levels[0])                 # with cfg, two passes share the first level
+    return [1. if levels[n] > .97 else bits] * n + [bits] * (len(levels) - 1 - n)

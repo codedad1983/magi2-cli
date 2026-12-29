@@ -1,14 +1,24 @@
 """MAGI-2 behind ComfyUI's own nodes: a CLIP for 'CLIP Text Encode', a MODEL for 'KSampler' and 'SamplerCustomAdvanced',
 and a VAE for 'VAE Decode Audio'. None of them loads anything before a node uses it.
 
-The sampling is ours from the first step to the last: ComfyUI gives the noise, the noise levels, the text and the preview, and gets the finished clip."""
+The usual clip runs through our own loop. With any other sampler, cfg, mask or part of the steps, ComfyUI's sampler leads and our engine computes the model."""
+import logging
+import time
+
 import torch
 
-from ..nodes import HERE, STILL, MAGI2HomeSampler, MAGI2HomeTextEncode, _empty_card, _part
-from .layout import SHIFT, SOUND_SHIFT, lengths
+from ..nodes import HERE, SEED, STILL, MAGI2HomeLoadLoRA, MAGI2HomeSampler, MAGI2HomeTextEncode, _empty_card, _part, _with_lora, TEXTS, _embeddings, conditioning
+from .alisson import Samples, check_layer, ids, numbers, references_wire
+from .inputs import INPUTS, REFS, kept, put_in
+from .layout import SHIFT, SOUND_SHIFT, lengths, noise as seeded
+from .references import latents
+from .settings import not_tested
 from .steps import schedule
 from .text import LAYERS, WIDTH
+from .preview import Player
 
+log = logging.getLogger("MAGI-2 Home")
+LORAS = "magi2_home_loras"                                           # in the options of a MODEL: LoRAs added behind the node that made it
 MARK = "magi2_text"                                                  # on every conditioning that our CLIP made
 WRONG_TEXT = "This text was not encoded for MAGI-2. Connect CLIP of 'MAGI-2 Home for KSampler' to 'CLIP Text Encode'."
 
@@ -23,20 +33,28 @@ class Clip:
     def clone(self, *args, **kwargs):
         return Clip(self.path)
 
-    def tokenize(self, text, *args, **kwargs):
+    def tokenize(self, text, *args, skip_template=False, **kwargs):
+        if skip_template:                                            # MAGI-2-ComfyUI puts the frame around the prompt itself
+            from .text import MODEL, _qwen
+            return numbers(_qwen()[0].Qwen35Tokenizer(embedding_size=WIDTH, embedding_key=MODEL).tokenizer, text)
         return {"magi2": text}                                       # encode() splits the words itself, in MAGI-2's own frame
+
+    def clip_layer(self, layer):
+        check_layer(layer)
 
     def encode_from_tokens_scheduled(self, tokens, unprojected=False, add_dict=None, show_pbar=True):
         from comfy.utils import ProgressBar
+        from . import report
         from .text import encode
         if self.path is None:
             raise FileNotFoundError("qwen3.5_27b_w4a8_int.safetensors was not found: download it from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI, put it in models/text_encoders and refresh the page.")
-        mm, bar = _empty_card(), ProgressBar(LAYERS)
+        start, mm, bar = time.time(), _empty_card(), ProgressBar(LAYERS)
         try:
-            text = encode(self.path, tokens["magi2"], mm.get_torch_device(), mm.throw_exception_if_processing_interrupted, lambda done, total: bar.update_absolute(done, total))
+            texts = encode(self.path, [tokens["magi2"] if "magi2" in tokens else ids(tokens)], mm.get_torch_device(), mm.throw_exception_if_processing_interrupted, lambda done, total: bar.update_absolute(done, total))
+            report.parts["text_seconds"] = time.time() - start
         finally:
             mm.soft_empty_cache()
-        return [[text[None].float(), {"pooled_output": None, MARK: True, **(add_dict or {})}]]
+        return conditioning(texts, pooled_output=None, **{MARK: True}, **(add_dict or {}))
 
     def encode_from_tokens(self, tokens, return_pooled=False, return_dict=False, **kwargs):
         text = self.encode_from_tokens_scheduled(tokens)[0][0]
@@ -46,18 +64,19 @@ class Clip:
 # ---- the sound
 
 class SoundVAE:
-    """What ComfyUI's 'VAE Decode Audio' calls on a VAE. The file is opened for the decoding only."""
+    """What ComfyUI's 'VAE Decode Audio' and 'VAE Encode Audio' call on a VAE. The file is open only while they work."""
     audio_sample_rate = audio_sample_rate_output = 44100
     latent_channels = 64
 
     def decode(self, latent, *args, **kwargs):
         """[1, 64, tokens] -> [1, samples, channels]"""
         from .ear_vae import decode
-        if latent.ndim != 3 or tuple(latent.shape[:2]) != (1, 64):
+        if latent.ndim != 3 or latent.shape[1] != 64:
             _refuse("This is not a MAGI-2 sound. Connect audio_latent of 'Separate AV Latent'.")
         file, mm = _part("ear_vae.pyt", "makes the sound"), _empty_card()
         try:
-            wave = decode(file, HERE / "engine" / "audio_latent_stats.safetensors", latent[0].T.contiguous(), mm.get_torch_device(), interrupt=mm.throw_exception_if_processing_interrupted)
+            wave = torch.cat([decode(file, HERE / "engine" / "audio_latent_stats.safetensors", one.T.contiguous(), mm.get_torch_device(), interrupt=mm.throw_exception_if_processing_interrupted).cpu()
+                              for one in latent])
         finally:
             mm.soft_empty_cache()
         return wave.float().cpu().movedim(1, -1)
@@ -65,39 +84,118 @@ class SoundVAE:
     def decode_tiled(self, latent, *args, **kwargs):                 # the whole sound fits on the card
         return self.decode(latent)
 
-    def encode(self, *args, **kwargs):
-        _refuse("This VAE only decodes MAGI-2's sound. For pictures, use 'Load VAE' with wan2.2_vae.safetensors.")
+    def encode(self, wave, *args, **kwargs):
+        """[1, samples, channels] at 44.1 kHz -> [1, 64, tokens]"""
+        from . import ear_vae, references as R
+        if wave.ndim != 3 or wave.shape[-1] > 2:
+            _refuse("This VAE is for MAGI-2's sound. For pictures, use 'Load VAE' with wan2.2_vae.safetensors.")
+        file, mm = _part("ear_vae.pyt", "reads the sound"), _empty_card()
+        try:
+            latent = ear_vae.encode(file, HERE / "engine" / "audio_latent_stats.safetensors", R.fit_sound(R.Sound(wave[0].float().cpu().T, 44100), None),
+                                    mm.get_torch_device(), interrupt=mm.throw_exception_if_processing_interrupted)
+        finally:
+            mm.soft_empty_cache()
+        return latent.T[None].contiguous()
 
 
 # ---- the model
 
-def sampling_model(files, quality="balanced", bits="auto", audio_shift=SOUND_SHIFT):
+CARRIES = {"lms": 3., "ab3": 3.9, "ipndm_v": 3.1, "cfgpp_ud10_ab": 2.5, "dpmpp_2s_ancestral_cfg_pp": 2.8}      # samplers that magnify the errors of 1 to 2 bits
+
+
+def level_of(level, shift, other):
+    """The noise level at the same place of a schedule with another shift."""
+    even = level / (shift - (shift - 1) * level)
+    return other * even / (1 + (other - 1) * even)
+
+
+def sampling_model(files, quality="balanced", bits="auto", audio_shift=SOUND_SHIFT, home=None, refs=None):
     """A MODEL that holds no weights for ComfyUI to manage. files: what 'MAGI-2 Home Load Model' gives."""
-    from comfy import latent_formats, model_base, model_management as mm, model_patcher, supported_models_base
+    from comfy import conds, latent_formats, model_base, model_management as mm, model_patcher, supported_models_base
     from comfy.nested_tensor import NestedTensor
     from comfy.patcher_extension import WrappersMP
+    from comfy.utils import pack_latents, unpack_latents
 
     class Config(supported_models_base.BASE):
         latent_format = latent_formats.Wan22
-        sampling_settings = {"shift": SHIFT}
+        sampling_settings = {"shift": SHIFT, "audio_shift": audio_shift}
         memory_usage_factor = 0.
 
     class MAGI2(model_base.BaseModel):
-        def _both(self, latent, change):                             # the sound's latent stays as it is
+        """Between the steps, the sound is multiplied by shift / audio_shift. On the picture's noise levels it then moves exactly as the sound itself
+        would on its own, so that every sampler and scheduler treats it right. ComfyUI does the same for MiniMax H3."""
+        shifts, calls, call, texts, raw, progress = (SHIFT, audio_shift), None, None, (), None, None
+
+        def _both(self, latent, change, scale):
             if getattr(latent, "is_nested", False):
-                video, *rest = latent.unbind()
-                return NestedTensor([change(video), *rest])
+                video, sound, *rest = latent.unbind()
+                return NestedTensor([change(video), sound * scale, *rest])
+            shapes = self.latent_shapes or []
+            if len(shapes) == 2 and latent.ndim == 3:                # both packed in one row
+                video, sound = unpack_latents(latent, shapes)
+                return pack_latents([change(video), sound * scale])[0]
             return change(latent)
 
         def process_latent_in(self, latent):
-            return self._both(latent, super().process_latent_in)
+            return self._both(latent, super().process_latent_in, self.shifts[0] / self.shifts[1])
 
         def process_latent_out(self, latent):
-            return self._both(latent, super().process_latent_out)
+            return self._both(latent, super().process_latent_out, self.shifts[1] / self.shifts[0])
 
-    m = MAGI2(Config({"disable_unet_model_creation": True}), model_base.ModelType.FLOW)
-    m.model_sampling.set_parameters(shift=SHIFT, timesteps=10080)    # so that 'simple' meets the model's own levels: 10080 / 16 is whole, 1000 / 16 is not
-    m.home, m.settings = MAGI2HomeSampler(), dict(model=files, quality=quality, bits=bits, audio_shift=audio_shift)
+        def memory_required(self, *args, **kwargs):
+            return 0
+
+        def get_dtype(self):
+            return torch.float32
+
+        def get_dtype_inference(self):
+            return torch.float32
+
+        def scale_latent_inpaint(self, latent_image=None, **kwargs):
+            return latent_image                                      # what a mask keeps is given clean, at noise level 0: see _one()
+
+        def extra_conds(self, **kwargs):
+            out = {"c_crossattn": conds.CONDRegular(kwargs["cross_attn"])}
+            if kwargs.get("denoise_mask") is not None:
+                out["denoise_mask"] = conds.CONDRegular(kwargs["denoise_mask"])
+            return out
+
+        def _apply_model(self, x, t, c_concat=None, c_crossattn=None, control=None, transformer_options={}, denoise_mask=None, **kwargs):
+            """What ComfyUI's samplers ask for: the model's idea of the finished clip. One pass of the model per clip and text."""
+            done = []
+            for i in range(len(x)):
+                asked = x[i:i + 1], c_crossattn[i], None if denoise_mask is None else denoise_mask[i:i + 1]
+                same = next((out for old, out in done if torch.equal(old[0], asked[0]) and old[1].shape == asked[1].shape and torch.equal(old[1], asked[1])), None)
+                done.append((asked, self._one(asked[0], float(t[i]), *asked[1:]) if same is None else same))     # a negative prompt equal to the positive one costs nothing
+            return torch.cat([out for _, out in done])
+
+        def _one(self, x, level, text, mask):
+            if level <= 0:
+                return x
+            if level > 1.0001:
+                not_tested(f"The sampler asks for the noise level {level:.2f}, but MAGI-2 knows none above 1. Going on with 1.")
+            level, shapes = min(level, 1.), [(1, *s[1:]) for s in self.latent_shapes]
+            which = next((i for i, known in enumerate(self.texts) if known.shape == text.shape and torch.equal(known, text)), None)
+            if which is None:
+                which = len(self.texts)
+                self.texts.append(text.clone())
+            if self.call is None:                                    # the rehearsal
+                self.calls.append(level)
+                return torch.zeros_like(x)
+            (shift, other), (video, sound) = self.shifts, (y[0] for y in unpack_latents(x, shapes))
+            here = heard = level
+            if mask is not None:                                     # every token has a level of its own
+                here, heard = (level * y[0].mean(0) for y in unpack_latents(mask, shapes))
+            even = heard / (shift - (shift - 1) * heard)
+            back = other / shift * (1 + (shift - 1) * even) / (1 + (other - 1) * even)                           # the sound as the model knows it
+            loud, sound = level_of(heard, shift, other), sound * back
+            flat = lambda y: y.flatten() if torch.is_tensor(y) else y
+            v, a = self.call(which, video, sound.T.contiguous(), flat(here), flat(loud))
+            return pack_latents([(video - here * v)[None], ((sound - loud * a.T) * (shift / other))[None]])[0]
+
+    m = MAGI2(Config({"disable_unet_model_creation": True}), model_base.ModelType.FLOW_AV)
+    m.model_sampling.set_parameters(shift=SHIFT, audio_shift=audio_shift, timesteps=10080)    # so that 'simple' meets the model's own levels: 10080 / 16 is whole, 1000 / 16 is not
+    m.home, m.settings = home or MAGI2HomeSampler(), dict(model=files, quality=quality, bits=bits, audio_shift=audio_shift, refs=latents(refs))
     patcher = model_patcher.ModelPatcher(m, load_device=mm.get_torch_device(), offload_device=torch.device("cpu"))
     patcher.add_wrapper(WrappersMP.OUTER_SAMPLE, _sample)            # before ComfyUI makes room for a model or moves anything to the card
     return patcher
@@ -108,7 +206,7 @@ def _refuse(message):
     raise SetupError(message)
 
 
-def _fps(frames, sound):
+def clip_fps(frames, sound):
     """The sound's length tells the frame rate of a clip."""
     for fps in (12.5, 25.):
         if lengths(((frames - 1) * 4 + 1 + (fps == 25)) / fps, fps) == (frames, sound):
@@ -124,85 +222,348 @@ def _node():
         return None
 
 
-def _check(guider, sampler, sigmas):
-    """The text, if ComfyUI asks for something we can do."""
+def _check(guider, shapes):
+    """Refuses what cannot work, before anything is loaded."""
+    if len(shapes[0]) != 5 or shapes[0][1] != 48 or len(shapes) > 2 or (len(shapes) == 2 and shapes[1][1] != 64):
+        _refuse("This latent does not fit MAGI-2. Use 'MAGI-2 Home Empty Latent', or a video latent for Wan 2.2 with 48 channels.")
+    for cond in (c for part in guider.conds.values() for c in part):
+        text = cond.get("cross_attn")
+        if text is None or text.shape[-1] != WIDTH or ("pooled_output" in cond and not cond.get(MARK)):          # 'Load CLIP' reads Qwen3.5 in another way
+            _refuse(WRONG_TEXT)
+        if cond.get("control") is not None:
+            not_tested("There is no ControlNet for MAGI-2: the 'Apply ControlNet' node has no effect.")
+            for name in ("control", "control_apply_to_uncond"):      # in this run's own copy
+                cond.pop(name, None)
+        if "area" in cond or "mask" in cond:
+            not_tested("MAGI-2 cannot limit a prompt to a part of the picture: the area or mask of the prompt has no effect.")
+            for name in ("area", "mask", "mask_strength", "set_area_to_bounds"):
+                cond.pop(name, None)
+
+
+def _own_way(guider, sampler, sigmas, mask, shapes):
+    """Whether our own loop can make this clip: euler, one prompt, cfg 1, all steps to the end, nothing in between from other nodes."""
     from comfy.k_diffusion.sampling import sample_euler
-    if getattr(sampler, "sampler_function", None) is not sample_euler or getattr(sampler, "extra_options", {}).get("s_churn", 0):
-        _refuse("Choose the sampler euler: MAGI-2 Home supports no other yet.")
-    if guider.cfg != 1 or set(guider.conds) - {"positive", "negative"}:
-        _refuse("MAGI-2 needs cfg 1: it was made to run without a negative prompt.")
-    if sigmas[-1] != 0:
-        _refuse("MAGI-2 Home makes all steps to the end. Switch off return_with_leftover_noise and leave end_at_step at its maximum, or let sigmas end at 0.")
-    conds = guider.conds["positive"]
-    if len(conds) != 1:
-        _refuse("MAGI-2 Home takes one prompt. Remove the nodes that combine conditionings.")
-    if conds[0].get("cross_attn") is None or conds[0]["cross_attn"].shape[-1] != WIDTH or ("pooled_output" in conds[0] and not conds[0].get(MARK)):       # 'Load CLIP' reads Qwen3.5 in another way
-        _refuse(WRONG_TEXT)
-    return conds[0]["cross_attn"][0]
+    from comfy.patcher_extension import WrappersMP
+    from comfy.samplers import CFGGuider
+    options = guider.model_options
+    extra = {k: v for k, v in options.get("transformer_options", {}).get("wrappers", {}).items() if k != WrappersMP.OUTER_SAMPLE and any(v.values())}
+    positive = guider.conds.get("positive", ())
+    return (getattr(sampler, "sampler_function", None) is sample_euler and not getattr(sampler, "extra_options", None) and not getattr(sampler, "inpaint_options", None)
+            and guider.cfg == 1 and type(guider).predict_noise is CFGGuider.predict_noise and not set(guider.conds) - {"positive", "negative"} and not extra
+            and not set(options) - {"transformer_options", "to_load_options"} and len(positive) == 1 and not set(positive[0]) - {"cross_attn", "pooled_output", MARK, TEXTS, "uuid", "model_conds"}
+            and len(sigmas) > 1 and 0 < sigmas[0] <= 1 and sigmas[-1] == 0 and bool((sigmas[:-1] > sigmas[1:]).all())
+            and (mask is None or kept(mask) is not None))
 
 
-def _first(mask, latent):
-    """The first latent frame if the mask keeps exactly that one, as 'Wan22ImageToVideoLatent' makes it. None without a mask."""
-    if mask is None or bool((mask == 1).all()):
-        return None
-    if bool((mask[:, :, :1] == 0).all()) and bool((mask[:, :, 1:] == 1).all()):
-        return latent[0, :, :1]
-    _refuse("MAGI-2 Home can keep only the first frame of a latent. Remove the noise mask.")
+def _alike(x):
+    """Whether all clips of a batch have the same."""
+    return bool((x == x[:1]).all())
 
 
 def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, disable_pbar=False, seed=None, latent_shapes=None):
-    """In place of CFGGuider.outer_sample: all steps with our engine. Noise and latents come packed in one row, as ComfyUI passes them."""
+    """Around CFGGuider.outer_sample. Noise and latents come packed in one row, as ComfyUI passes them. The usual clip goes through our own loop.
+    For everything else ComfyUI's sampler leads, and asks our engine for every pass of the model."""
     from comfy import model_management as mm
     from comfy.utils import pack_latents, unpack_latents
     guider = executor.class_obj
-    m, shapes = guider.model_patcher.model, latent_shapes or [latent.shape]
-    text, video = _check(guider, sampler, sigmas), shapes[0]
-    if len(video) != 5 or tuple(video[:2]) != (1, 48) or len(shapes) > 2 or (len(shapes) == 2 and tuple(shapes[1][:2]) != (1, 64)):
-        _refuse("This latent does not fit MAGI-2, which makes one clip at a time. Use 'MAGI-2 Home Empty Latent'.")
-    apart = lambda x: [y.float().cpu() for y in unpack_latents(x, shapes)]
-    noise, latent, mask = apart(noise), apart(latent), None if mask is None else apart(mask)
-    fps = _fps(video[2], shapes[1][2]) if len(shapes) == 2 else 12.5
+    m, given = guider.model_patcher.model, [tuple(s) for s in latent_shapes or [latent.shape]]
+    _check(guider, given)
+    video, levels = given[0], guider.model_patcher.get_model_object("model_sampling")
+    shift = float(getattr(levels, "shift", SHIFT))                                                               # changed by 'ModelSamplingSD3'
+    sound_shift = float(getattr(levels, "audio_shift", None) or m.settings["audio_shift"])                       # and by 'ModelSamplingMiniMaxH3'
+    m.shifts, m.raw, m.report = (shift, sound_shift), None, "No step was made."
+    fps = clip_fps(video[2], given[1][2]) if len(given) == 2 else 12.5
     frames = (video[2] - 1) * 4 + 1 + (fps == 25)
-    if len(shapes) == 1:                                             # a video latent of another node: the model needs a sound beside it, which is then dropped
-        sound = lengths(frames / fps, fps)[1]
-        noise.append(torch.randn((1, 64, sound), generator=torch.Generator().manual_seed(seed or 0)))
-        latent.append(torch.zeros(1, 64, sound))
-    elif mask is not None and not bool((mask[1] == 1).all()):
-        _refuse("MAGI-2 Home cannot keep a given sound. Remove the noise mask of the sound latent.")
+    apart = lambda x: None if x is None else [y.float().cpu() for y in (unpack_latents(x, given) if len(given) == 2 else [x])]
+    noise, latent, mask = apart(noise), apart(latent), apart(mask)
+    if len(given) == 1:                                              # a video latent of another node: the model needs a sound beside it, which is then dropped
+        sound = video[0], 64, lengths(frames / fps, fps)[1]
+        noise.append(torch.randn(sound, generator=torch.Generator().manual_seed(seed or 0)))
+        latent.append(torch.zeros(sound))
+        if mask is not None:
+            mask.append(torch.ones(sound))
+    if mask is not None and all(bool((y == 1).all()) for y in mask):
+        mask = None
+    shapes = [tuple(x.shape) for x in noise]
+    files = m.settings["model"]
+    files = dict(files, loras=[*files.get("loras", ()), *guider.model_options.get(LORAS, ())])
+    begin = lambda **more: m.home._begin(**{**m.settings, "model": files, **more}, node_id=_node(), width=video[4] * 16, height=video[3] * 16, seconds=(frames - STILL) / fps, fps=fps, video_shift=shift)
+    check, room = mm.throw_exception_if_processing_interrupted, video[2] * video[3] * video[4] * 48
+    m.latent_shapes = shapes
 
-    shift = getattr(guider.model_patcher.get_model_object("model_sampling"), "shift", SHIFT)                     # changed by 'ModelSamplingSD3'
-    sigmas, sound_shift = [float(s) for s in sigmas], m.settings["audio_shift"]
-    start, sound_start = (level[0] for level in schedule(shift=shift, sound_shift=sound_shift, sigmas=sigmas))
-    given = m.process_latent_in(latent[0])
-    first = None if mask is None else _first(mask[0], given)
-    mix = lambda level, n, x: n if level == 1 else level * n + (1 - level) * x                                   # a denoise below 1 starts from the given clip
-    begin = mix(start, noise[0], given)[0], mix(sound_start, noise[1], latent[1])[0].T
+    def show(x):
+        """The callback gets what it would get without us: a video alone in its own shape."""
+        return x if len(given) == 2 else x[..., :room].reshape(given[0])
 
-    session, settings = m.home._begin(node_id=_node(), width=video[4] * 16, height=video[3] * 16, seconds=(frames - STILL) / fps, fps=fps, steps=len(sigmas) - 1,
-                                      video_shift=shift, sigmas=torch.tensor(sigmas, dtype=torch.float64), **m.settings)
-    steps = len(sigmas) - 1
-    row = lambda video, sound: pack_latents([video, sound][:len(shapes)])[0]
+    screen = getattr(m.home, "screen", None) or Player(_node(), own=m.progress is not None)                       # the moving preview
+    texts = [t for c in guider.conds.get("positive", ()) for t in c.get(TEXTS) or c["cross_attn"]]
+    own_way = _own_way(guider, sampler, sigmas, mask, shapes) and (mask is None or all(_alike(y) and _alike(x * (y == 0)) for x, y in zip(latent, mask)))       # clips that share a pass keep the same pictures and sound
+    if len(guider.conds.get("positive", ())) == 1 and len(texts) > 1:
+        if len(texts) != video[0]:
+            _refuse(f"There are {len(texts)} prompts, but batch_size is {video[0]}. Set batch_size in 'MAGI-2 Home Empty Latent' to {len(texts)}, or connect the text node's batch_size to it.")
+        if not own_way:
+            _refuse("Several prompts at once need the sampler euler, cfg 1, all steps and the same given pictures and sound. Change that, or connect one prompt.")
+    if own_way:
+        sigmas, steps = [float(s) for s in sigmas], len(sigmas) - 1
+        levels, own = schedule(shift=shift, sound_shift=sound_shift, sigmas=sigmas), schedule(steps, shift, sound_shift)
+        if max(abs(x - y) for x, y in zip(sigmas, own[0])) < 1e-6:   # 'simple' in ComfyUI's rounding: take the exact numbers, so that KSampler gives the same clip as our own node
+            levels = own
+        start, sound_start = levels[0][0], levels[1][0]
+        clean = super(type(m), m).process_latent_in(latent[0])
+        mix = lambda level, n, x: n if level == 1 else level * n + (1 - level) * x                               # a denoise below 1 starts from the given clip
+        (keep, heard), count = ({}, None) if mask is None else kept(mask, clean, latent[1]), video[0]
+        states = [(v, s.T.contiguous()) for v, s in zip(mix(start, noise[0], clean), mix(sound_start, noise[1], latent[1]))]
+        session, settings = begin(steps=steps, audio_shift=sound_shift, levels=levels)
+        clips = [None] * count                                       # what each looks like now: they may be made in groups, one after the other
+        row = lambda video, sound: show(pack_latents([video, sound * (shift / sound_shift)])[0])
 
-    def progress(done, total, clean):
-        if clean is not None and callback is not None and done < total:                                          # the last step is reported below, with its sound
-            x = row(clean[None].float().cpu(), torch.zeros(1, 64, begin[1].shape[0]))
-            callback(done * steps // total - 1, x, x, steps)
+        def progress(done, total, clean):
+            if clean is not None and done < total:
+                screen.show(clean if isinstance(clean, list) else [clean], fps)
+            if m.progress is not None:
+                m.progress(done, total, clean)
+            elif clean is not None and callback is not None and done < total:                                    # the last step is reported below, with its sound
+                now = clean if isinstance(clean, list) else [clean]
+                x = row(torch.stack([now[i % len(now)] for i in range(count)]).float().cpu(), torch.zeros(shapes[1]))
+                callback(max(0, done * steps // total - 1), x, x, steps)
 
-    video, sound = session.run(text, seed=seed, noise=begin, first=first, check=mm.throw_exception_if_processing_interrupted, progress=progress, **settings)
+        texts = [texts[i % len(texts)] for i in range(count)]
+        with screen:
+            m.raw = session.run(texts, seed=[(seed or 0) + (i if m.progress is not None else 0) for i in range(count)], noise=states, frames=keep, sound=heard, check=check, progress=progress, **settings)
+        m.report = m.home._end(session)
+        mm.soft_empty_cache()
+        video, sound = torch.stack([v.float() for v, _ in m.raw]), torch.stack([s.T.float() for _, s in m.raw]).contiguous()
+        if callback is not None and m.progress is None:
+            callback(steps - 1, row(video, sound), row(video, sound), steps)
+        m.latent_shapes = given
+        return pack_latents([super(type(m), m).process_latent_out(video), sound][:len(given)])[0] if len(given) == 2 else super(type(m), m).process_latent_out(video)
+
+    name = getattr(getattr(sampler, "sampler_function", None), "__name__", "").removeprefix("sample_").removesuffix("_function")
+    if name in ("dpm_fast", "dpm_adaptive"):
+        log.warning("%s leaves noise in the clip, because it was not made for models such as MAGI-2.", name)
+    if name in CARRIES:
+        log.warning("%s carries the small errors of the compressed model %g times as strongly into the clip as euler does (calculated).", name, CARRIES[name])
+
+    # ComfyUI's sampler leads. It first runs with an empty model: that shows how often it asks, and at which levels, so that the bits can be chosen and read ahead.
+    sigmas, device = sigmas.float(), guider.model_patcher.load_device
+    conds = {k: [c.copy() for c in part] for k, part in guider.conds.items()}
+    state = [None if x is None else pack_latents(x)[0] for x in (noise, latent, mask)]
+
+    def lead(callback, quiet):
+        guider.conds = {k: [c.copy() for c in part] for k, part in conds.items()}
+        n, x, keep = (None if y is None else y.clone().to(device) for y in state)
+        return executor(n, x, sampler, sigmas.clone(), keep, callback, quiet, seed, latent_shapes=shapes)
+
+    def finish(out):
+        m.latent_shapes = given
+        return show(out.float().cpu())
+
+    m.texts, m.calls, m.call = [], [], None
+    with torch.random.fork_rng(devices=[device] if device.type == "cuda" else []):                               # the real run gets the same random numbers
+        out = lead(None, True)
+    calls, m.calls = m.calls, None
+    if not calls:                                                    # no step to make
+        return finish(out)
+    line = f"{len(calls)} passes of the model for {len(sigmas) - 1} steps."
+    if guider.cfg != 1 and len(m.texts) > 1:
+        line += f" cfg {guider.cfg:g} computes every step twice. MAGI-2 was made for cfg 1, without a negative prompt."
+    log.info(line)
+    levels = (*calls, 0.), (*(level_of(s, shift, sound_shift) for s in calls), 0.)
+    session, settings = begin(steps=len(calls), audio_shift=sound_shift, levels=levels)
+
+    def report(step, clean, x, total):
+        if step + 1 < total:
+            screen.show(list(unpack_latents(clean, shapes)[0]), fps)
+        if callback is not None:
+            callback(step, show(clean), show(x), total)
+
+    def drive(call):
+        m.call = call
+        try:
+            return lead(report, disable_pbar)
+        finally:
+            m.call = None
+
+    progress = m.progress or (lambda done, total, clean: None)
+    with screen:
+        out = session.run(m.texts, seed=seed or 0, noise=(torch.zeros(shapes[0][1:]), torch.zeros(shapes[1][2], 64)), drive=drive, check=check, progress=progress, **settings)
+    m.report = m.home._end(session)
+    m.texts = ()
+    out = finish(out)
     mm.soft_empty_cache()
-    video, sound = video[None].float(), sound.T[None].float().contiguous()
-    if callback is not None:
-        callback(steps - 1, row(video, sound), row(video, sound), steps)
-    return row(m.process_latent_out(video), sound)
+    return out
 
 
 # ---- the nodes
+
+def _words(name, **more):
+    """An input of ComfyUI's own KSampler, with its name, limits and text."""
+    from nodes import KSampler, KSamplerAdvanced
+    kind, *options = {**KSamplerAdvanced.INPUT_TYPES()["required"], **KSampler.INPUT_TYPES()["required"]}[name]
+    return kind, {**(options[0] if options else {}), **more}
+
+
+FOLLOWS = "The sound follows on its own schedule: at every step it is as far as the picture."
+
+
+class MAGI2HomeKSampler:
+    CATEGORY = "MAGI-2 Home"
+    RETURN_TYPES = ("LATENT", "MAGI2_SAMPLES", "STRING")
+    RETURN_NAMES = ("latent", "samples", "report")
+    OUTPUT_IS_LIST = (False, True, False)                            # samples: the clips of a batch, one by one
+    OUTPUT_TOOLTIPS = ("Video and sound, for 'MAGI-2 Home Decode', 'VAE Decode', 'VAE Decode Audio' or another sampler.", "The same for the decoders of other MAGI-2 packs.",
+                       MAGI2HomeSampler.OUTPUT_TOOLTIPS[2])
+    FUNCTION = "sample"
+    DESCRIPTION = "Generates video and sound together. Works like KSampler."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        old = MAGI2HomeSampler.INPUT_TYPES()["required"]
+        return {"required": {
+            "model": ("MAGI2_HOME_MODEL",),
+            "seed": _words("seed", default=42, tooltip=SEED),
+            "steps": _words("steps", default=16, tooltip="The model is made for 16. Fewer are for quick tests."),
+            "sampler_name": _words("sampler_name", default="euler", tooltip="euler is the model's own. Samplers that ask the model twice per step, such as heun, take twice as long."),
+            "scheduler": _words("scheduler", default="simple", tooltip=f"How the noise falls from step to step. simple is the model's own. {FOLLOWS}"),
+            "positive": (old["text"][0], {"lazy": True, "tooltip": "The encoded prompt."}),
+            "latent_image": ("LATENT", {"tooltip": "From 'MAGI-2 Home Empty Latent', or a clip to change with denoise below 1."}),
+            "denoise": _words("denoise", tooltip="1 makes a new clip. Lower values keep more of latent_image."),
+            "quality": old["quality"],
+        }, "optional": REFS, "hidden": {"node_id": "UNIQUE_ID", "graph": "PROMPT"}}
+
+    def __init__(self):
+        self.home = MAGI2HomeSampler()                               # holds the RAM share between two clips
+
+    def check_lazy_status(self, model, seed, steps, sampler_name, scheduler, latent_image, denoise, quality, positive=None, ref_latents=None, node_id=None, graph=None):
+        """ComfyUI calls this before it encodes the text. The usual clip can then start to read its first step."""
+        references_wire(graph, node_id)
+        if positive is None and (sampler_name, scheduler, denoise) == ("euler", "simple", 1):
+            self._ahead(model, latent_image, steps, quality, "auto", SHIFT, SOUND_SHIFT, ref_latents, node_id)
+        return [] if positive is not None else ["positive"]
+
+    def _ahead(self, model, latent, steps, quality, bits, video_shift, audio_shift, refs, node_id):
+        from comfy import model_management as mm
+        x = latent["samples"]
+        if not getattr(x, "is_nested", False):
+            return
+        video, sound = (y.shape for y in x.unbind()[:2])
+        if video[1] != 48 or sound[1] != 64:
+            return
+        fps = clip_fps(video[2], sound[2])
+        session, settings = self.home._begin(model, ((video[2] - 1) * 4 + 1 + (fps == 25) - STILL) / fps, fps, steps, bits, video_shift, audio_shift, node_id,
+                                             levels=schedule(steps, video_shift, audio_shift), width=video[4] * 16, height=video[3] * 16, quality=quality, refs=latents(refs))
+        session.prepare(**settings, check=mm.throw_exception_if_processing_interrupted, clips=video[0])
+
+    def sample(self, model, seed, steps, sampler_name, scheduler, positive, latent_image, denoise, quality, ref_latents=None, node_id=None, graph=None):
+        return self._run(model, seed, steps, 1., sampler_name, scheduler, positive, None, latent_image, denoise=denoise, quality=quality, refs=ref_latents, node_id=node_id)
+
+    def _run(self, model, seed, steps, cfg, sampler_name, scheduler, positive, negative, latent, denoise=1., quality="balanced", bits="auto", video_shift=SHIFT, audio_shift=SOUND_SHIFT,
+             add_noise=True, start=0, end=10000, leftover=False, noise=None, sigmas=None, sampler=None, refs=None, node_id=None):
+        """What KSampler and KSampler (Advanced) do, with MAGI-2's own noise: a seed gives the clip that Sand.ai's code would give."""
+        import comfy.sample
+        import comfy.samplers
+        from comfy.latent_formats import Wan22
+        from comfy.nested_tensor import NestedTensor
+        from comfy.utils import ProgressBar
+        text = lambda c: c if isinstance(c, list) else conditioning(_embeddings(c))
+        if cfg != 1 and negative is None:
+            not_tested(f"cfg {cfg:g} has no effect without a negative prompt. Going on with cfg 1. To use it, connect a negative prompt.")
+            cfg = 1.
+        positive = text(positive)
+        negative = positive if negative is None else text(negative)
+        patcher = sampling_model(model, quality, bits, audio_shift, self.home, refs)
+        if video_shift != SHIFT:
+            patcher.model.model_sampling.set_parameters(shift=video_shift, audio_shift=audio_shift, timesteps=10080)
+        x = comfy.sample.fix_empty_latent_channels(patcher, latent["samples"], latent.get("downscale_ratio_spacial"), latent.get("downscale_ratio_temporal"))
+        if not add_noise:
+            start_noise = comfy.sample.prepare_empty_noise(x)
+        elif noise is not None:
+            seed, start_noise = noise.seed, noise.generate_noise({**latent, "samples": x})
+        else:                                                        # every clip of a batch has the next seed
+            parts = [torch.stack([seeded(tuple(part.shape[1:]), seed + b, "base_video", "cpu") if i == 0 else seeded((part.shape[2], 64), seed + b, "base_audio", "cpu").T.contiguous()
+                                  for b in range(len(part))]) for i, part in enumerate(x.unbind() if x.is_nested else [x])]
+            start_noise = NestedTensor(parts) if x.is_nested else parts[0]
+            if len(parts[0]) > 1:
+                log.info("Seeds: " + ", ".join(f"clip {b + 1}: {seed + b}" for b in range(len(parts[0]))) + ". To make one of them again, use its seed with batch_size 1.")
+
+        # the noise levels, cut as KSampler (Advanced) cuts them
+        if sigmas is None:
+            exact = scheduler == "simple" and denoise > .9999 and sampler_name not in comfy.samplers.KSampler.DISCARD_PENULTIMATE_SIGMA_SAMPLERS
+            sigmas = torch.tensor(schedule(steps, video_shift, audio_shift)[0], dtype=torch.float64) if exact else \
+                comfy.samplers.KSampler(patcher, steps=steps, device=torch.device("cpu"), sampler=sampler_name, scheduler=scheduler, denoise=denoise).sigmas
+        sigmas = sigmas.clone().cpu()
+        if end < len(sigmas) - 1:
+            sigmas = sigmas[:end + 1]
+            if not leftover:
+                sigmas[-1] = 0
+        out, raw, report = {k: v for k, v in latent.items() if not k.startswith("downscale_ratio")}, None, "No step was made."
+        if start >= len(sigmas) - 1:                                 # nothing to do, as in KSampler
+            out["samples"] = x
+        else:
+            bar = ProgressBar(1, node_id=node_id)
+            patcher.model.progress = lambda done, total, clean: bar.update_absolute(done, total)
+            out["samples"] = comfy.samplers.sample(patcher, start_noise, positive, negative, cfg, patcher.load_device, sampler or comfy.samplers.sampler_object(sampler_name), sigmas[start:],
+                                                   patcher.model_options, latent_image=x, denoise_mask=latent.get("noise_mask"), disable_pbar=True, seed=seed)
+            raw, report = patcher.model.raw, patcher.model.report
+        if not out["samples"].is_nested:
+            return out, [None], report
+        video, sound = out["samples"].unbind()[:2]
+        raw = raw or [(v, s.T.float().contiguous()) for v, s in zip(Wan22().process_in(video.float()), sound)]
+        return out, [Samples.of(v, s, clip_fps(v.shape[1], len(s)), still=latent.get("magi2_still", 0)) for v, s in raw], report
+
+
+class MAGI2HomeKSamplerAdvanced(MAGI2HomeKSampler):
+    DESCRIPTION = "Works like KSampler (Advanced), with MAGI-2's own settings beside it."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        old, simple = MAGI2HomeSampler.INPUT_TYPES()["required"], MAGI2HomeKSampler.INPUT_TYPES()["required"]
+        shown = lambda name, **more: (old[name][0], {**old[name][1], "advanced": False, **more})
+        return {"required": {
+            "model": simple["model"],
+            "add_noise": _words("add_noise", tooltip="disable: latent_image already holds noise, from a sampler that stopped earlier.", advanced=False),
+            "noise_seed": _words("noise_seed", default=42, tooltip=SEED),
+            "steps": simple["steps"],
+            "cfg": _words("cfg", default=1.0, tooltip="MAGI-2 was made for 1, without a negative prompt. Any other value computes every step twice."),
+            "sampler_name": simple["sampler_name"],
+            "scheduler": simple["scheduler"],
+            "positive": simple["positive"],
+            "latent_image": simple["latent_image"],
+            "start_at_step": _words("start_at_step", advanced=False),
+            "end_at_step": _words("end_at_step", advanced=False),
+            "return_with_leftover_noise": _words("return_with_leftover_noise", tooltip="enable: stop at end_at_step and leave the noise in, for the next sampler.", advanced=False),
+            "quality": old["quality"],
+            "bits": shown("bits", tooltip="auto: as quality says. Your own: a number from 1.4 to 4 (the first step then takes 1), or a plan with one entry per pass of the model, such as 1*1+2.25*15. "
+                                          "rise: more than quality where the SSD is fast enough. Takes longer, and the same seed then gives another clip on another PC."),
+            "video_shift": shown("video_shift"),
+            "audio_shift": shown("audio_shift"),
+        }, "optional": {
+            "negative": (simple["positive"][0], {"tooltip": "Used only when cfg is not 1."}),
+            "noise": ("NOISE", {"tooltip": "Your own noise. Replaces noise_seed."}),
+            "sampler": ("SAMPLER", {"tooltip": "Your own sampler. Replaces sampler_name."}),
+            "sigmas": ("SIGMAS", {"tooltip": f"Your own noise levels, from 1 to 0. Replaces steps and scheduler. {FOLLOWS}"}),
+            **REFS,
+        }, "hidden": {"node_id": "UNIQUE_ID", "graph": "PROMPT"}}
+
+    def check_lazy_status(self, model, steps, cfg, sampler_name, scheduler, latent_image, start_at_step, end_at_step, quality, bits, video_shift, audio_shift, positive=None, sigmas=None,
+                          sampler=None, ref_latents=None, node_id=None, graph=None, **others):
+        references_wire(graph, node_id)
+        usual = (cfg, sampler_name, scheduler, start_at_step) == (1, "euler", "simple", 0) and sampler is None and sigmas is None and end_at_step >= steps
+        if positive is None and usual:
+            self._ahead(model, latent_image, steps, quality, bits, video_shift, audio_shift, ref_latents, node_id)
+        return [] if positive is not None else ["positive"]
+
+    def sample(self, model, add_noise, noise_seed, steps, cfg, sampler_name, scheduler, positive, latent_image, start_at_step, end_at_step, return_with_leftover_noise, quality, bits, video_shift,
+               audio_shift, negative=None, noise=None, sampler=None, sigmas=None, ref_latents=None, node_id=None, graph=None):
+        return self._run(model, noise_seed, steps, cfg, sampler_name, scheduler, positive, negative, latent_image, quality=quality, bits=bits, video_shift=video_shift, audio_shift=audio_shift,
+                         add_noise=add_noise == "enable", start=start_at_step, end=end_at_step, leftover=return_with_leftover_noise == "enable", noise=noise, sigmas=sigmas, sampler=sampler, refs=ref_latents, node_id=node_id)
+
 
 class MAGI2HomeForKSampler:
     CATEGORY = "MAGI-2 Home"
     RETURN_TYPES = ("MODEL", "CLIP", "VAE")
     RETURN_NAMES = ("MODEL", "CLIP", "audio_vae")
-    OUTPUT_TOOLTIPS = ("For 'KSampler': cfg 1, euler, simple, 16 steps.", "For 'CLIP Text Encode'.", "For 'VAE Decode Audio'.")
+    OUTPUT_TOOLTIPS = ("For 'KSampler' and ComfyUI's other samplers. MAGI-2's own settings: 16 steps, cfg 1, euler, simple.", "For 'CLIP Text Encode'.", "For 'VAE Decode Audio'.")
     FUNCTION = "make"
     DESCRIPTION = "MAGI-2 for ComfyUI's own nodes, instead of 'MAGI-2 Home Sampler'."
 
@@ -210,13 +571,34 @@ class MAGI2HomeForKSampler:
     def INPUT_TYPES(cls):
         sampler = MAGI2HomeSampler.INPUT_TYPES()["required"]
         return {"required": {"model": ("MAGI2_HOME_MODEL",), "text_encoder": MAGI2HomeTextEncode.INPUT_TYPES()["required"]["text_encoder"],
-                             **{name: sampler[name] for name in ("quality", "bits", "audio_shift")}}}
+                             **{name: sampler[name] for name in ("quality", "bits", "audio_shift")}},
+                "optional": REFS}
 
     VALIDATE_INPUTS = MAGI2HomeTextEncode.VALIDATE_INPUTS
 
-    def make(self, model, text_encoder, quality, bits, audio_shift):
+    def make(self, model, text_encoder, quality, bits, audio_shift, ref_latents=None):
         import folder_paths
-        return sampling_model(model, quality, bits, audio_shift), Clip(folder_paths.get_full_path_or_raise("text_encoders", text_encoder)), SoundVAE()
+        return sampling_model(model, quality, bits, audio_shift, refs=ref_latents), Clip(folder_paths.get_full_path_or_raise("text_encoders", text_encoder)), SoundVAE()
+
+
+class MAGI2HomeLoadLoRAModel:
+    CATEGORY = "MAGI-2 Home"
+    RETURN_TYPES = ("MODEL",)
+    FUNCTION = "load"
+    OUTPUT_TOOLTIPS = ("For 'KSampler' or another LoRA.",)
+    DESCRIPTION = "The same as 'MAGI-2 Home Load LoRA', for the MODEL of 'MAGI-2 Home for KSampler'."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        inputs = MAGI2HomeLoadLoRA.INPUT_TYPES()
+        return {**inputs, "required": {**inputs["required"], "model": ("MODEL",)}}
+
+    def load(self, model, lora_name, strength_model, skip_layers=""):
+        if not hasattr(model.model, "home"):
+            _refuse("This MODEL is not MAGI-2 Home: connect 'MAGI-2 Home for KSampler'. For other models, use ComfyUI's own 'Load LoRA'.")
+        model = model.clone()
+        model.model_options[LORAS] = _with_lora(model.model_options.get(LORAS, ()), lora_name, strength_model, skip_layers)
+        return (model,)
 
 
 class MAGI2HomeEmptyLatent:
@@ -225,18 +607,24 @@ class MAGI2HomeEmptyLatent:
     RETURN_NAMES = ("latent",)
     OUTPUT_TOOLTIPS = ("Video and sound. 'Separate AV Latent' takes them apart after the sampler.",)
     FUNCTION = "make"
-    DESCRIPTION = "An empty clip with sound for 'KSampler'."
+    DESCRIPTION = "An empty clip with sound, for any sampler. It can hold a first picture and a sound of your own."
 
     @classmethod
     def INPUT_TYPES(cls):
         sizes = MAGI2HomeSampler.INPUT_TYPES()["required"]
-        return {"required": {name: sizes[name] for name in ("width", "height", "seconds", "fps")}}
+        return {"required": {name: sizes[name] for name in ("width", "height", "seconds", "fps")},
+                "optional": {**INPUTS, "batch_size": ("INT", {"default": 1, "min": 1, "max": 4096, "tooltip": "Several clips: one prompt with seed, seed + 1 and so on, or as many prompts as clips. As many as fit are computed together and share the reading of the experts, "
+                                                                                                      "which saves time where the SSD is the brake. With euler and cfg 1 only. All of them get the same pictures and sound."})},
+                "hidden": {"node_id": "UNIQUE_ID"}}
 
-    def make(self, width, height, seconds, fps):
+    def make(self, width, height, seconds, fps, batch_size=1, node_id=None, **given):
         from comfy.nested_tensor import NestedTensor
-        frames, sound = lengths(seconds, float(fps))
-        return ({"samples": NestedTensor([torch.zeros(1, 48, frames, height // 16, width // 16), torch.zeros(1, 64, sound)])},)
+        fps = float(fps)
+        frames, sound = lengths(seconds + (STILL + (fps == 25)) / fps, fps)                                      # Decode takes the still frames at the end away again
+        empty = {"samples": NestedTensor([torch.zeros(batch_size, 48, frames, height // 16, width // 16), torch.zeros(batch_size, 64, sound)]), "magi2_still": STILL}
+        return (put_in(empty, seconds, node_id, **given),)
 
 
-NODE_CLASS_MAPPINGS = {"MAGI2HomeForKSampler": MAGI2HomeForKSampler, "MAGI2HomeEmptyLatent": MAGI2HomeEmptyLatent}
-NODE_DISPLAY_NAME_MAPPINGS = {"MAGI2HomeForKSampler": "MAGI-2 Home for KSampler", "MAGI2HomeEmptyLatent": "MAGI-2 Home Empty Latent"}
+NODE_CLASS_MAPPINGS = {"MAGI2HomeKSampler": MAGI2HomeKSampler, "MAGI2HomeKSamplerAdvanced": MAGI2HomeKSamplerAdvanced, "MAGI2HomeForKSampler": MAGI2HomeForKSampler, "MAGI2HomeLoadLoRAModel": MAGI2HomeLoadLoRAModel, "MAGI2HomeEmptyLatent": MAGI2HomeEmptyLatent}
+NODE_DISPLAY_NAME_MAPPINGS = {"MAGI2HomeKSampler": "MAGI-2 Home Sampler", "MAGI2HomeKSamplerAdvanced": "MAGI-2 Home Sampler (Advanced)",
+                              "MAGI2HomeForKSampler": "MAGI-2 Home for KSampler", "MAGI2HomeLoadLoRAModel": "MAGI-2 Home Load LoRA (KSampler)", "MAGI2HomeEmptyLatent": "MAGI-2 Home Empty Latent"}

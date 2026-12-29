@@ -7,6 +7,7 @@ sources and its changes in its header, and stays under the licence of its source
 | Files | Source | License |
 | --- | --- | --- |
 | `engine/audio_latent_stats.safetensors` | [Alissonerdx/MAGI-2-ComfyUI](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI), unchanged | MAGI Model Community License |
+| `engine/references.py` | [MAGI-2](https://github.com/SandAI-org/MAGI-2), `inference/pipeline/references.py`: limits, sizes and preparation of references | MAGI Model Community License |
 | `engine/ear_vae.py` | [εar-VAE](https://github.com/Eps-Acoustic-Revolution-Lab/EAR_VAE), `model/ear_vae.py`, `model/autoencoders.py`, `model/transformer.py`, from [stable-audio-tools](https://github.com/Stability-AI/stable-audio-tools), partly from [x-transformers](https://github.com/lucidrains/x-transformers); `SnakeBeta` from [BigVGAN](https://github.com/NVIDIA/BigVGAN); the weight-normalized convolutions of [descript-audio-codec](https://github.com/descriptinc/descript-audio-codec) (`dac.nn.layers`) | Apache 2.0 (εar-VAE); MIT (stable-audio-tools, x-transformers, BigVGAN, descript-audio-codec) |
 
 The Apache License 2.0 is in [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt). The MIT licenses follow.

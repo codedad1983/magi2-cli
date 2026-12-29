@@ -4,12 +4,11 @@ An expert is stored in pieces: A is a 1-bit version, B a 2-bit version, C two mo
 per expert, from what it added to this clip one step earlier. The disk brings only the pieces that this step needs. Evenly spread
 heads keep theirs in RAM or on the card, and there only what changed is read again. The RAM share outlives the clip.
 The first step reads every expert at 1 bit whatever the prompt is, so warm() can fetch a part of it while the text is still being encoded."""
+import contextlib
 import ctypes
 import json
-import mmap
 import os
 import queue
-import subprocess
 import sys
 import threading
 import time
@@ -19,9 +18,9 @@ from concurrent.futures import ThreadPoolExecutor
 import torch
 
 from .pieces import HEADS, read_index, read_side
+from .system import PAGE, close_file, forget, library, open_direct, pages
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PAGE = 4096
 UNIT = 393216                                                     # 384 KiB: 1 bit per weight of one expert
 HOST_SLOTS, CARD_SLOTS = 5, 3                                     # largest heads that fit the smallest ring in RAM, and heads on their way on the card
 THREADS = 64                                                      # that read. One drive gave 2.1 GB/s with 16, 2.8 with 32 and 3.6 with 64 (384 KiB pieces)
@@ -29,23 +28,79 @@ AHEAD = 96                                                        # heads that m
 #                                                                   pause, and short of a whole step
 
 
+def container_ram(folder="/sys/fs/cgroup"):
+    """(limit, used, of that page cache) of this container in bytes, for both kinds of limit that Linux has. None without a limit."""
+    def read(name):
+        with open(os.path.join(folder, name)) as f:
+            return f.read()
+    try:
+        old = not os.path.exists(os.path.join(folder, "memory.max"))                        # cgroup 1
+        stat = {k: int(v) for k, v in (line.split() for line in read("memory/memory.stat" if old else "memory.stat").splitlines())}
+        if old:
+            box = stat["hierarchical_memory_limit"], int(read("memory/memory.usage_in_bytes")), stat["total_inactive_file"] + stat["total_active_file"]
+        else:
+            box = int(read("memory.max")), int(read("memory.current")), stat["inactive_file"] + stat["active_file"]
+    except (OSError, ValueError, KeyError):                                                 # "max" is not a number: no limit
+        return None
+    return box if box[0] < 1 << 50 else None                                                # the older kind writes a huge number instead
+
+
+def unused_ram():
+    """Bytes of RAM that nothing uses, not even the page cache."""
+    import psutil
+    free, box = psutil.virtual_memory().free, container_ram()
+    return free if box is None else min(free, box[0] - box[1])
+
+
+def processor_limit(folder="/sys/fs/cgroup"):
+    """How many processors' time this container may use, or None without a limit. At least 1."""
+    for names in (("cpu.max",), ("cpu/cpu.cfs_quota_us", "cpu/cpu.cfs_period_us")):          # the newer kind of limit, the older one
+        try:
+            words = []
+            for name in names:
+                with open(os.path.join(folder, name)) as f:
+                    words += f.read().split()
+            if int(words[0]) > 0:
+                return max(1, int(words[0]) // int(words[1]))
+        except (OSError, ValueError):                                                       # "max": no limit
+            pass
+    return None
+
+
+def processors(folder="/sys/fs/cgroup"):
+    """How many processors this program may use."""
+    count = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    return min(count, processor_limit(folder) or count)
+
+
+@contextlib.contextmanager
+def fewer_threads():
+    """While it is open, PyTorch computes on the processor with no more threads than the container's limit allows. PyTorch sees all processors of the PC
+    and starts a thread for each; they use up the limit by waiting for each other. Without a limit, or with fewer threads already, nothing changes."""
+    before, limit = torch.get_num_threads(), processor_limit()
+    fewer = limit is not None and limit < before
+    if fewer:
+        torch.set_num_threads(limit)
+    try:
+        yield
+    finally:
+        if fewer:
+            torch.set_num_threads(before)
+
+
 class Memory:
     """RAM of exactly this size that the card reads directly. Not through torch, which rounds pinned memory up to the next power
     of two (45 GB would take 68.7) and keeps it after use."""
     def __init__(self, size, device="cuda"):
-        area = mmap.mmap(-1, -(-size // PAGE) * PAGE, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
-        if hasattr(mmap, "MADV_HUGEPAGE"):
-            try:
-                area.madvise(mmap.MADV_HUGEPAGE)                  # 2 MB pages: much quicker to pin
-            except OSError:
-                pass
+        huge = size + (2 << 30) < unused_ram()                        # 2 MB pages are quicker to pin, but where the page cache must first make
+        area = pages(size, huge)                                      # room for them, 20 GB took 35 s instead of 2
         self.data, self.size, self.pinned = torch.frombuffer(area, dtype=torch.uint8)[:size], len(area), False
         self.address = self.data.data_ptr()
         if str(device).startswith("cuda"):
             torch.cuda.init()
-            step = 1 << 30                                        # touched by many threads first: pinning alone is slow
-            with ThreadPoolExecutor(16) as pool:
-                list(pool.map(lambda a: self.data[a:a + step].zero_(), range(0, size, step)))
+            step = 1 << 28                                        # touched by several threads first: pinning alone is slow. Not with zero_(),
+            with ThreadPoolExecutor(min(8, processors())) as pool:     # which brings PyTorch's own threads and takes nine times the processor time
+                list(pool.map(lambda a: ctypes.memset(self.address + a, 0, min(step, self.size - a)), range(0, self.size, step)))
             error = int(torch.cuda.cudart().cudaHostRegister(self.address, self.size, 0))
             if error:
                 raise MemoryError(f"The system did not let the card use {self.size / 1e9:.1f} GB of RAM directly (CUDA error {error}). "
@@ -65,33 +120,6 @@ class Memory:
                 self.close()
             except Exception:
                 pass
-
-
-def library():
-    """submit() and wait_for() of kernels/reader.c."""
-    so = os.path.join(HERE, "reader.so")
-    def load():
-        lib = ctypes.CDLL(so)
-        lib.submit.restype, lib.wait_for.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
-        return lib
-    try:
-        return load()
-    except OSError:
-        source = os.path.join(HERE, "..", "kernels", "reader.c")
-        try:
-            subprocess.run(["gcc", "-O2", "-shared", "-fPIC", "-pthread", source, "-o", so], check=True, capture_output=True)
-        except (OSError, subprocess.CalledProcessError) as e:
-            raise RuntimeError("The ready-made reader library does not load on this system, and gcc could not build it. "
-                               "Install gcc and try again.") from e
-        return load()
-
-
-def open_direct(path):
-    """Direct reads never touch the page cache, so the program's memory use is what it says. Some file systems do not offer them."""
-    try:
-        return os.open(path, os.O_RDONLY | os.O_DIRECT), True
-    except OSError:
-        return os.open(path, os.O_RDONLY), False
 
 
 class Reads:
@@ -158,6 +186,8 @@ class Ring:
 def slot_size(index):
     """Bytes of one head on its way: all its experts at the most bits, and 8% more. A head that stays in RAM travels with its holes;
     without that room it would have to be read again as soon as the bits go up."""
+    if "slot" in index:                                               # see one_size.py
+        return index["slot"]
     most = 256 * max(sum(index["pieces"][p] for p in level) for level in index["levels"].values())
     return -(-most * 27 // 25 // UNIT) * UNIT
 
@@ -167,10 +197,13 @@ class Plan:
 
     weight[layer, kind]: how much an error in this layer's experts moves the final video, sound and text.
     error[level, head]: measured relative error of a head's output when all its experts use that level.
-    budget: the mean number of bits over all 147,456 experts, one number per step."""
+    budget: the mean number of bits over all 147,456 experts, one number per step.
+    least: the fewest bits that an expert may get, one number per step."""
 
-    def __init__(self, bits, error, weight, budget, prior=None):
+    def __init__(self, bits, error, weight, budget, prior=None, least=None):
         self.bits, self.budget = torch.tensor(bits, dtype=torch.float64), list(budget)
+        self.lows = [min(sum(b < m for b in bits), len(bits) - 1) for m in least or [1] * len(self.budget)]
+        self.low = self.lows[0]                                                                     # the first level that this step may use
         self.weight, layers = weight.double(), len(weight)
         self.harm = error.double().square().T.reshape(layers, 16, 1, len(bits))                     # [layer, head, 1, level]
         self.score = self.weight.sum(1)[:, None, None].expand(layers, 16, 256).clone() / 256
@@ -181,7 +214,7 @@ class Plan:
         self.coming, self.price, self.means, self.late, self.cancelled = {}, 0., [], AHEAD // 16 + 1, False
 
     def pick(self, score, harm):
-        return (score[..., None] * harm + self.price * self.bits).argmin(-1)
+        return (score[..., None] * harm + self.price * self.bits)[..., self.low:].argmin(-1) + self.low
 
     def saw(self, layer, energy):
         """energy [16, 3, 256]: what each expert of this layer added in this step. Still on the GPU: copied without waiting."""
@@ -204,7 +237,10 @@ class Plan:
                 if self.cancelled:
                     return
                 self.learn(i)
-        budget, lo, hi = self.budget[r], -45., 5.
+        self.solve(self.budget[r], self.lows[r])
+
+    def solve(self, budget, low):
+        lo, hi, self.low = -45., 5., low
         for _ in range(26):
             self.price = 2.718281828 ** ((lo + hi) / 2)
             self.level = self.pick(self.score, self.harm)
@@ -222,6 +258,8 @@ class Plan:
             return None
         gain = lambda a, b: (self.score[i] * (self.harm[i][..., a] - self.harm[i][..., b]) / (self.price * (self.bits[b] - self.bits[a]))).clamp_min(1e-30).log()
         low, high = gain(0, 1), gain(1, 2)
+        if self.low:                                                                                # nobody goes back to 1 bit
+            low = torch.full_like(low, 50.)
         return torch.stack((-low, low, high), -1).tolist()
 
     def end(self):
@@ -273,18 +311,26 @@ class Loader:
         self.regions, self.shared_for, self.card, self.card_bytes, self.margin = {}, None, None, 0, None
         with open(os.path.join(HERE, "rooms.json")) as f:
             self.typical = json.load(f)                             # units per head at several mean numbers of bits
+        self.direct = True
         try:
             for path in self.index["files"]:                                # -1: a file that is not there and not used
-                self.fds.append(open_direct(path)[0] if path else -1)
+                fd, direct = open_direct(path) if path else (-1, True)
+                self.fds.append(fd)
+                self.direct = self.direct and direct
+                if fd >= 0:
+                    forget(fd)
             self.reads = Reads(self.lib, self.fds, threads)
             self.side = self._memory(self.N * self.index["side_bytes"]).view(self.N, -1)
-            read_side(self.index, self.side, self.reads, lambda size: Memory(size, "cpu"))
+            self._fill_side()
             self.ring = Ring(self._memory(max(HOST_SLOTS * self.slot_bytes, int(ring_gb * 1e9) // UNIT * UNIT)))
             size = int(ram_gb * 1e9) // UNIT * UNIT
             self.arena = self._memory(size) if size else None
         except BaseException:
             self.close()
             raise
+
+    def _fill_side(self):
+        read_side(self.index, self.side, self.reads, lambda size: Memory(size, "cpu"))
 
     def _memory(self, size):
         self.memory.append(Memory(size, self.device))
@@ -304,7 +350,8 @@ class Loader:
         self.memory = []
         for fd in self.fds:
             if fd >= 0:
-                os.close(fd)
+                forget(fd)
+                close_file(fd)
         self.fds = []
 
     def __del__(self):                                            # ComfyUI dropped the node: another workflow, or its "free memory" button
@@ -321,7 +368,11 @@ class Loader:
         return self.index["at"][p][k] + e * self.sizes[p]
 
     def _need(self, k):
-        """Pieces of head k that this step uses, (expert, piece) in file order, and the level per expert."""
+        """Pieces of head k that this step uses, (expert, piece) in file order, and the level per expert. With bits per clip: the pieces that any
+        clip needs, and every different choice of levels, [n, 256]."""
+        if hasattr(self.plan, "rows_of"):
+            level, need = self.plan.rows_of(*divmod(k, 16), self.levels, self.units_of)
+            return [(e, p) for p in range(len(self.sizes)) for e in need[:, p].nonzero()[:, 0].tolist()], level
         level = self.plan.level[divmod(k, 16)].clone()
         need = [set() for _ in self.sizes]
         for e, i in enumerate(level.tolist()):
@@ -484,7 +535,7 @@ class Loader:
         self.ring.reset()
         for i in range(CARD_SLOTS):
             self.free.put((i * self.slot_bytes, None))
-        self.waited, self.per_step, self.running = 0., [], True
+        self.gaps, self.gap_ms, self.per_step, self.running = deque(), 0., [], True
 
         def reader():
             try:
@@ -541,15 +592,21 @@ class Loader:
         for t in self.workers:
             t.start()
 
+    def waited(self):
+        """Seconds in which the card stood still until a head was there, as far as it has worked. Timed on the card: this thread runs ahead of it."""
+        while self.gaps and self.gaps[0][1].query():
+            begin, end = self.gaps.popleft()
+            self.gap_ms += begin.elapsed_time(end)
+        return self.gap_ms / 1000
+
     def get(self, key, check=lambda: None):
-        t = time.perf_counter()
+        idle = torch.cuda.current_stream().record_event(torch.cuda.Event(enable_timing=True))       # the card is through with the work before
         while True:
             try:
                 item = self.ready.get(timeout=.2)
                 break
             except queue.Empty:
                 check()                                                             # may raise: the user stopped the run
-        self.waited += time.perf_counter() - t
         if self.error:
             raise self.error
         k, slot_at, side, where, level, done = item
@@ -557,6 +614,7 @@ class Loader:
             raise RuntimeError(f"expected experts {key}, got head {k}")
         here = torch.cuda.current_stream()
         here.wait_event(done)
+        self.gaps.append((idle, here.record_event(torch.cuda.Event(enable_timing=True))))
         for t in (side, where, level):                                              # made on the loader's stream: without this, their memory is used
             if t.is_cuda:                                                           # again for a later head while the card still decodes this one
                 t.record_stream(here)
@@ -592,14 +650,14 @@ class Loader:
         self.error = None
 
 
-def make_plan(index, budget):
+def make_plan(index, budget, least=None, kind=Plan):
     """A plan that follows what each expert added for this clip in the step before. budget: mean bits per weight of every step."""
     bits = sorted(float(b) for b in index["levels"])
     typical = {1.: .28, 2.: .115, 4.: .04}                                          # for heads without a measurement
-    error = torch.tensor([[typical[b] if v is None or v != v else v for v in index["error"][f"{b:g}"]] if index["error"] else [typical[b]] * HEADS for b in bits])
+    error = torch.tensor([[typical[b] if v is None or v != v else v for v in index["error"][f"{b:g}"]] if index["error"] else [typical.get(b, .2)] * HEADS for b in bits])
     with open(os.path.join(HERE, "sens.json")) as f:
         sens = json.load(f)
     square = torch.stack([torch.tensor([[v[0] ** 2, v[1] ** 2] for v in case.values()]) for case in sens.values()]).mean(0)
     weight = torch.cat((square, square.mean(1, keepdim=True) / 4), 1)               # video, sound, text
     prior = os.path.join(index["folder"] or "", "prior.pt")
-    return Plan(bits, error, weight, budget, torch.load(prior, weights_only=True) if index["folder"] and os.path.exists(prior) else None)
+    return kind(bits, error, weight, budget, torch.load(prior, weights_only=True) if index["folder"] and os.path.exists(prior) else None, least)

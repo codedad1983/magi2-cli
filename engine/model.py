@@ -1,6 +1,6 @@
-"""The full MAGI-2 on one card, one clip at a time.
+"""The full MAGI-2 on one card, for one clip or several of the same size.
 
-The experts are 96% of the model. The loader (loader.py) brings them from the SSD, one head after the other. Everything else,
+The experts are 96% of the model. The loader (loader.py) brings them from the SSD, one head after the other, once for all clips. Everything else,
 the trunk, is there in 8 bits: on the card, or in RAM as far as it does not fit (trunk.py)."""
 import torch
 import torch.nn.functional as F
@@ -28,7 +28,9 @@ def pick(w, kind):
 
 
 class Layer:
-    def __init__(self, file, i, device):
+    """lora: what LoRAs add to this layer's matrices, see lora.py."""
+    def __init__(self, file, i, device, lora=None):
+        self.lora = lora or {}
         name = f"block.layers.{i}."
         get = lambda key, *shape: file.tensor(f"{name}{key}.weight").to(device).view(-1, *shape).contiguous()
         dense = lambda key, rows: Matrix(file, name + key, rows, device)
@@ -58,29 +60,35 @@ def attention(layer, x, clip):
         k.gates(x[start:start + n], layer.gate[kind], g[start:start + n])
         start += n
     xq, sx = k.quant_in(x, layer.norm, sizes)
-    if layer.qkv.mods == 1 and layer.proj.mods == 1 and len(layer.q_norm) == 1:
+    lora, lora_out = layer.lora.get("attention.linear_qkv"), layer.lora.get("attention.linear_proj")
+    if layer.qkv.mods == 1 and layer.proj.mods == 1 and len(layer.q_norm) == 1 and not lora:
         packed = k.qkv8(xq, sx, *layer.qkv(), layer.q_norm[0].contiguous(), layer.k_norm[0].contiguous(), clip.rope)
         del xq, sx
         out = k.attend8(packed, layer.sinks, T, g)
         del packed
+        more = lora_out and lora_out.down(out, sizes)
         xq, sx = k.quant_blocks(out)
         del out
         k.mm8(xq, sx, *layer.proj(), dst=x, bm=256)
-        return x
+        return lora_out.up(more, x, sizes) if lora_out else x
+    more = lora and lora.down(x, sizes, layer.norm)
     q, key, v = x.new_empty((64, T, 128)), x.new_empty((8, T, 128)), x.new_empty((8, T, 128))
     start = 0
     for kind, n in enumerate([T] if layer.qkv.mods == 1 else sizes):
         if n:
             sl = slice(start, start + n)
             raw = k.mm8(xq[sl], sx[sl], *layer.qkv(kind))
+            if lora:
+                lora.up(more[sl], raw, sizes if layer.qkv.mods == 1 else [n if j == kind else 0 for j in range(3)])
             k.norm_rope(raw, 0, 64, pick(layer.q_norm, kind), clip.rope, q, start)
             k.norm_rope(raw, 8192, 8, pick(layer.k_norm, kind), clip.rope, key, start)
             v[:, sl] = raw[:, 9216:].view(-1, 8, 128).transpose(0, 1)
             del raw
         start += n
-    del xq, sx
+    del xq, sx, more
     out = k.attention8(q, key, v, layer.sinks, g)
     del q, key, v
+    more = lora_out and lora_out.down(out, sizes)
     xq, sx = k.quant_blocks(out)
     del out
     start = 0
@@ -88,7 +96,30 @@ def attention(layer, x, clip):
         if n:
             k.mm8(xq[start:start + n], sx[start:start + n], *layer.proj(kind), dst=x[start:start + n], bm=256)
         start += n
-    return x
+    return lora_out.up(more, x, sizes) if lora_out else x
+
+
+def gated_up(xq, sx, w, sw, part=None, sizes=None, x=None, norm=None, keep=None):
+    """k.gated_up, with a LoRA on this matrix (part) or on the next one (keep). Returns its result, and A(x) of the next one."""
+    if part is None and keep is None:
+        return k.gated_up(xq, sx, w, sw), None
+    T, half = len(xq), len(w) // 2
+    more, out, scales, after = part and part.down(x, sizes, norm), torch.empty((T, half), dtype=torch.int8, device=xq.device), torch.empty((T, half // 256), device=xq.device), []
+    step = 2048 * 4096 // max(4096, half)                           # the first and the last layers are 32,768 wide
+    for i in range(0, T, step):
+        sl = slice(i, i + step)
+        n = len(xq[sl])
+        here = [max(0, min(i + n, sum(sizes[:j + 1])) - max(i, sum(sizes[:j]))) for j in range(3)]
+        raw = k.mm8(xq[sl], sx[sl], w, sw)
+        if part:
+            part.up(more[sl], raw, here)
+        gate, up = raw.float().chunk(2, 1)
+        gate = gate.clamp_(max=7)
+        raw = (gate * torch.sigmoid(1.702 * gate) * (up.clamp(-7, 7) + 1)).bfloat16()
+        if keep:
+            after.append(keep.down(raw, here))
+        out[sl], scales[sl] = k.quant_blocks(raw, 256)
+    return (out, scales), torch.cat(after) if keep else None
 
 
 def feed_forward(layer, x, sizes):
@@ -96,28 +127,42 @@ def feed_forward(layer, x, sizes):
     xq, sx = k.quant_in(x, layer.mlp_norm, sizes)
     ff, start = torch.empty_like(x), 0
     (up, down), extra = layer.ffn[0], layer.ffn[1] if layer.moe else None
+    names = ("mlp.shared_gate_up_proj", "mlp.shared_down_proj", "mlp.modality_gate_up_proj", "mlp.modality_down_proj") if extra else ("mlp.gate_up_proj", "mlp.down_proj")
+    lora = [layer.lora.get(name) for name in names]
     for kind, n in enumerate(sizes):
         if n:
-            sl = slice(start, start + n)
-            a = k.gated_up(xq[sl], sx[sl], *up(kind))
+            sl, only = slice(start, start + n), [n if j == kind else 0 for j in range(3)]
+            a, after = gated_up(xq[sl], sx[sl], *up(kind), lora[0], only, x[sl], layer.mlp_norm, lora[1])
             if extra:
-                b = k.gated_up(xq[sl], sx[sl], *extra[0](kind))
+                b, after_b = gated_up(xq[sl], sx[sl], *extra[0](kind), lora[2], only, x[sl], layer.mlp_norm, lora[3])
                 k.down(a, *down(kind), b, *extra[1](kind), out=ff[sl])
+                if lora[3]:
+                    lora[3].up(after_b, ff[sl], only)
             else:
                 k.down(a, *down(kind), out=ff[sl])
+            if lora[1]:
+                lora[1].up(after, ff[sl], only)
         start += n
-    return ff, (k.mm8(xq, sx, *layer.split(), bm=256) if layer.moe else None)
+    if not layer.moe:
+        return ff, None
+    src, lora = k.mm8(xq, sx, *layer.split(), bm=256), layer.lora.get("mlp.split_linear")
+    return ff, lora.up(lora.down(x, sizes, layer.mlp_norm), src, sizes) if lora else src
 
 
 class Clip:
-    """One clip: its tokens, positions, text and first noise."""
-    def __init__(self, model, text, width, height, seconds, seed, fps=FPS, start=None):
+    """One clip: its tokens, positions, text, references and first noise. Reference pictures and videos stand behind the video, reference
+    sounds behind the sound: every kind stays together, as the layers want it."""
+    def __init__(self, model, text, width, height, seconds, seed, fps=FPS, start=None, refs=None, frames=None, sound=None):
+        """frames: given latent frames, {number: [48, 1, h, w]}. sound: the given beginning of the sound, [up to A, 64]."""
         t, a = lengths(seconds, fps)
         self.grid = t, height // 16, width // 16
         self.V, self.A = t * self.grid[1] * self.grid[2], a
-        self.sizes = [self.V, a, len(text)]
+        self.refs = [torch.cat(rows) if rows else None for rows in (([tokens(x) for x in (*refs.images, *refs.videos)], refs.audios) if refs else ([], []))]
+        more = [0 if rows is None else len(rows) for rows in self.refs]
+        self.S = self.V + more[0]                                  # where the sound begins
+        self.sizes = [self.S, a + more[1], len(text)]
         self.T = sum(self.sizes)
-        self.rope = rope(self.grid, a, len(text), model.device, fps)
+        self.rope = rope(self.grid, a, len(text), model.device, fps, refs)
         self.text = model.project(text)
         if start is None:
             self.video, self.audio = noise((48, *self.grid), seed, "base_video", model.device), noise((a, 64), seed, "base_audio", model.device)
@@ -125,82 +170,117 @@ class Clip:
             self.video, self.audio = (x.detach().to(model.device, torch.float32, copy=True) for x in start)
             if tuple(self.video.shape) != (48, *self.grid) or tuple(self.audio.shape) != (a, 64):
                 raise ValueError(f"The noise must have the shapes {(48, *self.grid)} and {(a, 64)}, not {tuple(self.video.shape)} and {tuple(self.audio.shape)}.")
-        self.energy = {}
-
-    def note(self, plan, layer, head, energy):
-        """What each expert added in this step, for video, sound and text: the next step's plan follows it."""
-        self.energy[head] = energy
-        if len(self.energy) == HEADS:
-            plan.saw(layer - 2, torch.stack([self.energy.pop(h) for h in range(HEADS)]))
+        self.frames, self.sound = frames or {}, sound
 
 
 class Model:
-    def __init__(self, file, device="cuda", check=lambda: None, trunk=None):
-        """trunk: the layers that wait in RAM, see trunk.py. All others stay on the card."""
-        self.device, self.text, away = torch.device(device), None, trunk.away if trunk else []
+    look = staticmethod(lambda layer: None)                         # with several clips: called after each one's part of a layer, before the next one takes memory
+
+    def __init__(self, file, device="cuda", check=lambda: None, trunk=None, loras=None):
+        """trunk: the layers that wait in RAM, see trunk.py. All others stay on the card. loras: {layer: {part: Lora}}, always on the card."""
+        self.loras = loras or {}
+        self.device, self.text, self.energy, away = torch.device(device), {}, {}, trunk.away if trunk else []
         keys, rest = layer_keys(file)
         sizes, file = layer_sizes(file), file.load(self.device, check, keys=rest + [key for i in range(LAYERS) if i not in away for key in keys[i]])
         f = lambda key: file.tensor(key).to(device)
         self.embed = {n: (f(f"pre_adapter.{n}_embedder.weight"), f(f"pre_adapter.{n}_embedder.bias")) for n in ("video", "audio", "text")}
         self.final = [f(f"post_adapter.final_linear_{n}.weight") for n in ("video", "audio")]
-        self.layers = {i: Layer(file, i, device) for i in range(LAYERS) if i not in away}
+        self.layers = {i: Layer(file, i, device, self.loras.get(i)) for i in range(LAYERS) if i not in away}
         self.shuttle = Shuttle(trunk, sizes, self.device) if away else None
 
-    def project(self, text):
-        """The text in the width of the model. Its matrix (0.5 GB) is needed only once."""
-        if self.text is None:
-            self.text = F.linear(text.to(self.device).float(), *self.embed.pop("text")).bfloat16()
-        return self.text
+    def project(self, *texts):
+        """The text in the width of the model. Its matrix (0.5 GB) goes after the first call: give the texts of all clips together."""
+        if "text" in self.embed:
+            matrix = self.embed.pop("text")
+            self.text = {id(t): F.linear(t.to(self.device).float(), *matrix).bfloat16() for t in texts}
+        return self.text[id(texts[0])]
+
+    def note(self, plan, layer, head, found):
+        """What each expert added in this step to each clip, for video, sound and text: the next step's plan follows it. All clips count the same."""
+        self.energy[head] = found[0] if len(found) == 1 else sum(e / e.sum(-1, keepdim=True).clamp_min(1) for e in found)
+        if len(self.energy) == HEADS:
+            plan.saw(layer - 2, torch.stack([self.energy.pop(h) for h in range(HEADS)]))
 
     def embed_state(self, c, video, audio, tv, ta):
-        """The four residual streams [T, 4 * 6144] at the start of a step. tv, ta: the noise levels, one number or one per token."""
+        """The four residual streams [T, 4 * 6144] at the start of a step. tv, ta: the noise levels, one number or one per token.
+        References are clean, at time 0, in every step."""
         s = torch.empty((c.T, STREAMS * WIDTH), device=self.device, dtype=torch.bfloat16)
-        for name, rows, first in (("video", tokens(video).float(), 0), ("audio", audio.float(), c.V)):
+        for name, rows, more, first in (("video", tokens(video), c.refs[0], 0), ("audio", audio, c.refs[1], c.S)):
+            rows = (rows if more is None else torch.cat((rows, more))).float()
             for p in range(0, len(rows), CHUNK):
                 part = rows[p:p + CHUNK]
                 s[first + p:first + p + len(part)] = F.linear(part, *self.embed[name]).bfloat16()
-        s[c.V + c.A:] = c.text
+        s[c.T - len(c.text):] = c.text
         times = torch.zeros(c.T, device=self.device)
-        times[:c.V], times[c.V:c.V + c.A] = tv, ta
+        times[:c.V], times[c.S:c.S + c.A] = tv, ta
         s[:, :64] = time_features(64, times).bfloat16()
         return s
 
-    def step(self, c, video, audio, tv, ta, plan, loader, tick):
-        """One pass over the whole model: the velocities of video and sound. `tick` runs after every layer and may raise."""
-        s = self.embed_state(c, video, audio, tv, ta)
-        done = first = None                                        # results of the last two branches with their mixing weights, not yet in s:
-        #                                                            both are added together, so s is written once a layer
+    def step(self, clips, states, tv, ta, plan, loader, tick):
+        """One pass over the whole model: the velocities of video and sound of every clip. The clips take turns in every layer and share
+        each head of experts. `tick` runs after every layer and may raise. tv, ta: the noise levels of video and sound, or lists with those of
+        every clip. A plan with split() and note() gives every clip bits of its own."""
+        each = lambda t: t if isinstance(t, list) else [t] * len(clips)
+        streams = [self.embed_state(c, *state, *t) for c, state, *t in zip(clips, states, each(tv), each(ta))]
+        split, note = getattr(plan, "split", None), getattr(plan, "note", None)
+        done = [None] * len(clips)                                  # per clip, results of the last two branches with their mixing weights, not
+        #                                                             yet in its streams: both are added together, so those are written once a layer
         for i in range(LAYERS):
-            layer = self.layers.get(i) or Layer(self.shuttle.get(i), i, self.device)
-            x, post, res = k.mix(s, done, layer.mixers[0], c.sizes, first)
-            done = first = None
-            attention(layer, x, c)
-            first = x, post, res
-            x, post, res = k.mix(s, None, layer.mixers[1], c.sizes, first)
-            ff, src = feed_forward(layer, x, c.sizes)
-            del x
+            layer = self.layers.get(i) or Layer(self.shuttle.get(i), i, self.device, self.loras.get(i))
+            waiting = []
+            for j, c in enumerate(clips):
+                s, last = streams[j], done[j] or (None, None)
+                done[j] = None
+                x, post, res = k.mix(s, last[1], layer.mixers[0], c.sizes, last[0])
+                del last
+                attention(layer, x, c)
+                first = x, post, res
+                x, post, res = k.mix(s, None, layer.mixers[1], c.sizes, first)
+                ff, src = feed_forward(layer, x, c.sizes)
+                del x
+                if layer.moe:
+                    src = src.view(-1, HEADS, 512).contiguous()      # every head's rows are replaced by its result
+                    waiting.append((src, *k.route_all(src, layer.router, layer.bias, ROUTE_SCALE)))
+                    done[j] = first, (ff, post, res)
+                else:
+                    k.mix(s, (ff, post, res), first=first)
+                del ff, post, res, first, src
+                self.look(i)
             if layer.moe:
-                src = src.view(-1, HEADS, 512)                       # every head's rows are replaced by its result
-                tok, w, counts = k.route_all(src.contiguous(), layer.router, layer.bias, ROUTE_SCALE)
                 for h in range(HEADS):
                     bank = loader.get((layer.i, h))
-                    weights = experts.decode_planes(bank["data"], bank["where"], bank["level"], bank["side"])
-                    c.note(plan, layer.i, h, experts.add_head(weights, src, h, tok[h], w[h], counts[h], c.sizes))       # in place
+                    lora, found = layer.lora.get("experts"), [None] * len(clips)
+                    for level, some in split(layer.i - 2, h, bank["level"]) if split and "decode" not in bank else [(bank["level"], range(len(clips)))]:
+                        weights = bank["decode"]() if "decode" in bank else experts.decode_planes(bank["data"], bank["where"], level, bank["side"])
+                        before = [waiting[j][0][:, h].clone() for j in some] if lora and h in lora.heads else []
+                        for j in some:
+                            src, tok, w, counts = waiting[j]
+                            found[j] = experts.add_head(weights, src, h, tok[h], w[h], counts[h], clips[j].sizes)                     # in place
+                        for x, j in zip(before, some):
+                            src, tok, w, counts = waiting[j]
+                            lora.add(weights, x, h, tok[h], w[h], counts[h], src[:, h])
+                        weights = src = tok = w = counts = before = x = None                    # else .5 GB would stay on the card through the next layer
+                    note(layer.i - 2, h, found) if note else self.note(plan, layer.i, h, found)
                     loader.release()
-                    del bank, weights
-                q, scale = k.quant_blocks(src.flatten(1))
-                k.mm8(q, scale, *layer.merge(), out=ff, bm=256)
-                del src, tok, w, counts, q, scale
-                done = ff, post, res
-            else:
-                k.mix(s, (ff, post, res), first=first)
-                first = None
-            del ff, post, res, layer
+                    del bank
+                lora = layer.lora.get("mlp.merge_linear")
+                for j, c in enumerate(clips):
+                    if lora:
+                        lora.up(lora.down(waiting[j][0].flatten(1), c.sizes), done[j][1][0], c.sizes)
+                    q, scale = k.quant_blocks(waiting[j][0].flatten(1))
+                    waiting[j] = None
+                    k.mm8(q, scale, *layer.merge(), out=done[j][1][0], bm=256)
+                    del q, scale
+                    self.look(i)
+            del layer
             if i not in self.layers:
                 self.shuttle.done(i)
             tick()
+        return [self.velocities(c, s) for c, s in zip(clips, streams)]
+
+    def velocities(self, c, s):
         out = []
-        for w, first, n in ((self.final[0], 0, c.V), (self.final[1], c.V, c.A)):
+        for w, first, n in ((self.final[0], 0, c.V), (self.final[1], c.S, c.A)):
             parts = []
             for p in range(first, first + n, CHUNK):
                 t = s[p:min(first + n, p + CHUNK)].float()

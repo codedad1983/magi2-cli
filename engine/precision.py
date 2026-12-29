@@ -2,8 +2,10 @@
 SIZE = 57.98                                                                              # GB per step for one bit per weight
 
 
-def seconds(bits, kept, disk, gpu):
+def seconds(bits, kept, disk, gpu, whole=None):
     """Of every step. About 90% of what is kept in memory is needed again in the next step (counted on two real clips)."""
+    if whole:                                                                             # GB per step of a file with one size: what is kept is needed again
+        return [max(gpu, (whole - (min(kept, whole) if i else 0)) / disk) for i, _ in enumerate(bits)]
     return [max(gpu, (SIZE * b - (.9 * min(kept, SIZE * b) if i else 0)) / disk) for i, b in enumerate(bits)]
 
 

@@ -5,7 +5,7 @@ import struct
 
 import torch
 
-TYPES = {"F32": torch.float32, "I8": torch.int8, "I16": torch.int16, "U8": torch.uint8, "BF16": torch.bfloat16, "F8_E4M3": torch.float8_e4m3fn}
+TYPES = {"F32": torch.float32, "I8": torch.int8, "I16": torch.int16, "U8": torch.uint8, "BF16": torch.bfloat16, "F16": torch.float16, "F8_E4M3": torch.float8_e4m3fn}
 
 
 class SafeFile:
@@ -85,7 +85,8 @@ class SafeFile:
             reads.drain()                                                                       # the threads write into the memory until then
             if memory is not None:
                 memory.close()
-            os.close(fd)
+            L.forget(fd)
+            L.close_file(fd)
         return Tensors(tensors)
 
 

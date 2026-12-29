@@ -1,0 +1,195 @@
+# Troubleshooting
+
+Search this page for the message on your screen. "…" stands for the part that changes. The message itself often says what to do; here is the rest.
+
+A message with **"Trying anyway"** stops nothing. It says what we did not test or what our calculation doubts. The clip is made if your PC can make it.
+
+These stop a clip before it starts: no NVIDIA card; a missing, damaged or wrong file; a size that is not a multiple of 16; inputs that do not belong together; `bits` outside 1 to 4.
+
+**No message, but something is wrong?**
+
+| What you see | What to do |
+|---|---|
+| The nodes are missing in ComfyUI | Restart ComfyUI and read the lines about ComfyUI-MAGI2-Mamad in its window. ComfyUI 0.50 or newer is needed |
+| `hf: command not found` during the download | `pip install -U huggingface_hub`, then the same command again |
+| No workflow under *Templates* | Open a file from `custom_nodes/ComfyUI-MAGI2-Mamad/workflows` with *Open* |
+| A step takes much longer than in [Results](results.md#clips) | Read the last column of the [report](reference/report.md): it shows whether the SSD or the card is slow |
+| ComfyUI closes while it loads | Another program took the RAM. Close it, or lower `ram_gb` in *Load Model* |
+| Other programs run out of RAM | Lower `ram_gb` in *Load Model* |
+| A clip looks wrong | See "What goes wrong most often" on the page of its workflow |
+
+Not here? When one of our nodes fails, ComfyUI's window shows a block that begins with "MAGI-2 Home: copy from here". [Open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) and paste it. It holds your PC, the settings and the error, without prompts, your name or folders.
+
+## Files
+
+### … was not found: download it from …
+
+The file is missing, or in another folder than the message names. Check the folder, then refresh the page. The commands are in the [README](../README.md#your-first-clip).
+
+### … is incomplete: … of … GB. Download it again.
+
+The download stopped early. Run the same command again.
+
+### … cannot be read as a safetensors file
+
+The file is damaged, or it is a web page saved under this name. Delete it and download it again.
+
+### … was written again by another program: its experts no longer start at a multiple of 4096 bytes. Download the original file.
+
+A tool converted or saved the file. The nodes read experts at fixed places, so only the original works.
+
+### … does not belong to …: their scales differ in layer …. Download both from the same place.
+
+Only with the four older files: they come from different versions. The single file `magi2_1-2-4bit.safetensors` avoids this.
+
+### This VAE does not fit. Load wan2.2_vae.safetensors.
+
+Another file is chosen in *Load VAE*.
+
+## The card
+
+### This sampler needs an NVIDIA card. ComfyUI is running without one.
+
+ComfyUI was started with `--cpu`, or PyTorch does not see the card. `nvidia-smi` in a terminal shows whether the driver does.
+
+### The kernels are made for RTX 30, 40 and 50 cards, and … is not one. Trying anyway.
+
+The kernels are compiled for these three generations. On another card they most likely do not load, and the next message follows.
+
+### The kernels of this version did not load on …. They are made for RTX 30, 40 and 50 cards.
+
+This version does not run on your card. [Tell us which card you have](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues).
+
+### This PyTorch does not know RTX 50 cards. Trying anyway. If it fails, install PyTorch for CUDA 12.8 or newer in ComfyUI's Python.
+
+Install it in the same Python environment that starts ComfyUI.
+
+### CUDA driver error … while loading …. NVIDIA driver 580 or newer is needed.
+
+Update the driver and restart the PC.
+
+### The self-test failed: … computes different results than ours (…). The clip may be noise. Trying anyway.
+
+Undo any overclocking, install the newest driver and restart ComfyUI. If it fails again, please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line.
+
+### By our calculation this needs … GB of the card, and … GB is free. Trying anyway.
+
+If the clip then stops, make it smaller or shorter, or close other programs that use the card. The end of the message says how many seconds should fit at this size.
+
+### The card ran out of memory in step ….
+
+Make the clip smaller or shorter, or close other programs that use the card. If another program took memory during the clip, raise `keep_free_gb` in *Load Model*. If you set `trunk_layers` or `card_gb` yourself, set them back to -1.
+
+### The card is fuller than expected: trying again with a smaller share for the experts
+
+Nothing to do. The clip starts again by itself, up to three times.
+
+## RAM and SSD
+
+### By our calculation there is not enough free RAM: this needs … GB and leaves … GB for the rest, but only … GB is free. Trying anyway.
+
+If ComfyUI closes without a message, the RAM was full. Close other programs, or enter the number from the message as `ram_gb` in *Load Model*.
+
+### The SSD with the experts reads only … GB/s, so the … steps take about … instead of …
+
+The clip will be right, only slow. See [A slow SSD](your-pc.md#a-slow-ssd).
+
+### ram_gb is …, but this clip needs at least … GB of RAM.
+
+The nodes took what the clip needs. Nothing to do.
+
+### This is Alisson's … file, with … bits for every expert: quality, bits and min_bits change nothing.
+
+Nothing to do. The line appears with [Alissonerdx's weights](weights.md).
+
+## Size and length
+
+### Width and height must be multiples of 16, not … x ….
+
+Use for example 896×512, 640×368 or 1280×720.
+
+### A picture in first_frame needs a VAE: connect 'Load VAE' with wan2.2_vae.safetensors.
+
+Connect *Load VAE* to `vae` of *Empty Latent*.
+
+### … is … x …, but the clip is … x …. Both must have the same size.
+
+A picture that another pack encoded has another size than the clip. Encode it at the size of the clip.
+
+## Prompts and samplers
+
+### There are … prompts, but batch_size is ….
+
+Connect `batch_size` of the text node to *MAGI-2 Home Empty Latent*.
+
+### Several prompts at once need the sampler euler, cfg 1, all steps and the same given pictures and sound. Change that, or connect one prompt.
+
+For other samplers, use [Clips with different settings](workflows/different-clips.md).
+
+### Generation …: It holds … clips. Here every generation makes one: set batch_size to 1, and connect one generation per clip.
+
+Set `batch_size` in its *Empty Latent* to 1.
+
+### Generations … and … differ in …. All must use the same model: 'MAGI-2 Home Load Model' with the same LoRAs.
+
+Connect one *Load Model* to all of them.
+
+### Generation … does not fit on the card by our calculation, not even alone.
+
+If it stops, lower its `seconds`, `width` or `height`.
+
+### Nothing is written in prompt …. It gets a clip all the same.
+
+Fill the box, or choose fewer `prompts`.
+
+### This text was not encoded for MAGI-2. Connect CLIP of 'MAGI-2 Home for KSampler' to 'CLIP Text Encode'.
+
+The prompt went through the text encoder of another model.
+
+### bits: write auto, rise, a number from 1 to 4, or a plan for the … steps like …, not '…'.
+
+A plan needs one entry for every step: `1*1+2.25*15` has 16.
+
+### This latent does not fit MAGI-2. Use 'MAGI-2 Home Empty Latent', or a video latent for Wan 2.2 with 48 channels.
+
+The empty latent of another model is connected.
+
+### This latent has no sound. Use 'VAE Decode', or connect the latent of a MAGI-2 sampler.
+
+*MAGI-2 Home Decode* needs video and sound together.
+
+### cfg … has no effect without a negative prompt. Going on with cfg 1.
+
+MAGI-2 was made for `cfg` 1. For another value, connect a negative prompt.
+
+## References
+
+### The text was encoded with references, but this sampler gets none. Trying anyway.
+
+The clip will not follow the references. The last *Reference* node needs two wires: to *Text Encode* and to *Encode References*, which goes to `ref_latents`.
+
+### MAGI-2 was made for a reference … of … to … s, and this one runs … s. Trying anyway.
+
+To stay within that length, cut a long one, or set `too_long` in *Reference* to `cut`: then only the first 30 seconds are used.
+
+### MAGI-2 was made for … s of reference … in all, and these are … s. Trying anyway.
+
+Use fewer or shorter ones if the clip comes out wrong.
+
+### MAGI-2 was made for at most … references of the kind …, and these are …. Trying anyway.
+
+It was made for 50 pictures, 10 videos and 10 sounds.
+
+## LoRA
+
+### … is not a LoRA for MAGI-2: its layers have names like ….
+
+The file was made for another model.
+
+### … matrices of … have another shape than MAGI-2's layers and are left out
+
+The LoRA was made for another version of the model. The rest of it is used.
+
+### This MODEL is not MAGI-2 Home: connect 'MAGI-2 Home for KSampler'. For other models, use ComfyUI's own 'Load LoRA'.
+
+*Load LoRA (KSampler)* works only behind *for KSampler*.

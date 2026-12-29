@@ -1,7 +1,5 @@
 {
- "id": "314724ec-a628-49be-b18d-5943ab0036e7",
- "revision": 0,
- "last_node_id": 13,
+ "last_node_id": 14,
  "last_link_id": 16,
  "nodes": [
   {
@@ -9,59 +7,18 @@
    "type": "MAGI2HomeLoadModel",
    "pos": [
     40,
-    100
+    160
    ],
    "size": [
-    400,
-    150
+    460,
+    114
    ],
    "flags": {},
    "order": 0,
    "mode": 0,
-   "properties": {
-    "Node name for S&R": "MAGI2HomeLoadModel"
-   },
-   "inputs": [
-    {
-     "localized_name": "experts",
-     "name": "experts",
-     "type": "COMBO",
-     "widget": {
-      "name": "experts"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "trunk",
-     "name": "trunk",
-     "type": "COMBO",
-     "widget": {
-      "name": "trunk"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "ram_gb",
-     "name": "ram_gb",
-     "type": "INT",
-     "widget": {
-      "name": "ram_gb"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "trunk_layers",
-     "name": "trunk_layers",
-     "type": "INT",
-     "widget": {
-      "name": "trunk_layers"
-     },
-     "link": null
-    }
-   ],
+   "inputs": [],
    "outputs": [
     {
-     "localized_name": "model",
      "name": "model",
      "type": "MAGI2_HOME_MODEL",
      "links": [
@@ -69,83 +26,53 @@
      ]
     }
    ],
+   "properties": {
+    "Node name for S&R": "MAGI2HomeLoadModel"
+   },
    "widgets_values": [
-    "magi2_experts_1bit.safetensors",
-    "magi2_trunk_int8.safetensors",
+    "magi2_1-2-4bit.safetensors",
+    "auto",
     0,
-    -1
-   ],
-   "widgets_values_named": {
-    "experts": "magi2_experts_1bit.safetensors",
-    "trunk": "magi2_trunk_int8.safetensors",
-    "ram_gb": 0,
-    "trunk_layers": -1
-   }
+    -1,
+    -1.0,
+    0.0,
+    "auto",
+    3,
+    true,
+    true,
+    true,
+    1.0,
+    "auto"
+   ]
   },
   {
    "id": 2,
    "type": "MAGI2HomeForKSampler",
    "pos": [
-    480,
-    100
+    640,
+    160
    ],
    "size": [
-    400,
-    180
+    360,
+    156
    ],
    "flags": {},
-   "order": 4,
+   "order": 1,
    "mode": 0,
-   "properties": {
-    "Node name for S&R": "MAGI2HomeForKSampler"
-   },
    "inputs": [
     {
-     "localized_name": "model",
      "name": "model",
      "type": "MAGI2_HOME_MODEL",
      "link": 1
     },
     {
-     "localized_name": "text_encoder",
-     "name": "text_encoder",
-     "type": "COMBO",
-     "widget": {
-      "name": "text_encoder"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "quality",
-     "name": "quality",
-     "type": "COMBO",
-     "widget": {
-      "name": "quality"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "bits",
-     "name": "bits",
-     "type": "STRING",
-     "widget": {
-      "name": "bits"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "audio_shift",
-     "name": "audio_shift",
-     "type": "FLOAT",
-     "widget": {
-      "name": "audio_shift"
-     },
+     "name": "ref_latents",
+     "type": "MAGI2_REF_LATENTS",
      "link": null
     }
    ],
    "outputs": [
     {
-     "localized_name": "MODEL",
      "name": "MODEL",
      "type": "MODEL",
      "links": [
@@ -153,7 +80,6 @@
      ]
     },
     {
-     "localized_name": "CLIP",
      "name": "CLIP",
      "type": "CLIP",
      "links": [
@@ -161,56 +87,39 @@
      ]
     },
     {
-     "localized_name": "audio_vae",
      "name": "audio_vae",
      "type": "VAE",
      "links": [
-      15
+      8
      ]
     }
    ],
+   "properties": {
+    "Node name for S&R": "MAGI2HomeForKSampler"
+   },
    "widgets_values": [
     "qwen3.5_27b_w4a8_int.safetensors",
     "balanced",
     "auto",
-    3
-   ],
-   "widgets_values_named": {
-    "text_encoder": "qwen3.5_27b_w4a8_int.safetensors",
-    "quality": "balanced",
-    "bits": "auto",
-    "audio_shift": 3
-   }
+    3.0
+   ]
   },
   {
    "id": 3,
    "type": "CLIPTextEncode",
    "pos": [
-    1060,
-    260
+    1080,
+    220
    ],
    "size": [
-    400,
-    250
+    360,
+    260
    ],
    "flags": {},
-   "order": 5,
+   "order": 2,
    "mode": 0,
-   "properties": {
-    "Node name for S&R": "CLIPTextEncode"
-   },
    "inputs": [
     {
-     "localized_name": "text",
-     "name": "text",
-     "type": "STRING",
-     "widget": {
-      "name": "text"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "clip",
      "name": "clip",
      "type": "CLIP",
      "link": 2
@@ -218,7 +127,6 @@
    ],
    "outputs": [
     {
-     "localized_name": "CONDITIONING",
      "name": "CONDITIONING",
      "type": "CONDITIONING",
      "links": [
@@ -227,72 +135,46 @@
      ]
     }
    ],
-   "title": "CLIP Text Encode",
+   "properties": {
+    "Node name for S&R": "CLIPTextEncode"
+   },
    "widgets_values": [
-    "A busy railway station hall, still camera at eye level, morning light through high windows. Travellers with suitcases walk towards the camera and away from it. A woman in a green coat waves, walks through the crowd up to a man in a grey suit, and they hug while the others keep walking around them. She says: \"You made it!\" Realistic. Audio: her voice, rolling suitcases, footsteps, an echoing announcement."
-   ],
-   "widgets_values_named": {
-    "text": "A busy railway station hall, still camera at eye level, morning light through high windows. Travellers with suitcases walk towards the camera and away from it. A woman in a green coat waves, walks through the crowd up to a man in a grey suit, and they hug while the others keep walking around them. She says: \"You made it!\" Realistic. Audio: her voice, rolling suitcases, footsteps, an echoing announcement."
-   }
+    "A continuous realistic chest-up shot in a snowy pine forest on a bright winter morning. A woman of about thirty with freckles, a green wool hat and a dark blue parka crouches in front of the camera. Right behind her a huge brown moose walks slowly from left to right between the trees, its breath steaming. She does not turn around. She looks into the lens and whispers clearly in English, “They are very hard to spot.” Her face and mouth stay fully visible. The camera stays still. Close, clear whisper, hooves crunching in the snow, one deep snort. No music, no captions."
+   ]
   },
   {
    "id": 4,
    "type": "MAGI2HomeEmptyLatent",
    "pos": [
-    1520,
-    400
+    1080,
+    540
    ],
    "size": [
-    260,
-    150
+    360,
+    240
    ],
    "flags": {},
-   "order": 1,
+   "order": 3,
    "mode": 0,
-   "properties": {
-    "Node name for S&R": "MAGI2HomeEmptyLatent"
-   },
    "inputs": [
     {
-     "localized_name": "width",
-     "name": "width",
-     "type": "INT",
-     "widget": {
-      "name": "width"
-     },
+     "name": "first_frame",
+     "type": "IMAGE,MAGI2_FRAME,MAGI2_FIRST_FRAME",
      "link": null
     },
     {
-     "localized_name": "height",
-     "name": "height",
-     "type": "INT",
-     "widget": {
-      "name": "height"
-     },
+     "name": "guide_audio",
+     "type": "AUDIO",
      "link": null
     },
     {
-     "localized_name": "seconds",
-     "name": "seconds",
-     "type": "FLOAT",
-     "widget": {
-      "name": "seconds"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "fps",
-     "name": "fps",
-     "type": "COMBO",
-     "widget": {
-      "name": "fps"
-     },
+     "name": "vae",
+     "type": "VAE",
      "link": null
     }
    ],
    "outputs": [
     {
-     "localized_name": "latent",
      "name": "latent",
      "type": "LATENT",
      "links": [
@@ -300,119 +182,56 @@
      ]
     }
    ],
+   "properties": {
+    "Node name for S&R": "MAGI2HomeEmptyLatent"
+   },
    "widgets_values": [
     896,
     512,
-    5,
-    12.5
-   ],
-   "widgets_values_named": {
-    "width": 896,
-    "height": 512,
-    "seconds": 5,
-    "fps": 12.5
-   }
+    5.0,
+    12.5,
+    "crop",
+    1
+   ]
   },
   {
    "id": 5,
    "type": "KSampler",
    "pos": [
-    1840,
-    100
+    1520,
+    160
    ],
    "size": [
-    300,
-    270
+    320,
+    264
    ],
    "flags": {},
-   "order": 7,
+   "order": 4,
    "mode": 0,
-   "properties": {
-    "Node name for S&R": "KSampler"
-   },
    "inputs": [
     {
-     "localized_name": "model",
      "name": "model",
      "type": "MODEL",
      "link": 3
     },
     {
-     "localized_name": "seed",
-     "name": "seed",
-     "type": "INT",
-     "widget": {
-      "name": "seed"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "steps",
-     "name": "steps",
-     "type": "INT",
-     "widget": {
-      "name": "steps"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "cfg",
-     "name": "cfg",
-     "type": "FLOAT",
-     "widget": {
-      "name": "cfg"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "sampler_name",
-     "name": "sampler_name",
-     "type": "COMBO",
-     "widget": {
-      "name": "sampler_name"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "scheduler",
-     "name": "scheduler",
-     "type": "COMBO",
-     "widget": {
-      "name": "scheduler"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "positive",
      "name": "positive",
      "type": "CONDITIONING",
      "link": 4
     },
     {
-     "localized_name": "negative",
      "name": "negative",
      "type": "CONDITIONING",
      "link": 5
     },
     {
-     "localized_name": "latent_image",
      "name": "latent_image",
      "type": "LATENT",
      "link": 6
-    },
-    {
-     "localized_name": "denoise",
-     "name": "denoise",
-     "type": "FLOAT",
-     "widget": {
-      "name": "denoise"
-     },
-     "link": null
     }
    ],
    "outputs": [
     {
-     "localized_name": "LATENT",
      "name": "LATENT",
      "type": "LATENT",
      "links": [
@@ -420,45 +239,35 @@
      ]
     }
    ],
+   "properties": {
+    "Node name for S&R": "KSampler"
+   },
    "widgets_values": [
     42,
     "fixed",
     16,
-    1,
+    1.0,
     "euler",
     "simple",
-    1
-   ],
-   "widgets_values_named": {
-    "seed": 42,
-    "control_after_generate": "fixed",
-    "steps": 16,
-    "cfg": 1,
-    "sampler_name": "euler",
-    "scheduler": "simple",
-    "denoise": 1
-   }
+    1.0
+   ]
   },
   {
    "id": 6,
    "type": "LTXVSeparateAVLatent",
    "pos": [
-    2200,
-    330
+    1940,
+    110
    ],
    "size": [
-    240,
-    50
+    260,
+    60
    ],
    "flags": {},
-   "order": 8,
+   "order": 5,
    "mode": 0,
-   "properties": {
-    "Node name for S&R": "LTXVSeparateAVLatent"
-   },
    "inputs": [
     {
-     "localized_name": "av_latent",
      "name": "av_latent",
      "type": "LATENT",
      "link": 7
@@ -466,364 +275,82 @@
    ],
    "outputs": [
     {
-     "localized_name": "video_latent",
      "name": "video_latent",
-     "type": "LATENT",
-     "links": [
-      8
-     ]
-    },
-    {
-     "localized_name": "audio_latent",
-     "name": "audio_latent",
      "type": "LATENT",
      "links": [
       10
      ]
+    },
+    {
+     "name": "audio_latent",
+     "type": "LATENT",
+     "links": [
+      12
+     ]
     }
-   ]
+   ],
+   "properties": {
+    "Node name for S&R": "LTXVSeparateAVLatent"
+   },
+   "widgets_values": []
   },
   {
    "id": 7,
    "type": "VAELoader",
    "pos": [
-    2680,
-    350
+    1940,
+    300
    ],
    "size": [
     260,
     60
    ],
    "flags": {},
-   "order": 2,
+   "order": 6,
    "mode": 0,
-   "properties": {
-    "Node name for S&R": "VAELoader"
-   },
-   "inputs": [
-    {
-     "localized_name": "vae_name",
-     "name": "vae_name",
-     "type": "COMBO",
-     "widget": {
-      "name": "vae_name"
-     },
-     "link": null
-    }
-   ],
+   "inputs": [],
    "outputs": [
     {
-     "localized_name": "VAE",
      "name": "VAE",
      "type": "VAE",
      "links": [
-      9
+      11
      ]
     }
    ],
+   "properties": {
+    "Node name for S&R": "VAELoader",
+    "models": [
+     {
+      "name": "wan2.2_vae.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/main/split_files/vae/wan2.2_vae.safetensors",
+      "directory": "vae"
+     }
+    ]
+   },
    "widgets_values": [
     "wan2.2_vae.safetensors"
-   ],
-   "widgets_values_named": {
-    "vae_name": "wan2.2_vae.safetensors"
-   }
+   ]
   },
   {
    "id": 8,
-   "type": "VAEDecode",
-   "pos": [
-    3000,
-    100
-   ],
-   "size": [
-    200,
-    50
-   ],
-   "flags": {},
-   "order": 9,
-   "mode": 0,
-   "properties": {
-    "Node name for S&R": "VAEDecode"
-   },
-   "inputs": [
-    {
-     "localized_name": "samples",
-     "name": "samples",
-     "type": "LATENT",
-     "link": 8
-    },
-    {
-     "localized_name": "vae",
-     "name": "vae",
-     "type": "VAE",
-     "link": 9
-    }
-   ],
-   "outputs": [
-    {
-     "localized_name": "IMAGE",
-     "name": "IMAGE",
-     "type": "IMAGE",
-     "links": [
-      12
-     ]
-    }
-   ]
-  },
-  {
-   "id": 9,
-   "type": "VAEDecodeAudio",
-   "pos": [
-    3000,
-    640
-   ],
-   "size": [
-    200,
-    50
-   ],
-   "flags": {},
-   "order": 10,
-   "mode": 0,
-   "properties": {
-    "Node name for S&R": "VAEDecodeAudio"
-   },
-   "inputs": [
-    {
-     "localized_name": "samples",
-     "name": "samples",
-     "type": "LATENT",
-     "link": 10
-    },
-    {
-     "localized_name": "vae",
-     "name": "vae",
-     "type": "VAE",
-     "link": 16
-    }
-   ],
-   "outputs": [
-    {
-     "localized_name": "AUDIO",
-     "name": "AUDIO",
-     "type": "AUDIO",
-     "links": [
-      13
-     ]
-    }
-   ]
-  },
-  {
-   "id": 10,
-   "type": "CreateVideo",
-   "pos": [
-    3260,
-    300
-   ],
-   "size": [
-    240,
-    174
-   ],
-   "flags": {},
-   "order": 11,
-   "mode": 0,
-   "properties": {
-    "Node name for S&R": "CreateVideo"
-   },
-   "inputs": [
-    {
-     "localized_name": "images",
-     "name": "images",
-     "type": "IMAGE",
-     "link": 12
-    },
-    {
-     "localized_name": "fps",
-     "name": "fps",
-     "type": "FLOAT",
-     "widget": {
-      "name": "fps"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "audio",
-     "name": "audio",
-     "shape": 7,
-     "type": "AUDIO",
-     "link": 13
-    },
-    {
-     "localized_name": "bit_depth",
-     "name": "bit_depth",
-     "shape": 7,
-     "type": "COMBO",
-     "widget": {
-      "name": "bit_depth"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "color_space",
-     "name": "color_space",
-     "shape": 7,
-     "type": "COMBO",
-     "widget": {
-      "name": "color_space"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "chroma_subsampling",
-     "name": "chroma_subsampling",
-     "shape": 7,
-     "type": "COMBO",
-     "widget": {
-      "name": "chroma_subsampling"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "codec",
-     "name": "codec",
-     "shape": 7,
-     "type": "COMBO",
-     "widget": {
-      "name": "codec"
-     },
-     "link": null
-    }
-   ],
-   "outputs": [
-    {
-     "localized_name": "VIDEO",
-     "name": "VIDEO",
-     "type": "VIDEO",
-     "links": [
-      14
-     ]
-    }
-   ],
-   "widgets_values": [
-    12.5,
-    "auto",
-    "sRGB",
-    "auto",
-    "none"
-   ],
-   "widgets_values_named": {
-    "fps": 12.5,
-    "bit_depth": "auto",
-    "color_space": "sRGB",
-    "chroma_subsampling": "auto",
-    "codec": "none"
-   }
-  },
-  {
-   "id": 11,
-   "type": "SaveVideo",
-   "pos": [
-    3560,
-    100
-   ],
-   "size": [
-    480,
-    106
-   ],
-   "flags": {},
-   "order": 12,
-   "mode": 0,
-   "properties": {
-    "Node name for S&R": "SaveVideo"
-   },
-   "inputs": [
-    {
-     "localized_name": "video",
-     "name": "video",
-     "type": "VIDEO",
-     "link": 14
-    },
-    {
-     "localized_name": "filename_prefix",
-     "name": "filename_prefix",
-     "type": "STRING",
-     "widget": {
-      "name": "filename_prefix"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "format",
-     "name": "format",
-     "type": "COMFY_DYNAMICCOMBO_V3",
-     "widget": {
-      "name": "format"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "codec",
-     "name": "format.codec",
-     "type": "COMFY_DYNAMICCOMBO_V3",
-     "widget": {
-      "name": "format.codec"
-     },
-     "link": null
-    },
-    {
-     "localized_name": "codec",
-     "name": "codec",
-     "shape": 7,
-     "type": "COMFY_DYNAMICCOMBO_V3",
-     "widget": {
-      "name": "codec"
-     },
-     "link": null
-    }
-   ],
-   "outputs": [
-    {
-     "localized_name": "video",
-     "name": "video",
-     "type": "VIDEO",
-     "links": null
-    }
-   ],
-   "widgets_values": [
-    "video/MAGI-2",
-    "mp4",
-    "auto",
-    "auto"
-   ],
-   "widgets_values_named": {
-    "filename_prefix": "video/MAGI-2",
-    "format": "mp4",
-    "format.codec": "auto",
-    "codec": "auto"
-   }
-  },
-  {
-   "id": 12,
    "type": "Reroute",
    "pos": [
-    1060,
-    672
+    1010,
+    870
    ],
    "size": [
     75,
     26
    ],
    "flags": {},
-   "order": 6,
+   "order": 7,
    "mode": 0,
-   "properties": {
-    "showOutputText": false,
-    "horizontal": false
-   },
    "inputs": [
     {
      "name": "",
      "type": "*",
-     "link": 15
+     "link": 8
     }
    ],
    "outputs": [
@@ -831,36 +358,235 @@
      "name": "",
      "type": "VAE",
      "links": [
+      9
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "Reroute"
+   },
+   "widgets_values": []
+  },
+  {
+   "id": 9,
+   "type": "Reroute",
+   "pos": [
+    1960,
+    800
+   ],
+   "size": [
+    75,
+    26
+   ],
+   "flags": {},
+   "order": 8,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "",
+     "type": "*",
+     "link": 9
+    }
+   ],
+   "outputs": [
+    {
+     "name": "",
+     "type": "VAE",
+     "links": [
+      13
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "Reroute"
+   },
+   "widgets_values": []
+  },
+  {
+   "id": 10,
+   "type": "VAEDecode",
+   "pos": [
+    2280,
+    100
+   ],
+   "size": [
+    240,
+    60
+   ],
+   "flags": {},
+   "order": 9,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "samples",
+     "type": "LATENT",
+     "link": 10
+    },
+    {
+     "name": "vae",
+     "type": "VAE",
+     "link": 11
+    }
+   ],
+   "outputs": [
+    {
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "links": [
+      14
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "VAEDecode"
+   },
+   "widgets_values": []
+  },
+  {
+   "id": 11,
+   "type": "VAEDecodeAudio",
+   "pos": [
+    2280,
+    290
+   ],
+   "size": [
+    240,
+    60
+   ],
+   "flags": {},
+   "order": 10,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "samples",
+     "type": "LATENT",
+     "link": 12
+    },
+    {
+     "name": "vae",
+     "type": "VAE",
+     "link": 13
+    }
+   ],
+   "outputs": [
+    {
+     "name": "AUDIO",
+     "type": "AUDIO",
+     "links": [
+      15
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "VAEDecodeAudio"
+   },
+   "widgets_values": []
+  },
+  {
+   "id": 12,
+   "type": "CreateVideo",
+   "pos": [
+    2600,
+    220
+   ],
+   "size": [
+    260,
+    190
+   ],
+   "flags": {},
+   "order": 11,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "link": 14
+    },
+    {
+     "name": "audio",
+     "type": "AUDIO",
+     "link": 15
+    }
+   ],
+   "outputs": [
+    {
+     "name": "VIDEO",
+     "type": "VIDEO",
+     "links": [
       16
      ]
     }
+   ],
+   "properties": {
+    "Node name for S&R": "CreateVideo"
+   },
+   "widgets_values": [
+    12.5,
+    "auto",
+    "sRGB",
+    "auto",
+    "none"
    ]
   },
   {
    "id": 13,
+   "type": "SaveVideo",
+   "pos": [
+    2940,
+    220
+   ],
+   "size": [
+    520,
+    460
+   ],
+   "flags": {},
+   "order": 12,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "video",
+     "type": "VIDEO",
+     "link": 16
+    }
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "VIDEO",
+     "links": []
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "SaveVideo"
+   },
+   "widgets_values": [
+    "video/MAGI-2",
+    "mp4",
+    "auto",
+    "auto"
+   ]
+  },
+  {
+   "id": 14,
    "type": "MarkdownNote",
    "pos": [
     -320,
     100
    ],
    "size": [
-    300,
-    190
+    320,
+    260
    ],
    "flags": {},
-   "order": 3,
+   "order": 13,
    "mode": 0,
-   "properties": {},
    "inputs": [],
    "outputs": [],
+   "title": "Note",
+   "properties": {},
    "widgets_values": [
-    "This workflow uses ComfyUI's own KSampler. Write the prompt. Press Run.\n\nUse the same fps in Empty Latent and Create Video.\n\nModel files: https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit"
-   ],
-   "widgets_values_named": {
-    "text": "This workflow uses ComfyUI's own KSampler. Write the prompt. Press Run.\n\nUse the same fps in Empty Latent and Create Video.\n\nModel files: https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit"
-   },
-   "color": "#432",
-   "bgcolor": "#653"
+    "ComfyUI's own nodes, from the prompt to the video. Only the model and the empty latent are ours.\n\nKeep cfg at 1. The same seed gives another clip than in *MAGI-2 Home Sampler*, because ComfyUI makes the noise.\n\nUse the same fps in *Empty Latent* and *Create Video*. The last two frames stand still.\n\nFiles and folders: https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit\n\n"
+   ]
   }
  ],
  "links": [
@@ -873,6 +599,14 @@
    "MAGI2_HOME_MODEL"
   ],
   [
+   2,
+   2,
+   1,
+   3,
+   0,
+   "CLIP"
+  ],
+  [
    3,
    2,
    0,
@@ -881,6 +615,30 @@
    "MODEL"
   ],
   [
+   4,
+   3,
+   0,
+   5,
+   1,
+   "CONDITIONING"
+  ],
+  [
+   5,
+   3,
+   0,
+   5,
+   2,
+   "CONDITIONING"
+  ],
+  [
+   6,
+   4,
+   0,
+   5,
+   3,
+   "LATENT"
+  ],
+  [
    7,
    5,
    0,
@@ -890,89 +648,49 @@
   ],
   [
    8,
-   6,
-   0,
+   2,
+   2,
    8,
    0,
-   "LATENT"
+   "VAE"
   ],
   [
    9,
-   7,
-   0,
    8,
-   1,
+   0,
+   9,
+   0,
    "VAE"
   ],
   [
    10,
    6,
-   1,
-   9,
+   0,
+   10,
    0,
    "LATENT"
   ],
   [
-   12,
-   8,
+   11,
+   7,
    0,
    10,
-   0,
-   "IMAGE"
-  ],
-  [
-   2,
-   2,
    1,
-   3,
+   "VAE"
+  ],
+  [
+   12,
+   6,
    1,
-   "CLIP"
-  ],
-  [
-   4,
-   3,
+   11,
    0,
-   5,
-   6,
-   "CONDITIONING"
-  ],
-  [
-   5,
-   3,
-   0,
-   5,
-   7,
-   "CONDITIONING"
-  ],
-  [
-   6,
-   4,
-   0,
-   5,
-   8,
    "LATENT"
   ],
   [
    13,
    9,
    0,
-   10,
-   2,
-   "AUDIO"
-  ],
-  [
-   15,
-   2,
-   2,
-   12,
-   0,
-   "VAE"
-  ],
-  [
-   16,
-   12,
-   0,
-   9,
+   11,
    1,
    "VAE"
   ],
@@ -980,49 +698,28 @@
    14,
    10,
    0,
+   12,
+   0,
+   "IMAGE"
+  ],
+  [
+   15,
    11,
+   0,
+   12,
+   1,
+   "AUDIO"
+  ],
+  [
+   16,
+   12,
+   0,
+   13,
    0,
    "VIDEO"
   ]
  ],
- "groups": [
-  {
-   "id": 1,
-   "title": "Model",
-   "bounding": [
-    20,
-    20,
-    880,
-    300
-   ],
-   "color": "#3f789e",
-   "flags": {}
-  },
-  {
-   "id": 2,
-   "title": "Prompt",
-   "bounding": [
-    1020,
-    180,
-    460,
-    350
-   ],
-   "color": "#8A8",
-   "flags": {}
-  },
-  {
-   "id": 3,
-   "title": "Clip",
-   "bounding": [
-    1500,
-    20,
-    2560,
-    760
-   ],
-   "color": "#b58b2a",
-   "flags": {}
-  }
- ],
+ "groups": [],
  "config": {},
  "extra": {},
  "version": 0.4
