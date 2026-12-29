@@ -93,7 +93,7 @@ class Session:
         if ssd_gb_s is None:
             say("Testing the SSD")
         disk = ssd_gb_s or S.disk_speed(index)
-        together = 1 if clips == 1 or card_gb is not None else share_out(clips, size, file, index, device, disk, ram_gb, held, pictures, quality, bits, slow, levels[0], trunk_layers, keep, options["keep_free_gb"], loras, min_bits)
+        together = 1 if clips == 1 or card_gb is not None else share_out(clips, size, file, index, device, disk, ram_gb, held, pictures, quality, bits, slow, levels[0], trunk_layers, keep, options["keep_free_gb"], loras=loras, min_bits=min_bits)
         tight = None
         try:
             card, away = S.choose_card(card_gb, size + 1000, file, index, device, lora.size_gb(loras), trunk_layers, keep, together, options["keep_free_gb"])

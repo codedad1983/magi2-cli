@@ -91,7 +91,7 @@ Next, write [your own prompt](docs/workflows/text-to-video.md). If a message sto
 | give the clip my own sound | [A video for your sound](docs/workflows/your-sound.md) |
 | show a person, object, place, movement or voice to follow | [References](docs/workflows/references.md) |
 | make several clips from several prompts or seeds | [Several clips in one run](docs/workflows/several-clips.md) |
-| try prompts in fewer steps | [6 steps with a LoRA](docs/workflows/lora-6-steps.md) |
+| try prompts in fewer steps | [6 steps with Alissonerdx's LoRA](docs/workflows/lora-6-steps.md) |
 | make clips of different size, length or steps in one run | [Clips with different settings](docs/workflows/different-clips.md) |
 | have a larger picture | [1280×720](docs/workflows/720p.md) |
 | use *KSampler* or other sampler nodes | [ComfyUI's own samplers](docs/workflows/comfyui-samplers.md) |

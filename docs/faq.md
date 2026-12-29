@@ -8,7 +8,11 @@
 
 ### Can I use 4 or 6 steps?
 
-6 steps, yes, with Alissonerdx's LoRA, as a fast preview: some clips fail. 4 steps failed in a crowd. For the best quality, use 16 steps without the LoRA. [6 steps with a LoRA](workflows/lora-6-steps.md)
+6 steps, yes, with Alissonerdx's LoRA, as a fast preview: some clips fail. An RTX 5090 with an SSD at 3.5 GB/s took 3 min 45 s instead of 6 min 56 s. Do not use 4 steps: they failed in our tests. [6 steps with Alissonerdx's LoRA](workflows/lora-6-steps.md)
+
+### Why do people appear twice or look wrong with Alissonerdx's LoRA?
+
+Often because of 4 steps, or because the whole LoRA is used: take 6 steps and set `skip_layers` to `0,1,38,39`. In our test scene at 1280×720, both clips with 4 steps failed, and with the whole LoRA a man's head disappeared for more than a second. If a clip still fails, try another seed, or 16 steps without the LoRA. [6 steps with Alissonerdx's LoRA](workflows/lora-6-steps.md)
 
 ### Can I make several clips at once?
 
@@ -22,7 +26,11 @@ Not yet: our nodes compute full attention, in 8-bit math. In our tests with chea
 
 ### Is it better than other video models?
 
-We have not compared it with any. [Our clips](../samples/README.md) come with prompt, card and time, and [Results](results.md#what-was-judged) lists what failed.
+We have not compared it with any. Look at [our clips](../samples/README.md), and at [what failed](results.md#what-was-judged).
+
+### Which card and settings made your clips?
+
+They stand under every clip: prompt, size, seed, card, RAM and time. [Clips](../samples/README.md)
 
 ### Is it 12.5 or 25 frames per second? Why do clips look choppy?
 
@@ -42,17 +50,25 @@ At our 1.58 bits on average, the error in the picture is the same as with 2 bits
 
 Yes, if it is an NVIDIA card of the RTX 30, 40 or 50 generation with 20 GB or more. Of the RTX 30 generation we tested only an A40, not an RTX 3090. [Your PC](your-pc.md)
 
-### Does the model have to fit in VRAM or RAM?
-
-No, the nodes read what each step needs from the SSD. 32 GB of RAM is enough, and 24 GB also worked. With more RAM, less is read. [How it works](reference/how-it-works.md#one-step)
-
 ### Does it run with 16 GB of VRAM or less?
 
 Not tested yet. The nodes try it, and warn if a clip may not fit: start with 3 seconds at 640×368 and [tell us what happens](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues). [Smaller cards](your-pc.md#a-card-with-less-than-20-gb)
 
-### How fast must my SSD be?
+### Does the model have to fit in VRAM or RAM?
 
-We tested 3.5 to 13 GB/s; the faster it is, the shorter the wait, because every step reads about 80 to 90 GB. The same RTX 5090 took 2 min 11 s with 11.4 GB/s and 6 min 56 s with 3.5 GB/s. The nodes only read the model file, they never write to it. [A slow SSD](your-pc.md#a-slow-ssd)
+No, the nodes read what each step needs from the SSD. 32 GB of RAM is enough, and 24 GB also worked. With more RAM, less is read. [How it works](reference/how-it-works.md#one-step)
+
+### What do I gain with 128 GB of RAM or more?
+
+Less is read from the SSD: by default, up to 140 GB of RAM hold experts. You can also set `quality` to *best*, for 2.25 bits on average instead of 1.58. Our times go up to 71 GB of RAM. [Settings](reference/settings.md#magi-2-home-load-model)
+
+### How fast must my SSD be? Does it suffer?
+
+We tested 3.5 to 13 GB/s; the faster it is, the shorter the wait, because every step reads about 80 to 90 GB. The same RTX 5090 took 2 min 11 s with 11.4 GB/s and 6 min 56 s with 3.5 GB/s. The nodes only read the model file, they never write to it; we have not measured how warm the SSD gets. [A slow SSD](your-pc.md#a-slow-ssd)
+
+### The card runs out of memory. What can I do?
+
+Make the clip smaller or shorter, or close other programs that use the card. 25 frames per second need more memory than 12.5. [Troubleshooting](troubleshooting.md#the-card)
 
 ### Does it run on Windows, AMD, Intel or a Mac?
 
@@ -66,7 +82,11 @@ Windows is not tested yet; [a check](your-pc.md#windows) shows in about 10 minut
 
 ### Is there a smaller version? Can I use Alissonerdx's files?
 
-Yes to both: the smallest file that runs with our nodes is Alissonerdx's QTIP file, 137 GB. Their 4-bit file, 275 GB, runs too. Ours is larger on the disk, but reads less per step. [Which weights?](weights.md)
+Yes to both: the smallest file that runs with our nodes is Alissonerdx's QTIP file, 137 GB. Their 4-bit file, 275 GB, runs too, also as a folder with parts. Ours is larger on the disk, but reads less per step. [Which weights?](weights.md)
+
+### Why is the model so big if only a part of it is active?
+
+A token uses only 8 of the 256 experts of a head, but other tokens use others. When we removed 64 of each 256, the clip showed another person and another movement. [How it works](reference/how-it-works.md#the-model)
 
 ## Prompts, pictures and sound
 
@@ -78,6 +98,10 @@ The nodes do not rewrite it, so write it in detail: what happens, one thing afte
 
 Yes. A clip that starts with your picture works; ending with one does not yet. A person or a movement to follow is experimental: with a picture, four of five test clips had a hard cut. [Start with your picture](workflows/first-picture.md), [References](workflows/references.md)
 
+### Can I give it a character sheet or a storyboard?
+
+You can try them as reference pictures, but we have tested neither. [References](workflows/references.md)
+
 ### Can I use my own voice or music?
 
 Yes. Your sound stays as it is, and the model makes a video for it. [A video for your sound](workflows/your-sound.md)
@@ -85,6 +109,10 @@ Yes. Your sound stays as it is, and the model makes a video for it. [A video for
 ### Does it work with *KSampler*, LoRAs and other MAGI-2 nodes?
 
 Yes, with ComfyUI's *KSampler* and *SamplerCustomAdvanced*, with LoRAs made for MAGI-2, and with the prompts and references of Alissonerdx's and mesmerlord's nodes. [KSampler](workflows/comfyui-samplers.md), [LoRAs](workflows/lora-6-steps.md#other-loras), [other nodes](workflows/other-packs.md)
+
+### Do LoRAs for the MAGI-2 preview work?
+
+No, they were made for another model. The nodes stop with a message, or leave out what does not fit. [Other LoRAs](workflows/lora-6-steps.md#other-loras)
 
 ## Licence
 

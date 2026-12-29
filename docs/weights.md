@@ -24,7 +24,7 @@ The QTIP file is smaller, so you start with less download. Ours reads less per s
 | `quality`, `bits`, `min_bits` | work | change nothing | change nothing |
 | Read per step, with 32 GB of RAM | about 80 to 90 GB | about 114 GB | about 250 GB |
 
-**The QTIP file** took 4 min 32 s for 5 seconds at 896×512 on an RTX 4090 with 61 GB of RAM and an SSD at 7.3 GB/s; our file took 3 min 45 s. With an SSD at 3.5 GB/s, we calculate 9 to 10 minutes. Several prompts in one run, [clips with different settings](workflows/different-clips.md) and LoRAs run with it, too. Our clip with the 6-step LoRA at 640×368 failed: a man appeared out of nowhere, and a face broke.
+**The QTIP file** took 4 min 32 s for 5 seconds at 896×512 on an RTX 4090 with 61 GB of RAM and an SSD at 7.3 GB/s; our file took 3 min 45 s. With an SSD at 3.5 GB/s, we calculate 9 to 10 minutes. Several prompts in one run, [clips with different settings](workflows/different-clips.md) and LoRAs run with it, too. Our clip with their 6-step LoRA at 640×368 failed: a man appeared out of nowhere, and a face broke.
 
 **Alissonerdx's 4-bit file runs too:** 5 seconds at 896×512 in 5 min 31 s on an RTX 5090 with 24 GB in use, 32 GB of RAM and an SSD at 11.5 GB/s; our file took 2 min 11 s. It reads three times as much per step as our file, so it needs a fast SSD: with 3.5 GB/s, we calculate about 20 minutes.
 

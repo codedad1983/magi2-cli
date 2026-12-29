@@ -278,6 +278,30 @@ clean()
 assert len(made) == 5
 print("5 clips, card full once: all there;", lines[-1])
 
+# several clips with a LoRA, and with min_bits: each value arrives where it belongs, and the clips are made
+import inspect
+real, size, asked = session.share_out, session.lora.size_gb, []
+session.lora.size_gb = lambda specs, experts=False: .3 * len(specs)
+load, session.lora.load = session.lora.load, lambda *a: {}
+
+
+def share_out(*a, **k):
+    asked.append(inspect.signature(real).bind(*a, **k).arguments)
+    return real(*a, **k)
+
+
+session.share_out = share_out
+one = {"path": "a.safetensors", "strength": 1., "skip": ()}
+for loras, least in (((), None), ([one], None), ([one, {**one, "path": "b.safetensors"}], None), ((), 2), ([one], 2)):
+    f = session.Session()
+    with torch.inference_mode():
+        made = f.run([torch.zeros(5, 5120)] * 4, root, "trunk", 896, 512, 5., [1, 2, 3, 4], ram_gb=None, ssd_gb_s=4.6, levels=steps.schedule(6), device=torch.device("cpu"), say=lines.append, loras=loras, min_bits=least)
+    clean()
+    got = asked.pop()
+    assert len(made) == 4 and not asked and got.get("card") is None and got.get("free_ram") is None and got["loras"] == loras and got["min_bits"] == least, got
+    print(f"4 clips, {len(loras)} LoRAs, min_bits {least}: groups of {[r['clips'] for r in f.reports]}")
+f, session.share_out, session.lora.size_gb, session.lora.load = None, real, size, load
+
 # the pool: 3 GB of freed blocks are given back before the next layer could take what should stay free, and not earlier
 card, S.LAYERS = [0, 0], 40
 real = torch.cuda.mem_get_info, torch.cuda.memory_reserved, torch.cuda.memory_allocated, torch.cuda.empty_cache

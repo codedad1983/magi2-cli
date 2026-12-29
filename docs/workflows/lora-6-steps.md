@@ -1,6 +1,6 @@
-# 6 steps with a LoRA
+# 6 steps with Alissonerdx's LoRA
 
-Alissonerdx's LoRA (work in progress) lets MAGI-2 finish in 6 steps instead of 16. It is a fast preview, not equal to 16 steps: shadows get darker, and some clips fail.
+This LoRA by Alissonerdx (work in progress) lets MAGI-2 finish in 6 steps instead of 16. It is a fast preview, not equal to 16 steps: shadows get darker, and some clips fail.
 
 **File:** `magi2_home_lora_6_steps.json`
 
@@ -19,11 +19,11 @@ Alissonerdx's LoRA (work in progress) lets MAGI-2 finish in 6 steps instead of 1
 | `steps` | *Sampler* | 6, with *euler* |
 | `min_bits` | *Load Model*, advanced | Leave it at `auto`: every expert then gets at least 2 bits. With 1 bit, coloured streaks lay over the people. If you type `bits` yourself, set it to 2: `auto` does not change your bits |
 
-Do not go down to 4 steps: they fail in a crowd.
+At 1280×720 use 6 steps, too, and leave out layers 0, 1, 38 and 39. In our test scene, both clips with 4 steps failed: a person appeared twice, a cake smeared. With the whole LoRA, a man's head disappeared for more than a second. 4 steps also failed in a crowd at 896×512.
 
 ## Time
 
-[Time estimate](time-estimate.md) calculates it for your PC.
+An RTX 5090 with 24 GB in use, 32 GB of RAM and an SSD at 3.5 GB/s took 3 min 45 s for 5 seconds at 896×512; 16 steps took 6 min 56 s. [Time estimate](time-estimate.md) calculates it for your PC.
 
 ## What we saw
 
@@ -37,4 +37,5 @@ A calm chess scene came out right. Of three clips of a crowded station, one came
 
 - **Too much black, or people change.** Lower `strength_model`.
 - **A person appears twice in a crowd.** Try another seed, or 16 steps without the LoRA.
+- **Several clips in one run stop before the first step,** for example with "not enough values to unpack". This is a fault in version 2.1.0. Update to 2.1.1: run `git pull` in `custom_nodes/ComfyUI-MAGI2-Mamad` and restart ComfyUI.
 - **"… is not a LoRA for MAGI-2"** The file was made for another model.

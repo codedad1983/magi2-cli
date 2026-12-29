@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.1
+
+**Fixed**
+
+- Several clips in one run with a LoRA stopped with an error before the first step, from several prompts and from several seeds
+- With `min_bits` set by hand, several clips in one run were planned with a wrong amount of RAM
+
 ## 2.1.0
 
 **New**
