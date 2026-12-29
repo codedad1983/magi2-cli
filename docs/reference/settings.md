@@ -150,7 +150,7 @@ Size, length and number of clips. The latent holds video and sound and fits our 
 | `batch_size` | 1 | 1 to 4096 | Several clips: one prompt with `seed`, `seed` + 1 and so on, or one prompt per clip. Only with euler and cfg 1. Each further clip takes 2.84 GB of card memory. What doesn't fit runs in the next round. All clips get the same picture and sound |
 | `first_frame` | — | wire | The clip starts with this picture. The contrast can come out harder than from text alone, and in a crowd, a similar person can appear twice |
 | `frame_fit` | crop | crop, pad, stretch | A picture of another shape: crop, pad or stretch |
-| `guide_audio` | — | wire | This is the clip's sound, and the model makes a video for it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use *Reference* |
+| `guide_audio` | — | wire | This is the clip's sound, and the model makes a video with it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use *Reference* |
 | `vae` | — | wire | The Wan 2.2 VAE, needed for the picture |
 
 Clips that are computed together are as good as alone, but not the same: they share the choice of the experts that get more bits. Clips that don't fit on the card together are computed one after the other and are the same as alone.

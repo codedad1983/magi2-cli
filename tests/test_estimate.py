@@ -48,6 +48,26 @@ for clip, pc in (({"width": 1280, "height": 720, "seconds": 30}, {}), ({"clips":
         assert ("width" in b["largest"]["clip"]) == ("height" in b["largest"]["clip"])
         assert ask({**clip, **b["largest"]["clip"]}, **pc)["fits"], b
 
+# several prompts with a LoRA or min_bits: as many clips at once as the run's own call of share_out() gives, with a LoRA file of the same size
+import inspect
+from engine import clips as together, lora as files
+plain, size, asked = E.share_out, files.size_gb, []
+files.size_gb = lambda specs, experts=False: 0. if experts else E.LORA_GB * len(specs)
+E.share_out = lambda *a, **k: asked.append((inspect.signature(plain).bind(*a, **k).arguments, plain(*a, **k))) or asked[-1][1]
+changed = 0
+for loras, least, disk, steps, bits in ((0, "auto", 3.6, 16, "auto"), (1, "auto", 7, 6, "auto"), (2, "auto", 3.6, 6, "rise"), (0, 2, 7, 6, "auto"), (1, 4, 7, 16, "auto"), (1, 2, 3.6, 6, "2.0"), (1, "auto", 7, 6, "1.65")):
+    for clips, ram in ((2, 28), (4, 28), (4, 60)):
+        asked.clear()
+        ask({"clips": clips, "loras": loras, "min_bits": least, "steps": steps, "bits": bits, "width": 896, "height": 512}, ssd_gb_s=disk, ram_free_gb=ram)
+        had, n = asked[0]
+        had = {k: v for k, v in had.items() if k not in ("loras", "min_bits", "lora_gb")}
+        run = plain(**had, loras=[{"path": "a", "strength": 1., "skip": ()}] * loras, min_bits=None if least == "auto" else least)
+        assert n == run, (loras, least, disk, steps, bits, clips, ram, n, run)
+        changed += n != plain(**had)
+assert changed, "none of these cases depends on the LoRA or min_bits"
+E.share_out, files.size_gb = plain, size
+assert E.lora_gb(1) == E.lora_gb([{"rank": 32, "matrices": 160}]) == E.LORA_GB and E.lora_gb(0) == E.lora_gb([]) == 0
+
 # the plan is the sampler's own
 c = E.read_clip({})
 share, away = S.choose_card(None, c.tokens + 1000, E.TRUNK, E.INDEX, None, card=(23.7, 25.77))

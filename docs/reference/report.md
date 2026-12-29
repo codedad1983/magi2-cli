@@ -51,6 +51,7 @@ Each says *chosen automatically* or *set by you*, and names its setting.
 | One line per clip goes to `user/magi2_home/runs.jsonl`: size, settings, times. No prompt, no file names. The file stays on your PC | `keep_timings` |
 | The prompt is placed inside the fixed Chinese text of Sand.ai's code | nothing |
 | The length is rounded up to the next one that the model can make | nothing |
+| Reference pictures are shown to the text encoder at about 1 megapixel at most | nothing |
 | A first picture of another shape is cropped | `frame_fit` in *Empty Latent* |
 | Louder reference sounds are turned down to -31 dB | `loudest` in *Encode References* |
 | The last two frames are removed | `drop_last_frames` in *Decode* |

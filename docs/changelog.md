@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.1.2
+
+**Fixed**
+
+- Large reference pictures no longer fill the card: each one is shown to the text encoder at about 1 megapixel at most. Clips with larger pictures come out slightly different from 2.1.1
+- When a node of ComfyUI, such as *KSampler*, stops with an error of this pack, the message appears on the page again
+
+**Better**
+
+- *Time Estimate* counts every picture of a batch, the size of the LoRAs, `min_bits` and `longest_side`, reads the text encoder once for several prompts, and says which size it assumes when no latent is connected
+- Clear messages for a missing LoRA file, and for *Load Video*, *Load Image* or *Load Audio* without a file
+- The preview takes less processor time
+
+**Changed**
+
+- The workflow for 6 steps leaves out layers 0 and 1 of Alissonerdx's LoRA, no longer 38 and 39: `skip_layers` is `0,1`
+
 ## 2.1.1
 
 **Fixed**

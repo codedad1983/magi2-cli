@@ -13,7 +13,7 @@
 
 ### More control
 
-- **[Your own sound](docs/workflows/your-sound.md).** Give a voice or music, and the model makes a video for it.
+- **[Your own sound](docs/workflows/your-sound.md).** Give a voice or music: it is kept, and the model makes a video with it.
 - **[Your own first picture](docs/workflows/first-picture.md).** The clip starts with it. Experimental: [a person, object, place, movement or voice to follow](docs/workflows/references.md).
 - **[A moving preview](docs/workflows/text-to-video.md#the-preview)** in the sampler after every step.
 - **[The time before you start](docs/workflows/time-estimate.md),** for your PC, prompt and size.

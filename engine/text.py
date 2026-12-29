@@ -21,7 +21,8 @@ RULES = ("以下是本次请求的参考素材。ref_N 是全局槽位编号；f
          "请结合参考素材理解后面的 User Prompt。\n\n")
 LABEL, MODEL, LAYERS, WIDTH, MOST = "User Prompt:", "qwen35_27b", 62, 5120, 16384
 EYES, SEEN = "model.visual.", "<|vision_start|><|{}_pad|><|vision_end|>"
-IMAGE, VIDEO = (65536, 16777216), (4096, 25165824)          # pixels at least and at most, from Qwen3.5-27B's settings
+IMAGE, VIDEO = (65536, 1100000), (4096, 25165824)           # pixels at least and at most, from Qwen3.5-27B's settings; but 16777216 for a picture there: 8 photos would fill the card
+MASKED = 16384                                              # tokens; the mask grows with their square: 1 GB here
 ROOT, TABLE = "model.language_model.", "model.language_model.embed_tokens.weight"
 
 
@@ -39,6 +40,13 @@ def _size(frames, w, h, least, most):
         f = math.sqrt(least / (frames * w * h))
         return tuple(math.ceil(v * f / 32) * 32 for v in (w, h))
     return W, H
+
+
+def causal(q, k, v, heads, mask=None, enable_gqa=False, **more):
+    """ComfyUI's attention with a mask that hides what comes later, but without the memory for that mask."""
+    q, k, v = (x if isinstance(x, torch.Tensor) else x.take() for x in (q, k, v))
+    out = F.scaled_dot_product_attention(q, k, v, is_causal=True, enable_gqa=enable_gqa)
+    return out.transpose(1, 2).reshape(len(q), -1, heads * q.shape[-1])
 
 
 def _patches(frames, limits):
@@ -170,7 +178,7 @@ def encode(path, prompt, device, check=lambda: None, progress=lambda done, total
     for i in range(LAYERS):
         check()
         layer = fill(qwen.Qwen35TransformerBlock(Shape.config, i, device=device, dtype=dtype, ops=kinds), names[i], f"layer {i}")
-        states = [layer(x, attention_mask=mask(x.shape[1]), freqs_cis=rope, optimized_attention=attention)[0] for x, rope in zip(states, ropes)]
+        states = [layer(x, attention_mask=mask(x.shape[1]) if x.shape[1] <= MASKED else None, freqs_cis=rope, optimized_attention=attention if x.shape[1] <= MASKED else causal)[0] for x, rope in zip(states, ropes)]
         del layer
         progress(i + 1, LAYERS)
     result = [x[0, start:].float().cpu() for x, (_, start, _) in zip(states, asked)]

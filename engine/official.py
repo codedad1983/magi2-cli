@@ -593,6 +593,8 @@ class MAGI2HomeLoadLoRAModel:
         inputs = MAGI2HomeLoadLoRA.INPUT_TYPES()
         return {**inputs, "required": {**inputs["required"], "model": ("MODEL",)}}
 
+    VALIDATE_INPUTS = MAGI2HomeLoadLoRA.VALIDATE_INPUTS
+
     def load(self, model, lora_name, strength_model, skip_layers=""):
         if not hasattr(model.model, "home"):
             _refuse("This MODEL is not MAGI-2 Home: connect 'MAGI-2 Home for KSampler'. For other models, use ComfyUI's own 'Load LoRA'.")

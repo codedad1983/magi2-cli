@@ -133,6 +133,7 @@ export class Panel {
     this.which = el("div", { className: "which" }, "For", this.name = el("button", { className: "name", title: "Show this node", onclick: () => on.point(this.name.value) }),
       this.picker = el("select", { "aria-label": "Sampler", onchange: () => on.pick(this.picker.value) }), this.show = el("button", { textContent: "Show", onclick: () => on.point(this.picker.value) }));
     this.none = el("p", { className: "soft", textContent: "No MAGI-2 sampler in this workflow. This is the time of the clip below." });
+    this.assumed = el("p", { className: "soft" });
     this.note = el("p", { className: "why soft" });
     this.whatif = el("div", { className: "whatif" }, this.iftext = el("p"), this.use = el("button", { textContent: "Set in the workflow", onclick: () => on.apply() }), el("button", { textContent: "Undo", onclick: () => on.back() }));
     this.time = el("span", { className: "time" }); this.unit = el("span", { className: "unit" });
@@ -145,7 +146,7 @@ export class Panel {
     this.button = el("button", { textContent: "Measure this PC", title: "Reads from the SSD and computes on the card, for about 10 seconds. The first time takes longer.", onclick: () => on.measure() });
     [this.pc, this.pcline] = fold("pc", "This PC", ...rows("pc", PC), el("div", { className: "head" }, this.when = el("span", { className: "soft" }), this.button));
     [this.more, this.moreline] = fold("more", "Numbers", this.numbers = el("dl"));
-    this.root = el("div", { className: "m2e new" }, el("style", { textContent: STYLE }), this.which, this.none, this.hint, this.whatif, el("div", { className: "top" }, this.time, this.unit), this.range, this.all, this.bar, this.parts, this.why, this.fit, this.note, this.last,
+    this.root = el("div", { className: "m2e new" }, el("style", { textContent: STYLE }), this.which, this.none, this.assumed, this.hint, this.whatif, el("div", { className: "top" }, this.time, this.unit), this.range, this.all, this.bar, this.parts, this.why, this.fit, this.note, this.last,
       this.each, this.sweep, this.faster, this.sectionClip = el("section", {}, this.clip), this.sectionPC = el("section", {}, this.pc), this.sectionMore = el("section", {}, this.more));
     this.which.hidden = this.whatif.hidden = this.hint.hidden = this.fit.hidden = this.faster.hidden = this.last.hidden = this.sweep.hidden = this.each.hidden = true;
   }
@@ -196,6 +197,11 @@ export class Panel {
     const samplers = a.samplers ?? [], choice = samplers.length > 1;
     this.which.hidden = !samplers.length;
     this.none.hidden = !!samplers.length || !!r.wrong;
+    this.assumed.hidden = !a.latent || !samplers.length || !!r.wrong;
+    if (!this.assumed.hidden) {
+      const { width, height, seconds } = a.clip;
+      this.assumed.textContent = `${a.latent === "none" ? "No latent is connected" : "The size of the latent is known only during the run"}: this is the time for ${round(seconds.value)} s at ${width.value} × ${height.value}.`;
+    }
     this.name.hidden = choice;
     this.picker.hidden = this.show.hidden = !choice;
     if (choice) { this.picker.replaceChildren(...samplers.map(s => el("option", { value: s.id, textContent: `${s.name} (#${s.id})` }))); this.picker.value = a.sampler; }

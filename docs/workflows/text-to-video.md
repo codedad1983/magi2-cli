@@ -22,7 +22,7 @@ Write what happens, one thing after the other. Then write what the camera does a
 
 | Setting | Node | What to do |
 |---|---|---|
-| `seconds` | *Empty Latent* | Start with 5, the length of our tests. Then try longer ones |
+| `seconds` | *Empty Latent* | Start with 5, the length of nearly all our tests. Then try longer ones |
 | `width`, `height` | *Empty Latent* | 896 and 512 are tested most. 640 and 368 are faster, but small faces break. For people far from the camera, use 896×512. For an upright clip, swap them. For more detail, see [1280×720](720p.md) |
 | `seed` | *Sampler* | Another number gives another clip. Try a few before you change the prompt |
 

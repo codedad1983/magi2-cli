@@ -8,11 +8,11 @@
 
 ### Can I use 4 or 6 steps?
 
-6 steps, yes, with Alissonerdx's LoRA, as a fast preview: of four clips made in one run, three came out right, and the crowded station failed. An RTX 5090 with an SSD at 3.5 GB/s took 3 min 45 s instead of 6 min 56 s, and 1 min 10 s per clip with four prompts in one run. 4 steps failed in our tests. [6 steps with Alissonerdx's LoRA](workflows/lora-6-steps.md)
+6 steps, yes, with Alissonerdx's LoRA, as a fast preview: six of our seven clips looked right, and a fast dance failed. An RTX 5090 with an SSD at 3.5 GB/s took 3 min 45 s instead of 6 min 56 s, and 1 min 10 s per clip with four prompts in one run. With an SSD at 11.4 GB/s, it was 1 min 16 s instead of 2 min 11 s. 4 steps failed in our tests. [6 steps with Alissonerdx's LoRA](workflows/lora-6-steps.md)
 
 ### Why do people appear twice or look wrong with Alissonerdx's LoRA?
 
-Often because of 4 steps, or because the whole LoRA is used: take 6 steps and set `skip_layers` to `0,1,38,39`. In our test scene at 1280×720, both clips with 4 steps failed, and with the whole LoRA a man's head disappeared for more than a second. If a clip still fails, try another seed, or 16 steps without the LoRA. [6 steps with Alissonerdx's LoRA](workflows/lora-6-steps.md)
+Often because of 4 steps, or because the LoRA's layers 0 and 1 are used: take 6 steps and set `skip_layers` to `0,1`. In our street market at 1280×720, both clips with 4 steps failed, and so did all four 6-step clips with layers 0 and 1; without them, both looked right. If a clip still fails, try another seed, or 16 steps without the LoRA. [6 steps with Alissonerdx's LoRA](workflows/lora-6-steps.md)
 
 ### Can I make several clips at once?
 
@@ -38,7 +38,9 @@ Both, you choose: `fps` in *Empty Latent* is 12.5 by default, which can look cho
 
 ### How long can a clip be? Can it do 720p?
 
-We tested 5 seconds, at up to 1280×720: that took 5 min 15 s on an RTX 5090 with 24 GB in use and 7 min 43 s on an RTX 4090. In a crowd at this size, a small face can smear for a few frames. You can set a longer or larger clip: *Time Estimate* shows the time, and the sampler warns if it may not fit on your card. [1280×720](workflows/720p.md), [length and size](workflows/text-to-video.md#settings-that-matter)
+We tested 5 seconds, at up to 1280×720: that took 5 min 15 s on an RTX 5090 with 24 GB in use and 7 min 43 s on an RTX 4090. In a crowd at this size, a small face can smear for a few frames. One clip of 10 seconds at 896×512 took 7 min 11 s on an RTX 5090 with 24 GB in use, 32 GB of RAM and an SSD at 3.7 GB/s. It runs through without a break, but a suitcase disappears behind a passer-by. With a faster SSD, the length counts more.
+
+You can set a longer or larger clip: *Time Estimate* shows the time, and the sampler warns if it may not fit on your card. [1280×720](workflows/720p.md), [length and size](workflows/text-to-video.md#settings-that-matter)
 
 ### How much quality do I lose below 2 bits?
 
@@ -104,7 +106,7 @@ You can try them as reference pictures, but we have tested neither. [References]
 
 ### Can I use my own voice or music?
 
-Yes. Your sound stays as it is, and the model makes a video for it. [A video for your sound](workflows/your-sound.md)
+Yes. Your sound is kept, and the model makes a video with it. [A video for your sound](workflows/your-sound.md)
 
 ### Does it work with *KSampler*, LoRAs and other MAGI-2 nodes?
 

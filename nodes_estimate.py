@@ -145,6 +145,16 @@ def _count(graph, at):
     return int(_number(given.get("prompts")) or 0) or None if at and graph[at]["class_type"] == SEVERAL else None
 
 
+def _encoders(graph, at):
+    """The nodes that read the text encoder's file for this prompt. 'Several Prompts' reads it once for all its boxes."""
+    if at is None:
+        return set()
+    if graph[at]["class_type"] == JOIN:
+        given = graph[at]["inputs"]
+        return {e for n in _boxes(given, "text") if _link(given[n]) for e in _encoders(graph, _source(graph, graph[at], n))}
+    return {at}
+
+
 def _texts(graph, at):
     """The words of all prompts that this node gives. None in the place of one that only a run can tell."""
     kind = graph[at]["class_type"] if at else None
@@ -170,9 +180,33 @@ def _text(graph, at):
     return None
 
 
+def _pictures(graph, node, name="image"):
+    """(how many pictures come through this input, whether that is certain). Nodes with one wire are taken to keep the number."""
+    at = _source(graph, node, name)
+    if at is None:
+        return int(_link(node["inputs"].get(name))), False
+    node = graph[at]
+    kind, wires = node["class_type"], [n for n, v in node["inputs"].items() if _link(v)]
+    if kind == "LoadImage":
+        return 1, True
+    if kind in ("ImageBatch", "BatchImagesNode", "BatchImagesMasksLatentsNode"):
+        found = [_pictures(graph, node, n) for n in wires]
+        return sum(n for n, _ in found), all(sure for _, sure in found)
+    if kind == "ImageFromBatch":
+        length = _number(_value(graph, at, "length")[0])
+        return int(length or 1), length is not None
+    if "image" not in wires and len(wires) != 1:
+        return 1, False
+    n, sure = _pictures(graph, node, "image" if "image" in wires else wires[0])
+    if kind == "RepeatImageBatch":
+        amount = _number(_value(graph, at, "amount")[0])
+        return n * int(amount or 1), sure and amount is not None
+    return n, sure
+
+
 def _references(graph, at):
-    """(tokens of the reference pictures, whether there is also a video or a sound, whose tokens only the run knows)."""
-    ways, seen, tokens, others = [at], set(), 0., False
+    """(tokens of the reference pictures, their number, whether it is certain, whether there is also a video or a sound, whose tokens only the run knows)."""
+    ways, seen, tokens, others, count, sure = [at], set(), 0., False, 0, True
     while ways:
         here = ways.pop()
         if here is None or here in seen:
@@ -180,10 +214,14 @@ def _references(graph, at):
         seen.add(here)
         given = graph[here]["inputs"]
         scale = next((s for s in (_number(graph[n]["inputs"].get("image_scale")) for n in seen) if s), 1.)
-        tokens += 4096 * scale ** 2 * _link(given.get("image"))
+        longest = next((s for s in (_number(graph[n]["inputs"].get("longest_side")) for n in seen) if s), 0)
+        if _link(given.get("image")):
+            n, known = _pictures(graph, graph[here])
+            count, sure = count + n, sure and known
+            tokens += 4096 * min(scale, longest / 1024 if longest else scale) ** 2 * n        # as if square
         others |= _link(given.get("video")) or _link(given.get("audio"))
         ways += [_source(graph, graph[here], n) for n in ("references", "ref_latents")]
-    return round(tokens), others
+    return round(tokens), count, sure, others
 
 
 def _behind(graph, node, me):
@@ -243,9 +281,10 @@ def find(graph, asked=None, me=None):
 
 def _one(graph, at, wires, me):
     """The settings of one sampler: {"clip": {key: {value, from, node, input}}, "request": more for the formula, "pc": {ram_gb, ssd_gb_s}, "files",
-    "also": [what else counts], "quality_at", "bits_at", "text": changes with the prompt, "prompts": [its words or None]}. at: its id, or None if there are only wires."""
+    "also": [what else counts], "quality_at", "bits_at", "text": changes with the prompt, "prompts": [its words or None],
+    "latent": "" if the size is read from one, "none" without one, "unread" if it is known only during the run}. at: its id, or None if there are only wires."""
     clip, more, also = {k: {"value": v, "from": ""} for k, v in DEFAULT.items()}, {"quality": "balanced"}, []
-    result = {"clip": clip, "request": more, "pc": {}, "files": None, "text": None, "prompts": [None], "also": also, "quality_at": (None, None), "bits_at": (None, None)}
+    result = {"clip": clip, "request": more, "pc": {}, "files": None, "text": None, "prompts": [None], "latent": "", "also": also, "quality_at": (None, None), "bits_at": (None, None)}
     node = graph[at] if at else {"class_type": None, "inputs": {}}
     latent = wires["latent_image"] or next(filter(None, (_source(graph, node, n) for n in LATENT)), None)
     above = [wires["model"], _source(graph, node, "model"), _source(graph, node, "guider")]
@@ -271,6 +310,10 @@ def _one(graph, at, wires, me):
         clip["seconds"] = {"value": round(max(1., frames - 2) / clip["fps"]["value"], 2), "from": f"{frames:.0f} frames"} if frames else {"value": DEFAULT["seconds"], "from": "assumed"}
         if frames:
             more["latent_frames"] = int((frames - 1) // 4) + 1
+    result["latent"] = "" if source else "unread" if latent else "none"
+    if result["latent"]:
+        for key in ("width", "height", "seconds", "fps"):
+            clip[key]["from"] = "assumed"
     counted = next(filter(None, (_count(graph, _source(graph, graph[source], n)) for n in CLIPS)), None) if source else None
     if counted:
         clip["clips"] = {"value": counted, "from": "one per prompt"}
@@ -345,10 +388,13 @@ def _one(graph, at, wires, me):
     if loras:
         more["loras"] = loras
         also.append("1 LoRA" if len(loras) == 1 else f"{len(loras)} LoRAs")
-    pictures, others = _references(graph, _source(graph, node, "ref_latents"))
+    pictures, count, sure, others = _references(graph, _source(graph, node, "ref_latents"))
     if pictures or others:
         more["reference_tokens"] = pictures
-        also.append("reference pictures" if not others else "references, but not the tokens of a video or sound")
+        if count:
+            also.append(("1 reference picture" if count == 1 else f"{count} reference pictures") + ("" if sure else " (a batch can hold more)"))
+        if others:
+            also.append("a reference video or sound, but not its tokens")
     more["read_ahead"] = "auto" if node["class_type"] in OURS and not (_behind(graph, node, me) and wires["positive"]) else "off"       # it reads ahead only if the prompt can wait
     if loader:
         given = graph[loader]["inputs"]
@@ -364,7 +410,7 @@ def _one(graph, at, wires, me):
         result["files"] = given.get("experts"), given.get("trunk", "auto")
     text = wires["positive"] or next(filter(None, (_source(graph, node, n) for n in ("text", "positive", "guider"))), None)
     result["text"], result["prompts"] = _mark(graph, text) if text else None, _texts(graph, text)
-    more["texts"] = max(1, len(result["prompts"]))
+    more["texts"] = max(1, len(_encoders(graph, text)))
     more["decode"] = any("decode" in n["class_type"].lower() for n in graph.values())
     return result
 
@@ -551,6 +597,8 @@ def answer(graph, tried=None, sampler=None, encoded=None, me=None, real=None):
     for key in ("width", "height", "fps", "clips"):
         if key in real:
             clip[key]["value"] = real[key]
+    if "width" in real:
+        clip.update({k: {**v, "from": "from the latent"} for k, v in clip.items() if k in ("width", "height", "seconds", "fps") and v["from"] == "assumed"})
     if "latent_frames" in real and lengths(clip["seconds"]["value"] + E.STILL / clip["fps"]["value"], clip["fps"]["value"])[0] != real["latent_frames"]:
         found["request"]["latent_frames"] = real["latent_frames"]    # otherwise keep the length as the user wrote it
         clip["seconds"] = {**clip["seconds"], "value": round(((real["latent_frames"] - 1) * 4 - 1) / clip["fps"]["value"], 2), "from": "from the latent"}
@@ -559,7 +607,9 @@ def answer(graph, tried=None, sampler=None, encoded=None, me=None, real=None):
         fixed = _fixed_bits(_paths(one["files"]))
         if fixed:
             one["clip"]["bits"] = {**one["clip"]["bits"], "value": fixed, "from": "set by the file", "fixed": True}
-    out = {k: found[k] for k in ("samplers", "sampler", "clip", "also", "text")}
+    out = {k: found[k] for k in ("samplers", "sampler", "clip", "also", "text", "latent")}
+    if several or "width" in real:
+        out["latent"] = ""
     out.update(key=stamp, checked=bool(real), tried=None, tries=[], set=[], missing=[], generations=[{"id": one["id"], "name": _name(one, i + 1), **{k: v["value"] for k, v in one["clip"].items()}} for i, one in enumerate(several)], cards=[c["name"] for c in E.cards()], busy="running" if busy else None)
 
     def ask(typed):

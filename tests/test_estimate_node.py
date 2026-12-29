@@ -103,6 +103,40 @@ def test_lora_attention_references():
     assert "loras" not in f["request"] and "attention" not in f["request"]
 
 
+def test_batches_of_pictures():
+    load = lambda: {"class_type": "LoadImage", "inputs": {"image": "a.png"}}
+    g = graph(_10={"class_type": "MAGI2HomeEncodeReferences", "inputs": {"references": ["7", 0], "image_scale": 1.}}, _7={"class_type": "MAGI2HomeReference", "inputs": {"image": ["20", 0]}},
+              _20={"class_type": "BatchImagesNode", "inputs": {f"images.image{i}": [str(30 + i), 0] for i in range(8)}}, **{f"_{30 + i}": load() for i in range(8)})
+    g["4"]["inputs"]["ref_latents"] = ["10", 0]
+    f = N.find(g)
+    assert f["request"]["reference_tokens"] == 8 * 4096 and "8 reference pictures" in f["also"]
+    g["10"]["inputs"]["longest_side"] = 512
+    assert N.find(g)["request"]["reference_tokens"] == 8 * 1024
+    g["10"]["inputs"]["longest_side"] = 0
+    g["7"]["inputs"].update(image=["21", 0], references=["22", 0])
+    g["21"] = {"class_type": "ImageScaleToTotalPixels", "inputs": {"image": ["23", 0]}}
+    g["23"] = {"class_type": "RepeatImageBatch", "inputs": {"image": ["30", 0], "amount": 3}}
+    g["22"] = {"class_type": "MAGI2HomeReference", "inputs": {"image": ["31", 0]}}
+    f = N.find(g)
+    assert f["request"]["reference_tokens"] == 4 * 4096 and "4 reference pictures" in f["also"]
+    g["31"] = {"class_type": "LoadImagesFromFolder", "inputs": {"folder": "x"}}
+    assert "4 reference pictures (a batch can hold more)" in N.find(g)["also"]
+
+
+def test_says_when_the_size_is_assumed():
+    g = graph()
+    assert N.find(g)["latent"] == "" and N.answer(g)["latent"] == ""
+    g["9"] = {"class_type": "LoadLatent", "inputs": {"latent": "a.latent"}}
+    g["4"]["inputs"]["latent_image"] = ["9", 0]
+    a = N.answer(g)
+    assert a["latent"] == "unread" and a["clip"]["height"]["from"] == "assumed"
+    a = N.answer(g, real={"key": a["key"], "width": 640, "height": 368, "fps": 12.5, "clips": 1, "latent_frames": 17})
+    assert a["latent"] == "" and a["clip"]["width"] == {"value": 640, "from": "from the latent"} and a["clip"]["seconds"]["from"] == "from the latent", a["clip"]
+    del g["4"]["inputs"]["latent_image"]
+    a = N.answer(g)
+    assert a["latent"] == "none" and a["sampler"] and [a["clip"][k]["value"] for k in ("width", "height", "seconds")] == [896, 512, 5] and a["clip"]["width"]["from"] == "assumed"
+
+
 def test_numbers_from_other_nodes():
     g = graph(_5={"class_type": "PrimitiveInt", "inputs": {"value": 640}}, _6={"class_type": "Maths", "inputs": {"a": 1, "b": 2}})
     g["3"]["inputs"].update(width=["5", 0], height=["6", 0])
@@ -114,10 +148,10 @@ def test_several_prompts():
     g = graph(_5={"class_type": "MAGI2HomeTextEncodeSeveral", "inputs": {"prompts": "3", "prompts.prompt_1": "a", "prompts.prompt_2": "b", "prompts.prompt_10": "c"}}, _6={"class_type": "MAGI2HomeJoinTexts", "inputs": {"texts.text_1": ["2", 0], "texts.text_2": ["5", 0]}})
     g["3"]["inputs"]["batch_size"], g["4"]["inputs"]["positive"] = ["5", 1], ["5", 0]
     f = N.find(g)
-    assert f["clip"]["clips"]["value"] == 3 and f["prompts"] == ["a", "b", "c"] and f["request"]["texts"] == 3
+    assert f["clip"]["clips"]["value"] == 3 and f["prompts"] == ["a", "b", "c"] and f["request"]["texts"] == 1            # one reading of the text encoder for all
     g["3"]["inputs"]["batch_size"], g["4"]["inputs"]["positive"] = ["6", 1], ["6", 0]
     f = N.find(g)
-    assert f["clip"]["clips"]["value"] == 4 and f["prompts"][0] == "A fox jumps over a stream."
+    assert f["request"]["texts"] == 2 and f["clip"]["clips"]["value"] == 4 and f["prompts"][0] == "A fox jumps over a stream."
     a = N.answer(g, {"clip": {"clips": 2}})
     assert a["missing"] == ["clips"] and not a["set"] and a["now"]["sweep"]
 

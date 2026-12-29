@@ -3,7 +3,7 @@ import json
 import os
 import time
 
-VERSION = "2.1.1"                                # as in pyproject.toml
+VERSION = "2.1.2"                                # as in pyproject.toml
 parts = dict(text_seconds=None, file=None)       # what the text encoder took since the last clip; where the last clip's timings went, None if keep_timings is off
 
 
@@ -42,6 +42,7 @@ def text(r):
               f"SSD: {r['disk']:.1f} GB/s ({'measured' if r['auto_disk'] else 'set by you'}; setting: ssd_gb_s), {r['threads']} reads at once (no setting)"
               + ("" if r["direct"] else ". They go through the file cache, because this file system offers no direct reads"),
               *(["Reader: Python threads, because the ready-made library does not load here and gcc could not build it. It can be slower"] if r["reader"] == "python" else []),
+              *([f"Reference pictures: {r['ref_pictures']}, shown to the text encoder at about 1 megapixel at most (no setting)"] if r.get("ref_pictures") else []),
               f"Reading ahead while the text is encoded: {'yes' if r['read_ahead'][0] else 'no'} ({r['read_ahead'][1]}; setting: read_ahead)"]
     if any(abs(row[0] - bits) > .05 for row, bits in zip(r["rows"][1:2], r["budget"][1:2])):
         lines.append("Step 2 is planned before the last layers of step 1 are done, so its bits differ a little from the plan. This depends on the clip, not on the PC.")

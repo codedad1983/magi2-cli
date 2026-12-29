@@ -137,9 +137,13 @@ def encode_prompts(text_encoder, prompts, node_id=None, references=None):
     import folder_paths
     from comfy.utils import ProgressBar
     from .engine import report, references as R
-    from .engine.text import encode
+    from .engine.text import IMAGE, _size, encode
     start, groups = time.time(), () if references is None else R.bundle(references).groups
     R.check(groups)
+    smaller = [f"ref_{i} at {w} x {h} instead of {g.image.shape[1]} x {g.image.shape[0]}" for i, g in enumerate(groups, 1) if g.kind == "image" for w, h in [_size(1, g.image.shape[1], g.image.shape[0], *IMAGE)]
+               if w * h < .9 * g.image.shape[0] * g.image.shape[1]]                 # not for the few pixels of rounding
+    if smaller:
+        _say(node_id)(f"Reference pictures: {sum(g.kind == 'image' for g in groups)}. The text encoder sees {', '.join(smaller)}.")
     path, mm = folder_paths.get_full_path_or_raise("text_encoders", text_encoder), _empty_card()
     bar = ProgressBar(1, node_id=node_id)
     try:
@@ -261,6 +265,9 @@ class MAGI2HomeLoadModel:
                      min_bits=None if min_bits == "auto" else int(min_bits)),)
 
 
+NO_LORA = "The LoRA {} was not found. Put it in models/loras or models/magi2/loras and refresh the page, or choose another one."
+
+
 def _loras():
     """Name -> path of the files in models/loras, then of those in models/magi2/loras."""
     import folder_paths
@@ -276,7 +283,7 @@ def _with_lora(loras, lora_name, strength_model, skip_layers=""):
     from .engine.lora import check, layer_numbers
     path = _loras().get(lora_name)
     if path is None:
-        raise FileNotFoundError(f"{lora_name} was not found in models/loras or models/magi2/loras. Refresh the page.")
+        raise FileNotFoundError(NO_LORA.format(lora_name))
     check(path)
     return [*loras, dict(path=path, strength=strength_model, skip=layer_numbers(skip_layers))]
 
@@ -298,6 +305,10 @@ class MAGI2HomeLoadLoRA:
         }, "optional": {
             "skip_layers": ("STRING", {"default": "", "tooltip": "Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as 0,1,38,39 or 0-1,38-39. Empty: it changes all it was made for."}),
         }}
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, lora_name):
+        return lora_name is None or lora_name in _loras() or NO_LORA.format(lora_name)        # None: a wire
 
     def load(self, model, lora_name, strength_model, skip_layers=""):
         return (dict(model, loras=_with_lora(model.get("loras", ()), lora_name, strength_model, skip_layers)),)

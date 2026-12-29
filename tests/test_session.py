@@ -267,7 +267,7 @@ for more in ({}, dict(refs=refs, sound=torch.full((3, 64), 2.))):
         made = f.run([torch.zeros(5, 5120)] * 3, root, "trunk", 896, 512, 5., [1, 2, 3], ram_gb=None, ssd_gb_s=4.6, levels=steps.schedule(3), device=torch.device("cpu"), say=lines.append, **more)
     clean()
     added = 90 + 64 * 64 if more else 0
-    assert all(r["ref_tokens"] == added and r["tokens"] == session.token_count(896, 512, 5., S.TEXT) + added for r in f.reports)
+    assert all(r["ref_tokens"] == added and r["ref_pictures"] == (len(refs.images) if more else 0) and r["tokens"] == session.token_count(896, 512, 5., S.TEXT) + added for r in f.reports)
     assert not more or all(torch.equal(sound[:3], more["sound"]) for _, sound in made) and all(r is not None for r in seen[-3:])
 f = None
 print("3 clips share references and a given sound; every clip counts the references")

@@ -117,6 +117,11 @@ def lora(path, strength=1., skip=()):
     return {"rank": max((shape[-2] for shape in trunk), default=0), "matrices": len(trunk), "experts": len(parts) > len(trunk)}
 
 
+def lora_gb(loras):
+    """GB of the card for them, from rank and matrices. loras: as for lora_seconds()."""
+    return LORA_GB * (loras if isinstance(loras, (int, float)) else sum(x["rank"] / 32 * x["matrices"] / 160 for x in loras or () if x))
+
+
 def lora_seconds(loras, tokens):
     """The card's extra seconds per step on an RTX 5090. Measured with one LoRA of rank 32 on 160 matrices. That nearly all of it does not depend on the rank or
     on a second LoRA is calculated. loras: a number of such LoRAs, or a list as lora() gives. LoRAs of the experts: not counted."""
@@ -514,9 +519,10 @@ def plan(c, pc, together=None, bits=None, pictures=None, others=None):
     pictures = pictures or c.frames * c.width * c.height * 12 / 1e9 * (c.clips + 1) / 2
     bits, spare = [c.one["bits"]] * (len(bits) if bits and bits != "rise" else c.calls) if c.one else bits or c.fixed, S.KEEP if c.keep_free_gb is None else c.keep_free_gb
     together = together or 1 if together or c.clips == 1 or c.card_gb is not None or c.sampler != "euler" or c.cfg != 1 else \
-        share_out(c.clips, c.tokens, TRUNK, index, None, pc.disk, pc.ram_gb, 0., pictures, c.quality, bits, slow, c.levels, c.trunk_layers, spare=spare, card=card, free_ram=pc.ram)
+        share_out(c.clips, c.tokens, TRUNK, index, None, pc.disk, pc.ram_gb, 0., pictures, c.quality, bits, slow, c.levels, c.trunk_layers, spare=spare, card=card, free_ram=pc.ram,
+                  min_bits=1 if c.one or bits and bits != "rise" and not c.raised else c.least, lora_gb=lora_gb(c.loras))
     try:
-        share, away = S.choose_card(c.card_gb, c.tokens + 1000, TRUNK, index, None, (LORA_GB if c.loras else 0.) + 93e3 * (others or 0) / 1e9, c.trunk_layers, clips=together if others is None else 1, spare=spare, card=card)
+        share, away = S.choose_card(c.card_gb, c.tokens + 1000, TRUNK, index, None, lora_gb(c.loras) + 93e3 * (others or 0) / 1e9, c.trunk_layers, clips=together if others is None else 1, spare=spare, card=card)
     except S.CardFull as e:
         raise DoesNotFit(str(e).split(" Close other")[0].rstrip(".")) from None
     away_gb = sum(SIZES[i] for i in away) / 1e9
@@ -933,7 +939,7 @@ def estimate(request, files=None, where=None, held=0.):
                 "link": f"The link between RAM and card sets the pace: {link:.0f} seconds per step."}[pace]
     names = {"check": "Checking the card, only the first time", "load": "Loading", "text": "Reading the prompt", "steps": "1 step" if len(steps) == 1 else f"{len(steps) if several else c.steps} steps", "decode": "Decoding", "save": "Writing the MP4"}
     exact = not c.one and _known(pc.card) in MEASURED and seen["card_speed"]["from"] != "typed" or seen["card_speed"]["from"] == "learned"
-    note = "" if exact else "This model file has the same number of bits for every expert. Its time is only calculated, not measured." if c.one else "This PC is measured, but it has not made a clip yet. The first clip makes this time more precise." if seen["card_speed"]["from"] == "measured" else "The speed of this card is only calculated, not measured, so this is a rough guess." + ("" if typed.get("card") else " Measure this PC for a better one.")
+    note = "" if exact else "This model file has the same number of bits for every expert. Its time is only calculated, not measured." if c.one else "This PC is measured, but it has not made a clip yet. Its first clips can make this time more precise." if seen["card_speed"]["from"] == "measured" else "The speed of this card is only calculated, not measured, so this is a rough guess." + ("" if typed.get("card") else " Measure this PC for a better one.")
     if len(several) > 1:
         exact, note = False, ("Three or more different generations at once are only calculated, not measured yet." if p.together > 2 else "Different generations at once were measured in only one run so far.") + (" The speed of this card is only calculated too." if "only calculated" in note else "")
     if several:

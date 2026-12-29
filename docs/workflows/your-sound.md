@@ -1,6 +1,6 @@
 # A video for your sound
 
-Your sound stays as it is, and the model makes a video for it.
+Your sound is kept, and the model makes a video with it.
 
 **File:** `magi2_home_guide_audio.json`
 

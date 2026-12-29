@@ -59,7 +59,7 @@ def guide(audio, seconds, say):
 
 INPUTS = {                                                           # of 'MAGI-2 Home Empty Latent', all optional
     "first_frame": ("IMAGE,MAGI2_FRAME,MAGI2_FIRST_FRAME", {"tooltip": "Experimental. The clip starts with this picture."}),
-    "guide_audio": ("AUDIO", {"tooltip": "Experimental: the model was not made for it. This is the clip's sound, and the picture follows it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use 'MAGI-2 Home Reference'."}),
+    "guide_audio": ("AUDIO", {"tooltip": "Experimental: the model was not made for it. This is the clip's sound, and the model makes a video with it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use 'MAGI-2 Home Reference'."}),
     "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE. Needed when first_frame is a picture."}),
     "frame_fit": (["crop", "pad", "stretch"], {"default": "crop", "tooltip": "What happens to a first picture of another shape than the clip."}),
 }
@@ -113,7 +113,7 @@ class MAGI2HomeReference:
     def INPUT_TYPES(cls):
         return {"required": {}, "optional": {
             "references": ("MAGI2_REFERENCES,MAGI2_REF_SPEC", {"tooltip": "The references before this one."}),
-            "image": ("IMAGE", {"tooltip": "Experimental: face, hair and clothes come through, but both our test clips had a hard cut, and one began with the picture itself. Every picture of a batch is a reference of its own."}),
+            "image": ("IMAGE", {"tooltip": "Experimental: face, hair and clothes come through, but four of our five test clips had a hard cut, and some began with the picture itself. Every picture of a batch is a reference of its own."}),
             "video": ("VIDEO,IMAGE", {"tooltip": "Experimental: the clip follows the movements, but can lose them after a sudden change of direction. 2 to 30 s. From 'Load Video', or frames with the fps below."}),
             "audio": ("AUDIO", {"tooltip": "2 to 30 s. Beside a video, it replaces the video's own sound."}),
             "fps": ("FLOAT", {"default": 12.5, "min": 1.0, "max": 120.0, "step": 0.01, "tooltip": "Only for a video that comes as frames."}),

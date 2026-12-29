@@ -34,6 +34,10 @@ The download stopped early. Run the same command again.
 
 The file is damaged, or it is a web page saved under this name. Delete it and download it again.
 
+### Choose … in '…' first.
+
+A *Load Video*, *Load Image* or *Load Audio* node has no file. Choose yours in the node that the message names.
+
 ### … was written again by another program: its experts no longer start at a multiple of 4096 bytes. Download the original file.
 
 A tool converted or saved the file. The nodes read experts at fixed places, so only the original works.
@@ -181,6 +185,10 @@ Use fewer or shorter ones if the clip comes out wrong.
 It was made for 50 pictures, 10 videos and 10 sounds.
 
 ## LoRA
+
+### The LoRA … was not found. Put it in models/loras or models/magi2/loras and refresh the page, or choose another one.
+
+For the 6-step workflow, download [Alissonerdx's LoRA](workflows/lora-6-steps.md).
 
 ### … is not a LoRA for MAGI-2: its layers have names like ….
 

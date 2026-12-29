@@ -2,13 +2,14 @@
 from . import lora, precision, settings as S
 
 
-def share_out(clips, tokens, file, index, device, disk, ram_gb, held_gb, pictures, quality, bits, slow, levels, layers=None, keep=None, spare=S.KEEP, card=None, free_ram=None, loras=(), min_bits=None):
+def share_out(clips, tokens, file, index, device, disk, ram_gb, held_gb, pictures, quality, bits, slow, levels, layers=None, keep=None, spare=S.KEEP, card=None, free_ram=None, loras=(), min_bits=None, lora_gb=None):
     """How many clips to compute at once: the number that ends soonest by calculation, and the smaller one if it is about as quick.
-    More clips share the reading, but push more of the trunk out of the card, which takes RAM from the experts. card, free_ram: GB of a PC to plan for."""
+    More clips share the reading, but push more of the trunk out of the card, which takes RAM from the experts. card, free_ram: GB of a PC to plan for, and lora_gb of its LoRAs on the card, without their files."""
     best, sizes, free_ram = (1, float("inf")), S.layer_sizes(file), S.free_ram_gb() if free_ram is None else free_ram
+    lora_gb = lora.size_gb(loras) if lora_gb is None else lora_gb
     for n in range(1, clips + 1):
         try:
-            share, away = S.choose_card(None, tokens + 1000, file, index, device, lora.size_gb(loras), layers, keep, n, spare, card)
+            share, away = S.choose_card(None, tokens + 1000, file, index, device, lora_gb, layers, keep, n, spare, card)
         except S.CardFull:
             break
         away_gb, ram = sum(sizes[i] for i in away) / 1e9 + lora.size_gb(loras, True), S.auto_ram(index, free_ram, held_gb, pictures) if ram_gb is None else ram_gb

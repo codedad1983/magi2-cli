@@ -4,7 +4,7 @@ What we measured and saw, with the failures. 29 December 2026.
 
 ## Clips
 
-5 seconds at 12.5 frames per second, with sound, seed 42, the full Wan 2.2 decoder. The time runs from Run to the finished MP4, for the first clip after a start of ComfyUI. We checked still frames of every clip. They came out right, with one small fault: in the clip from the 4-bit file, a briefcase changes hands.
+5 seconds at 12.5 frames per second, with sound, seed 42, the full Wan 2.2 decoder. The time runs from Run to the finished MP4, for the first clip after a start of ComfyUI. We checked still frames of every clip. Those with 16 steps came out right, with one small fault: in the clip from the 4-bit file, a briefcase changes hands. Of the clips with 6 steps, some failed: see [What was judged](#what-was-judged).
 
 | Card | Card memory | RAM | SSD | Size | Length | Steps | Workflow | Time | Per step |
 |---|---|---|---|---|---|---|---|---|---|
@@ -23,6 +23,8 @@ What we measured and saw, with the failures. 29 December 2026.
 | RTX 5090 | 24 GB ¹ | 32 GB | 3.5 GB/s | 896×512 | 5 s | 16 | Several clips: 4 prompts | 8 min 42 s | — |
 | RTX 5090 | 24 GB ¹ | 32 GB | 3.5 GB/s | 896×512 | 5 s | 6 | 6 steps with Alissonerdx's LoRA | 3 min 45 s | 29.4 s |
 | RTX 5090 | 24 GB ¹ | 32 GB | 3.5 GB/s | 896×512 | 5 s | 6 | 6 steps with Alissonerdx's LoRA: 4 prompts | 4 min 39 s | — |
+| RTX 5090 | 24 GB ¹ | 32 GB | 11.4 GB/s | 896×512 | 5 s | 6 | 6 steps with Alissonerdx's LoRA | 1 min 16 s | 9.4 s |
+| RTX 5090 | 24 GB ¹ | 32 GB | 11.4 GB/s | 896×512 | 5 s | 6 | 6 steps with Alissonerdx's LoRA: 4 prompts | 3 min 15 s | — |
 | RTX PRO 4000 | 24 GB | 24 GB | 7.4 GB/s | 640×368 | 5 s | 16 | Several clips: 4 prompts | 10 min 49 s | 36.9 s |
 | A40 | 48 GB | 50 GB | 13.1 GB/s | 896×512 | 5 s | 16 | Several clips: 2 clips | 14 min 16 s | 24.7 s |
 | RTX PRO 6000 | 24 GB ² | 32 GB | 8.9 GB/s | 896×512 | 5 s | 16 | Text to video: QTIP file | 3 min 30 s | 11.6 s |
@@ -46,10 +48,13 @@ Does every action happen once and have a cause, does everybody stay the same per
 | Letters on boards and shirts | can be misspelled or garbled |
 | "Nobody touches the chess pieces" | a hand lies on a piece |
 | First picture | works. In a crowd, a similar person can appear twice; in haze, the contrast gets harder |
-| Your own sound | kept, and the model makes a video for it: a ball falls through the net with its loud hit |
+| Your own sound | kept, and the model makes a video with it: a ball falls through the net with its loud hit |
 | Reference picture | Face, hair and jacket are right in all five clips. Four have a hard cut; two of them begin with the picture itself |
 | Reference video | in two of three clips the robot follows the dancer's turns for 3.4 seconds. None follows her sudden change of direction |
-| Alissonerdx's LoRA, strength 1, `skip_layers` 0,1,38,39 | 6 steps: moose, chess and fox are right; of four clips of a crowd, one is right, one too dark, one misses an action, one has a second man in the same suit; a fast dance fails. 4 steps fail in a crowd. One scene at 1280×720, two seeds: with 6 steps nobody appears twice, but a man in the background is see-through in one clip; 4 steps fail with both |
+| Alissonerdx's LoRA, 6 steps, strength 1, `skip_layers` 0,1 | six of seven clips looked right: moose, chess, two of the station, two of a street market at 1280×720. A fast dance failed: turns skip. Judged from still frames, not the sound |
+| The same with `skip_layers` 0,1,38,39 | moose and chess are right. Of two clips of a fox, one is right, one has five legs in some frames. Of five clips of the station, two are right, one is too dark, one misses an action, one has a second man in the same suit. At a crossing, a boy walks towards the camera instead of running across. A fast dance fails. Of two clips of the street market, one is right; in the other, a man in the background is see-through |
+| The same with the LoRA's layers 0 and 1 | all four clips of the street market fail |
+| Alissonerdx's LoRA, 4 steps | fails in the station and in both clips of the street market |
 | 640×368, with our file and with Alissonerdx's | small faces break in a few frames. For people far from the camera, use 896×512. |
 
 The same seed on the same card gives the same clip to the last bit, also after a stop. Clips with [different settings in one run](workflows/different-clips.md) were identical to the clips made alone.

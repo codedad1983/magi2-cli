@@ -1,7 +1,5 @@
 # Follow a person, object, place or voice
 
-Choose your own video in *Load Video* first; without one, ComfyUI stops with "Is a directory".
-
 A picture shows who or what appears in the clip. A video shows a movement. A sound gives a voice to imitate. Experimental.
 
 **File:** `magi2_home_references.json`
@@ -12,14 +10,14 @@ The workflow is set up for a video. The two purple nodes, for a picture, are swi
 
 **A video**
 
-1. In *Load Video*, choose a video of someone who moves, 2 to 30 seconds long.
+1. In *Load Video*, choose your own video of someone who moves, 2 to 30 seconds long.
 2. In the prompt, call it `ref_1`. The workflow holds an example: a robot that dances exactly the movements of the dancer in `ref_1`.
 3. Press Run.
 
 **A video and a picture**
 
 1. Select both purple nodes and press Ctrl+B to switch them on.
-2. Choose the picture in *Load Image*, call it `ref_2` in the prompt and press Run.
+2. Choose the picture in *Load Image*, of any size, call it `ref_2` in the prompt and press Run.
 
 **Only a picture**
 

@@ -1,7 +1,7 @@
 """The moving picture in a sampling node while it denoises. After every step the clean latents become a short film, and a thread plays it in the node until the next step is done.
 It goes through ComfyUI's own preview channel, so it needs no other pack and no setting. ComfyUI's setting 'Live preview method' decides: none shows nothing, latent2rgb always takes the
 latents, everything else takes the tiny decoder if models/vae_approx holds one. A fault here never stops a clip."""
-import logging, os, threading, time
+import io, logging, os, threading, time
 import numpy as np
 import torch
 from PIL import Image
@@ -25,10 +25,22 @@ class Small(torch.nn.Module):
         return torch.nn.functional.interpolate(x.float(), self.size, mode="area").mul(255).round().byte()
 
 
+class Once(Image.Image):
+    """A picture that is encoded only the first time. The film goes round until the next step is done, and ComfyUI saves every picture that it sends."""
+    data = None
+
+    def save(self, file, format=None, **how):
+        if self.data is None:
+            here = io.BytesIO()
+            super().save(here, format=format, **how)
+            self.data = here.getvalue()
+        file.write(self.data)
+
+
 class Player:
     """with Player(node_id) as player: player.show(clean latents, fps) after every step. own: the node is ours; if not, ComfyUI's own preview runs beside it. many: clips in the picture."""
     def __init__(self, node_id, own=True, many=1):
-        self.films, self.many, self.mode, self.file, self.model, self.previewer, self.map = {}, many, None, None, None, None, None
+        self.films, self.many, self.mode, self.file, self.model, self.previewer, self.map, self.drawn = {}, many, None, None, None, None, None, ([], {})
         self.over, self.thread, self.steps, self.seconds = threading.Event(), None, 0, 0.
         try:
             self._choose(node_id, own)
@@ -67,7 +79,7 @@ class Player:
         self.over.set()
         if self.thread is not None:
             self.thread.join()
-        self.films, self.model = {}, None
+        self.films, self.model, self.drawn = {}, None, ([], {})
         if self.steps:
             log.info("Preview: %s, %.2f s per step", "tiny decoder" if self.file else "from the latents", self.seconds / self.steps)
 
@@ -199,7 +211,19 @@ class Player:
 
     def _picture(self, now):
         films = sorted(dict(self.films).items())
-        shown = [(place + i, Image.fromarray(frames[int(now * rate) % len(frames)])) for place, some in films for i, (frames, rate) in enumerate(some)]
+        at = [(place + i, frames, int(now * rate) % len(frames)) for place, some in films for i, (frames, rate) in enumerate(some)]
+        if [id(frames) for _, frames, _ in at] != [id(frames) for frames in self.drawn[0]]:       # a step is done: new films
+            self.drawn = [frames for _, frames, _ in at], {}
+        key, known = tuple(n for *_, n in at), self.drawn[1]
+        if key not in known:
+            picture = self._draw([(place, Image.fromarray(frames[n])) for place, frames, n in at])
+            picture.__class__ = Once
+            if len(known) >= FRAMES:                                 # films of different lengths meet in ever new pairs
+                known.clear()
+            known[key] = picture
+        return known[key]
+
+    def _draw(self, shown):
         n = max(self.many, len(shown))
         if n == 1:
             return shown[0][1]
