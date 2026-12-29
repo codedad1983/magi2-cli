@@ -192,6 +192,9 @@ class Session:
             line = f"{clips} clips, {'all' if together == clips else together} at once{'' if together == clips else ', the others after them'}"
             log.info(line + ". Clips at once share one reading of the experts in every step.")
             say(line)
+            if together == 1 and card_gb is not None:
+                notes.append("The clips are computed one after the other, because card_gb is set by hand. With card_gb -1, as many run at once as fit.")
+                log.info("%s", notes[-1])
         if len(away) > len(from_ssd):
             log.info("The card is too small for the whole trunk: %d of its %d layers, %.1f GB, wait in RAM and come to the card in every step.", len(away) - len(from_ssd), LAYERS, away_gb)
         if from_ssd:

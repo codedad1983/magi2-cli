@@ -27,9 +27,10 @@ def lengths(seconds, fps=FPS):
 
 
 # What the attention node takes for everything that is left automatic, for each method. The only place for these numbers: saved workflows with automatic values follow it.
+# lora: (steps, first): with a LoRA, a clip of at most so many steps starts at this step instead. (0, 0): never
 # start: sixteenths of a clip's steps that keep full attention, 6 is step 7 of 16. Started at step 1, a clip becomes another one, even with a small error
 BEST = {
-    "mamad": dict(start=6, full_layers=(0, 1, 38, 39)),
+    "mamad": dict(start=6, full_layers=(0, 1, 38, 39), lora=(0, 0)),
     "spark": dict(start=6, full_layers=(0, 1, 38, 39), keep=.3),
     "sol": dict(start=6, full_layers=(0, 1, 38, 39), tau=.9, tau_noise=0., extra_tokens=256),
     "spark adaptive": dict(start=6, full_layers=(0, 1, 38, 39), tau=.9, tau_noise=0.),          # tau: about as many exact pairs as spark with keep .3 (27%, one clip)
@@ -47,9 +48,17 @@ def attention_settings(method, tau=0., tau_noise=-1., keep=0., extra_tokens="aut
     return {name: best[name] if value is None else value for name, value in given.items()}, tuple(name for name, value in given.items() if value is not None)
 
 
-def first_step(method, steps):
-    """The first step with cheaper attention if the node is set to 0: the same point of the clip for every number of steps."""
-    return 1 + int(BEST.get(method, BEST["spark"])["start"] * steps / 16 + .5)
+def first_step(method, steps, lora=False):
+    """The first step with cheaper attention if the node is set to 0: the same point of the clip for every number of steps, or an earlier one with a LoRA and few steps."""
+    best = BEST.get(method, BEST["spark"])
+    most, at = best.get("lora", (0, 0))
+    return min(at, steps) if lora and steps <= most else 1 + int(best["start"] * steps / 16 + .5)
+
+
+def lora_start():
+    """The rule of BEST in words, for the report and the node."""
+    most, at = BEST["mamad"]["lora"]
+    return f" With a LoRA and up to {most} steps, Mamad-Attn starts at step {at}." if most else ""
 
 
 def with_last(frames, first):

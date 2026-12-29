@@ -106,6 +106,16 @@ assert chosen("spark", keep=.2) == "Attention: spark from step 7 to 16, 20% of t
 assert chosen("sol", tau=1.2, tau_noise=.5, extra_tokens=64) == "Attention: sol from step 7 to 16, tau 0.5 at pure noise to 1.2, 64 extra tokens, all pairs in layers 0, 1, 38, 39 (tau, tau_noise and extra_tokens set in the node, the rest automatic)."
 assert chosen("mamad", keep=.2, full_layers="") == f"Attention: {S.MAMAD} from step 7 to 16, all pairs in no layer (full_layers set in the node, the rest automatic). keep does nothing with mamad."
 assert chosen("spark", keep=.2, first_step=1, last_step=9, full_layers="5").endswith("from step 1 to 9, 20% of the blocks, all pairs in layers 5 (keep, first_step, last_step and full_layers set in the node).")
+# tau_noise follows the clip's own noise schedule, and a clip with a LoRA and few steps can start earlier
+from engine.layout import first_step
+q = clip("shift", S.Choice("spark adaptive", tau=1.2, tau_noise=.4, shift=3.)).sparse; q.level = .75
+assert q.shift == 3. and abs(q.tau() - (1.2 - .8 * .5 ** 4)) < 1e-9 and S.Choice("sol").shift == 7. == clip("shift", S.Choice("sol")).sparse.shift
+assert all(first_step(m, n, True) == first_step(m, n) for m in BEST for n in range(1, 40)) and [first_step("mamad", n, True) for n in (6, 8, 16)] == [3, 4, 7]
+with_lora = lambda steps, **k: S._start(S.replace(S.choose("mamad", **k), lora=True), steps)
+assert with_lora(8)[0] == 4 and with_lora(8)[1].endswith("(automatic).") and [with_lora(8, first_step=n)[0] for n in (1, 2, 7)] == [1, 2, 7]
+kept_row, BEST["mamad"] = BEST["mamad"], {**BEST["mamad"], "lora": (9, 2)}          # the switch in that row
+assert [first_step("mamad", n, True) for n in (1, 6, 9, 10)] == [1, 2, 2, 5] and with_lora(8)[1].endswith("(automatic). With a LoRA and up to 9 steps, Mamad-Attn starts at step 2.") and with_lora(8, first_step=3)[0] == 3
+BEST["mamad"] = kept_row
 import importlib
 pack = sys.modules["pack"] = types.ModuleType("pack"); pack.__path__ = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")]
 box = importlib.import_module("pack.attention_node").MAGI2HomeAttention.INPUT_TYPES()["required"]

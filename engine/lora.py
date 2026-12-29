@@ -12,14 +12,13 @@ import re
 import struct
 
 import torch
-import torch.nn.functional as F
 
+from . import kernels as k
 from .experts import plain
 from .files import SafeFile
 from .layout import LAYERS
 from .settings import changed, not_tested, note
 
-ROWS = 2048                                                          # tokens at a time: the sums are made in 32 bits
 PARTS = {"attention.linear_qkv": 10240, "attention.linear_proj": 6144, "mlp.gate_up_proj": 32768, "mlp.down_proj": 6144, "mlp.shared_gate_up_proj": 4096, "mlp.shared_down_proj": 6144,
          "mlp.modality_gate_up_proj": 4096, "mlp.modality_down_proj": 6144, "mlp.split_linear": 8192, "mlp.merge_linear": 6144}          # the matrices and what each gives
 EXPERT_PARTS = {"mlp.moe_mlp.W_gate_up": (4096, 512), "mlp.moe_mlp.W_down": (512, 2048)}
@@ -58,34 +57,40 @@ def _read(path):
     return found, [key for key in file.at if key not in used]
 
 
+def _filled(a, dim):
+    """With zeros up to a rank that is a multiple of 32, as the kernels take it."""
+    more = list(a.shape)
+    more[dim] = -more[dim] % 32
+    return torch.cat((a, a.new_zeros(more)), dim).contiguous() if more[dim] else a.contiguous()
+
+
 class Lora:
     """What one matrix gets added. parts: one (A [rank, in], B [out, rank]) for all tokens, or one each for video, sound and text."""
     def __init__(self, parts):
-        self.parts = parts
+        self.parts = [(_filled(a, 0), _filled(b, 1)) for a, b in parts]
 
-    def pieces(self, sizes):
-        """(A, B, first token, last token), at most ROWS tokens each."""
+    def part(self, kind=0):
+        return self.parts[kind if len(self.parts) > 1 else 0]
+
+    def slices(self, sizes):
         start = 0
         for kind, n in enumerate(sizes):
-            a, b = self.parts[kind if len(self.parts) > 1 else 0]
-            for p in range(start, start + n, ROWS):
-                yield a, b, p, min(p + ROWS, start + n)
+            if n:
+                yield kind, slice(start, start + n)
             start += n
 
     def down(self, x, sizes, norm=None):
         """A(x) [T, rank], in 32 bits. norm: the weights of the RMS norm that x still needs."""
-        out, video, sound = [], sizes[0], sizes[0] + sizes[1]
-        for a, _, i, j in self.pieces(sizes):
-            y = x[i:j].float()
-            if norm is not None:
-                y = y * torch.rsqrt(y.square().mean(-1, keepdim=True) + 1e-6) * norm[int(i >= video) + int(i >= sound) if len(norm) > 1 else 0]
-            out.append(F.linear(y, a.float()))
-        return torch.cat(out)
+        if len(self.parts) == 1 and (norm is None or len(norm) == 1):
+            return k.lora_in(x, self.parts[0][0], None if norm is None else norm[0])
+        return torch.cat([k.lora_in(x[sl], self.part(kind)[0], None if norm is None else norm[kind if len(norm) > 1 else 0]) for kind, sl in self.slices(sizes)])
 
     def up(self, h, out, sizes):
         """Adds B(h) to `out`, in place."""
-        for _, b, i, j in self.pieces(sizes):
-            out[i:j] = out[i:j].float().addmm_(h[i:j], b.float().T)
+        if len(self.parts) == 1:
+            return k.lora_out(h, self.parts[0][1], out)
+        for kind, sl in self.slices(sizes):
+            k.lora_out(h[sl], self.part(kind)[1], out[sl])
         return out
 
 

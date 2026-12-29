@@ -61,7 +61,7 @@ BITS_WORK = .33                                                               # 
 MAMAD = {50: (4.88, 11.62, 10.81), 40: (4.88, 11.62, 10.81), 30: (4.04, 8.94, 16.95), 0: (-97.7, 0., 0.)}       # 0: plain PyTorch, from one clip of 15,640 tokens (15.0 s per step instead of 6.4). With the square of the tokens it gives 150 s per step at 1280 x 720, where a stopped run allows 75 to 190
 MAMAD_SEEN = 15000, 62000                                                     # picture tokens of that table
 LORA_GB = .18                                                                 # of the card, told by R
-LORA = 1.                                                                     # card seconds per step at 30,814 tokens, linear. 00_R_3_R_lora_cost: +0.99 s, and +2.04 s at 61,565 tokens
+LORA = .22                                                                    # card seconds per step at 30,814 tokens, linear. K's kernels of 2.3.3: +0.35 s at 61,650 tokens, +2.37 s at 343,755; before them +1.17 s at 61,650
 ATTENTION, SORTING = 2.32, .56                                                # of settings.gpu_seconds, attention at 30,814 tokens: what grows with the square, and what cheaper attention adds. A's times of one layer, by 40
 VAE, VAE_MPX, SOUND, SAVE_MPX = 2.4, .07, 1., .02                             # decoding: whole 6.3 s for 28.9 million pixels, pro4500 7.5 to 7.8 s. How it grows with the size: calculated
 KEPT = {"low": (0, 0, .135, .073, .06, .05, .044, .04, .036, .033, .03, .03, .03, .03, .03, .03),              # part of what is kept that a step cannot use: strict, 10% kept
@@ -467,7 +467,7 @@ def read_clip(wish):
     levels = noise_levels(c.steps, c.video_shift, c.denoise, c.start_at_step, c.end_at_step, c.leftover_noise, c.sigmas)
     c.steps = len(levels) - 1
     if c.attention and not c.attention["first"]:
-        c.attention["first"] = first_step(c.attention["method"], c.steps)
+        c.attention["first"] = first_step(c.attention["method"], c.steps, bool(c.loras))
     single = calls(c.steps, c.sampler)
     per, last = max(1, round(single / c.steps)), c.steps - 1
     c.calls, c.at = single * passes, [min(last, i // passes // per) for i in range(single * passes)]              # at: the step of every pass

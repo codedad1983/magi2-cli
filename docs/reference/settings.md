@@ -51,7 +51,7 @@ Below 10 steps, every expert gets at least 2 bits (`min_bits` in *Load Model*), 
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `lora_name` | — | installed files | A file from `models/loras` or `models/magi2/loras`. It costs 1.0 s per step (rank 32, 160 matrices, 5 s at 896×512, RTX 5090) |
+| `lora_name` | — | installed files | A file from `models/loras` or `models/magi2/loras`. It costs 0.2 s per step at 896×512 and 0.4 s at 1280×720 (rank 32, 5 s, RTX 5090) |
 | `strength_model` | 1 | -100 to 100 | How strongly it works. 0 switches it off |
 | `skip_layers` | empty | text | Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as `0,1,38,39` or `0-1,38-39` |
 | `model` | — | wire | From *Load Model* or another *Load LoRA* |
@@ -85,7 +85,7 @@ The prompt is placed inside the fixed Chinese text of Sand.ai's code. `text` als
 
 One box per clip. The clips are computed together and share the reading from the SSD.
 
-Connect `batch_size` to *Empty Latent*, so that every prompt gets its clip.
+Every prompt gets its clip, also if `batch_size` in *Empty Latent* is 1.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
@@ -100,7 +100,7 @@ For one prompt with several seeds, use *Text Encode* and set `batch_size` in *Em
 
 Joins the prompts of several *Text Encode* nodes, so that one sampler computes their clips together.
 
-Connect `batch_size` to *Empty Latent*, so that every prompt gets its clip.
+Every prompt gets its clip, also if `batch_size` in *Empty Latent* is 1.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
@@ -152,7 +152,7 @@ Size, length and number of clips. The latent holds video and sound and fits our 
 | `width`, `height` | 896, 512 | 64 to 16384, steps of 16 | The size. We tested 640×368, 896×512 and 1280×720. *Time Estimate* shows what a size costs |
 | `seconds` | 5 | 0.1 to 3600, steps of 0.1 | The length, rounded up to the next one possible |
 | `fps` | 12.5 | 12.5, 25 | 12.5 or 25 frames per second. 25: twice the frames, so a longer time |
-| `batch_size` | 1 | 1 to 4096 | Several clips: one prompt with `seed`, `seed` + 1 and so on, or one prompt per clip. Only with euler and cfg 1. Each further clip takes 2.84 GB of card memory. What doesn't fit runs in the next round. All clips get the same picture and sound |
+| `batch_size` | 1 | 1 to 4096 | Several clips: one prompt with `seed`, `seed` + 1 and so on, or one prompt per clip. With euler and cfg 1 they share the reading from the SSD; with other samplers or cfg above 1 they are computed one after the other. Each further clip takes 2.84 GB of card memory. What doesn't fit runs in the next round. All clips get the same picture and sound |
 | `first_frame` | — | wire | The clip starts with this picture. The contrast can come out harder than from text alone, and in a crowd, a similar person can appear twice |
 | `last_frame` | — | wire | The clip ends just before this picture, so another clip can start from it. Experimental: the model was not made for it. It works better together with `first_frame` |
 | `frame_fit` | crop | crop, pad, stretch | A picture of another shape: crop, pad or stretch |
@@ -227,13 +227,13 @@ The sound has its own noise level and is as far as the picture in every step.
 
 One clip for *MAGI-2 Home Run Together*. It has the inputs of [MAGI-2 Home Sampler](#magi-2-home-sampler) and computes nothing by itself.
 
-Give every generation its own *Text Encode* and *Empty Latent*. `batch_size` must be 1.
+Give every generation its own *Text Encode* and *Empty Latent*. With several prompts or a `batch_size` above 1, it counts as several generations.
 
 ## MAGI-2 Home Generation (Advanced)
 
 One clip for *MAGI-2 Home Run Together*. It has the inputs of [MAGI-2 Home Sampler (Advanced)](#magi-2-home-sampler-advanced) and computes nothing by itself.
 
-Give every generation its own *Text Encode* and *Empty Latent*. `batch_size` must be 1.
+Give every generation its own *Text Encode* and *Empty Latent*. With several prompts or a `batch_size` above 1, it counts as several generations.
 
 ## MAGI-2 Home Generation (Custom)
 
@@ -243,7 +243,7 @@ One clip for *MAGI-2 Home Run Together*, with the inputs of ComfyUI's *SamplerCu
 |---|---|---|---|
 | `noise`, `sampler`, `sigmas` | — | wire | From ComfyUI's own nodes |
 | `guider` | — | wire | Made with `MODEL` of *MAGI-2 Home for KSampler*. Several generations may share one |
-| `latent_image` | — | wire | From *Empty Latent*, with `batch_size` 1 |
+| `latent_image` | — | wire | From *Empty Latent*. With a `batch_size` above 1, it counts as several generations |
 
 ## MAGI-2 Home Run Together
 
@@ -253,7 +253,7 @@ Connect one *Generation* per clip. To add a clip, copy a *Generation* with its p
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `generation_1`, `generation_2` … | — | wire | Up to 100, from the *Generation* nodes, all with the same model and LoRAs. A new slot appears when the last one is connected |
+| `generation_1`, `generation_2` … | — | wire | Up to 100, from the *Generation* nodes. Each clip can have its own LoRAs. The memory settings of the first one's *Load Model* count for all. Clips with another model file run after the others. A new slot appears when the last one is connected |
 | `at_once` ᴬ | 0 | 0 to 100 | How many are computed at the same time; when one is finished, the next one starts. 0: as many as are fastest and fit on the card. Your own number is always tried first; if the card gets full, fewer are computed at once |
 
 `latents` goes to one *Decode* and one *Save Video* for all. `report` has a line per clip and the time of the run. If a clip fails, the others go on, and the report says why.

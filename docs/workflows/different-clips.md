@@ -16,7 +16,7 @@ To build your own:
 4. Connect `latents` to one *MAGI-2 Home Decode*. It decodes all clips.
 5. Press Run. If one clip fails, the others go on, and the report says why.
 
-All clips use the same *Load Model* and the same LoRAs. *Generation* takes no references: for them, use [one clip per run](references.md).
+Every clip can have its own LoRAs. The memory settings of the first clip's *Load Model* count for all. Clips with another model file run after the others; we have not tested that yet. *Generation* takes no references: for them, use [one clip per run](references.md).
 
 | Node | Inputs like |
 |---|---|
@@ -44,6 +44,4 @@ Two clips, 5 seconds at 896×512 and 3 seconds at 640×368, read 28% less from t
 
 ## What goes wrong most often
 
-- **"Generation …: It holds … clips."** Set `batch_size` to 1 and connect one *Generation* per clip.
-- **"Generations … and … differ in …"** Connect the same *Load Model* and the same LoRAs to all.
 - **"The card ran out of memory. Set at_once to a smaller number, or choose smaller or shorter clips."** Set `at_once` to 1 to compute one after the other.

@@ -218,21 +218,21 @@ Then please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issue
 
 ## Prompts and samplers
 
-### There are … prompts, but batch_size is ….
+### CHANGED: batch_size: … clips instead of …, one per prompt.
 
-Connect `batch_size` of the text node to *MAGI-2 Home Empty Latent*.
+Nothing to do. Every prompt gets its clip.
 
-### Several prompts at once need the sampler euler, cfg 1, all steps and the same given pictures and sound. Change that, or connect one prompt.
+### The … clips are computed one after the other. Side by side needs euler, cfg 1, all steps, and the same given pictures and sound; 'MAGI-2 Home Run Together' does it with any settings.
 
-For other samplers, use [Clips with different settings](workflows/different-clips.md).
+The clips come out as they would alone, but take longer. To share the reading from the SSD, use [Clips with different settings](workflows/different-clips.md).
 
-### Generation …: It holds … clips. Here every generation makes one: set batch_size to 1, and connect one generation per clip.
+### CHANGED: …: … for all, as in generation …, because the generations share the memory.
 
-Set `batch_size` in its *Empty Latent* to 1.
+To choose the memory settings yourself, set them in the *Load Model* of the first *Generation*.
 
-### Generations … and … differ in …. All must use the same model: 'MAGI-2 Home Load Model' with the same LoRAs.
+### The generations use … different model files. Those with the same file run together, one group after the other. This is not tested yet.
 
-Connect one *Load Model* to all of them.
+Nothing to do. If something goes wrong, please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues).
 
 ### Generation … does not fit on the card by our calculation, not even alone.
 
@@ -249,6 +249,14 @@ The prompt went through the text encoder of another model.
 ### bits: write auto, rise, a number from 1 to 4, or a plan for the … steps like …, not '…'.
 
 A plan needs one entry for every step: `1*1+2.25*15` has 16.
+
+### This text was not encoded by our nodes. Its size fits, so the clip is made, but it may not follow the prompt.
+
+Connect CLIP of *MAGI-2 Home for KSampler* to *CLIP Text Encode*.
+
+### CHANGED: The sound latent has … steps, but … belong to this video. The clip is made with ….
+
+To keep the whole sound, make the sound latent as long as the video.
 
 ### This latent does not fit MAGI-2. Use 'MAGI-2 Home Empty Latent', or a video latent for Wan 2.2 with 48 channels.
 

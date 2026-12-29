@@ -1,6 +1,6 @@
 One box per clip. The clips are computed together and share the reading from the SSD.
 
-Connect `batch_size` to *Empty Latent*, so that every prompt gets its clip.
+Every prompt gets its clip, also if `batch_size` in *Empty Latent* is 1.
 
 - **`text_encoder`**: the Qwen3.5-27B file
 - **`prompts`** (default 2): how many boxes there are, 2 to 16

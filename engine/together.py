@@ -25,7 +25,7 @@ from .steps import sample
 log = logging.getLogger("MAGI-2 Home")
 FURTHER = 93e3                                      # bytes on the card per token of every clip but the largest, see settings.work_gb
 ROOM = .25                                          # GB per further clip: PyTorch's pool finds fewer gaps that fit when the sizes differ. With four small clips .7 was missing
-SAME = ("experts", "trunk", "ram_gb", "trunk_layers", "card_gb", "ssd_gb_s", "loras")
+MEMORY = ("ram_gb", "trunk_layers", "card_gb", "ssd_gb_s")
 
 
 # ---- the calculation, without a card
@@ -183,6 +183,7 @@ class Seat:
             clips = [give(Clip(model, t, width, height, seconds, seeds[0], fps, noises[0], **given), (pc.get("options") or {}).get("attention"), levels[0], max(len(texts), self.many),
                           f"Text {i + 1}: " if len(texts) > 1 else "", len(texts) > 1) for i, t in enumerate(texts)]
             for clip in clips:
+                clip.loras = model.sets and model.sets[_loras(pc)]
                 if getattr(clip, "sparse", None):
                     clip.sparse.notes = self.notes
             if getattr(clips[0], "attention_note", None):
@@ -363,6 +364,11 @@ class Shared:
 
 # ---- the run
 
+def _loras(pc):
+    """What tells the LoRAs of one generation from those of another."""
+    return repr([sorted(spec.items()) for spec in pc.get("loras") or () if spec["strength"]])
+
+
 def _setup(session, requests, exact, at_once, extra, say, check, device):
     """Files, memory, bits and the order. Fills what session._open() needs, and returns it."""
     again = extra > 0                                                # the card was full in the last try
@@ -388,7 +394,7 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
     free = S.free_ram_gb()
     if pc.get("ram_gb") is None and not (held and free > S.leave_gb(pictures) - 2):
         free = S.settled_ram_gb(check)                               # another session may have given its RAM back a moment ago
-    loras = pc.get("loras") or ()
+    loras = [spec for some in {_loras(g.request.pc): g.request.pc.get("loras") or () for g in requests}.values() for spec in some]       # every set is loaded once
     tables = lambda g, clips=1: sessions.tables_gb(g.request.pc.get("options") or {}, g.request.tokens, clips, g.request.refs)       # for Mamad-Attn
     sizes, most = S.layer_sizes(file), max(float(b) for b in index["levels"])
 
@@ -452,6 +458,7 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
         S.check_ram(c.ram_gb, index, c.away_gb, pc.get("ram_gb") is None, check)
     c.alone = []
     for g in requests:                                               # what each would take by itself with the same RAM and SSD
+        loras = g.request.pc.get("loras") or ()
         try:
             card, away = S.choose_card(pc.get("card_gb"), g.request.tokens + 1000, file, index, device, lora.size_gb(loras) + tables(g), pc.get("trunk_layers"), None, spare=options["keep_free_gb"])
         except S.CardFull:
@@ -527,10 +534,13 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
     requests = [g for g in crew if g.request]
     if not requests:
         return [g.result for g in crew], "No step was made."
-    for g in requests[1:]:
-        other = next((name for name in SAME if g.request.pc.get(name) != requests[0].request.pc.get(name)), None)
-        if other:
-            raise S.SetupError(f"Generations {requests[0].number} and {g.number} differ in {'the model file' if other in ('experts', 'trunk') else other}. All must use the same model: 'MAGI-2 Home Load Model' with the same LoRAs.")
+    first = requests[0].request.pc
+    for g in requests[1:]:                                           # generations.py runs those with another file in a run of their own
+        if any(str(g.request.pc.get(name)) != str(first.get(name)) for name in ("experts", "trunk")):
+            raise S.SetupError(f"Generations {requests[0].number} and {g.number} differ in the model file.")
+    for name in MEMORY:
+        if any(g.request.pc.get(name) != first.get(name) for g in requests):
+            S.changed(f"{name}: {'auto' if first.get(name) is None else first[name]} for all, as in generation {requests[0].number}, because the generations share the memory.")
 
     c = _setup(session, requests, exact, at_once, extra, say, check, device)
     order = f"{len(requests)} generations, " + ("all at once" if c.together >= len(requests) else f"{c.together} at once; when one is finished, the next one starts")
@@ -541,7 +551,11 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
         loader = session._open(say)
         check()
         say("Loading the trunk")
-        model = Model(c.file, device, check, session.trunk, lora.load(requests[0].request.pc.get("loras") or (), c.file, device, log.info))
+        sets = {_loras(pc): lora.load(pc.get("loras") or (), c.file, device, log.info) for pc in {_loras(g.request.pc): g.request.pc for g in requests}.values()}
+        if len(sets) > 1:
+            log.info("%d different choices of LoRAs in this run: every clip gets its own.", len(sets))
+        model = Model(c.file, device, check, session.trunk, next(iter(sets.values())) if len(sets) == 1 else None)
+        model.sets = sets if len(sets) > 1 else None
         model.project(*(t for g in requests for t in g.request.texts))
         model.look = spare = S.Spare(device, c.options["keep_free_gb"], max(c.tokens))
         t0, ready, total, done = time.time(), time.time() - start, sum(g.left for g in requests), 0

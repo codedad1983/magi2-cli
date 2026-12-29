@@ -350,3 +350,108 @@ def _qk(X, W, Rope, Y, T, stride, G: tl.constexpr, D: tl.constexpr, OFF: tl.cons
     cos = tl.load(Rope + row * R + half + angle, mask=turned, other=1.0)
     out = v * cos[None, :] + p * tl.where(low, -sin, sin)[None, :]
     tl.store(Y + g[:, None].to(tl.int64) * T * D + row * D + d[None, :], out.to(tl.bfloat16))
+
+# ---------------------------------------------------------------- with a LoRA. H [T, R] = A(x), R a multiple of 32; R = 0: none
+
+@triton.jit
+def _lora_in_k(X, Norm, A, H, T, R, stride, K: tl.constexpr, NORM: tl.constexpr, BM: tl.constexpr, BK: tl.constexpr):
+    """A(x) in 32 bits, with the RMS norm that x still needs."""
+    pid, nt = tl.program_id(0), tl.cdiv(T, BM)
+    rows, first = (pid % nt).to(tl.int64) * BM + tl.arange(0, BM), pid // nt * 32
+    k, r, m = tl.arange(0, BK), tl.arange(0, 32), rows < T
+    acc, ss = tl.zeros((BM, 32), tl.float32), tl.zeros((BM,), tl.float32)
+    for t in range(0, K, BK):
+        x = tl.load(X + rows[:, None] * stride + t + k[None, :], mask=m[:, None], other=0.0).to(tl.float32)
+        if NORM:
+            ss += tl.sum(x * x, axis=1)
+            x *= tl.load(Norm + t + k)[None, :]
+        acc = tl.dot(x, tl.load(A + (first + r[None, :]) * K + t + k[:, None]).to(tl.float32), acc)
+    if NORM:
+        acc *= (1.0 / tl.sqrt(ss / K + 1e-6))[:, None]
+    tl.store(H + rows[:, None] * R + first + r[None, :], acc, mask=m[:, None])
+
+
+@triton.jit
+def _lora_add(y, H, B, rows, c, m, R):
+    """y [rows, c] + H @ B.T, in 32 bits."""
+    r = tl.arange(0, 32)
+    for t in range(0, R, 32):
+        y = tl.dot(tl.load(H + rows[:, None] * R + t + r[None, :], mask=m[:, None], other=0.0), tl.load(B + c[None, :] * R + t + r[:, None]).to(tl.float32), y)
+    return y
+
+
+@triton.jit
+def _lora_out_k(H, B, Out, T, N, R, stride, BM: tl.constexpr, BN: tl.constexpr):
+    """Out += H @ B.T, in place."""
+    pid, nc = tl.program_id(0), N // BN
+    rows, c = (pid // nc).to(tl.int64) * BM + tl.arange(0, BM), (pid % nc).to(tl.int64) * BN + tl.arange(0, BN)
+    m, at = rows < T, Out + rows[:, None] * stride + c[None, :]
+    y = _lora_add(tl.load(at, mask=m[:, None], other=0.0).to(tl.float32), H, B, rows, c, m, R)
+    tl.store(at, y.to(tl.bfloat16), mask=m[:, None])
+
+
+@triton.jit
+def _up_lora_k(XQ, SX, W, SW, Hid, SH, H1, B1, A2, Part, T, nr, R1, R2, N: tl.constexpr, K: tl.constexpr, BM: tl.constexpr, BK: tl.constexpr, BAND: tl.constexpr):
+    """_up_k with H1 @ B1.T added before the SwiGLU. Part [T, blocks, R2]: what each block gives to A2(the result), the input of the LoRA on the next matrix."""
+    H: tl.constexpr = N // 2
+    pr, blk = _tile(tl.program_id(0), nr, H // 256, BAND)
+    r = pr.to(tl.int64) * BM + tl.arange(0, BM)
+    blk = blk.to(tl.int64)
+    c, k, m = tl.arange(0, 256), tl.arange(0, BK), r < T
+    xp, wp = XQ + r[:, None] * K + k[None, :], W + (blk * 256 + c[None, :]) * K + k[:, None]
+    g, u = tl.zeros((BM, 256), tl.int32), tl.zeros((BM, 256), tl.int32)
+    for t in range(0, K, BK):
+        a = tl.load(xp + t, mask=m[:, None], other=0)
+        g = tl.dot(a, tl.load(wp + t), g, out_dtype=tl.int32)
+        u = tl.dot(a, tl.load(wp + H * K + t), u, out_dtype=tl.int32)
+    sx, sp = tl.load(SX + r, mask=m, other=0.0)[:, None], SW + blk * 256 + c
+    gf = tl.minimum(_lora_add(g.to(tl.float32) * sx * tl.load(sp)[None, :], H1, B1, r, blk * 256 + c, m, R1), 7.0)
+    uf = tl.clamp(_lora_add(u.to(tl.float32) * sx * tl.load(sp + H)[None, :], H1, B1, r, H + blk * 256 + c, m, R1), -7.0, 7.0)
+    h = gf * tl.sigmoid(1.702 * gf) * (uf + 1.0)
+    low, j = h.to(tl.bfloat16), tl.arange(0, 32)
+    for t in range(0, R2, 32):
+        p = tl.dot(low, tl.load(A2 + (t + j[None, :]) * H + blk * 256 + c[:, None]), out_dtype=tl.float32)
+        tl.store(Part + (r[:, None] * (H // 256) + blk) * R2 + t + j[None, :], p, mask=m[:, None])
+    h = _had(h, BM)
+    s = tl.maximum(tl.max(tl.abs(h), axis=1), 1e-30) / 127.0
+    tl.store(SH + r * (H // 256) + blk, s, mask=m)
+    tl.store(Hid + r[:, None] * H + blk * 256 + c[None, :], libdevice.rint(h * (1.0 / s)[:, None]).to(tl.int8), mask=m[:, None])
+
+
+@triton.jit
+def _qk_lora_k(XQ, SX, W, SW, Norm, Rope, Out, S, H, B, T, n, R, HEADS: tl.constexpr, KEYS: tl.constexpr, K: tl.constexpr, CN: tl.constexpr, BM: tl.constexpr, BK: tl.constexpr):
+    """_qk_k with H @ B.T added before the norm. One head of 128 features for BM tokens: multiply, RMS norm, rotary on the first 96 features (pairs d, d + 48),
+    rotation against outliers, INT8. Queries get one scale per token, keys one per 128 tokens, in the layout of attn.cu."""
+    pr, h = _tile(tl.program_id(0), tl.cdiv(T, BM), HEADS, CN)
+    rows, c = pr.to(tl.int64) * BM + tl.arange(0, BM), tl.arange(0, 128)
+    k, m = tl.arange(0, BK), rows < T
+    acc = tl.zeros((BM, 128), tl.int32)
+    xp, wp = XQ + rows[:, None] * K + k[None, :], W + (h.to(tl.int64) * 128 + c[None, :]) * K + k[:, None]
+    for t in range(0, K, BK):
+        acc = tl.dot(tl.load(xp + t, mask=m[:, None], other=0), tl.load(wp + t), acc, out_dtype=tl.int32)
+    x = acc.to(tl.float32) * tl.load(SX + rows, mask=m, other=0.0)[:, None] * tl.load(SW + h * 128 + c)[None, :]
+    x = _lora_add(x, H, B, rows, h.to(tl.int64) * 128 + c, m, R)
+    x = x * (1.0 / tl.sqrt(tl.sum(x * x, axis=1) / 128 + 1e-6))[:, None] * tl.load(Norm + c)[None, :]
+    low, turned = c < 48, c < 96
+    p = tl.gather(x, tl.broadcast_to(tl.where(low, c + 48, tl.where(turned, c - 48, c))[None, :], (BM, 128)), 1)
+    a = tl.where(low, c, c - 48)
+    at = Rope + rows[:, None] * 96 + a[None, :]
+    sin = tl.load(at, mask=m[:, None] & turned[None, :], other=0.0)
+    cos = tl.load(at + 48, mask=m[:, None] & turned[None, :], other=1.0)
+    x = _h128(x * cos + p * tl.where(low[None, :], -sin, sin), BM)
+    x = tl.where(m[:, None], x, 0.0)
+    if KEYS:
+        if KEYS == 2:       # one scale for all keys, given
+            s = tl.load(S + h)
+            x = tl.minimum(tl.maximum(x, -127.0 * s), 127.0 * s)
+        else:
+            s = tl.maximum(tl.max(tl.max(tl.abs(x), axis=1), axis=0), 1e-30) / 127.0
+            tl.store(S + h * n + pr, s)
+        i = tl.arange(0, BM)
+        o = Out + (h.to(tl.int64) * n + pr) * 16384 + i[:, None] * 128 + ((c[None, :] >> 4) ^ (i[:, None] & 7)) * 16 + (c[None, :] & 15)
+        tl.store(o, libdevice.rint(x * (1.0 / s)).to(tl.int8))
+    else:
+        s = tl.maximum(tl.max(tl.abs(x), axis=1), 1e-30) / 127.0
+        inside = rows < n * 128
+        tl.store(S + h.to(tl.int64) * n * 128 + rows, s, mask=inside)
+        tl.store(Out + (h.to(tl.int64) * n * 128 + rows[:, None]) * 128 + c[None, :], libdevice.rint(x * (1.0 / s)[:, None]).to(tl.int8), mask=inside[:, None])

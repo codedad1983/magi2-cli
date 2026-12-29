@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import torch
 
 from . import kernels as k
-from .layout import BEST, LAYERS, SHIFT, UNUSED, attention_settings, first_step
+from .layout import BEST, LAYERS, SHIFT, UNUSED, attention_settings, first_step, lora_start
 from .mamad_check import WrongResult, machine
 from .report import Changed
 
@@ -42,6 +42,8 @@ class Choice:
     first: int = 7                      # steps, counted from 1. 0: auto, first_step(). In our tests cheaper attention in steps 1 to 6 changed actions
     last: int = 10000
     full_layers: tuple = (0, 1, 38, 39)
+    shift: float = SHIFT                # of the clip's noise schedule, for tau_noise
+    lora: bool = False                  # whether the clip has one, for first_step()
     typed: tuple = field(default=None, compare=False)      # the node's inputs that were not left automatic. None: not chosen in the node
 
     def __post_init__(self):
@@ -68,7 +70,7 @@ def choose(method, *inputs, **named):
     """The Choice for what the attention node was set to. Automatic values come from layout.BEST."""
     s, typed = attention_settings(method, *inputs, **named)
     full = layers(s["full_layers"]) if isinstance(s["full_layers"], str) else tuple(s["full_layers"])
-    return Choice(method, s["tau"], s["tau_noise"], s["keep"], int(s["extra_tokens"]), s["first_step"], s["last_step"], full, typed)
+    return Choice(method, s["tau"], s["tau_noise"], s["keep"], int(s["extra_tokens"]), s["first_step"], s["last_step"], full, typed=typed)
 
 
 def ready(device):
@@ -117,7 +119,7 @@ def rehearse(choice, device):
 
 def _start(choice, steps):
     """The first step with cheaper attention, and the line about it for the report."""
-    first, last, name = choice.first or first_step(choice.method, steps), min(choice.last, steps), MAMAD if choice.method == "mamad" else choice.method
+    first, last, name = choice.first or first_step(choice.method, steps, choice.lora), min(choice.last, steps), MAMAD if choice.method == "mamad" else choice.method
     if first > steps:
         return first, Changed(f"Attention: full in the whole clip. {name} was to start in step {first}, and the clip has {steps}. Lower first_step.")
     if first > last:
@@ -131,6 +133,8 @@ def _start(choice, steps):
     used = [n for n in choice.typed if n not in idle]
     possible = 3 + sum(n in UNUSED for n in BEST[choice.method])                         # first_step, last_step, full_layers and the method's own
     text += f" ({_and(used)} set in the node{'' if len(used) == possible else ', the rest automatic'})." if used else " (automatic)."
+    if not choice.first and first != first_step(choice.method, steps):
+        text += lora_start()
     return first, text + (f" {_and(idle)} {'does' if len(idle) == 1 else 'do'} nothing with {choice.method}." if idle else "")
 
 
@@ -175,7 +179,7 @@ def give(clip, choice, levels, together=1, name="", cfg=False):
         choice = replace(choice, full_layers=tuple(sorted({*choice.full_layers, *SEPARATE})))
     if choice.method != "mamad":
         rehearse(choice, clip.rope.device)
-    clip.sparse, more = Sparse(choice, levels, SHIFT, clip.rope, sum(clip.sizes[1:]), name), ""
+    clip.sparse, more = Sparse(choice, levels, choice.shift, clip.rope, sum(clip.sizes[1:]), name), ""
     if choice.method == "mamad":
         why = _without_kernels(clip.rope.device)
         if why:

@@ -239,13 +239,16 @@ def attention(parts, layer, c, pieces):
     feed-forward part has made so far; in a layer without experts that is finished."""
     T, n, d = c.T, k.cdiv(c.T, TILE), parts.device
     lora, lora_out = layer.lora.get("attention.linear_qkv"), layer.lora.get("attention.linear_proj")
-    plain = layer.qkv.mods == 1 and layer.proj.mods == 1 and len(layer.q_norm) == 1 and not lora
+    plain = layer.qkv.mods == 1 and layer.proj.mods == 1 and len(layer.q_norm) == 1
     norms = (layer.q_norm[0].contiguous(), layer.k_norm[0].contiguous()) if plain else None
     v = parts.safe(lambda: torch.empty((8, T, 128), dtype=torch.bfloat16, device=d))
     if plain:
         key, sk = parts.safe(lambda: (torch.empty((8, n, TILE, 128), dtype=torch.int8, device=d), torch.empty((8, n), device=d)))
     else:
         key, sk = parts.safe(lambda: torch.empty_like(v)), None
+
+    def more(p):
+        return lora and (p.more, lora.part()[1])
 
     def products(p):
         """Queries, keys and values in 16 bits, for the layers with a matrix per kind or a LoRA."""
@@ -281,8 +284,8 @@ def attention(parts, layer, c, pieces):
         def keys():
             if plain:
                 a, m = p.a // TILE, k.cdiv(p.n, TILE)
-                key[:, a:a + m], sk[:, a:a + m] = k.keys8(p.xq, p.sx, *layer.qkv(), norms[1], c.rope[p.a:p.b])
-                v[:, p.a:p.b] = k.mm8(p.xq, p.sx, *(w[9216:] for w in layer.qkv())).view(p.n, 8, 128).transpose(0, 1)
+                key[:, a:a + m], sk[:, a:a + m] = k.keys8(p.xq, p.sx, *layer.qkv(), norms[1], c.rope[p.a:p.b], more(p))
+                v[:, p.a:p.b] = k.values16(p.xq, p.sx, *layer.qkv(), more(p)).view(p.n, 8, 128).transpose(0, 1)
             else:
                 for kind, sl, raw in products(p):
                     k.norm_rope(raw, 8192, 8, layer.k_norm[kind if len(layer.k_norm) > 1 else 0], c.rope, key, p.a + sl.start)
@@ -297,7 +300,7 @@ def attention(parts, layer, c, pieces):
     for p in pieces:
         def attend():
             if plain:
-                q = k.queries8(p.xq, p.sx, *layer.qkv(), norms[0], c.rope[p.a:p.b])
+                q = k.queries8(p.xq, p.sx, *layer.qkv(), norms[0], c.rope[p.a:p.b], more(p))
             else:
                 q = torch.empty((64, p.n, 128), dtype=torch.bfloat16, device=d)
                 for kind, sl, raw in products(p):
@@ -306,14 +309,14 @@ def attention(parts, layer, c, pieces):
                 q = k.quantise(q, 0)
             out = k.attend_part(*q, key, sk, v, sv, layer.sinks, T, p.g)
             del q
-            more, (xq, sx), start = lora_out and lora_out.down(out, p.sizes), k.quant_blocks(out), 0
+            low, (xq, sx), start = lora_out and lora_out.down(out, p.sizes), k.quant_blocks(out), 0
             del out
             x = torch.empty((p.n, WIDTH), dtype=torch.bfloat16, device=d)
             for kind, m in enumerate([p.n] if layer.proj.mods == 1 else p.sizes):
                 if m:
                     k.mm8(xq[start:start + m], sx[start:start + m], *layer.proj(kind), dst=x[start:start + m], bm=256)
                 start += m
-            return lora_out.up(more, x, p.sizes) if lora_out else x
+            return lora_out.up(low, x, p.sizes) if lora_out else x
         x = parts.safe(attend, p)
         p.xq = p.sx = p.g = p.more = None
 
@@ -358,7 +361,7 @@ def feed_forward(layer, x, sizes):
     for kind, n in enumerate(sizes):
         if n:
             sl, only = slice(start, start + n), [n if j == kind else 0 for j in range(3)]
-            hidden.append((kind, sl, only, [gated_up(xq[sl], sx[sl], *w(kind), lora[2 * i], only, x[sl], layer.mlp_norm, lora[2 * i + 1]) for i, w in enumerate(up)]))
+            hidden.append((kind, sl, only, [gated_up(xq[sl], sx[sl], *w(kind), lora[2 * i], kind, x[sl], layer.mlp_norm, lora[2 * i + 1]) for i, w in enumerate(up)]))
         start += n
     if not layer.moe:
         return hidden, None

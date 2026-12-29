@@ -49,14 +49,17 @@ class MAGI2HomeJoinTexts(io.ComfyNode):
 
     @classmethod
     def execute(cls, texts):
-        from .official import MARK, WRONG_TEXT
+        from .official import MARK, OTHER_TEXT, WIDTH, WRONG_TEXT
         every, words = [], []
         for name in sorted(texts, key=lambda n: int(n.rsplit("_", 1)[1])):
             text = texts[name]
             if text is None:
                 continue
-            if isinstance(text, (list, tuple)) and any("pooled_output" in c[1] and not c[1].get(MARK) for c in text):
-                raise SetupError(f"{name}: {WRONG_TEXT}")
+            if isinstance(text, (list, tuple)):
+                if any(c[0].shape[-1] != WIDTH for c in text):
+                    raise SetupError(f"{name}: {WRONG_TEXT}")
+                if any("pooled_output" in c[1] and not c[1].get(MARK) for c in text):
+                    not_tested(OTHER_TEXT)
             if isinstance(text, (list, tuple)) and len(text) != 1:
                 raise SetupError(f"{name} holds {len(text)} conditionings that belong to one clip. MAGI-2 takes one per clip.")
             found = _embeddings(text)

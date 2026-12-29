@@ -306,6 +306,10 @@ def test_several_prompts():
     g["3"]["inputs"]["batch_size"], g["4"]["inputs"]["positive"] = ["6", 1], ["6", 0]
     f = N.find(g)
     assert f["request"]["texts"] == 2 and f["clip"]["clips"]["value"] == 4 and f["prompts"][0] == "A fox jumps over a stream."
+    for size, clips in ((1, 4), (3, 4), (6, 6)):                      # typed by hand: the larger of both
+        g["3"]["inputs"]["batch_size"] = size
+        assert N.find(g)["clip"]["clips"]["value"] == clips
+    g["3"]["inputs"]["batch_size"] = ["6", 1]
     a = N.answer(g, {"clip": {"clips": 2}})
     assert a["missing"] == ["clips"] and not a["set"] and a["now"]["sweep"]
 

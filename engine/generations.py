@@ -4,9 +4,9 @@ import weakref
 
 from comfy_api.latest import io
 
-from ..nodes import MAGI2HomeSampler, look_ahead
-from .official import MAGI2HomeKSampler, MAGI2HomeKSamplerAdvanced, clip_fps
-from .settings import SetupError, note
+from ..nodes import TEXTS, MAGI2HomeSampler, conditioning, look_ahead
+from .official import MAGI2HomeKSampler, MAGI2HomeKSamplerAdvanced, clip_count, clip_fps, clips_of, prompts_of
+from .settings import SetupError, not_tested, note
 
 MOST = 100
 KIND = "MAGI2_GENERATION"
@@ -24,12 +24,45 @@ class Generation:
         latent, samples, _ = node.sample(**self.inputs)
         return latent, samples[0]
 
+    def _positive(self):
+        return self.inputs["positive"]
+
+    def _single(self, i, text):
+        """The inputs that differ for clip i, besides its latent and noise. text: its prompt, or None if there is one for all."""
+        seed = "noise_seed" if "noise_seed" in self.inputs else "seed"
+        return {seed: self.inputs[seed] + i, **({} if text is None else {"positive": conditioning([text])})}
+
+    def split(self):
+        """A generation with several prompts or a batch, as one per clip: then all of them can run side by side."""
+        latent, noise, texts = self.inputs["latent_image"], self.inputs.get("noise"), prompts_of(self._positive())
+        x = latent["samples"]
+        batch = len(x.unbind()[0] if getattr(x, "is_nested", False) else x)
+        count = clip_count(batch, len(texts))
+        if count == 1:
+            return [self]
+        return [type(self)(self.sampler, {**self.inputs, "latent_image": clips_of(latent, [i]), **({} if noise is None else {"noise": OneNoise(noise, count, i)}), **self._single(i, texts[i % len(texts)] if texts else None)})
+                for i in range(count)]
+
+    def files(self):
+        """The model file. Only generations with the same one share a run."""
+        model = self.inputs["model"]
+        return str(model["experts"]), str(model["trunk"])
+
     def about(self):
         """For the report: seconds, steps and sampler."""
         i = self.inputs
         own = i.get("sigmas") is not None
         return dict(seconds=_length(i["latent_image"]), steps=f"{len(i['sigmas']) - 1 if own else i['steps']} steps",
                     sampler=(_name(i["sampler"]) if i.get("sampler") is not None else i["sampler_name"]) + ("" if own else " " + i["scheduler"]))
+
+
+class OneNoise:
+    """NOISE for one clip of a batch: what the whole batch would give it."""
+    def __init__(self, noise, count, i):
+        self.noise, self.count, self.i, self.seed = noise, count, i, noise.seed + i
+
+    def generate_noise(self, latent):
+        return clips_of({"samples": self.noise.generate_noise(clips_of(latent, [0] * self.count))}, [self.i])["samples"]
 
 
 def _name(sampler):
@@ -58,6 +91,21 @@ class CustomGeneration(Generation):
         video, sound = latent["samples"].unbind()[:2]
         raw = i["guider"].model_patcher.model.raw or [(Wan22().process_in(video.float())[0], sound[0].T.float().contiguous())]
         return latent, Samples.of(*raw[0], clip_fps(video.shape[2], sound.shape[2]), still=latent.get("magi2_still", 0), lead=latent.get("magi2_lead", 0))
+
+    def _positive(self):
+        return (getattr(self.inputs["guider"], "original_conds", None) or {}).get("positive")
+
+    def _single(self, i, text):
+        if text is None:
+            return {}
+        guider = copy.copy(self.inputs["guider"])
+        only, = self._positive()
+        guider.original_conds = {**guider.original_conds, "positive": [{**{k: v for k, v in only.items() if k != TEXTS}, "cross_attn": text[None].float()}]}
+        return {"guider": guider}
+
+    def files(self):
+        model = getattr(getattr(getattr(self.inputs["guider"], "model_patcher", None), "model", None), "settings", {}).get("model") or {}
+        return str(model.get("experts")), str(model.get("trunk"))
 
     def about(self):
         i = self.inputs
@@ -135,11 +183,21 @@ class MAGI2HomeRunTogether(io.ComfyNode):
         return it
 
     @staticmethod
-    def _about(name, generation):
-        try:
-            return generation.about()
-        except (SetupError, ValueError) as e:
-            raise SetupError(f"Generation {name.rsplit('_', 1)[1]}: {e}") from None
+    def _jobs(generations):
+        """{model file: [(number, make, about)]}, one entry per clip. make gives (place in the order, result): several files take several runs."""
+        groups, place = {}, 0
+        for name, it in sorted(generations.items(), key=lambda pair: int(pair[0].rsplit("_", 1)[1])):
+            if it is None:
+                continue
+            number = int(name.rsplit("_", 1)[1])
+            try:
+                parts = it.split()
+                for i, one in enumerate(parts, 1):
+                    groups.setdefault(one.files(), []).append((number if len(parts) == 1 else f"{number}.{i}", lambda home, one=one, place=place: (place, one.make(home)), one.about()))
+                    place += 1
+            except (SetupError, ValueError) as e:
+                raise SetupError(f"Generation {number}: {e}") from None
+        return list(groups.values())
 
     @classmethod
     def define_schema(cls):
@@ -162,14 +220,27 @@ class MAGI2HomeRunTogether(io.ComfyNode):
         from .together import run
         node_id = cls.hidden.unique_id
         look_ahead(cls.hidden.prompt, node_id)
-        jobs = [(int(name.rsplit("_", 1)[1]), it.make, cls._about(name, it)) for name, it in sorted(generations.items(), key=lambda pair: int(pair[0].rsplit("_", 1)[1])) if it is not None]
-        bar = ProgressBar(1, node_id=node_id)
-        try:
-            with Player(node_id, many=len(jobs)) as player:
-                results, report = run(cls._mine(node_id).home, jobs, True, at_once, node_id, mm.throw_exception_if_processing_interrupted, lambda done, total: bar.update_absolute(done, total), player)
-        finally:
-            mm.soft_empty_cache()
-        return io.NodeOutput([latent for latent, _ in results], report, [samples for _, samples in results])
+        groups, bar, found, reports, failed = cls._jobs(generations), ProgressBar(1, node_id=node_id), [], [], []
+        if len(groups) > 1:
+            not_tested(f"The generations use {len(groups)} different model files. Those with the same file run together, one group after the other. This is not tested yet.")
+        for n, jobs in enumerate(groups):
+            try:
+                with Player(node_id, many=len(jobs)) as player:
+                    results, report = run(cls._mine(node_id).home, jobs, True, at_once, node_id, mm.throw_exception_if_processing_interrupted,
+                                          lambda done, total: bar.update_absolute(n * total + done, len(groups) * total), player)
+                found += results
+            except SetupError as e:                                  # the other groups must not be lost
+                if len(groups) == 1:
+                    raise
+                failed.append(e)
+                report = f"FAILED: generations {', '.join(str(number) for number, *_ in jobs)}: {e}"
+            finally:
+                mm.soft_empty_cache()
+            reports.append(report)
+        if not found and failed:
+            raise failed[0]
+        found = [result for _, result in sorted(found, key=lambda pair: pair[0])]
+        return io.NodeOutput([latent for latent, _ in found], "\n\n\n".join(reports), [samples for _, samples in found])
 
 
 NODE_CLASS_MAPPINGS = {c.__name__: c for c in (MAGI2HomeGeneration, MAGI2HomeGenerationAdvanced, MAGI2HomeGenerationCustom, MAGI2HomeRunTogether)}

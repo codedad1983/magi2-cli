@@ -6,7 +6,7 @@ It is a fast preview, below the quality of 16 steps. 4 steps failed in a crowd. 
 
 Below 10 steps, every expert gets at least 2 bits (`min_bits` in *Load Model*), because experts at 1 bit left coloured streaks.
 
-- **`lora_name`**: a file from `models/loras` or `models/magi2/loras`. It costs 1.0 s per step (rank 32, 160 matrices, 5 s at 896×512, RTX 5090)
+- **`lora_name`**: a file from `models/loras` or `models/magi2/loras`. It costs 0.2 s per step at 896×512 and 0.4 s at 1280×720 (rank 32, 5 s, RTX 5090)
 - **`strength_model`** (default 1): how strongly it works. 0 switches it off
 - **`skip_layers`** (default empty): layers of the model, 0 to 39, that this LoRA leaves unchanged, such as `0,1,38,39` or `0-1,38-39`
 - **`model`** (wire): from *Load Model* or another *Load LoRA*

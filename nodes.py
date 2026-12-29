@@ -427,7 +427,9 @@ class MAGI2HomeSampler:
     def _begin(self, model, seconds, fps, steps, bits, video_shift, audio_shift, node_id, sigmas=None, levels=None, **size):
         """Frees the card. Returns the session and its settings. levels: noise levels of video and sound, instead of steps, shifts and sigmas."""
         from comfy import model_management as mm
+        from dataclasses import replace
         from .engine import settings as S
+        from .engine.layout import SHIFT
         from .engine.steps import schedule
 
         fps = float(fps)
@@ -460,6 +462,10 @@ class MAGI2HomeSampler:
             selftest.check(device, str(Path(folder_paths.get_user_directory()) / "magi2_home_selftest.json"), say)
         if test and any(l["strength"] for l in model.get("loras", ())):       # it takes another way through the kernels
             selftest.check(device, str(Path(folder_paths.get_user_directory()) / "magi2_home_selftest_lora.json"), say, lora=True)
+        options = model.get("options") or {}
+        if options.get("attention") is not None:                     # it follows the clip's own noise schedule
+            own = dict(shift=SHIFT if sigmas is not None else float(video_shift), lora=any(l["strength"] for l in model.get("loras", ())))
+            model["options"] = {**options, "attention": replace(options["attention"], **own)}
         self.session = self.session or Session()
         return self.session, dict(model, **size, seconds=seconds + STILL / fps, fps=fps, levels=levels, bits=bits, device=device, say=say)
 

@@ -89,7 +89,7 @@ def triton_key(name, roles, args, warps, stages):
     return f"{name}|{types}|{fixed}|{warps}.{stages}|{'even' if even else 'any'}", given
 
 
-_route_k, _hist_k, _scatter_k, _quant_in_k, _quant_blocks_k, _mm_k, _up_k, _up2_k, _down_k, _quant_k, _pack_k, _qk_k, _gates_k, _qk = map(Ready, ["_route_k", "_hist_k", "_scatter_k", "_quant_in_k", "_quant_blocks_k", "_mm_k", "_up_k", "_up2_k", "_down_k", "_quant_k", "_pack_k", "_qk_k", "_gates_k", "_qk"])
+_route_k, _hist_k, _scatter_k, _quant_in_k, _quant_blocks_k, _mm_k, _up_k, _up2_k, _down_k, _quant_k, _pack_k, _qk_k, _gates_k, _qk, _lora_in_k, _lora_out_k, _up_lora_k, _qk_lora_k = map(Ready, ["_route_k", "_hist_k", "_scatter_k", "_quant_in_k", "_quant_blocks_k", "_mm_k", "_up_k", "_up2_k", "_down_k", "_quant_k", "_pack_k", "_qk_k", "_gates_k", "_qk", "_lora_in_k", "_lora_out_k", "_up_lora_k", "_qk_lora_k"])
 
 
 def route_all(src, router, bias, scale):
@@ -167,6 +167,46 @@ def mm8(xq, sx, w, sw, out=None, warps=8, stages=3, band=16, bm=128, bn=128, dst
     return out
 
 
+def lora_in(x, a, norm=None):
+    """x [T, K] BF16 @ a [R, K].T -> [T, R] in 32 bits, R a multiple of 32. norm [K]: x still needs its RMS norm and these weights."""
+    (T, K), R = x.shape, len(a)
+    if x.device.type == "cpu":                                       # without a card, for the tests
+        y = x.float() if norm is None else x.float() * torch.rsqrt(x.float().square().mean(1, keepdim=True) + 1e-6) * norm.float()
+        return y @ a.float().T
+    h = torch.empty((T, R), device=x.device)
+    if T:
+        _lora_in_k[(cdiv(T, 64) * (R // 32),)](x, h if norm is None else norm, a, h, T, R, x.stride(0) if T > 1 else K, K, norm is not None, 64, 64, num_warps=4)
+    return h
+
+
+def lora_out(h, b, out):
+    """out [T, N] BF16 += h [T, R] @ b [N, R].T, in place."""
+    T, N = out.shape
+    if out.device.type == "cpu":
+        return out.add_((h @ b.float().T).to(out.dtype))
+    if T:
+        _lora_out_k[(cdiv(T, 128) * (N // 128),)](h, b, out, T, N, h.shape[1], out.stride(0) if T > 1 else N, 128, 128, num_warps=8)
+    return out
+
+
+def gated_up_lora(xq, sx, w, sw, lora=None, after=None):
+    """gated_up with what a LoRA adds before the SwiGLU, lora = (h, b), and with after = a, the LoRA of the next matrix, also a(the result) [T, R], else None."""
+    (T, K), N, d = xq.shape, len(w), xq.device
+    blocks, (h, b) = N // 512, lora or (sx, sx)
+    hid, sh, low = torch.empty((T, N // 2), dtype=torch.int8, device=d), torch.empty((T, blocks), device=d), None if after is None else torch.empty((T, len(after)), device=d)
+    band, step = min((8 if cards() == "RTX 50" else 4) if N > 16384 else blocks, blocks), T if N <= 16384 else 16384      # the shares of the blocks take 8 KB per token in the large matrices
+    if lora is None:
+        b = w[:0].bfloat16()
+    for i in range(0, T, step):
+        sl = slice(i, i + step)
+        n = len(xq[sl])
+        part = torch.empty((n, blocks, 0 if after is None else len(after)), device=d)
+        _up_lora_k[(cdiv(n, 64) * blocks,)](xq[sl], sx[sl], w, sw, hid[sl], sh[sl], h[sl], b, b if after is None else after, part, n, cdiv(n, 64), h.shape[1] if lora else 0, part.shape[2], N, K, 64, 64, band, num_warps=8)
+        if after is not None:
+            low[sl] = part.sum(1)
+    return (hid, sh), low
+
+
 def gated_up(xq, sx, w, sw, warps=8, stages=3, bm=64, bk=64, band=None):
     (T, K), N = xq.shape, len(w)
     hid, sh = torch.empty((T, N // 2), dtype=torch.int8, device=xq.device), torch.empty((T, N // 512), device=xq.device)
@@ -229,8 +269,10 @@ def gates(x, p, out):
     return out
 
 
-def qkv8(xq, sx, w, sw, q_norm, k_norm, rope, warps=8, stages=3, bm=256):
-    """Quantised queries, keys and values straight from the quantised input: what attn.cu takes."""
+def qkv8(xq, sx, w, sw, q_norm, k_norm, rope, warps=8, stages=3, bm=256, lora=None):
+    """Quantised queries, keys and values straight from the quantised input: what attn.cu takes. lora = (h, b): what it adds is h @ b.T."""
+    if lora:
+        return *queries8(xq, sx, w, sw, q_norm, rope, lora), *keys8(xq, sx, w, sw, k_norm, rope, lora), *pack(values16(xq, sx, w, sw, lora).view(len(xq), 8, 128).transpose(0, 1).contiguous(), True)
     (T, K), d = xq.shape, xq.device
     bm = min(bm, most_rows())
     n, nr = cdiv(T, 128), cdiv(T, bm)
@@ -242,21 +284,33 @@ def qkv8(xq, sx, w, sw, q_norm, k_norm, rope, warps=8, stages=3, bm=256):
     return q, sq, k, sk, *pack(v, True)
 
 
-def queries8(xq, sx, w, sw, q_norm, rope):
+def values16(xq, sx, w, sw, lora=None):
+    """The values, [T, 1024] BF16."""
+    v = mm8(xq, sx, w[9216:], sw[9216:])
+    return lora_out(lora[0], lora[1][9216:], v) if lora else v
+
+
+def queries8(xq, sx, w, sw, q_norm, rope, lora=None):
     """The queries of qkv8 for some of the tokens."""
     (T, K), d, bm = xq.shape, xq.device, min(256, most_rows())
     n, nr = cdiv(T, 128), cdiv(T, bm)
     q, sq = torch.empty((64, n * 128, 128), dtype=torch.int8, device=d), torch.empty((64, n * 128), device=d)
-    _qk_k[(nr * 64,)](xq, sx, w, sw, q_norm, rope, q, sq, T, n, 64, False, K, 16, bm, 64, num_warps=8, num_stages=3)
+    if lora:
+        _qk_lora_k[(nr * 64,)](xq, sx, w, sw, q_norm, rope, q, sq, *lora, T, n, lora[0].shape[1], 64, False, K, 16, bm, 64, num_warps=8, num_stages=3)
+    else:
+        _qk_k[(nr * 64,)](xq, sx, w, sw, q_norm, rope, q, sq, T, n, 64, False, K, 16, bm, 64, num_warps=8, num_stages=3)
     return q, sq
 
 
-def keys8(xq, sx, w, sw, k_norm, rope):
+def keys8(xq, sx, w, sw, k_norm, rope, lora=None):
     """The keys of qkv8 for some of the tokens, from a multiple of 128 on."""
     (T, K), d = xq.shape, xq.device
     n = cdiv(T, 128)
     k, sk = torch.empty((8, n, 128, 128), dtype=torch.int8, device=d), torch.empty((8, n), device=d)
-    _qk_k[(n * 8,)](xq, sx, w[8192:], sw[8192:], k_norm, rope, k, sk, T, n, 8, True, K, 8, 128, 64, num_warps=8, num_stages=3)
+    if lora:
+        _qk_lora_k[(n * 8,)](xq, sx, w[8192:], sw[8192:], k_norm, rope, k, sk, lora[0], lora[1][8192:], T, n, lora[0].shape[1], 8, True, K, 8, 128, 64, num_warps=8, num_stages=3)
+    else:
+        _qk_k[(n * 8,)](xq, sx, w[8192:], sw[8192:], k_norm, rope, k, sk, T, n, 8, True, K, 8, 128, 64, num_warps=8, num_stages=3)
     return k, sk
 
 

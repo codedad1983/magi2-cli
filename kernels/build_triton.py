@@ -5,19 +5,20 @@ import importlib.util, inspect, json, os, re, sys, zipfile
 from types import SimpleNamespace
 import torch
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(here))
-trunk, chip = (sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != "list" else ""), int(sys.argv[2]) if len(sys.argv) > 2 else 120
-ready = os.path.join(here, "..", "engine", "triton.zip" if chip == 120 else "triton.sm86.zip"); target = sys.argv[3] if len(sys.argv) > 3 else ready
+trunk, chip = (sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] not in ("list", "add") else ""), int(sys.argv[2]) if len(sys.argv) > 2 else 120
+ready = os.path.join(here, "..", "engine", "triton.zip" if chip == 120 else "triton.sm86.zip"); target = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != "add" else ready
 torch.cuda.get_device_capability = lambda *a: (12, 0) if chip == 120 else (8, 6)      # the engine chooses other shapes for older cards
 torch.cuda.is_available = lambda: True                                       # Triton asks; nothing here runs on a card
 import triton
 from triton.backends.compiler import GPUTarget
 import engine.kernels as k, engine.model as M, engine.files as files
 from engine.layout import HEADS, LAYERS, WIDTH
+from engine.lora import Lora
 
 spec = importlib.util.spec_from_file_location("triton_src", os.path.join(here, "triton_src.py")); source = importlib.util.module_from_spec(spec); spec.loader.exec_module(source)
 for name, ready_kernel in vars(k).items():                                    # numbers that follow the length of the clip must not choose the machine code
     if isinstance(ready_kernel, k.Ready):
-        fn = getattr(source, name).fn; setattr(source, name, triton.jit(fn, do_not_specialize=[p for p, v in inspect.signature(fn).parameters.items() if v.annotation is inspect.Parameter.empty and p in ("T", "n", "nb", "nr", "V", "VA")]))
+        fn = getattr(source, name).fn; setattr(source, name, triton.jit(fn, do_not_specialize=[p for p, v in inspect.signature(fn).parameters.items() if v.annotation is inspect.Parameter.empty and (p in ("T", "n", "nb", "nr", "V", "VA") or "lora" in name and p in ("N", "R", "R1", "R2", "stride"))]))
 from triton.backends.nvidia.driver import CudaDriver
 from triton.runtime import driver
 card = CudaDriver(); card.get_current_device = lambda: 0; card.get_current_stream = lambda device: 0; card.get_current_target = lambda: GPUTarget("cuda", chip, 32); driver.set_active(card)
@@ -53,6 +54,7 @@ class Shapes:
 def dry(layer, sizes):
     T = sum(sizes); x = torch.empty((T, WIDTH), dtype=torch.bfloat16, device=d); clip = SimpleNamespace(T=T, sizes=sizes, rope=torch.empty((T, 96), device=d))
     M.attention(layer, x, clip); ff, src = M.feed_forward(layer, x, sizes)
+    if type(layer.lora) is not dict: k.lora_in(torch.empty((T, 2048), dtype=torch.bfloat16, device=d), torch.empty((32, 2048), dtype=torch.bfloat16, device=d))      # a quarter of merge_linear, in parts.py
     if sparse and not layer.lora:                                              # the attention node: the three methods need the same kernels
         clip.sparse = SimpleNamespace(tail=sizes[1] + sizes[2], rope=torch.empty((T + 1, 96), device=d), choice=None, shares=None, tau=lambda: 1.)
         sparse.attention(layer, x, clip)
@@ -68,17 +70,16 @@ for sizes in ([30464, 224, 26], [200, 60, 45]):
     for layer in layers: dry(layer, sizes)
 
 
-class AnyLora:                                                                # a LoRA on every matrix takes other ways through the model
-    def down(self, x, *rest): return x
-    def up(self, more, x, sizes): return x
-
-
-class AllLoras(dict):
-    def get(self, name, other=None): return AnyLora()
+class AllLoras(dict):                                                          # a LoRA on every matrix takes other ways through the model
+    def __init__(self, layer): self.layer = layer
+    def get(self, name, other=None):
+        f = self.layer; pairs = dict(zip(("mlp.shared_", "mlp.modality_") if f.moe else ("mlp.",), f.ffn))
+        m = {"attention.linear_qkv": f.qkv, "attention.linear_proj": f.proj, **{p + n: w for p, both in pairs.items() for n, w in zip(("gate_up_proj", "down_proj"), both)}, **({"mlp.split_linear": f.split} if f.moe else {})}[name]
+        return Lora([(torch.empty((32, w.shape[1]), dtype=torch.bfloat16, device=d), torch.empty((len(w), 32), dtype=torch.bfloat16, device=d)) for w, _ in m.parts])
 
 
 if hasattr(layers[0], "lora"):
-    for layer in layers: layer.lora = AllLoras(); dry(layer, [30464, 224, 26]); layer.lora = {}
+    for layer in layers: layer.lora = AllLoras(layer); dry(layer, [30464, 224, 26]); layer.lora = {}
 from engine import selftest                                                   # its small layers may have other shapes
 real, selftest._Matrix = selftest._Matrix, None
 
@@ -97,6 +98,10 @@ if "list" in sys.argv:                                                        # 
     have = json.loads(zipfile.ZipFile(ready).read("index.json"))["kernels"]
     print(len(found), "needed;", len(have), "there; missing:", *sorted(set(found) - set(have)), "not needed:", *sorted(set(have) - set(found)), sep="\n", flush=True); os._exit(0)
 index, blobs, same = dict(chip=chip, triton=triton.__version__, roles={}, kernels={}), [], {}
+if "add" in sys.argv:                                                         # what is there stays byte for byte, only missing kernels are compiled
+    with zipfile.ZipFile(ready) as z:
+        index = json.loads(z.read("index.json")); blobs = [(n, z.read(n)) for n in z.namelist() if n != "index.json"]; same = {code: n for n, code in blobs}
+    found = {key: v for key, v in found.items() if key not in index["kernels"]}
 
 
 for n, (key, (name, roles, args, warps, stages, shift, count)) in enumerate(sorted(found.items())):

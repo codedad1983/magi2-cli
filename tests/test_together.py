@@ -96,6 +96,8 @@ embed, final = {n: (rand(4 * D, w), rand(4 * D) * .1) for n, w in (("video", 48)
 def Model(file, device, check, trunk, loras=None):
     model = object.__new__(M.Model)
     model.device, model.text, model.energy, model.embed, model.final, model.layers, model.shuttle = device, {}, {}, dict(embed), final, layers, None
+    for i in loras or ():
+        layers[i].lora = loras[i]
     return model
 
 
@@ -271,6 +273,39 @@ layers[3].lora = {}
 truth["moose"], truth["station"] = plain, alone("station")
 print("a LoRA on the experts meets every clip's own bits: as alone")
 
+
+def with_lora(strength, heads):
+    """Settings of a clip with a made-up LoRA on the experts of layer 3 and behind those of layer 4."""
+    return dict(loras=[dict(path="made up", strength=strength, skip=(), heads=heads)])
+
+
+def load(specs, *a):
+    out = {}
+    for s in specs:
+        if s["strength"]:
+            out[3] = {"experts": N(heads=set(s["heads"]), add=lambda weights, x, h, tok, w, counts, out, f=s["strength"]: out.add_(f * x * weights.repeat(2)))}
+            out[4] = {"mlp.merge_linear": N(down=lambda x, sizes: x[:, :D] * 1., up=lambda x, out, sizes, f=s["strength"]: out.add_(f * x))}
+    return out
+
+
+kept, T.lora.load, T.lora.size_gb = (T.lora.load, T.lora.size_gb), load, lambda specs, *a: .1 * len(specs)
+jobs.update(strong=lambda home: euler(home, 0, B(1.8, 3), **with_lora(.3, (2, 5))), weak=lambda home: euler(home, 0, B(1.8, 3), **with_lora(.1, (5, 7))),
+            zero=lambda home: euler(home, 0, B(1.8, 3), **with_lora(0, (5, 7))), other_sampler=lambda home: second_order(home, 1, B(1.8, 4)))
+for name in ("strong", "weak", "other_sampler"):
+    truth[name] = alone(name)
+    for layer in layers.values():
+        layer.lora = {}
+truth["zero"] = truth["moose"]
+assert not equal([truth["strong"]], ["weak"]) and not equal([truth["strong"]], ["moose"])
+for names in (["strong", "weak"], ["moose", "strong", "other_sampler", "weak"], ["strong", "strong"], ["zero", "moose"], ["weak", "station", "zero"]):
+    assert equal(together(names)[0], names), names
+    if names != ["strong", "strong"]:
+        assert not any(layer.lora for layer in layers.values()), "a clip's LoRA stayed on the model"
+    for layer in layers.values():
+        layer.lora = {}
+T.lora.load, T.lora.size_gb = kept
+print("other LoRAs and strengths, or none, for every clip of a run: as alone")
+
 # the first ends early, and the two others would need more card memory together than was planned: they must run one after the other
 clips, passes = [30000, 110000, 110000], [32, 16, 16]
 planned = T.bytes_for(T.timetable(passes, 2), clips)
@@ -382,7 +417,13 @@ assert equal(results, ["station", "cheaper"]) and report.endswith("Note: Generat
 sparse.give, session.tables_gb = old, sessions_gb
 print("the report has the attention's lines of every generation")
 
-for bad, words in ((lambda h: euler(h, 0, None, width=65), "Generation 2: Width and height"), (lambda h: euler(h, 0, B(1.8, 3), ram_gb=5.), "differ in ram_gb"),
+S.told()
+jobs["less RAM"], truth["less RAM"] = lambda home: euler(home, 0, B(1.8, 3), ram_gb=5., trunk_layers=3), truth["moose"]
+results, report = together(["station", "less RAM"])
+assert equal(results, ["station", "less RAM"]) and "CHANGED: ram_gb: auto for all, as in generation 1" in report and "CHANGED: trunk_layers: auto for all" in report, report
+print("other memory settings: goes on with those of the first, and says so")
+
+for bad, words in ((lambda h: euler(h, 0, None, width=65), "Generation 2: Width and height"), (lambda h: euler(h, 0, B(1.8, 3), experts=root + "/."), "differ in the model file"),
                    (lambda h: h._begin()[0].run([texts[0], texts[1]], 64, 48, .5, [1, 2], steps.schedule(2), FPS), "It holds 2 clips")):
     jobs["bad"] = bad
     try:

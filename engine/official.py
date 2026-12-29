@@ -13,7 +13,7 @@ from .inputs import INPUTS, NOTES, REFS, kept, put_in
 from .layout import SHIFT, SOUND_SHIFT, lengths, with_last, noise as seeded
 from .references import latents
 from .report import Changed
-from .settings import TEXT_FILE, TEXT_OWN, changed, not_tested, note
+from .settings import TEXT_FILE, TEXT_OWN, bits_per_pass, changed, not_tested, note
 from .steps import schedule
 from .text import LAYERS, WIDTH
 from .preview import Player
@@ -22,6 +22,7 @@ log = logging.getLogger("MAGI-2 Home")
 LORAS = "magi2_home_loras"                                           # in the options of a MODEL: LoRAs added behind the node that made it
 MARK = "magi2_text"                                                  # on every conditioning that our CLIP made
 WRONG_TEXT = "This text was not encoded for MAGI-2. Connect CLIP of 'MAGI-2 Home for KSampler' to 'CLIP Text Encode'."
+OTHER_TEXT = "This text was not encoded by our nodes. Its size fits, so the clip is made, but it may not follow the prompt. For MAGI-2's own way, connect CLIP of 'MAGI-2 Home for KSampler' to 'CLIP Text Encode'."
 
 
 # ---- the text
@@ -210,11 +211,13 @@ def _refuse(message):
 
 
 def clip_fps(frames, sound):
-    """The sound's length tells the frame rate of a clip."""
-    for fps in (12.5, 25.):
-        if lengths(((frames - 1) * 4 + 1 + (fps == 25)) / fps, fps) == (frames, sound):
-            return fps
-    _refuse("The sound latent does not have the length of the video. Make both with 'MAGI-2 Home Empty Latent'.")
+    """The sound's length tells the frame rate of a clip: the one it fits best."""
+    return min((12.5, 25.), key=lambda fps: abs(_sound(frames, fps) - sound))
+
+
+def _sound(frames, fps):
+    """How long the sound latent of so many latent frames is."""
+    return lengths(((frames - 1) * 4 + 1 + (fps == 25)) / fps, fps)[1]
 
 
 def _node():
@@ -231,8 +234,10 @@ def _check(guider, shapes):
         _refuse("This latent does not fit MAGI-2. Use 'MAGI-2 Home Empty Latent', or a video latent for Wan 2.2 with 48 channels.")
     for cond in (c for part in guider.conds.values() for c in part):
         text = cond.get("cross_attn")
-        if text is None or text.shape[-1] != WIDTH or ("pooled_output" in cond and not cond.get(MARK)):          # 'Load CLIP' reads Qwen3.5 in another way
+        if text is None or text.shape[-1] != WIDTH:
             _refuse(WRONG_TEXT)
+        if "pooled_output" in cond and not cond.get(MARK):           # 'Load CLIP' reads Qwen3.5 in another way
+            not_tested(OTHER_TEXT)
         if cond.get("control") is not None:
             not_tested("There is no ControlNet for MAGI-2: the 'Apply ControlNet' node has no effect.")
             for name in ("control", "control_apply_to_uncond"):      # in this run's own copy
@@ -258,6 +263,93 @@ def _own_way(guider, sampler, sigmas, mask, shapes):
             and (mask is None or kept(mask) is not None))
 
 
+# ---- several clips
+
+def prompts_of(positive):
+    """The prompts of a CONDITIONING, or of its copy in a guider, if it holds several."""
+    if isinstance(positive, dict):                                   # of another MAGI-2 pack
+        texts = positive.get("texts") or ()
+    else:
+        only = positive[0] if isinstance(positive, (list, tuple)) and len(positive) == 1 else {}
+        texts = (only if isinstance(only, dict) else only[1]).get(TEXTS) or ()
+    return list(texts) if len(texts) > 1 else []
+
+
+def clips_of(latent, which):
+    """A LATENT with these clips of `latent`, counted in turn: 3 is the first again if there are 3."""
+    from comfy.nested_tensor import NestedTensor
+    parts = lambda x: x.unbind() if getattr(x, "is_nested", False) else [x]
+    n = len(parts(latent["samples"])[0])
+    at = torch.tensor([i % n for i in which])
+
+    def take(x):
+        found = [y[at.to(y.device)] if len(y) == n else y for y in parts(x)]
+        return NestedTensor(found) if getattr(x, "is_nested", False) else found[0]
+    return {k: take(v) if k in ("samples", "noise_mask") and v is not None else v for k, v in latent.items()}
+
+
+def clip_count(clips, prompts):
+    """How many clips to make from a batch of `clips` with this many prompts: every prompt and every clip of the batch is used."""
+    if prompts > 1 and prompts != clips:
+        if prompts > clips:
+            changed(f"batch_size: {prompts} clips instead of {clips}, one per prompt." + (" The clips of the batch are used in turn." if clips > 1 else ""))
+        else:
+            note(f"There are {prompts} prompts for {clips} clips: they are used in turn.", log.warning)
+    return max(clips, prompts)
+
+
+def _each(executor, guider, noise, latent, sampler, sigmas, mask, callback, quiet, seed, shapes):
+    """Clips that our own loop cannot compute side by side: one after the other, each as it comes out alone."""
+    m, count = guider.model_patcher.model, shapes[0][0]
+    note(f"The {count} clips are computed one after the other. Side by side needs euler, cfg 1, all steps, and the same given pictures and sound; 'MAGI-2 Home Run Together' does it with any settings.", log.warning)
+    if guider.cfg != 1:
+        not_tested("Several clips with cfg above 1 are not tested yet.")
+    conds, whole, out, raw, reports, last = guider.conds, m.progress, [], [], [], []
+    cut = lambda x, i: None if x is None else x[i:i + 1] if len(x) == count else x
+    try:
+        for i in range(count):
+            guider.conds = {k: [c.copy() for c in part] for k, part in conds.items()}
+            for k, part in guider.conds.items():
+                several = prompts_of(part)
+                if several:
+                    part[0]["cross_attn"] = several[i % len(several)][None].float()
+                    part[0].pop(TEXTS)
+
+            def show(step, clean, x, total):
+                last[i:] = [(clean, x, total)]
+                callback(i * total + step, clean, x, count * total)
+            if whole is not None:
+                m.progress = lambda done, total, clean: whole(i * total + done, count * total, clean)
+            out.append(_sample(executor, cut(noise, i), cut(latent, i), sampler, sigmas, cut(mask, i), callback and show, quiet, None if seed is None else seed + i, latent_shapes=[(1, *s[1:]) for s in shapes]))
+            raw += m.raw or ()
+            reports.append(f"Clip {i + 1} of {count}\n{m.report}")
+    finally:
+        guider.conds, m.progress, m.latent_shapes = conds, whole, shapes
+    m.raw, m.report = raw if len(raw) == count else None, "\n\n\n".join(reports)
+    if len(last) == count:                                           # ComfyUI keeps the last picture that it saw: that of all clips
+        callback(count * last[0][2] - 1, *(torch.cat([one[k] for one in last]) for k in (0, 1)), count * last[0][2])
+    return torch.cat(out)
+
+
+def _other_sound(executor, need, noise, latent, sampler, sigmas, mask, callback, quiet, seed, shapes):
+    """A sound latent of another length than the video's: the clip is made with the sound that belongs to it, and the latent comes back as long as it was."""
+    from comfy.utils import pack_latents, unpack_latents
+    m, have, new = executor.class_obj.model_patcher.model, shapes[1][2], [shapes[0], (*shapes[1][:2], need)]
+    changed(f"The sound latent has {have} steps, but {need} belong to this video. The clip is made with {need}. In the latent, " + ("the end of the sound is cut off." if have < need else "the rest stays empty."))
+
+    def fit(x, fill, old, length):
+        if x is None:
+            return None
+        video, sound = unpack_latents(x, old)
+        return pack_latents([video, torch.cat((sound[:, :, :length], fill(*sound.shape[:2], max(0, length - sound.shape[2])).to(sound)), 2)])[0]
+    fresh = (lambda *shape: torch.randn(shape, generator=torch.Generator().manual_seed(seed or 0))) if noise.any() else torch.zeros
+    back = lambda x: fit(x, torch.zeros, new, have)
+    out = _sample(executor, fit(noise, fresh, shapes, need), fit(latent, torch.zeros, shapes, need), sampler, sigmas, fit(mask, torch.ones, shapes, need),
+                  callback and (lambda step, clean, x, total: callback(step, back(clean), back(x), total)), quiet, seed, latent_shapes=new)
+    m.latent_shapes = shapes
+    return back(out)
+
+
 def _alike(x):
     """Whether all clips of a batch have the same."""
     return bool((x == x[:1]).all())
@@ -271,6 +363,20 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
     guider = executor.class_obj
     m, given = guider.model_patcher.model, [tuple(s) for s in latent_shapes or [latent.shape]]
     _check(guider, given)
+    need = _sound(given[0][2], clip_fps(given[0][2], given[1][2])) if len(given) == 2 else 0
+    if need and need != given[1][2]:
+        return _other_sound(executor, need, noise, latent, sampler, sigmas, mask, callback, disable_pbar, seed, given)
+    texts = prompts_of(guider.conds.get("positive"))
+    count, first = clip_count(given[0][0], len(texts)), given[0][0]
+    if count > first:                                                # more prompts than clips: further clips with the next seeds
+        from comfy.sample import prepare_noise
+        from comfy.nested_tensor import NestedTensor
+        empty = [torch.zeros(1, *s[1:]) for s in given]
+        fresh = lambda i: pack_latents(prepare_noise(NestedTensor(empty), (seed or 0) + i).unbind())[0] if len(given) == 2 else prepare_noise(empty[0], (seed or 0) + i)
+        noise = torch.cat([noise, *(fresh(i).to(noise) if noise.any() else torch.zeros_like(noise[:1]) for i in range(first, count))])
+        latent, mask = (None if x is None else x[[i % first for i in range(count)]] if len(x) == first else x for x in (latent, mask))
+        given = [(count, *s[1:]) for s in given]
+    packed = noise, latent, mask
     video, levels = given[0], guider.model_patcher.get_model_object("model_sampling")
     shift = float(getattr(levels, "shift", SHIFT))                                                               # changed by 'ModelSamplingSD3'
     sound_shift = float(getattr(levels, "audio_shift", None) or m.settings["audio_shift"])                       # and by 'ModelSamplingMiniMaxH3'
@@ -299,18 +405,16 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
         return x if len(given) == 2 else x[..., :room].reshape(given[0])
 
     screen = getattr(m.home, "screen", None) or Player(_node(), own=m.progress is not None)                       # the moving preview
-    texts = [t for c in guider.conds.get("positive", ()) for t in c.get(TEXTS) or c["cross_attn"]]
     own_way = _own_way(guider, sampler, sigmas, mask, shapes) and (mask is None or all(_alike(y) and _alike(x * (y == 0)) for x, y in zip(latent, mask)))       # clips that share a pass keep the same pictures and sound
-    if len(guider.conds.get("positive", ())) == 1 and len(texts) > 1:
-        if len(texts) != video[0]:
-            _refuse(f"There are {len(texts)} prompts, but batch_size is {video[0]}. Set batch_size in 'MAGI-2 Home Empty Latent' to {len(texts)}, or connect the text node's batch_size to it.")
-        if not own_way:
-            _refuse("Several prompts at once need the sampler euler, cfg 1, all steps and the same given pictures and sound. Change that, or connect one prompt.")
+    if count > 1 and not own_way:
+        noise, latent, mask = packed
+        return _each(executor, guider, noise, latent, sampler, sigmas, mask, callback, disable_pbar, seed, given)
     for name, part in guider.conds.items():                          # the others have no clip of their own
         most = max((len(c.get(TEXTS) or ()) for c in part), default=0)
         if most > 1 and (len(part) > 1 if name == "positive" else name == "negative" and guider.cfg != 1):
             changed(f"The {name} prompt holds {most} prompts" + (" and is joined with others" if name == "positive" else "") + ". Only the first of them is used.")
     if own_way:
+        texts = texts or list(guider.conds["positive"][0]["cross_attn"])
         sigmas, steps = [float(s) for s in sigmas], len(sigmas) - 1
         levels, own = schedule(shift=shift, sound_shift=sound_shift, sigmas=sigmas), schedule(steps, shift, sound_shift)
         if max(abs(x - y) for x, y in zip(sigmas, own[0])) < 1e-6:   # 'simple' in ComfyUI's rounding: take the exact numbers, so that KSampler gives the same clip as our own node
@@ -376,7 +480,10 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
         line += f" cfg {guider.cfg:g} computes every step twice. MAGI-2 was made for cfg 1, without a negative prompt."
     log.info(line)
     levels = (*calls, 0.), (*(level_of(s, shift, sound_shift) for s in calls), 0.)
-    session, settings = begin(steps=len(calls), audio_shift=sound_shift, levels=levels)
+    bits = bits_per_pass(m.settings["bits"], sigmas[:-1].tolist(), calls)
+    if bits != m.settings["bits"] and guider.cfg != 1:
+        not_tested("A plan of bits per step with cfg above 1 is not tested yet.")
+    session, settings = begin(steps=len(calls), audio_shift=sound_shift, levels=levels, bits=bits)
 
     def report(step, clean, x, total):
         if step + 1 < total:
@@ -483,6 +590,9 @@ class MAGI2HomeKSampler:
         patcher = sampling_model(model, quality, bits, audio_shift, self.home, refs)
         if video_shift != SHIFT:
             patcher.model.model_sampling.set_parameters(shift=video_shift, audio_shift=audio_shift, timesteps=10080)
+        count, clips = clip_count(batch := len(latent["samples"].unbind()[0] if getattr(latent["samples"], "is_nested", False) else latent["samples"]), len(prompts_of(positive))), batch
+        if count > clips:
+            latent = clips_of(latent, range(count))
         x = comfy.sample.fix_empty_latent_channels(patcher, latent["samples"], latent.get("downscale_ratio_spacial"), latent.get("downscale_ratio_temporal"))
         if not add_noise:
             start_noise = comfy.sample.prepare_empty_noise(x)
@@ -542,7 +652,7 @@ class MAGI2HomeKSamplerAdvanced(MAGI2HomeKSampler):
             "end_at_step": _words("end_at_step", advanced=False),
             "return_with_leftover_noise": _words("return_with_leftover_noise", tooltip="enable: stop at end_at_step and leave the noise in, for the next sampler.", advanced=False),
             "quality": old["quality"],
-            "bits": shown("bits", tooltip="auto: as quality says. Your own: a number from 1.4 to 4 (the first step then takes 1), or a plan with one entry per pass of the model, such as 1*1+2.25*15. "
+            "bits": shown("bits", tooltip="auto: as quality says. Your own: a number from 1.4 to 4 (the first step then takes 1), or a plan with one entry per step, such as 1*1+2.25*15. "
                                           "rise: more than quality where the SSD is fast enough. Takes longer, and the same seed then gives another clip on another PC."),
             "video_shift": shown("video_shift"),
             "audio_shift": shown("audio_shift"),
@@ -628,7 +738,7 @@ class MAGI2HomeEmptyLatent:
         sizes = MAGI2HomeSampler.INPUT_TYPES()["required"]
         return {"required": {name: sizes[name] for name in ("width", "height", "seconds", "fps")},
                 "optional": {**INPUTS, "batch_size": ("INT", {"default": 1, "min": 1, "max": 4096, "tooltip": "Several clips: one prompt with seed, seed + 1 and so on, or as many prompts as clips. As many as fit are computed together and share the reading of the experts, "
-                                                                                                      "which saves time where the SSD is the brake. With euler and cfg 1 only. All of them get the same pictures and sound."})},
+                                                                                                      "which saves time where the SSD is the brake. With another sampler than euler or cfg above 1, one after the other. All of them get the same pictures and sound."})},
                 "hidden": {"node_id": "UNIQUE_ID"}}
 
     def make(self, width, height, seconds, fps, batch_size=1, node_id=None, **given):

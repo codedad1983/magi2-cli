@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.3.3
+
+**New**
+
+- Every prompt gets its clip, whatever `batch_size` says. With another sampler than *euler*, or `cfg` above 1, several clips now run too, one after the other
+- *Run Together*: every clip can have its own LoRAs. A *Generation* with several prompts, or a `batch_size` above 1, counts as several. Clips with another model file run after the others
+
+**Changed**
+
+- With a LoRA, the same seed no longer gives exactly the same clip as in 2.3.2
+
+**Better**
+
+- Faster steps with a LoRA: it adds about a third of the time that it did, 0.37 instead of 1.10 s per step for 5 seconds at 1280×720 on an RTX 5090
+
+**Fixed**
+
+- Several clips with different memory settings now run, with the settings of the first
+- A sound latent that is longer or shorter than the video now works
+- Prompts encoded by other nodes now work if their size fits
+- `bits` with one entry per step now works with samplers that run the model several times per step
+- `tau_noise` was wrong if `video_shift` was not 7
+- If `card_gb` makes several clips run one after the other, the report says so
+
 ## 2.3.2
 
 **New**

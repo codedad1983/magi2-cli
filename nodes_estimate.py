@@ -506,6 +506,9 @@ def _one(graph, at, wires, me):
         result["files"] = given.get("experts"), given.get("trunk", "auto")
     text = wires["positive"] or next(filter(None, (_source(graph, node, n) for n in ("text", "positive", "guider"))), None)
     result["text"], result["prompts"] = _mark(graph, text) if text else None, _texts(graph, text)
+    many = _count(graph, text) or 1
+    if many > (clip["clips"]["value"] or 1):                         # every prompt gets its clip, whatever batch_size says
+        clip["clips"] = {"value": many, "from": "one per prompt"}
     encoders = sorted(_encoders(graph, text))
     more["texts"] = max(1, len(encoders))
     shown = next((r for r in (_source(graph, graph[e], "references") for e in encoders) if r), None)

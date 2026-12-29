@@ -61,8 +61,8 @@ def attention(layer, x, clip):
         start += n
     xq, sx = k.quant_in(x, layer.norm, sizes)
     lora, lora_out = layer.lora.get("attention.linear_qkv"), layer.lora.get("attention.linear_proj")
-    if layer.qkv.mods == 1 and layer.proj.mods == 1 and len(layer.q_norm) == 1 and not lora:
-        packed = k.qkv8(xq, sx, *layer.qkv(), layer.q_norm[0].contiguous(), layer.k_norm[0].contiguous(), clip.rope)
+    if layer.qkv.mods == 1 and layer.proj.mods == 1 and len(layer.q_norm) == 1:
+        packed = k.qkv8(xq, sx, *layer.qkv(), layer.q_norm[0].contiguous(), layer.k_norm[0].contiguous(), clip.rope, lora=lora and (lora.down(x, sizes, layer.norm), lora.part()[1]))
         del xq, sx
         out = k.attend8(packed, layer.sinks, T, g)
         del packed
@@ -99,27 +99,12 @@ def attention(layer, x, clip):
     return lora_out.up(more, x, sizes) if lora_out else x
 
 
-def gated_up(xq, sx, w, sw, part=None, sizes=None, x=None, norm=None, keep=None):
-    """k.gated_up, with a LoRA on this matrix (part) or on the next one (keep). Returns its result, and A(x) of the next one."""
+def gated_up(xq, sx, w, sw, part=None, kind=0, x=None, norm=None, keep=None):
+    """k.gated_up for tokens of one kind, with a LoRA on this matrix (part) or on the next one (keep). Returns its result, and A(x) of the next one."""
     if part is None and keep is None:
         return k.gated_up(xq, sx, w, sw), None
-    T, half = len(xq), len(w) // 2
-    more, out, scales, after = part and part.down(x, sizes, norm), torch.empty((T, half), dtype=torch.int8, device=xq.device), torch.empty((T, half // 256), device=xq.device), []
-    step = 2048 * 4096 // max(4096, half)                           # the first and the last layers are 32,768 wide
-    for i in range(0, T, step):
-        sl = slice(i, i + step)
-        n = len(xq[sl])
-        here = [max(0, min(i + n, sum(sizes[:j + 1])) - max(i, sum(sizes[:j]))) for j in range(3)]
-        raw = k.mm8(xq[sl], sx[sl], w, sw)
-        if part:
-            part.up(more[sl], raw, here)
-        gate, up = raw.float().chunk(2, 1)
-        gate = gate.clamp_(max=7)
-        raw = (gate * torch.sigmoid(1.702 * gate) * (up.clamp(-7, 7) + 1)).bfloat16()
-        if keep:
-            after.append(keep.down(raw, here))
-        out[sl], scales[sl] = k.quant_blocks(raw, 256)
-    return (out, scales), torch.cat(after) if keep else None
+    a, b = part.part(kind) if part else (None, None)
+    return k.gated_up_lora(xq, sx, w, sw, part and (k.lora_in(x, a, norm[kind if len(norm) > 1 else 0]), b), keep and keep.part(kind)[0])
 
 
 def feed_forward(layer, x, sizes):
@@ -132,9 +117,9 @@ def feed_forward(layer, x, sizes):
     for kind, n in enumerate(sizes):
         if n:
             sl, only = slice(start, start + n), [n if j == kind else 0 for j in range(3)]
-            a, after = gated_up(xq[sl], sx[sl], *up(kind), lora[0], only, x[sl], layer.mlp_norm, lora[1])
+            a, after = gated_up(xq[sl], sx[sl], *up(kind), lora[0], kind, x[sl], layer.mlp_norm, lora[1])
             if extra:
-                b, after_b = gated_up(xq[sl], sx[sl], *extra[0](kind), lora[2], only, x[sl], layer.mlp_norm, lora[3])
+                b, after_b = gated_up(xq[sl], sx[sl], *extra[0](kind), lora[2], kind, x[sl], layer.mlp_norm, lora[3])
                 k.down(a, *down(kind), b, *extra[1](kind), out=ff[sl])
                 if lora[3]:
                     lora[3].up(after_b, ff[sl], only)
@@ -153,6 +138,7 @@ class Clip:
     """One clip: its tokens, positions, text, references and first noise. Reference pictures and videos stand behind the video, reference
     sounds behind the sound: every kind stays together, as the layers want it."""
     sparse = None                                                    # what the attention node chose, sparse.Sparse
+    loras = None                                                     # {layer: {part: Lora}} of this clip alone, instead of the model's: together.py
 
     def __init__(self, model, text, width, height, seconds, seed, fps=FPS, start=None, refs=None, frames=None, sound=None):
         """frames: given latent frames, {number: [48, 1, h, w]}. sound: the given beginning of the sound, [up to A, 64]."""
@@ -242,8 +228,10 @@ class Model:
         #                                                             yet in its streams: both are added together, so those are written once a layer
         for i in range(LAYERS):
             layer = self.layer(i)
-            waiting = []
+            shared, waiting = layer.lora, []
+            own = [shared if getattr(c, "loras", None) is None else c.loras.get(i, {}) for c in clips]
             for j, c in enumerate(clips):
+                layer.lora = own[j]
                 s, last = streams[j], done[j] or (None, None)
                 done[j] = None
                 x, post, res = k.mix(s, last[1], layer.mixers[0], c.sizes, last[0])
@@ -264,22 +252,22 @@ class Model:
             if layer.moe:
                 for h in range(HEADS):
                     bank = loader.get((layer.i, h))
-                    lora, found = layer.lora.get("experts"), [None] * len(clips)
+                    changed, found = [o["experts"] if "experts" in o and h in o["experts"].heads else None for o in own], [None] * len(clips)
                     for level, some in split(layer.i - 2, h, bank["level"]) if split and "decode" not in bank else [(bank["level"], range(len(clips)))]:
                         weights = bank["decode"]() if "decode" in bank else experts.decode_planes(bank["data"], bank["where"], level, bank["side"])
-                        before = [waiting[j][0][:, h].clone() for j in some] if lora and h in lora.heads else []
+                        before = {j: waiting[j][0][:, h].clone() for j in some if changed[j]}
                         for j in some:
                             src, tok, w, counts = waiting[j]
                             found[j] = experts.add_head(weights, src, h, tok[h], w[h], counts[h], clips[j].sizes)                     # in place
-                        for x, j in zip(before, some):
+                        for j, x in before.items():
                             src, tok, w, counts = waiting[j]
-                            lora.add(weights, x, h, tok[h], w[h], counts[h], src[:, h])
+                            changed[j].add(weights, x, h, tok[h], w[h], counts[h], src[:, h])
                         weights = src = tok = w = counts = before = x = None                    # else .5 GB would stay on the card through the next layer
                     note(layer.i - 2, h, found) if note else self.note(plan, layer.i, h, found)
                     loader.release()
                     del bank
-                lora = layer.lora.get("mlp.merge_linear")
                 for j, c in enumerate(clips):
+                    lora = own[j].get("mlp.merge_linear")
                     if lora:
                         lora.up(lora.down(waiting[j][0].flatten(1), c.sizes), done[j][1][0], c.sizes)
                     q, scale = k.quant_blocks(waiting[j][0].flatten(1))
@@ -287,6 +275,7 @@ class Model:
                     k.mm8(q, scale, *layer.merge(), out=done[j][1][0], bm=256)
                     del q, scale
                     self.look(i)
+            layer.lora = shared
             del layer
             self.layer_done(i)
             tick()

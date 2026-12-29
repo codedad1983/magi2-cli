@@ -16,17 +16,17 @@ Clips from several prompts or several seeds. The files are loaded once, and clip
 1. Open [Text to video](text-to-video.md).
 2. In *MAGI-2 Home Empty Latent*, set `batch_size` to the number of clips. They get `seed`, `seed` + 1 and so on.
 
-**Prompts from other nodes:** connect one *Text Encode* per prompt to *MAGI-2 Home Join Texts*, and its `batch_size` to *Empty Latent*.
+**Prompts from other nodes:** connect one *Text Encode* per prompt to *MAGI-2 Home Join Texts*.
 
 ## Settings that matter
 
 | Setting | Node | What to do |
 |---|---|---|
 | `prompts` | *Text Encode (Several Prompts)* | 2 to 32. For more, use *Join Texts* |
-| `batch_size` | *Empty Latent* | Must equal the number of prompts. In the workflow a wire does it |
+| `batch_size` | *Empty Latent* | The number of clips from one prompt. With several prompts, leave it: every prompt gets its clip |
 | `seed` | *Sampler* | The seed of the first clip |
 
-All clips have the same size, length, steps, first picture, sound and references. If these must differ, use [Clips with different settings](different-clips.md). They need the sampler *euler* and `cfg` 1. Each further clip at 896×512 needs 2.84 GB of card memory; what does not fit runs in the next round.
+All clips have the same size, length, steps, first picture, sound and references. If these must differ, use [Clips with different settings](different-clips.md). With another sampler than *euler*, or `cfg` above 1, they are computed one after the other. Each further clip at 896×512 needs 2.84 GB of card memory; what does not fit runs in the next round.
 
 ## Time
 
@@ -50,4 +50,4 @@ Clips that are computed together also share the choice of the experts that get m
 
 ## What goes wrong most often
 
-- **"There are … prompts, but batch_size is …"** Connect `batch_size` of the text node to *Empty Latent*.
+- **The clips are computed one after the other.** Use *euler* and `cfg` 1 with all steps, or [*Run Together*](different-clips.md), which shares the reading with any settings.

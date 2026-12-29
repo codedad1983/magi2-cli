@@ -422,26 +422,15 @@ def branch(layer, x, clip, gate, run):
     s, sizes, T, d = clip.sparse, clip.sizes, len(x), x.device
     V, n = clip.V // 128 * 128, _up(T, 128)                          # reference pictures and videos stand behind the clip's own video: exact, like sound and text
     lora = (getattr(layer, "lora", None) or {}).get("attention.linear_qkv")
-    more = lora.down(x, sizes, layer.norm) if lora else None
+    more = (lora.down(x, sizes, layer.norm), lora.part()[1]) if lora else None
     xq, sx = k.quant_in(x, layer.norm, sizes)
     (w, sw), q_norm, k_norm = layer.qkv(), layer.q_norm[0].contiguous(), layer.k_norm[0].contiguous()
     key, v = x.new_empty((8, T, 128)), x.new_empty((8, T, 128))
-    if lora:                                                         # it is added before norm and rotation, so the products go through 16 bits
-        q, sq = torch.empty((64, n * 128, 128), dtype=torch.int8, device=d), torch.empty((64, n * 128), device=d)
-        for a in range(0, T, PIECE):
-            b = min(a + PIECE, T)
-            raw, y = lora.up(more[a:b], k.mm8(xq[a:b], sx[a:b], w, sw), [b - a, 0, 0]), x.new_empty((64, b - a, 128))
-            k.norm_rope(raw, 0, 64, q_norm, clip.rope[a:b], y, 0)
-            k.norm_rope(raw, 8192, 8, k_norm, clip.rope, key, a)
-            v[:, a:b] = raw[:, 9216:].view(-1, 8, 128).transpose(0, 1)
-            y, sy = k.quantise(y, 0)
-            q[:, a:a + y.shape[1]], sq[:, a:a + y.shape[1]] = y, sy
-            del raw, y, sy
-    else:
-        q, sq = k.queries8(xq, sx, w, sw, q_norm, clip.rope)
-        k.norm_rope(k.mm8(xq, sx, w[8192:9216], sw[8192:9216]), 0, 8, k_norm, clip.rope, key, 0)
-        v.copy_(k.mm8(xq, sx, w[9216:], sw[9216:]).view(T, 8, 128).transpose(0, 1))
-    del xq, sx, more
+    q, sq = k.queries8(xq, sx, w, sw, q_norm, clip.rope, more)
+    raw = k.mm8(xq, sx, w[8192:9216], sw[8192:9216])
+    k.norm_rope(k.lora_out(more[0], more[1][8192:9216], raw) if lora else raw, 0, 8, k_norm, clip.rope, key, 0)
+    v.copy_(k.values16(xq, sx, w, sw, more).view(T, 8, 128).transpose(0, 1))
+    del xq, sx, more, raw
     kept = s.kept.setdefault(layer.i, SimpleNamespace())
     if not hasattr(kept, "size"):
         kept.size = value_matrix(*layer.proj())

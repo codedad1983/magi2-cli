@@ -11,7 +11,7 @@ class MAGI2HomeAttention:
 
     @classmethod
     def INPUT_TYPES(cls):
-        from .engine.layout import LAYERS
+        from .engine.layout import LAYERS, lora_start
         return {"required": {
             "model": ("MAGI2_HOME_MODEL",),
             "method": (["full", "mamad", "sol", "spark", "spark adaptive"], {"tooltip": "Choose the method, the node sets the rest. The report shows what it used.\n"
@@ -24,7 +24,7 @@ class MAGI2HomeAttention:
             "tau_noise": ("FLOAT", {"default": -1.0, "min": -1.0, "max": 10.0, "step": 0.05, "round": 0.01, "advanced": True, "tooltip": "For sol and spark adaptive: tau at pure noise. It rises to tau as the noise falls. 0: tau in all steps. -1: automatic."}),
             "keep": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "advanced": True, "tooltip": "For spark: share of the blocks that stay exact. Lower: faster, further from full attention. 0: automatic."}),
             "extra_tokens": (["auto", 256, 192, 128, 64, 0], {"advanced": True, "tooltip": "For sol: single tokens that stay exact beside the blocks. auto: automatic."}),
-            "first_step": ("INT", {"default": 0, "min": 0, "max": 10000, "advanced": True, "tooltip": "For all methods: steps before this one use full attention. 1: faster, but the clip differs more from the one with full attention. 0: automatic, the same point of the clip for any number of steps."}),
+            "first_step": ("INT", {"default": 0, "min": 0, "max": 10000, "advanced": True, "tooltip": "For all methods: steps before this one use full attention. 1: faster, but the clip differs more from the one with full attention. 0: automatic, the same point of the clip for any number of steps." + lora_start()}),
             "last_step": ("INT", {"default": 10000, "min": 1, "max": 10000, "advanced": True, "tooltip": "For all methods: steps after this one use full attention. 10000: none."}),
             "full_layers": ("STRING", {"default": "auto", "advanced": True, "tooltip": f"For all methods: layers that always use full attention, from 0 to {LAYERS - 1}. Ranges work: 0-3, 36-39. Empty: none. auto: automatic."}),
         }}

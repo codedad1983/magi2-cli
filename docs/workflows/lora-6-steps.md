@@ -35,6 +35,8 @@ Two runs of four prompts were made without layers 0, 1, 38 and 39; five of the e
 
 ## Other LoRAs
 
+Alissonerdx's newer v4, `magi2_dmd2_v4_4-6step_WIP_g0120`, loads completely. We have not judged its clips yet.
+
 *MAGI-2 Home Load LoRA* takes LoRAs made for MAGI-2. Put several in a row to combine them. The weights file is not changed. For ComfyUI's *KSampler*, use *MAGI-2 Home Load LoRA (KSampler)*.
 
 ## What goes wrong most often

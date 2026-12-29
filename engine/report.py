@@ -3,7 +3,7 @@ import json
 import os
 import time
 
-VERSION = "2.3.2"                                # as in pyproject.toml
+VERSION = "2.3.3"                                # as in pyproject.toml
 parts = dict(text_seconds=None, file=None)       # what the text encoder took since the last clip; where the last clip's timings went, None if keep_timings is off
 
 

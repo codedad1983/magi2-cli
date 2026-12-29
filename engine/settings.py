@@ -475,6 +475,25 @@ def few_bits(steps):
         return f"Below {LEAST} bits after the first step, people in the background changed in our tests."
 
 
+def _plan(text):
+    """'1*1+2.25*15' -> its 16 numbers. [] if it cannot be read."""
+    try:
+        return [b for b, n in ((float(b), int(n or 1)) for b, _, n in (p.partition("*") for p in text.replace(",", ".").split("+"))) for _ in range(n)]
+    except ValueError:
+        return []
+
+
+def bits_per_pass(text, levels, passes):
+    """A plan with one entry per step, for a sampler that asks the model more often. levels: of every step. passes: of every time it asks. Each gets the entry of the step that is as noisy."""
+    typed = str(text).strip().lower().lstrip("e")
+    plan = _plan(typed) if "*" in typed or "+" in typed else []
+    if not plan or len(plan) == len(passes):
+        return text
+    if len(plan) != len(levels):
+        raise SetupError(f"bits: this plan has {len(plan)} entries, and the clip has {len(levels)} steps. Write one entry per step, like 1*1+2.25*{len(levels) - 1}.")
+    return "+".join(f"{plan[max(0, sum(level >= p - 1e-5 for level in levels) - 1)]:g}" for p in passes)
+
+
 def fixed_bits(text, count=16, start=1.):
     """'auto' -> None, 'rise' -> 'rise'. '2.25' -> 1 bit in the first step, then 2.25. '1*1+2.25*15' -> just that. start: the first noise level. A clip that goes on
     from the middle has no step that hardly moves it."""
@@ -483,11 +502,9 @@ def fixed_bits(text, count=16, start=1.):
         return None
     if text == "rise":
         return text
-    try:
-        parts = [(float(b), int(n or 1)) for b, _, n in (p.partition("*") for p in text.replace(",", ".").split("+"))]
-        steps = [1. if start > .97 else parts[0][0]] + [parts[0][0]] * (count - 1) if "+" not in text and "*" not in text else [b for b, n in parts for _ in range(n)]
-    except ValueError:
-        steps = []
+    steps = _plan(text)
+    if steps and "+" not in text and "*" not in text:
+        steps = [1. if start > .97 else steps[0]] + steps * (count - 1)
     if len(steps) != count or not all(1 <= b <= 4 for b in steps):
         raise SetupError(f"bits: write auto, rise, a number from 1 to 4, or a plan for the {count} steps like 1*1+2.25*{count - 1}, not '{text}'.")
     return steps
