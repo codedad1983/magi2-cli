@@ -20,7 +20,7 @@ Type another size, length, number of clips or amount of RAM into the node. The n
 
 ## How exact it is
 
-In three test clips on two PCs that were not used to tune it, the estimate was at most 10% too short. Without the measurement of your PC it is a rough guess, and the node says so. It learns from every finished clip.
+In three test clips on two PCs that were not used to tune it, the estimate was at most 10% too short. Without the measurement of your PC it is a rough guess, and the node says so.
 
 ## Settings that matter
 

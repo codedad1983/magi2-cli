@@ -1,5 +1,7 @@
 # Follow a person, object, place or voice
 
+Choose your own video in *Load Video* first; without one, ComfyUI stops with "Is a directory".
+
 A picture shows who or what appears in the clip. A video shows a movement. A sound gives a voice to imitate. Experimental.
 
 **File:** `magi2_home_references.json`
@@ -45,10 +47,10 @@ Every reference makes each step longer. For a 5-second clip at 896×512, a pictu
 
 ## What we saw
 
-With a picture, face, hair and jacket were right in all five clips, but four had a hard cut. With a reference video, one of two clips followed it well. [Results](../results.md#what-was-judged)
+With a picture, face, hair and jacket were right in all five clips, but four had a hard cut. With a reference video, in two of three clips a robot follows the dancer's turns for 3.4 seconds. None follows her sudden change of direction. [Results](../results.md#what-was-judged)
 
 ## What goes wrong most often
 
 - **The clip begins with your picture, then cuts.** One of our five clips with a reference picture came out without a hard cut. Two others begin with the picture, two cut in the middle. Try another seed.
-- **The movement of a reference video gets lost** after a sudden change of direction, in one clip for about ten frames.
+- **The movement of a reference video gets lost** after a sudden change of direction, in all three clips.
 - **"The text was encoded with references, but this sampler gets none."** The clip ignores them. Connect *Encode References* to `ref_latents` of the sampler.

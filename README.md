@@ -6,7 +6,7 @@
 
 ### Faster, with less memory
 
-- **[Several generations at once](docs/workflows/several-clips.md).** They share what is read from the SSD: four prompts in one run took 2 min 5 s per clip, one alone 6 min 35 s (RTX 5090 with 24 GB in use, 32 GB of RAM, SSD at 3.5 GB/s). The slower the SSD, the more you save. Each generation can have [its own prompt, seed, size, length and steps](docs/workflows/different-clips.md).
+- **[Several generations at once](docs/workflows/several-clips.md).** They share what is read from the SSD: four prompts in one run took 2 min 11 s per clip, one alone 6 min 56 s (RTX 5090 with 24 GB in use, 32 GB of RAM, SSD at 3.5 GB/s). The slower the SSD, the more you save. Each generation can have [its own prompt, seed, size, length and steps](docs/workflows/different-clips.md).
 - **[1, 2 or 4 bits per expert, chosen in every step](docs/reference/how-it-works.md#one-step).** The experts that matter most for your clip get more bits. Against 2 bits for all: a fifth less to read, the same error in the picture, about half in the sound.
 - **[Our own kernels](docs/reference/how-it-works.md#the-kernels)** for experts, attention and shared matrices, in 8-bit math, compiled for RTX 30, 40 and 50. Attention runs 2.5 times as fast as in 16 bits.
 - **[Loading ahead](docs/reference/how-it-works.md#one-step).** 64 reads at once, straight from the SSD, while the card computes. RAM and card keep as much as fits for the next step.
@@ -30,7 +30,7 @@
 | RTX PRO 4000 | 24 GB | **5 min 54 s** |
 | RTX 4000 Ada, 20 GB | 71 GB | **9 min 26 s** |
 
-896×512 pixels, 16 steps, with an SSD that reads 6 to 12 GB/s. With 3.5 GB/s, the RTX 5090 took 6 min 35 s. [All measurements](docs/results.md)
+896×512 pixels, 16 steps, with an SSD that reads 6 to 12 GB/s. With 3.5 GB/s, the RTX 5090 took 6 min 56 s. [All measurements](docs/results.md)
 
 ¹ 24 GB of the card's 32 GB in use.
 
@@ -80,7 +80,7 @@ curl -L --create-dirs -o magi2/ear_vae.pyt https://huggingface.co/earlab/EAR_VAE
 
 **What you should see.** Before the first clip, the nodes test your card for up to 30 seconds, once. Then the sampler [plays the clip](docs/workflows/text-to-video.md#the-preview) after every step, as it is so far, and shows a line such as "Step 3 of 16, 7.7 s per step". The finished video appears in *Save Video* and in ComfyUI's folder `output/video`.
 
-Next, write [your own prompt](docs/workflows/text-to-video.md). If a message stops you, look it up in [Troubleshooting](docs/troubleshooting.md).
+Next, write [your own prompt](docs/workflows/text-to-video.md). If a message stops you, look it up in [Troubleshooting](docs/troubleshooting.md). Other questions: [FAQ](docs/faq.md).
 
 ## I want to …
 
@@ -124,7 +124,7 @@ Next, write [your own prompt](docs/workflows/text-to-video.md). If a message sto
 
 - Fast turns of a body came out wrong in half of our 12 test clips.
 - In a crowd at 1280×720, a small face can smear for a few frames, after somebody walks past.
-- References are experimental: with a picture, one of five clips came out without a hard cut; with a video, one of two followed it well.
+- References are experimental: with a picture, one of five clips came out without a hard cut; with a video, two of three followed the dancer's turns for 3.4 seconds, none her sudden change of direction.
 - At 640×368, small faces break. For people far from the camera, use 896×512.
 - Writing in the picture can be misspelled.
 - The same seed gives the same clip only with the same version on the same kind of card. ComfyUI's KSampler makes another clip from the same seed.

@@ -34,7 +34,7 @@ All clips have the same size, length, steps, first picture, sound and references
 
 | PC | Clips | One alone | In one run, per clip |
 |---|---|---|---|
-| RTX 5090, 24 GB used, 32 GB of RAM, SSD 3.5 GB/s | 4 | 6 min 35 s | 2 min 5 s |
+| RTX 5090, 24 GB used, 32 GB of RAM, SSD 3.5 GB/s | 4 | 6 min 56 s | 2 min 11 s |
 | RTX PRO 4000, 24 GB of RAM, SSD 7.4 GB/s, 640×368 | 4 | — | 2 min 42 s |
 | A40, 50 GB of RAM, SSD 13 GB/s | 2 | 8 min 11 s | 7 min 8 s |
 

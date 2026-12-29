@@ -12,7 +12,7 @@ What we measured and saw, with the failures. 29 December 2026.
 | RTX 4090 | 24 GB | 61 GB | 7.4 GB/s | 896×512 | 5 s | 16 | Text to video | 3 min 45 s | 12.2 s |
 | RTX PRO 4500 | 24 GB ¹ | 30 GB | 11.4 GB/s | 896×512 | 5 s | 16 | Text to video | 4 min 6 s | 13.8 s |
 | RTX PRO 4000 | 24 GB | 24 GB | 7.4 GB/s | 896×512 | 5 s | 16 | Text to video | 5 min 54 s | 20.2 s |
-| RTX 5090 | 24 GB ¹ | 32 GB | 3.5 GB/s | 896×512 | 5 s | 16 | Text to video | 6 min 35 s | 22.0 s |
+| RTX 5090 | 24 GB ¹ | 32 GB | 3.5 GB/s | 896×512 | 5 s | 16 | Text to video | 6 min 56 s | 23.2 s |
 | A40 | 48 GB | 50 GB | 13.3 GB/s | 896×512 | 5 s | 16 | Text to video | 8 min 11 s | 25.0 s |
 | RTX 4000 Ada | 20 GB | 71 GB | 6.4 GB/s | 896×512 | 5 s | 16 | Text to video | 9 min 26 s | 32.4 s |
 | RTX PRO 6000, a 24 GB slice | 24 GB | 31 GB | 9.0 GB/s | 896×512 | 5 s | 16 | Text to video | 7 min 51 s | 24.4 s |
@@ -20,7 +20,7 @@ What we measured and saw, with the failures. 29 December 2026.
 | RTX 4090 | 24 GB | 61 GB | 7.3 GB/s | 1280×720 | 5 s | 16 | Text to video | 7 min 43 s | 25.6 s |
 | RTX PRO 4000 | 24 GB | 24 GB | 7.4 GB/s | 1280×720 | 5 s | 16 | Text to video | 16 min 6 s | 56.3 s |
 | RTX 4000 Ada | 20 GB | 71 GB | 6.5 GB/s | 1280×720 | 5 s | 16 | Text to video | 23 min 3 s | 81.4 s |
-| RTX 5090 | 24 GB ¹ | 32 GB | 3.5 GB/s | 896×512 | 5 s | 16 | Several clips: 4 prompts | 8 min 20 s | 27.5 s |
+| RTX 5090 | 24 GB ¹ | 32 GB | 3.5 GB/s | 896×512 | 5 s | 16 | Several clips: 4 prompts | 8 min 42 s | — |
 | RTX PRO 4000 | 24 GB | 24 GB | 7.4 GB/s | 640×368 | 5 s | 16 | Several clips: 4 prompts | 10 min 49 s | 36.9 s |
 | A40 | 48 GB | 50 GB | 13.1 GB/s | 896×512 | 5 s | 16 | Several clips: 2 clips | 14 min 16 s | 24.7 s |
 | RTX PRO 6000 | 24 GB ² | 32 GB | 8.9 GB/s | 896×512 | 5 s | 16 | Text to video: QTIP file | 3 min 30 s | 11.6 s |
@@ -46,7 +46,7 @@ Does every action happen once and have a cause, does everybody stay the same per
 | First picture | works. In a crowd, a similar person can appear twice; in haze, the contrast gets harder |
 | Your own sound | kept, and the model makes a video for it: a ball falls through the net with its loud hit |
 | Reference picture | Face, hair and jacket are right in all five clips. Four have a hard cut; two of them begin with the picture itself |
-| Reference video | one of two clips follows the movements well |
+| Reference video | in two of three clips the robot follows the dancer's turns for 3.4 seconds. None follows her sudden change of direction |
 | LoRA, strength 1, `skip_layers` 0,1,38,39 | 6 steps: a calm chess scene is right; of three clips of a crowd, one is right, one too dark, one misses an action; a fast dance fails. 4 steps fail in a crowd |
 | 640×368, with our file and with Alissonerdx's | small faces break in a few frames. For people far from the camera, use 896×512. |
 

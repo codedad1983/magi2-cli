@@ -1,0 +1,93 @@
+# FAQ
+
+## Speed
+
+### How long does a clip take on my card?
+
+5 seconds at 896×512 took 2 min 11 s on an RTX 5090 with 24 GB in use, 3 min 45 s on an RTX 4090 and 9 min 26 s on an RTX 4000 Ada, each with a fast SSD. The *Time Estimate* node calculates the time for your PC. [All times](results.md#clips), [Time estimate](workflows/time-estimate.md)
+
+### Can I use 4 or 6 steps?
+
+6 steps, yes, with Alissonerdx's LoRA, as a fast preview: some clips fail. 4 steps failed in a crowd. For the best quality, use 16 steps without the LoRA. [6 steps with a LoRA](workflows/lora-6-steps.md)
+
+### Can I make several clips at once?
+
+Yes, from several prompts or seeds, or with a different size and length for each. They share the reading from the SSD: on an RTX 5090 with an SSD at 3.5 GB/s, four together took 2 min 11 s each, one alone 6 min 56 s. Each further clip at 896×512 needs 2.84 GB of card memory; what does not fit runs in the next round. [Several clips](workflows/several-clips.md)
+
+### Can I use Sol, Spark or Sage attention to make it faster?
+
+Not yet: our nodes compute full attention, in 8-bit math. In our tests with cheaper attention, an action happened twice. [Roadmap](roadmap.md)
+
+## Quality
+
+### Is it better than other video models?
+
+We have not compared it with any. [Our clips](../samples/README.md) come with prompt, card and time, and [Results](results.md#what-was-judged) lists what failed.
+
+### Is it 12.5 or 25 frames per second? Why do clips look choppy?
+
+Both, you choose: `fps` in *Empty Latent* is 12.5 by default, which can look choppy. 25 means twice the frames, so a longer time. All our clips and times are at 12.5; 25 is not tested yet. [Settings](reference/settings.md#magi-2-home-empty-latent)
+
+### How long can a clip be? Can it do 720p?
+
+We tested 5 seconds, at up to 1280×720: that took 5 min 15 s on an RTX 5090 with 24 GB in use and 7 min 43 s on an RTX 4090. In a crowd at this size, a small face can smear for a few frames. You can set a longer or larger clip: *Time Estimate* shows the time, and the sampler warns if it may not fit on your card. [1280×720](workflows/720p.md), [length and size](workflows/text-to-video.md#settings-that-matter)
+
+### How much quality do I lose below 2 bits?
+
+At our 1.58 bits on average, the error in the picture is the same as with 2 bits for every expert, and in the sound about half. The experts that matter most for your clip get 2 or 4 bits, the others 1. At 1.25 bits on average, people in the background changed. [How it works](reference/how-it-works.md#why-it-is-built-this-way)
+
+## Your PC
+
+### Does it run on my card?
+
+Yes, if it is an NVIDIA card of the RTX 30, 40 or 50 generation with 20 GB or more. Of the RTX 30 generation we tested only an A40, not an RTX 3090. [Your PC](your-pc.md)
+
+### Does the model have to fit in VRAM or RAM?
+
+No, the nodes read what each step needs from the SSD. 32 GB of RAM is enough, and 24 GB also worked. With more RAM, less is read. [How it works](reference/how-it-works.md#one-step)
+
+### Does it run with 16 GB of VRAM or less?
+
+Not tested yet. The nodes try it, and warn if a clip may not fit: start with 3 seconds at 640×368 and [tell us what happens](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues). [Smaller cards](your-pc.md#a-card-with-less-than-20-gb)
+
+### How fast must my SSD be?
+
+We tested 3.5 to 13 GB/s; the faster it is, the shorter the wait, because every step reads about 80 to 90 GB. The same RTX 5090 took 2 min 11 s with 11.4 GB/s and 6 min 56 s with 3.5 GB/s. The nodes only read the model file, they never write to it. [A slow SSD](your-pc.md#a-slow-ssd)
+
+### Does it run on Windows, AMD, Intel or a Mac?
+
+Windows is not tested yet; [a check](your-pc.md#windows) shows in about 10 minutes, without the model files, whether the nodes run. AMD, Intel and Mac do not work: our kernels are made for NVIDIA cards.
+
+## Files
+
+### Which file do I download, and how much disk space do I need?
+
+`magi2_1-2-4bit.safetensors`, 318 GB, for every card; with the other three files, keep 340 GB free. If the download breaks off, run the same command again. [The commands](../README.md#your-first-clip)
+
+### Is there a smaller version? Can I use Alissonerdx's files?
+
+Yes to both: the smallest file that runs with our nodes is Alissonerdx's QTIP file, 137 GB. Their 4-bit file, 275 GB, runs too. Ours is larger on the disk, but reads less per step. [Which weights?](weights.md)
+
+## Prompts, pictures and sound
+
+### Do I have to rewrite my prompt?
+
+The nodes do not rewrite it, so write it in detail: what happens, one thing after the other, then what the camera does and what one hears. Put speech in quotation marks. [The prompt](workflows/text-to-video.md#the-prompt)
+
+### Can I start from a picture, or show it a person?
+
+Yes. A clip that starts with your picture works; ending with one does not yet. A person or a movement to follow is experimental: with a picture, four of five test clips had a hard cut. [Start with your picture](workflows/first-picture.md), [References](workflows/references.md)
+
+### Can I use my own voice or music?
+
+Yes. Your sound stays as it is, and the model makes a video for it. [A video for your sound](workflows/your-sound.md)
+
+### Does it work with *KSampler*, LoRAs and other MAGI-2 nodes?
+
+Yes, with ComfyUI's *KSampler* and *SamplerCustomAdvanced*, with LoRAs made for MAGI-2, and with the prompts and references of Alissonerdx's and mesmerlord's nodes. [KSampler](workflows/comfyui-samplers.md), [LoRAs](workflows/lora-6-steps.md#other-loras), [other nodes](workflows/other-packs.md)
+
+## Licence
+
+### Can I use it commercially?
+
+No, the weights and the nodes are for non-commercial use only. For the videos that you make, read the [licence](../README.md#licence).

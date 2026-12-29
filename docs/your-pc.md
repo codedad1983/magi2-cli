@@ -39,12 +39,12 @@ Change nothing. All layers outside the experts stay on the card, and experts fil
 Every step reads experts from the SSD: about 80 to 90 GB with 32 GB of RAM. On a fast card, the SSD therefore sets the pace. The same RTX 5090 with 24 GB of card memory and 32 GB of RAM took
 
 - 2 min 11 s with 11.4 GB/s
-- 6 min 35 s with 3.5 GB/s
+- 6 min 56 s with 3.5 GB/s
 
 What helps, best first:
 
 1. Move `magi2_1-2-4bit.safetensors` to your fastest SSD and leave a link in `models/diffusion_models`.
-2. Make [several clips in one run](workflows/several-clips.md). They share the reading: four on this PC took 2 min 5 s per clip.
+2. Make [several clips in one run](workflows/several-clips.md). They share the reading: four on this PC took 2 min 11 s per clip.
 3. Use more RAM. It holds experts, so fewer are read.
 
 A smaller picture hardly helps, because the same experts are read. [Time estimate](workflows/time-estimate.md) shows what each change saves on your PC. With a hard disk or a network drive, try it and [tell us what happens](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues).
