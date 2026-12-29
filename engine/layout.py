@@ -1,0 +1,85 @@
+# Adapted from Sand AI's MAGI-2 (data_proxy.py, magi2.py) through ComfyUI-MAGI2Wrapper (sampler.py): one clip without references.
+# Copyright (c) 2026 SandAI. All Rights Reserved. Use is governed by the license in the LICENSE file of this pack.
+"""Facts about the model, and where its tokens sit: video first, then sound, then text."""
+import hashlib
+import math
+
+import torch
+
+WIDTH, STREAMS = 6144, 4                  # features of a token, residual streams
+LAYERS, EXPERT_LAYERS = 40, range(2, 38)
+HEADS, EXPERTS = 16, 256                  # per layer with experts, per head
+ROUTE_SCALE = 5.16
+SHIFT, SOUND_SHIFT = 7.0, 3.0             # of the noise schedule
+FPS, STEPS = 12.5, 16                     # defaults
+SOUND_FPS, TIME_FPS = 43.066, 5.0
+
+
+def lengths(seconds, fps=FPS):
+    """Latent frames and sound tokens of a clip."""
+    frames = seconds * fps
+    if abs(frames - round(frames)) < 1e-6:
+        frames = round(frames)
+    tail = int(fps == 25)                      # the model's own rule
+    video = max(1, math.ceil((frames - 1 - tail) / 4) + 1)
+    return video, max(1, math.ceil((1 + 4 * (video - 1) + tail) / fps * 44100 / 1024))
+
+
+def token_count(width, height, seconds, text, fps=FPS):
+    video, sound = lengths(seconds, fps)
+    return video * (width // 16) * (height // 16) + sound + text
+
+
+def noise(shape, seed, stream, device):
+    digest = hashlib.sha256(f"{seed}:{stream}".encode()).digest()
+    g = torch.Generator(device="cpu").manual_seed(int.from_bytes(digest[:8], "little") & ((1 << 63) - 1))
+    return torch.randn((1, *shape), generator=g, device="cpu", dtype=torch.float32)[0].to(device)
+
+
+def tokens(latent):
+    """[C, T, H, W] -> [T * H * W, C]"""
+    return latent.flatten(1).transpose(0, 1)
+
+
+def time_features(dim, position):
+    position, half = position.float() * 1000.0, dim // 2
+    freqs = torch.exp(-math.log(10000) * torch.arange(half, dtype=torch.float32, device=position.device) / half)
+    args = position[:, None] * freqs[None]
+    return torch.cat([torch.cos(args), torch.sin(args)], dim=-1)
+
+
+def _grid(shape, ref, group, times, device, text=False):
+    """[n, 10]: position in the text order, then t, h, w, the grid's size and the size it is scaled to."""
+    T, H, W = shape
+    axes = [torch.arange(n, device=device, dtype=torch.float32) for n in shape]
+    if times is not None:
+        axes[0] = times.float()
+    thw = torch.stack(torch.meshgrid(*axes, indexing="ij"), dim=-1).reshape(-1, 3)
+    n = len(thw)
+    order = torch.arange(group, group + n, device=device) if text else torch.full((n,), group, device=device)
+    meta = torch.tensor([T, H, W, *ref], device=device, dtype=torch.float32).expand(n, -1)
+    return torch.cat([order[:, None].float(), torch.zeros_like(thw) if text else thw, meta], dim=-1)
+
+
+def rope(grid, sound, text, device, fps=FPS):
+    """[tokens, 96]: sines, then cosines, of every token's position."""
+    T, H, W = grid
+    seconds = max((1.0 + (T - 1) * 4) / fps, sound / SOUND_FPS)
+    zero = torch.zeros(1, device=device)
+    if T > 1:                                  # the first latent is one frame, the others share the rest of the clip
+        share = (seconds - 1.0 / fps) / (T - 1)
+        times = torch.cat([zero, 1.0 / fps + share * (torch.arange(T - 1, device=device, dtype=torch.float32) + 0.5)]) * TIME_FPS
+    else:
+        times = zero
+    heard = 0.0 + (torch.arange(sound, device=device, dtype=torch.float32) + 0.5) * (seconds / sound) * TIME_FPS
+    coords = torch.cat([_grid((T, H, W), (T, H, W), 0, times, device), _grid((sound, 1, 1), (sound, 1, 1), 1, heard, device),
+                        _grid((text, 1, 1), (1, 1, 1), 2, None, device, text=True)])
+    thw, sizes, refs = coords[:, 1:4], coords[:, 4:7], coords[:, 7:10]
+    scales = (refs - 1) / (sizes - 1)
+    scales[(refs == 1) & (sizes == 1)] = 1
+    centers = (sizes - 1) / 2
+    centers[:, 0] = 0
+    pos = torch.cat([coords[:, :1], (thw - centers) * scales], dim=-1)
+    bands = (1.0 / (10000.0 ** (torch.arange(0, 12, dtype=torch.int64).to(torch.float32) / 12))).to(device)  # 4 axes x 12, sine and cosine: 96
+    proj = pos.unsqueeze(-1) * bands
+    return torch.cat([proj.sin(), proj.cos()], dim=1).flatten(1).float()

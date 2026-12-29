@@ -1,0 +1,175 @@
+{
+  "1": {
+    "inputs": {
+      "experts": "magi2_experts_1bit.safetensors",
+      "trunk": "magi2_trunk_int8.safetensors",
+      "ram_gb": 0,
+      "trunk_layers": -1
+    },
+    "class_type": "MAGI2HomeLoadModel",
+    "_meta": {
+      "title": "MAGI-2 Home Load Model"
+    }
+  },
+  "2": {
+    "inputs": {
+      "text_encoder": "qwen3.5_27b_w4a8_int.safetensors",
+      "quality": "balanced",
+      "bits": "auto",
+      "audio_shift": 3.0,
+      "model": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "MAGI2HomeForKSampler",
+    "_meta": {
+      "title": "MAGI-2 Home for KSampler"
+    }
+  },
+  "3": {
+    "inputs": {
+      "text": "A busy railway station hall, still camera at eye level, morning light through high windows. Travellers with suitcases walk towards the camera and away from it. A woman in a green coat waves, walks through the crowd up to a man in a grey suit, and they hug while the others keep walking around them. She says: \"You made it!\" Realistic. Audio: her voice, rolling suitcases, footsteps, an echoing announcement.",
+      "clip": [
+        "2",
+        1
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "CLIP Text Encode"
+    }
+  },
+  "4": {
+    "inputs": {
+      "width": 896,
+      "height": 512,
+      "seconds": 5.0,
+      "fps": 12.5
+    },
+    "class_type": "MAGI2HomeEmptyLatent",
+    "_meta": {
+      "title": "MAGI-2 Home Empty Latent"
+    }
+  },
+  "5": {
+    "inputs": {
+      "seed": 42,
+      "steps": 16,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1.0,
+      "model": [
+        "2",
+        0
+      ],
+      "positive": [
+        "3",
+        0
+      ],
+      "negative": [
+        "3",
+        0
+      ],
+      "latent_image": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler"
+    }
+  },
+  "6": {
+    "inputs": {
+      "av_latent": [
+        "5",
+        0
+      ]
+    },
+    "class_type": "LTXVSeparateAVLatent",
+    "_meta": {
+      "title": "Separate AV Latent"
+    }
+  },
+  "7": {
+    "inputs": {
+      "vae_name": "wan2.2_vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "8": {
+    "inputs": {
+      "samples": [
+        "6",
+        0
+      ],
+      "vae": [
+        "7",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "9": {
+    "inputs": {
+      "samples": [
+        "6",
+        1
+      ],
+      "vae": [
+        "2",
+        2
+      ]
+    },
+    "class_type": "VAEDecodeAudio",
+    "_meta": {
+      "title": "VAE Decode Audio"
+    }
+  },
+  "10": {
+    "inputs": {
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
+      "fps": 12.5,
+      "images": [
+        "8",
+        0
+      ],
+      "audio": [
+        "9",
+        0
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Create Video"
+    }
+  },
+  "11": {
+    "inputs": {
+      "filename_prefix": "video/MAGI-2",
+      "format": "mp4",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "10",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save Video"
+    }
+  }
+}
