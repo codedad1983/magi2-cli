@@ -8,7 +8,7 @@ for frames in range(1, 800):
     for asked in (frames, frames - .5):
         video, still, lead = with_last(asked, False)
         made = 4 * video - 3
-        assert made - still - lead == frames and 5 <= lead <= 11 and still == 3, (asked, video, lead)      # exactly as long as asked, rounded up
+        assert made - still - lead == frames and 5 <= lead <= 11 and still == 4, (asked, video, lead)      # exactly as long as asked, rounded up
         video, still, lead = with_last(asked, True)
         assert video >= 2 and lead == 0 and (asked < 4 or abs(4 * video - 3 - still - asked) <= 2), (asked, video)
 plain, last, both = (E._tokens(E.read_clip(dict(width=896, height=512, seconds=5., **more))) for more in ({}, dict(last_frame=True), dict(first_frame=True, last_frame=True)))

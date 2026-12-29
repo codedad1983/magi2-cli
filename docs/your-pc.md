@@ -53,7 +53,7 @@ Before each clip, the nodes calculate what fits and choose the fastest way:
 
 Saving memory takes time, but the steps give the same result, bit for bit. Only the decoding can differ: on a small or full card, *Decode* makes the pictures in overlapping parts, which changes them a little.
 
-If the card still fills up, the finished steps are kept and the current one is repeated with less on the card. This can take more RAM than you set in `ram_gb`.
+If the card still fills up, the finished steps are kept and the current one is repeated with less on the card.
 
 The [report](reference/report.md) says what was chosen. To decide yourself, use `piece_tokens`, `waiting_tokens` and `trunk_from_ssd` in [Load Model](reference/settings.md#magi-2-home-load-model).
 

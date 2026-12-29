@@ -14,12 +14,12 @@ class MAGI2HomeAttention:
         from .engine.layout import LAYERS
         return {"required": {
             "model": ("MAGI2_HOME_MODEL",),
-            "method": (["full", "sol", "spark", "spark adaptive"], {"tooltip": "sol: exact pairs where a block of 64 tokens scores high, set by tau. spark: tokens grouped by likeness, a fixed share set by keep. spark adaptive: grouped, set by tau."}),
+            "method": (["full", "mamad", "sol", "spark", "spark adaptive"], {"tooltip": "mamad: Mamad-Attn 0.3, made for this model. It chooses the exact pairs token by token; all others count as averages. Experimental, for one clip without references. On RTX 50 with our own kernels: slower than full at 640x368, mostly faster at 1280x720. On other cards in plain PyTorch, much slower than full: at least 6 times per layer when we forced it on an RTX 5090. Tested on one clip only: if you see specks or dark spots, use full. tau, tau_noise, keep and extra_tokens do nothing there. sol: exact pairs where a block of 64 tokens scores high, set by tau. spark: tokens grouped by likeness, a fixed share set by keep. spark adaptive: grouped, set by tau."}),
             "tau": ("FLOAT", {"default": 0.9, "min": -10.0, "max": 10.0, "step": 0.05, "tooltip": "For sol and spark adaptive. Higher: fewer exact pairs, faster, further from full attention."}),
             "tau_noise": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 10.0, "step": 0.05, "tooltip": "tau at pure noise. It then rises to tau as the noise falls. 0: tau in all steps."}),
             "keep": ("FLOAT", {"default": 0.3, "min": 0.01, "max": 1.0, "step": 0.01, "tooltip": "For spark: share of the blocks that stay exact. Our test clips used 0.3."}),
             "extra_tokens": ([256, 192, 128, 64, 0], {"tooltip": "For sol: single tokens that stay exact beside the blocks."}),
-            "first_step": ("INT", {"default": 7, "min": 1, "max": 10000, "tooltip": "Steps before this one use full attention. The first steps decide what happens in the clip: our cheaper attention changed actions there."}),
+            "first_step": ("INT", {"default": 0, "min": 0, "max": 10000, "tooltip": "Steps before this one use full attention. 0: auto, 1 for mamad; for sol and spark, which changed actions in the first steps, step 7 of 16 or the same point of a shorter run (3 of 6)."}),
             "last_step": ("INT", {"default": 10000, "min": 1, "max": 10000, "tooltip": "Steps after this one use full attention."}),
             "full_layers": ("STRING", {"default": "0, 1, 38, 39", "tooltip": f"Layers that always use full attention, from 0 to {LAYERS - 1}. Ranges work: 0-3, 36-39."}),
         }}
@@ -34,7 +34,7 @@ class MAGI2HomeAttention:
             choice = sparse.Choice(method, tau, tau_noise, keep, int(extra_tokens), first_step, last_step, sparse.layers(full_layers))
         except ValueError as e:
             raise SetupError(str(e)) from None
-        missing = sparse.ready(mm.get_torch_device())
+        missing = None if method == "mamad" else sparse.ready(mm.get_torch_device())
         if missing:
             raise SetupError(missing)
         import torch

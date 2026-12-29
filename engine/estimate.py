@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 from . import precision, settings as S
 from . import plan as whole_plan
-from .layout import FPS, HEADS, LAYERS, lengths, with_last
+from .layout import FPS, HEADS, LAYERS, first_step, lengths, with_last
 from .loader import CARD_SLOTS, slot_size
 from .steps import schedule
 from .trunk import room_size
@@ -139,13 +139,13 @@ def lora_seconds(loras, tokens):
 def attention_saved(attention, i, tokens, even=0.):
     """The seconds that cheaper attention saves an RTX 5090 in step i (from 0). Two parts, fitted to A's times of one layer at 30,714 and 343,755 tokens: less of the work that
     grows with the square of the tokens, and SORTING on top, which grows with the tokens. So a short clip gains much less than a long one. Sizes in between, other cards and
-    whole clips: calculated. even: the noise level without the schedule's shift, for tau_noise."""
+    whole clips: calculated. mamad: counted as full attention, its time is not measured yet. even: the noise level without the schedule's shift, for tau_noise."""
     if attention["method"] == "full" or not attention["first"] <= i + 1 <= attention["last"]:
         return 0.
     tau, low, n = attention["tau"], attention["tau_noise"], tokens / 30814
     if 0 < low < tau:
         tau -= (tau - low) * even ** 4                                                      # as sparse.py
-    left = {"spark": .025 + 1.155 * attention["keep"], "spark adaptive": .25 * math.exp(-1.04 * (tau - .9))}.get(attention["method"], .218 * math.exp(-1.35 * (tau - .9)) + .024 * attention["extra"] / 256)
+    left = {"mamad": 1., "spark": .025 + 1.155 * attention["keep"], "spark adaptive": .25 * math.exp(-1.04 * (tau - .9))}.get(attention["method"], .218 * math.exp(-1.35 * (tau - .9)) + .024 * attention["extra"] / 256)
     return max(0., ATTENTION * n * n * (1 - min(1., left)) - SORTING * n) * (LAYERS - attention["full_layers"]) / LAYERS
 
 
@@ -438,6 +438,8 @@ def read_clip(wish):
     passes = 2 if c.cfg != 1 and not c.same_negative else 1                                 # a negative prompt equal to the positive one costs nothing
     levels = noise_levels(c.steps, c.video_shift, c.denoise, c.start_at_step, c.end_at_step, c.leftover_noise, c.sigmas)
     c.steps = len(levels) - 1
+    if c.attention and not c.attention["first"]:
+        c.attention["first"] = first_step(c.attention["method"], c.steps)
     single = calls(c.steps, c.sampler)
     per, last = max(1, round(single / c.steps)), c.steps - 1
     c.calls, c.at = single * passes, [min(last, i // passes // per) for i in range(single * passes)]              # at: the step of every pass

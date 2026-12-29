@@ -62,4 +62,41 @@ except SetupError as e:
     assert "No step was made" in str(e) and "no kernel x" in str(e)
 S.attention = lambda layer, x, clip: x
 real(S.Choice("spark"), "cpu"); S.attention = broken; real(S.Choice("spark"), "cpu")          # once per setting
+# Mamad-Attn: our kernels, plain PyTorch on other cards, full attention for a layer without room and after an error
+from engine import mamad, mamad_any
+S.torch.cuda.empty_cache = lambda: None
+seen, room, bad = [], set(), {"own": set(), "plain": set()}
+
+
+def way(name):
+    def own(layer, x, clip):
+        at = (clip.sparse.step, layer.i)
+        if at in room:
+            raise torch.cuda.OutOfMemoryError("made up")
+        if at in bad[name]:
+            raise RuntimeError("a kernel is missing")
+        seen.append((name, *at)); clip.sparse.shares.append(torch.tensor(.05)); return x
+    return own
+
+
+mamad.attention, mamad_any.attention, mamad.ready = way("own"), way("plain"), lambda device: None
+told, S.log.info = [], lambda text, *more: told.append(text % more)
+q = clip("r", S.Choice("mamad"), refs=(torch.zeros(8, 48), None)); assert q.sparse is None and "references" in q.attention_note
+two = types.SimpleNamespace(name="t", sizes=[640, 100, 28], rope=torch.zeros(768, 96), refs=(None, None), sparse=None)
+assert S.give(two, S.Choice("mamad"), levels, 2).sparse is None and "several clips" in two.attention_note
+note = lambda method, **more: clip("n", S.Choice(method, **more)).attention_note
+assert "from step 1 to 16, first step chosen" in note("mamad", first=0) and "from step 7 to 16, first step chosen" in note("spark", first=0) and "from step 7 to 16 (" in note("spark")
+assert "Lower first_step" in note("spark", first=17) and "last_step 3" in note("sol", last=3) and "plain" not in note("mamad") and "full attention is faster" in note("mamad") and "faster" not in note("spark")
+m = clip("m", S.Choice("mamad", first=0)); room.add((2, 5)); heard.clear()
+passes([m], levels[:3])
+assert len(seen) == 3 * 36 - 1 and {a[0] for a in seen} == {"own"} and ("m", 2, 5, "full") in calls and not heard and sum("no room" in t for t in told) == 1, (len(seen), heard, told)
+bad["own"].add((4, 10)); seen.clear(); passes([m], levels[3:6])
+assert len(seen) == 8 and {a[0] for a in seen} == {"own"} and len(heard) == 1 and "step 4, layer 10" in heard[0] and "a kernel is missing" in heard[0], (seen, heard)
+assert "28 more after an error" in " ".join(told) and "computed no layer" in told[-1], told
+mamad.ready = lambda device: "no RTX 50"; assert "plain PyTorch" in note("mamad") and clip("n", S.Choice("mamad")).sparse.plain
+m = clip("p", S.Choice("mamad")); seen.clear(); heard.clear(); passes([m], levels[:1])
+assert len(seen) == 0 and not heard, (len(seen), heard)                                       # first_step 7
+m = clip("p", S.Choice("mamad", first=1)); bad["plain"].add((2, 3)); passes([m], levels[:2])
+assert len(seen) == 36 + 1 and {a[0] for a in seen} == {"plain"} and "step 2, layer 3" in heard[0] and "plain PyTorch" in " ".join(told), (len(seen), heard)
+print("Mamad-Attn: kernels on RTX 50, plain PyTorch elsewhere, full attention without room and after an error")
 print("the attention node: steps, layers, several clips, given frames and samplers with more passes are right")

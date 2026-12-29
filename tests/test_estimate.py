@@ -80,7 +80,9 @@ for setting, short, long in ((dict(method="spark", keep=.1), 36, 1327), (dict(me
         assert abs(left - ms) < max(4, .04 * full), (setting, tokens, left, ms)
 one = E._attention({"method": "sol", "tau_noise": .4})
 assert E.attention_saved(one, 5, 60000) == 0 < E.attention_saved(one, 6, 60000, .9) < E.attention_saved(one, 6, 60000)
-assert E.attention_saved(E._attention({"method": "spark", "keep": 1.}), 9, 60000) == 0
+assert E.attention_saved(E._attention({"method": "spark", "keep": 1.}), 9, 60000) == 0 == E.attention_saved({**E._attention({"method": "mamad", "first_step": 1})}, 9, 60000)
+for method, steps, first in (("mamad", 6, 1), ("spark", 16, 7), ("spark", 8, 4), ("sol", 6, 3)):
+    assert E.read_clip(dict(width=640, height=368, seconds=5., steps=steps, attention=dict(method=method, first_step=0))).attention["first"] == first
 
 E.whole_plan.BUILT["disk"], disk = True, E.whole_plan.BUILT["disk"]                                # little RAM: layers of the trunk come from the SSD, and that time is only calculated
 b = ask(ram_free_gb=12)

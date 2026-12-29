@@ -33,6 +33,7 @@ Most say *chosen automatically* or *set by you*, and name their setting.
 |---|---|---|
 | Plan | only if card or RAM is too small for the usual way: whether the clip is computed [in pieces](../your-pc.md#how-the-nodes-use-your-memory), how much of its data waits in RAM, and how many layers are read from the SSD in every step | `piece_tokens`, `waiting_tokens`, `trunk_from_ssd` |
 | Pieces | how many GB waited in RAM, how long bringing them took, and how often a part was repeated because the card was full | the same |
+| Attention | only with the *Attention* node: the method and its steps, why the clip gets full attention, or that full attention is faster at this size | `method`, `first_step`, `last_step` |
 | Bits per weight | 1 bit in the first step, then the number of `quality`. `1*1+1.58*15` means one step at 1 bit and 15 at 1.58 | `quality` or `bits` in the sampler, `min_bits` |
 | RAM | all free RAM, minus 6 GB and room for the pictures, at most 140 GB. It stays reserved for the next clip | `ram_gb` |
 | Card | as many of the 40 trunk layers as fit, then experts in the rest | `trunk_layers`, `card_gb` |
@@ -56,6 +57,6 @@ Most say *chosen automatically* or *set by you*, and name their setting.
 | Reference pictures are shown to the text encoder at about 1 megapixel at most | nothing |
 | A first picture of another shape is cropped | `frame_fit` in *Empty Latent* |
 | Louder reference sounds are turned down to -31 dB | `loudest` in *Encode References* |
-| The last two frames are removed, three with a last picture | `drop_last_frames` in *Decode* |
+| The last two frames are removed, four with a last picture | `drop_last_frames` in *Decode* |
 
 Settings without a node name are in *MAGI-2 Home Load Model*, most of them under its advanced inputs. [Every setting](settings.md)

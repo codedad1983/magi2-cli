@@ -535,7 +535,7 @@ class MAGI2HomeDecode:
     def INPUT_TYPES(cls):
         return {"required": {"samples": ("MAGI2_SAMPLES,LATENT", {"tooltip": "Video and sound from the sampler. Either of its outputs fits."}), "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE: wan2.2_vae.safetensors."})},
                 "optional": {"video": (["all", *map(str, range(1, 17))], {"default": "all", "advanced": True, "tooltip": "If the sampler made several videos: which one to decode. all: every one, each as its own video."}),
-                             "drop_last_frames": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "The last two frames nearly stand still, three with a last_frame. They are made in addition and removed here, and so is the beginning that a last_frame without a first_frame needs. Nothing is removed from clips of the other MAGI-2 packs, which make none."})}}
+                             "drop_last_frames": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "The last two frames nearly stand still, four with a last_frame. They are made in addition and removed here, and so is the beginning that a last_frame without a first_frame needs. Nothing is removed from clips of the other MAGI-2 packs, which make none."})}}
 
     @classmethod
     def VALIDATE_INPUTS(cls):
@@ -587,7 +587,7 @@ class MAGI2HomeDecode:
             except (OSError, RuntimeError, AssertionError) as e:
                 log.warning("The time of decoding could not be written to %s: %s", report.parts["file"], e)
         if drop_last_frames:
-            if samples.still == 3:                                  # a last picture: of its four frames, the first is blended with the clip, the last is the picture itself
+            if samples.still == 3:                                  # a clip made with 2.2.0 and a last picture: of its four frames, the first is blended with the clip, the last is the picture itself
                 images[-4] = images[-1]
             images = images[samples.lead:max(samples.lead + 1, len(images) - samples.still)]    # after decoding: with one latent less, the frames before would change too
             wave = wave[..., round(samples.lead * 44100 / fps):]

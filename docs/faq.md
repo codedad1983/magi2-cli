@@ -20,7 +20,7 @@ Yes, from several prompts or seeds, or with a different size and length for each
 
 ### Can I use Sol, Spark or Sage attention to make it faster?
 
-Spark and Sol, yes, as an experiment: the *Attention* node. It saves time only when the card, not the SSD, sets the pace, for example with a long or large clip and a fast SSD. Sage is not built in. [Cheaper attention](workflows/attention.md)
+Spark, Sol and our own Mamad-Attn, yes, as an experiment: the *Attention* node. It saves time only when the card, not the SSD, sets the pace, for example with a long or large clip and a fast SSD. Sage is not built in. [Cheaper attention](workflows/attention.md)
 
 ## Quality
 

@@ -154,7 +154,7 @@ Size, length and number of clips. The latent holds video and sound and fits our 
 | `fps` | 12.5 | 12.5, 25 | 12.5 or 25 frames per second. 25: twice the frames, so a longer time |
 | `batch_size` | 1 | 1 to 4096 | Several clips: one prompt with `seed`, `seed` + 1 and so on, or one prompt per clip. Only with euler and cfg 1. Each further clip takes 2.84 GB of card memory. What doesn't fit runs in the next round. All clips get the same picture and sound |
 | `first_frame` | — | wire | The clip starts with this picture. The contrast can come out harder than from text alone, and in a crowd, a similar person can appear twice |
-| `last_frame` | — | wire | The clip ends on this picture. Experimental: the model was not made for it. It works better together with `first_frame` |
+| `last_frame` | — | wire | The clip ends just before this picture, so another clip can start from it. Experimental: the model was not made for it. It works better together with `first_frame` |
 | `frame_fit` | crop | crop, pad, stretch | A picture of another shape: crop, pad or stretch |
 | `guide_audio` | — | wire | This is the clip's sound, and the model makes a video with it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use *Reference* |
 | `vae` | — | wire | The Wan 2.2 VAE, needed for the pictures |
@@ -283,18 +283,22 @@ ComfyUI makes the noise, so a seed gives another clip than in *MAGI-2 Home Sampl
 
 Cheaper attention, between *Load Model* or *Load LoRA* and the sampler. Experimental. It changes the picture a little, and can change what happens. Without this node, and with `method` on full, every token meets every other token.
 
-It is faster only when the card, not the SSD, sets the pace: long or large clips, or experts in RAM. *Time Estimate* counts it. Tested on an RTX 5090 only. It needs a current ComfyUI. Sound and text always use full attention.
+It is faster only when the card, not the SSD, sets the pace: long or large clips, or experts in RAM. *Time Estimate* counts sol and spark, not mamad yet. Tested on an RTX 5090 only. Sound and text always use full attention.
 
-A clip that is computed in pieces gets full attention. With this node on, a clip doesn't change to pieces when the card gets full: after the `retries` of *Load Model*, it stops with an error.
+**mamad** is Mamad-Attn, our own: it compares about 1 in 5 pairs exactly, chosen token by token; the rest counts through averages. Tested on one clip only: if you see specks or dark spots, use full. Use it for 1280×720 and larger, or long clips; at 640×368 it is slower than full attention. It runs on every card these nodes support: RTX 50 with our own kernels, others with plain PyTorch, for now much slower than full attention. We measured that on an RTX 5090 without our kernels, not yet on other cards. Clips with references, several clips at once and `cfg` above 1 get full attention.
+
+**sol** and **spark** need a current ComfyUI. With them, a clip doesn't change to pieces when the card gets full: after the `retries` of *Load Model*, it stops with an error.
+
+A clip that is computed in pieces always gets full attention.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `method` | full | full, sol, spark, spark adaptive | sol compares the blocks of 64 tokens that score high one by one, and the others by their mean. spark groups similar tokens first. spark adaptive groups them and chooses by `tau` |
+| `method` | full | full, mamad, sol, spark, spark adaptive | mamad chooses single tokens to compare exactly. sol does so with the blocks of 64 tokens that score high. spark groups similar tokens first. spark adaptive groups them and chooses by `tau` |
 | `tau` | 0.9 | -10 to 10, steps of 0.05 | For sol and spark adaptive. Higher: fewer exact pairs, so faster and further from full attention. We judged sol at 0.9, and no clip with spark adaptive |
-| `tau_noise` | 0 | 0 to 10, steps of 0.05 | `tau` at pure noise; it rises to `tau` as the noise falls. 0: `tau` in all steps |
+| `tau_noise` | 0 | 0 to 10, steps of 0.05 | For sol and spark adaptive, `tau` at pure noise; it rises to `tau` as the noise falls. 0: `tau` in all steps |
 | `keep` | 0.3 | 0.01 to 1 | For spark, the share of the blocks that stay exact. We judged 0.3 |
 | `extra_tokens` | 256 | 256, 192, 128, 64, 0 | For sol, single tokens that stay exact beside the blocks |
-| `first_step` | 7 | 1 to 10000 | The steps before it use full attention. They decide what happens in the clip: our cheaper attention changed actions there. With 6 steps, set it to 2 or 3, or this node does nothing; we have not judged such clips |
+| `first_step` | 0 | 0 to 10000 | The steps before it use full attention. 0: auto. mamad then starts in step 1; sol and spark in step 7 of 16, 4 of 8 or 3 of 6. The first steps decide what happens in the clip, and sol and spark changed actions there. We have not judged them with 6 steps. Workflows saved before 2.3.0 keep their 7: set it to 0 for mamad |
 | `last_step` | 10000 | 1 to 10000 | The steps after it use full attention |
 | `full_layers` | 0, 1, 38, 39 | text | Layers from 0 to 39 that always use full attention. Ranges work: `0-3, 36-39` |
 | `model` | — | wire | From *Load Model* or *Load LoRA* |
@@ -308,7 +312,7 @@ Turns the result into pictures and sound. Connect `images`, `audio` and `fps` to
 | `samples` | — | wire | `latent` from any sampler, also from MAGI-2-ComfyUI |
 | `vae` | — | wire | The Wan 2.2 VAE |
 | `video` ᴬ | all | all, 1 to 16 | The number of one video to decode, if the sampler made several |
-| `drop_last_frames` ᴬ | on | on, off | Every clip gets two more frames, which nearly stand still; they are removed here with their sound. With `last_frame` it is three, and without a `first_frame` also the beginning that it needs. *VAE Decode* keeps them |
+| `drop_last_frames` ᴬ | on | on, off | Every clip gets two more frames, which nearly stand still; they are removed here with their sound. With `last_frame` it is four, and without a `first_frame` also the beginning that it needs. *VAE Decode* keeps them |
 
 If decoding fails, the clip is saved in `output/latents`; *Load Latent* reads it.
 

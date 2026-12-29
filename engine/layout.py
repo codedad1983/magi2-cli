@@ -26,15 +26,20 @@ def lengths(seconds, fps=FPS):
     return video, max(1, math.ceil((1 + 4 * (video - 1) + tail) / fps * 44100 / 1024))
 
 
+def first_step(method, steps):
+    """The first step with cheaper attention if the node is set to 0: for Sol and Spark step 7 of 16, or the same point of another run."""
+    return 1 if method == "mamad" else 1 + int(6 * steps / 16 + .5)
+
+
 def with_last(frames, first):
     """(latent frames, still frames at the end, extra frames at the beginning) of a clip of so many frames that ends on a given picture.
-    The last latent frame stands for four frames, and the last of them is the picture: Decode keeps only that one. Without a first picture, the model puts the last one at the
+    The last latent frame stands for four frames: blends with the clip and the picture itself. Decode removes all four, because the clip's own contrast can differ from the picture's. Without a first picture, the model puts the last one at the
     beginning too: at least five frames more are made there, and they go."""
     if first:
-        return max(2, round((frames + 6) / 4)), 3, 0                   # up to two frames longer or shorter than asked
+        return max(2, round((frames + 7) / 4)), 4, 0                   # up to two frames longer or shorter than asked
     n = math.ceil(frames - 1e-6)
-    video = max(4, math.ceil((n + 11) / 4))
-    return video, 3, 4 * video - 6 - n
+    video = max(4, math.ceil((n + 12) / 4))
+    return video, 4, 4 * video - 7 - n
 
 
 def token_count(width, height, seconds, text, fps=FPS, refs=None):

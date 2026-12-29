@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.3.0
+
+**New**
+
+- Experimental: Mamad-Attn, our own cheaper attention, `mamad` as `method` in *Attention*. [Mamad-Attn](workflows/attention.md#mamad-attn)
+
+**Changed**
+
+- `first_step` in *Attention* is 0, automatic: step 1 for `mamad`, step 7 of 16 for Spark and Sol, and earlier in shorter runs. Saved workflows keep their number
+- With `last_frame`, the clip ends one frame before your picture. As the last frame, the picture itself could flicker
+
+**Fixed**
+
+- If the card fills up during a clip, `ram_gb` set by hand stays the limit
+
 ## 2.2.0
 
 **New**

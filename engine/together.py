@@ -180,7 +180,7 @@ class Seat:
         with torch.inference_mode(False), torch.no_grad():
             put = lambda x: x.detach().to(model.device, torch.float32, copy=True)
             given = dict(refs=R.ready(refs, STATS, model.device) if R.count(refs) else None, frames={i: put(x) for i, x in frames.items()}, sound=None if sound is None else put(sound))
-            clips = [give(Clip(model, t, width, height, seconds, seeds[0], fps, noises[0], **given), (pc.get("options") or {}).get("attention"), levels[0]) for t in texts]
+            clips = [give(Clip(model, t, width, height, seconds, seeds[0], fps, noises[0], **given), (pc.get("options") or {}).get("attention"), levels[0], len(texts)) for t in texts]
             if drive is None:
                 states = sample(self, None, None, clips, levels, after=lambda i, clean: self._show(clean[0]))
                 result = [tuple(x.cpu() for x in state) for state in states]

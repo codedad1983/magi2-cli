@@ -150,7 +150,7 @@ assert a.report["piece"] == 0 and "at once" in a.report["plan"]
 run(a, options=dict(piece=8192, waiting=16384)); clean()
 assert a.report["piece"] == 8192 and used_parts[-1] == (8192, 16384), a.report
 choice = types.SimpleNamespace(method="spark")
-session.give, give = lambda clip, choice, levels: given.append(choice) or clip, session.give
+session.give, give = lambda clip, choice, levels, together=1: given.append(choice) or clip, session.give
 given = []
 run(a, options=dict(attention=choice)); clean()
 assert a.report["piece"] == 0 and given[-1] is choice
@@ -321,6 +321,14 @@ v = run(f, **by_hand); clean()
 assert all(torch.equal(x, y) for x, y in zip(v, first)) and start < away[-1] < 40 and f.report["layers_in_ram"] == away[-1] and f.report["piece"] == 8192, (start, away[-9:], f.report)
 assert any("layers on the card" in n for n in f.report["notes"]) and f.key[-1] == tuple(f.trunk.away)
 print("card full 4 times in a row, pieces set by hand:", start, "->", away[-1], "layers in RAM, the clip is the same")
+got = []
+for asked in (None, .05):                                                                                      # a share of the RAM set by hand stays the limit for the experts
+    nth[0], broken[:] = 0, [*range(2, 6)]
+    h = session.Session(); run(h, **{**by_hand, "ram_gb": asked}); clean()
+    got.append((h.key[2] - h.trunk.size / 1e9, asked, len(h.trunk.away)))
+    h.close()
+print("RAM beside the trunk after layers left the card, auto and by hand:", got)
+assert got[1][0] < got[0][0], got
 nth[0], broken[:] = 0, [*range(2, 400)]
 try:
     run(f, **by_hand); raise SystemExit("no error")

@@ -1,4 +1,4 @@
-"""Attention that leaves most pairs of tokens out: Sol-Attn and Spark-Attn, with the kernels of ComfyUI (comfy_kitchen.sol_attn).
+"""Attention that leaves most pairs of tokens out: Sol-Attn and Spark-Attn, with the kernels of ComfyUI (comfy_kitchen.sol_attn), and Mamad-Attn (mamad.py).
 
 The tokens of the video are taken in blocks of 64. Each block of queries meets the keys of some blocks one by one; every other block reaches it as
 one mean key. Sol-Attn (arXiv 2607.24027) takes the blocks in the video's order, Spark-Attn (arXiv 2611.24256) first groups the tokens by their keys.
@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import os
+import traceback
 import zipfile
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -14,11 +15,11 @@ from types import SimpleNamespace
 import torch
 
 from . import kernels as k
-from .layout import LAYERS, SHIFT
+from .layout import LAYERS, SHIFT, first_step
 
 log = logging.getLogger(__name__)
 BLOCK, ROWS = 64, 32768
-METHODS = ("full", "sol", "spark", "spark adaptive")
+METHODS = ("full", "mamad", "sol", "spark", "spark adaptive")
 KERNELS = tuple(f"_qk|bfloat16.float32.float32.bfloat16|1024.8.128.0.96|4.3|{start}" for start in ("even", "any"))      # in triton.zip only for this file; the three methods need the same
 _rehearsed = set()
 
@@ -32,7 +33,7 @@ class Choice:
     tau_noise: float = 0.0
     keep: float = 0.3
     extra: int = 256                    # single tokens per block of queries beyond the exact blocks, for "sol"
-    first: int = 7                      # steps, counted from 1. In our tests cheaper attention in steps 1 to 6 changed actions
+    first: int = 7                      # steps, counted from 1. 0: auto, first_step(). In our tests cheaper attention in steps 1 to 6 changed actions
     last: int = 10000
     full_layers: tuple = (0, 1, 38, 39)
 
@@ -100,11 +101,43 @@ def rehearse(choice, device):
     _rehearsed.add(how)
 
 
-def give(clip, choice, levels):
-    """Puts the choice of the attention node into a clip. levels: noise levels of the video before every step, and the 0 at the end."""
+def _start(choice, steps):
+    """The first step with cheaper attention, and the line about it for the report."""
+    first, last, name = choice.first or first_step(choice.method, steps), min(choice.last, steps), "Mamad-Attn" if choice.method == "mamad" else choice.method
+    if first > steps:
+        return first, f"Attention: full in the whole clip. {name} was to start in step {first}, and the clip has {steps}. Lower first_step."
+    if first > last:
+        return first, f"Attention: full in the whole clip, because last_step {choice.last} comes before step {first}."
+    return first, f"Attention: {name} from step {first} to {last}{'' if choice.first else ', first step chosen by the node'} (setting: first_step)."
+
+
+def _without_kernels(device):
+    """Why Mamad-Attn runs in plain PyTorch here, or None. MAGI2_MAMAD_PLAIN=1 asks for that, for tests."""
+    if os.environ.get("MAGI2_MAMAD_PLAIN") == "1":
+        return "MAGI2_MAMAD_PLAIN is set."
+    try:
+        from . import mamad
+        return mamad.ready(device)
+    except Exception as e:
+        return f"{type(e).__name__}: {e}"
+
+
+def give(clip, choice, levels, together=1):
+    """Puts the choice of the attention node into a clip. levels: noise levels of the video before every step, and the 0 at the end. together: clips that are computed side by side."""
     if choice is not None and choice.method != "full":
-        rehearse(choice, clip.rope.device)
+        given = any(rows is not None for rows in getattr(clip, "refs", ()))
+        if choice.method == "mamad" and (given or together > 1):
+            clip.attention_note = f"Attention: full. Mamad-Attn does not work yet with {'references' if given else 'several clips at once, or with cfg above 1'}."
+            return clip
+        if choice.method != "mamad":
+            rehearse(choice, clip.rope.device)
         clip.sparse = Sparse(choice, levels, SHIFT, clip.rope, sum(clip.sizes[1:]))
+        if choice.method == "mamad" and _without_kernels(clip.rope.device):
+            clip.sparse.plain = True
+            clip.sparse.note += " Mamad-Attn runs in plain PyTorch on this card, slower than full attention. Faster kernels for RTX 30 and 40 are being made."
+        elif choice.method == "mamad" and sum(clip.sizes) < 20000 and clip.sparse.first <= min(choice.last, len(levels) - 1):
+            clip.sparse.note += " At this size full attention is faster."
+        clip.attention_note = clip.sparse.note
         if any(rows is not None for rows in getattr(clip, "refs", ())):
             log.warning("Attention, %s: not tested with references. They count as video or sound here, so parts of reference pictures and videos can be left out too.", choice.method)
     return clip
@@ -114,21 +147,50 @@ class Sparse:
     """The choice through one clip. levels: noise levels of the video before every step. begin() before every pass, then called for every layer in order."""
     def __init__(self, choice, levels, shift, rope, tail):
         self.choice, self.levels, self.shift, self.step, self.level, self.shares = choice, levels, shift, 1, 1., []
+        self.first, self.note = _start(choice, len(levels) - 1)
+        self.kept, self.full, self.failed, self.plain, self.broken = {}, 0, 0, False, False   # for Mamad-Attn: what a clip keeps from step to step; this step's layers without room and after an error; without our kernels; an error ended it
         V = len(rope) - tail
         self.tail, self.rope = tail, torch.cat([rope[V:], rope.new_zeros(1, rope.shape[1]), rope[:V]])                 # sound, text, sink, video
 
     def begin(self, level):
         """level: noise level of the video in this pass, one number or one per token. The step follows from it, because some samplers run the model twice per step."""
         self.level = float(level.max()) if isinstance(level, torch.Tensor) else float(level)
-        self.step, self.shares = max(1, sum(v >= self.level - 1e-6 for v in self.levels[:-1])), []
+        self.step, self.shares, self.full = max(1, sum(v >= self.level - 1e-6 for v in self.levels[:-1])), [], 0
+        self.failed = 0
 
     def __call__(self, layer, x, clip, full):
         c = self.choice
-        on = c.first <= self.step <= c.last
-        x = attention(layer, x, clip) if on and layer.i not in c.full_layers else full(layer, x, clip)
+        on = self.first <= self.step <= c.last
+        if on and layer.i not in c.full_layers:
+            x = self.mamad(layer, x, clip, full) if c.method == "mamad" else attention(layer, x, clip)
+        else:
+            x = full(layer, x, clip)
         if layer.i == LAYERS - 1:
             self.report(on)
         return x
+
+    def mamad(self, layer, x, clip, full):
+        """Mamad-Attn: our kernels, or plain PyTorch where they cannot run. Full attention for a layer that finds no room, and for the rest of the clip after an error: x is still the input then."""
+        if self.broken:
+            self.failed += 1
+            return full(layer, x, clip)
+        try:
+            if self.plain:
+                from .mamad_any import attention as own
+            else:
+                from .mamad import attention as own
+            return own(layer, x, clip)
+        except torch.cuda.OutOfMemoryError as e:
+            traceback.clear_frames(e.__traceback__)                          # they hold the tables
+            self.full += 1
+        except Exception as e:
+            traceback.clear_frames(e.__traceback__)
+            self.broken, self.failed = True, self.failed + 1
+            log.warning("Mamad-Attn failed in step %d, layer %d. The rest of the clip gets full attention. Please report this: %s: %s", self.step, layer.i, type(e).__name__, e)
+            self.kept.clear()
+        self.kept.pop(layer.i, None)
+        torch.cuda.empty_cache()
+        return full(layer, x, clip)
 
     def tau(self):
         """As in ComfyUI's spark-attn-adaptive: tau_noise at pure noise, then with the 4th power of the schedule's own time towards tau."""
@@ -139,7 +201,12 @@ class Sparse:
     def report(self, on):
         c = self.choice
         if not on:
-            log.info("Attention, step %d: all pairs in all layers (%s is set for steps %d to %d)", self.step, c.method, c.first, min(c.last, len(self.levels) - 1))
+            log.info("Attention, step %d: all pairs in all layers (%s is set for steps %d to %d)", self.step, c.method, self.first, min(c.last, len(self.levels) - 1))
+            return
+        if c.method == "mamad":
+            share = torch.stack([torch.as_tensor(s, dtype=torch.float32).cpu().reshape(()) for s in self.shares]) if self.shares else None
+            log.info("Attention, step %d: %s%s. All pairs in layers %s", self.step, "Mamad-Attn computed no layer, all pairs in all layers" if share is None else f"Mamad-Attn, {100 * share.mean():.1f}% of the pairs exact in {len(share)} layers ({100 * share.min():.1f} to {100 * share.max():.1f}% per layer)",
+                     (f", all pairs in {self.full} more because the card had no room" if self.full else "") + (f", all pairs in {self.failed} more after an error" if self.failed else "") + (", plain PyTorch" if self.plain else ""), ", ".join(map(str, c.full_layers)) or "none")
             return
         rule = f"{100 * c.keep:g}% of the blocks" if c.method == "spark" else f"tau {self.tau():.2f}"
         share = torch.stack(self.shares).cpu() if self.shares else torch.ones(1)

@@ -10,6 +10,9 @@ x86_64-w64-mingw32-gcc -O2 -shared -static-libgcc -s reader.c -o ../engine/reade
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 mix.cu -o ../engine/mix.cubin
 "$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math part.cu -o ../engine/part.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math -DVEC -DTMA -DSHARES experts7.cu -o ../engine/shares.cubin
+# Mamad-Attn, RTX 50
+for n in pick near table; do "$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math mamad_$n.cu -o ../engine/mamad_$n.cubin; done
+"$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math mamad_sort.cu -o ../engine/mamad_sort.cubin
 # RTX 30 and 40
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 -use_fast_math -DOLDER part.cu -o ../engine/part.sm86.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 -use_fast_math attn_older.cu -o ../engine/attn.sm86.cubin

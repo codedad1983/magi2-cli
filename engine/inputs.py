@@ -61,7 +61,7 @@ def guide(audio, seconds, say, before=0.):
 
 INPUTS = {                                                           # of 'MAGI-2 Home Empty Latent', all optional
     "first_frame": ("IMAGE,MAGI2_FRAME,MAGI2_FIRST_FRAME", {"tooltip": "Experimental. The clip starts with this picture."}),
-    "last_frame": ("IMAGE,MAGI2_FRAME", {"tooltip": "Experimental: the model was not made for it. The clip ends on this picture. It works better together with first_frame."}),
+    "last_frame": ("IMAGE,MAGI2_FRAME", {"tooltip": "Experimental: the model was not made for it. The clip ends just before this picture, so another clip can start from it. It works better together with first_frame."}),
     "guide_audio": ("AUDIO", {"tooltip": "Experimental: the model was not made for it. This is the clip's sound, and the model makes a video with it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use 'MAGI-2 Home Reference'."}),
     "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE. Needed when first_frame or last_frame is a picture."}),
     "frame_fit": (["crop", "pad", "stretch"], {"default": "crop", "tooltip": "What happens to a first picture of another shape than the clip."}),

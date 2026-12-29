@@ -51,6 +51,6 @@ Our tests, at 640×368 with 16 steps and without the LoRA:
 | last | station, 7 | wrong: they hug at the start too |
 | last | dancer, 42 | wrong: a cut to the picture at the very end |
 
-With a last picture alone, the model often shows it at the beginning too. All pictures came from our own clips; photos are not tested.
+The clip ends one frame before your picture: as the last frame, the picture itself could flicker. With a first and a last picture, it can be up to 2 frames longer or shorter than you asked for. With a last picture alone, the model often shows it at the beginning too. All pictures came from our own clips; photos are not tested.
 
 To show a person without starting from the picture, use [references](references.md).

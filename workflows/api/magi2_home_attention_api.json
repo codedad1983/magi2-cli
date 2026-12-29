@@ -54,7 +54,7 @@
       "tau_noise": 0,
       "keep": 0.3,
       "extra_tokens": 256,
-      "first_step": 7,
+      "first_step": 0,
       "last_step": 10000,
       "full_layers": "0, 1, 38, 39",
       "model": [

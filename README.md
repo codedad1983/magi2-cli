@@ -97,7 +97,7 @@ Next, write [your own prompt](docs/workflows/text-to-video.md). If a message sto
 | make clips of different size, length or steps in one run | [Clips with different settings](docs/workflows/different-clips.md) |
 | have a larger picture | [1280×720](docs/workflows/720p.md) |
 | make a longer clip | [The longest clip for your card](docs/your-pc.md#the-longest-clip) |
-| try cheaper attention | [Spark and Sol](docs/workflows/attention.md) |
+| try cheaper attention | [Mamad-Attn, Spark and Sol](docs/workflows/attention.md) |
 | use *KSampler* or other sampler nodes | [ComfyUI's own samplers](docs/workflows/comfyui-samplers.md) |
 | keep nodes by Alissonerdx or mesmerlord | [With other MAGI-2 nodes](docs/workflows/other-packs.md) |
 | know the time before I start | [Time estimate](docs/workflows/time-estimate.md) |

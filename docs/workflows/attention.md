@@ -1,6 +1,6 @@
 # Cheaper attention
 
-Full attention compares every token of the clip with every other. Spark and Sol leave most of these pairs out. **Experimental, off by default:** they change the picture a little and can change what happens.
+Full attention compares every token of the clip with every other. Mamad-Attn, Spark and Sol leave most of these pairs out. **Experimental, off by default:** they change the picture a little and can change what happens.
 
 **File:** `magi2_home_attention.json`
 
@@ -17,15 +17,31 @@ Calculated for an RTX 5090 with 24 GB in use, 32 GB of RAM and Spark at 30% from
 | 5 s at 1280×720 | no gain | 328 → 285 s | 326 → 284 s |
 | four prompts, 5 s at 896×512 | 543 → 525 s | 532 → 499 s | 527 → 495 s |
 
-[Time estimate](time-estimate.md) calculates it for your PC. A clip that is computed [in pieces](../your-pc.md#how-the-nodes-use-your-memory) always gets full attention.
+[Time estimate](time-estimate.md) calculates it for your PC, but counts Mamad-Attn as full attention. A clip that is computed [in pieces](../your-pc.md#how-the-nodes-use-your-memory) always gets full attention.
 
 ## Steps
 
-1. Open the workflow and press Run. `method` in *MAGI-2 Home Attention* is `full`, so this clip has full attention.
-2. Set `method` to `spark`. Leave the rest as it is.
-3. Press Run again and compare the two clips.
+1. Open the workflow. To try Mamad-Attn, set the size in *Empty Latent* to 1280×720.
+2. Press Run. `method` in *MAGI-2 Home Attention* is `full`, so this clip has full attention.
+3. Set `method` to `mamad` or `spark`. Leave the rest as it is.
+4. Press Run again and compare the two clips.
 
 In a workflow of your own, the node goes between *Load Model*, or *Load LoRA*, and the sampler.
+
+## Mamad-Attn
+
+Our own method, `mamad`: tokens are grouped, and each group picks the single tokens that matter most to it and compares them exactly, about 1 in 5 pairs. The rest counts through averages; sound and text always see everything.
+
+**Experimental.** Tuned on two scenes. Other scenes may come out worse.
+
+We have judged one clip so far, 5 seconds at 640×368 in 6 steps on an RTX 5090: it looked like the one with full attention, except for a faint spot in the first two frames.
+
+- **Size:** at 640×368, it is slower than full attention. Use it from 1280×720 on, or for long clips.
+- **RTX 50:** with our own kernels.
+- **RTX 30 and 40:** no gain yet. `mamad` runs in plain PyTorch there, much slower than full attention. We measured this on an RTX 5090 without our kernels, not yet on these cards. Faster kernels for them come next. Until then you can try `spark`, which we have not tested on these cards either.
+- Clips with references, clips computed in pieces, several clips at once and `cfg` above 1 get full attention. The report says so.
+
+[Send us your clips and times](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues), good or bad, above all if you see spots.
 
 ## Settings that matter
 
@@ -34,7 +50,7 @@ In a workflow of your own, the node goes between *Load Model*, or *Load LoRA*, a
 | `method` | `spark` keeps a fixed share of the pairs. `sol` and `spark adaptive` keep more or fewer, by `tau`. We have not judged a clip with `spark adaptive` |
 | `keep` | For `spark`. Lower is faster and further from full attention. We judged 0.3, the default |
 | `tau` | For `sol` and `spark adaptive`. Higher is faster and further from full attention. We judged `sol` at 0.9, the default |
-| `first_step` | Keep 7. The first steps decide what happens in the clip: in our tests with cheaper attention there, an action happened twice. With 6 steps, set it to 2 or 3, or the node does nothing; we have not judged such clips |
+| `first_step` | Keep 0, automatic: `mamad` starts at step 1, the others at step 7 of 16, 4 of 8 or 3 of 6. The first steps decide what happens in the clip: with `spark` and `sol` there, an action happened twice. We have judged these two only with 16 steps |
 | `full_layers` | Keep `0, 1, 38, 39` |
 
 [All settings](../reference/settings.md#magi-2-home-attention)
@@ -57,6 +73,7 @@ One seed per scene, 5 seconds, RTX 5090, 16 steps, cheaper attention from step 7
 
 ## What goes wrong most often
 
+- **Specks or spots with `mamad`.** Set `method` to `full`.
 - **No time is saved.** The SSD sets the pace, or the clip is computed in pieces.
 - **The clip stops because the card is full.** With Spark or Sol, a clip that has begun cannot go on in pieces. Set `method` to `full`, or make the clip smaller or shorter.
 - **Something small is missing or different.** Raise `keep`, or go back to `full`.

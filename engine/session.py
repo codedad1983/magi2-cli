@@ -45,6 +45,15 @@ def _cheaper(options):
     return options["attention"] is not None and options["attention"].method != "full"
 
 
+def tables_gb(options, tokens):
+    """The card's memory that Mamad-Attn needs beyond full attention."""
+    if options["attention"] is None or options["attention"].method != "mamad":
+        return 0.
+    from . import mamad
+    from .sparse import _without_kernels
+    return .6 + 1.6 * tokens / 61700 if _without_kernels("cuda") else max(1., mamad.extra_gb(tokens))
+
+
 def _way_out(options):
     return " Or set 'MAGI-2 Home Attention' to full: then the clip can be computed in pieces." if _cheaper(options) and options["piece"] is None else ""
 
@@ -108,7 +117,7 @@ class Session:
         together = 1 if clips == 1 or card_gb is not None else share_out(clips, size, file, index, device, disk, ram_gb, held, pictures, quality, bits, slow, levels[0], trunk_layers, keep, options["keep_free_gb"], loras=loras, min_bits=min_bits)
         tight = small = None
         try:
-            card, away = S.choose_card(card_gb, size + 1000, file, index, device, lora.size_gb(loras), trunk_layers, keep, together, options["keep_free_gb"])
+            card, away = S.choose_card(card_gb, size + 1000, file, index, device, lora.size_gb(loras) + tables_gb(options, size), trunk_layers, keep, together, options["keep_free_gb"])
         except S.CardFull as e:
             (card, away), together, small = e.plan, 1, e
         away_gb, asked = sum(S.layer_sizes(file)[i] for i in away) / 1e9 + lora.size_gb(loras, True), ram_gb
@@ -189,7 +198,7 @@ class Session:
             log.warning(slow_ssd)
             say(slow_ssd)
         self.setup = SimpleNamespace(wish=wish, file=file, index=index, key=key, device=device, ram_gb=ram_gb, stay=stay, ring=ring, card_gb=card,
-                                     auto=card_gb is None and trunk_layers is None, away=away, away_gb=away_gb, from_ssd=from_ssd, plan=p, piece=p.piece if p else 0, waiting=p.waiting if p else 0, clip=clip, pc=pc, pictures=pictures, tokens=size + 1000, ref_tokens=more, ref_pictures=0 if refs is None else len(refs.images), together=together,
+                                     auto=card_gb is None and trunk_layers is None, ram_asked=asked, away=away, away_gb=away_gb, from_ssd=from_ssd, plan=p, piece=p.piece if p else 0, waiting=p.waiting if p else 0, clip=clip, pc=pc, pictures=pictures, tokens=size + 1000, ref_tokens=more, ref_pictures=0 if refs is None else len(refs.images), together=together,
                                      budget=budget, least=least, chosen=chosen, disk=disk, disk_day=day, levels=levels, fps=fps, options=options, notes=notes, loras=list(loras), tight=tight,
                                      asked=dict(quality=quality, asked_bits="file" if "bits" in index else bits if bits in (None, "rise") else "own", auto_ram=asked is None, auto_card=card_gb is None, auto_layers=trunk_layers is None, auto_disk=ssd_gb_s is None))
         _holder = weakref.ref(self)
@@ -242,7 +251,7 @@ class Session:
             return None
         held = ((self.loader.host_bytes if self.loader else 0) + (self.trunk.size if self.trunk else 0)) / 1e9
         pc = SimpleNamespace(**{**vars(c.pc), "card_free_gb": 1e3, "card_total_gb": 1e3, "ram_free_gb": S.free_ram_gb() + held})            # how full the card is was seen: only the RAM is a question
-        wish = dict(trunk_layers=n, card_gb=0., piece=c.piece, together=c.together, **({"waiting": c.waiting} if c.piece else {}), **({} if c.options["disk"] is None and can_read_each_step(c.file) else {"disk": False}))
+        wish = dict(trunk_layers=n, card_gb=0., piece=c.piece, together=c.together, **({"waiting": c.waiting} if c.piece else {}), **({} if c.ram_asked is None else {"ram_gb": c.ram_asked}), **({} if c.options["disk"] is None and can_read_each_step(c.file) else {"disk": False}))
         p = whole_plan.choose(c.clip, pc, wish)
         return p if p.fits else None
 
@@ -375,7 +384,7 @@ class Session:
                         card, away = c.card_gb, c.away
                         break
                     try:
-                        card, away = S.choose_card(None, c.tokens, c.file, c.index, device, 2.5 * tries + lora.size_gb(c.loras), clips=c.together, spare=c.options["keep_free_gb"])
+                        card, away = S.choose_card(None, c.tokens, c.file, c.index, device, 2.5 * tries + lora.size_gb(c.loras) + tables_gb(c.options, c.tokens), clips=c.together, spare=c.options["keep_free_gb"])
                         break
                     except S.CardFull as e:
                         pieces = self._in_pieces(c) if c.together == 1 or kept else None
@@ -415,7 +424,14 @@ class Session:
         count = len(wanted)
         if count > 1:
             model.project(*(text for text, _, _ in wanted))
-        clips = lambda some: [give(Clip(model, text, *size, seed, fps, noise, **given), c.options["attention"], c.levels[0]) for text, seed, noise in some]
+        def clips(some):
+            out = [give(Clip(model, text, *size, seed, fps, noise, **given), c.options["attention"], c.levels[0], len(some)) for text, seed, noise in some]
+            note = getattr(out[0], "attention_note", None) if out else None
+            if note and note not in c.notes:
+                c.notes.append(note)
+                log.info(note)
+            return out
+
         if drive is not None:
             return self._group(c, model, clips(wanted), size, fps, [seed for _, seed, _ in wanted[:1]], 0, 1, start, say, check, progress, drive)
         while len(made) < count:
