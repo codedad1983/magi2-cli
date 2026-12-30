@@ -262,8 +262,8 @@ class _Groups:
         self.table = self.stream = None
 
     def device_table(self, device):
-        # Keep the table local to this batch and stream. Portable execution
-        # never builds a table or allocates pinned host memory.
+        # Keep the table local to this batch and stream. Reuse a per-device
+        # ring-buffered pinned host slab so we avoid per-batch cudaHostAlloc locks.
         stream = torch.cuda.current_stream(device)
         if self.table is None or self.stream != stream:
             tiles, offset = [], 0
@@ -271,8 +271,8 @@ class _Groups:
                 end = offset + count
                 tiles.extend((start, end, i) for start in range(offset, end, self.bm))
                 offset = end
-            tab = torch.tensor(tiles, dtype=torch.int32, device="cpu", pin_memory=True)
-            self.table = tab.to(device, non_blocking=True)
+            from .swiglu535 import _get_tile_pool
+            self.table = _get_tile_pool(torch.device(device)).upload(tiles, torch.device(device))
             self.stream = stream
         return self.table
 

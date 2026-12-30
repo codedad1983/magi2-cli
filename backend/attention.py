@@ -7,7 +7,9 @@ import torch
 
 
 # Limit temporary storage for the fp32 sink correction and the portable logits.
-_FUSED_ELEMENTS = 8 * 1024**2
+# 32M elements = 64 MiB BF16 (~4096 query rows for 64x128), cutting full-sequence
+# K/V HBM sweeps by 4x on 480p/720p while remaining safe on 8-12 GB consumer GPUs.
+_FUSED_ELEMENTS = 32 * 1024**2
 _QUERY_ROWS = 2048
 _KEY_ROWS = 4096
 
