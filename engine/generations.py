@@ -80,7 +80,7 @@ class CustomGeneration(Generation):
     def make(self, home):
         from comfy.latent_formats import Wan22
         from comfy_extras.nodes_custom_sampler import SamplerCustomAdvanced
-        from .alisson import Samples
+        from .alisson import Samples, carried
         from .inputs import NOTES
         for line in self.inputs["latent_image"].get(NOTES, ()):
             note(line)
@@ -90,7 +90,7 @@ class CustomGeneration(Generation):
             return latent, None
         video, sound = latent["samples"].unbind()[:2]
         raw = i["guider"].model_patcher.model.raw or [(Wan22().process_in(video.float())[0], sound[0].T.float().contiguous())]
-        return latent, Samples.of(*raw[0], clip_fps(video.shape[2], sound.shape[2]), still=latent.get("magi2_still", 0), lead=latent.get("magi2_lead", 0))
+        return latent, Samples.of(*raw[0], clip_fps(video.shape[2], sound.shape[2]), **carried(latent))
 
     def _positive(self):
         return (getattr(self.inputs["guider"], "original_conds", None) or {}).get("positive")

@@ -2,47 +2,32 @@
 
 [![A woman whispers to the camera while a moose walks past behind her](samples/moose_720p.webp)](samples/moose_720p.mp4)
 
-[MAGI-2](https://huggingface.co/sand-ai/MAGI-2) turns a text into a video with sound. These ComfyUI nodes run the whole model, 482 billion weights, on one 24 GB card with 32 GB of RAM.
+[MAGI-2](https://huggingface.co/sand-ai/MAGI-2) turns a text into a video with sound. These ComfyUI nodes run the whole model on your PC, optimized for small and large setups: from 8 GB cards to workstations.
 
-### Faster, with less memory
+**Needs an NVIDIA card. Windows: [tell us how it runs](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues). Non-commercial use only.**
 
-- **[30 seconds at 1280×720 in one go](docs/workflows/30-seconds.md),** our test on an RTX 5090 took 10 min 39 s. The first steps are made at a smaller size.
-- **[Several generations at once](docs/workflows/several-clips.md).** They share what is read from the SSD: four prompts in one run took 2 min 11 s per clip, one alone 6 min 56 s (RTX 5090 with 24 GB in use, 32 GB of RAM, SSD at 3.5 GB/s). The slower the SSD, the more you save. Each generation can have [its own prompt, seed, size, length and steps](docs/workflows/different-clips.md).
-- **[1, 2 or 4 bits per expert, chosen in every step](docs/reference/how-it-works.md#one-step).** The experts that matter most for your clip get more bits. Against 2 bits for all: a fifth less to read, the same error in the picture, about half in the sound.
-- **[Our own kernels](docs/reference/how-it-works.md#the-kernels)** for experts, attention and shared matrices, in 8-bit math, compiled for RTX 30, 40 and 50. Attention runs 2.5 times as fast as in 16 bits.
-- **[Loading ahead](docs/reference/how-it-works.md#one-step).** 64 reads at once, straight from the SSD, while the card computes. RAM and card keep as much as fits for the next step.
-- **[Memory planned for you](docs/your-pc.md#how-the-nodes-use-your-memory).** The nodes choose the fastest way that fits your card, RAM, size and length. A clip too large for the card is computed in pieces; with full attention, the steps give the same result, bit for bit. If the card fills up, only the current step is repeated.
+| My card | My RAM | Clip of 5 seconds | Takes |
+|---|---|---|---|
+| 8 GB ¹ | 32 GB | 640×368, 6 steps | **2 min 35 s** |
+| 12 GB ¹ | 32 GB | 640×368, 6 steps | **2 min 33 s** |
+| 16 GB ¹ | 32 GB | 640×368, 6 steps | **2 min 30 s** |
+| 20 GB, RTX 4000 Ada | 71 GB | 896×512, 16 steps | **9 min 26 s** |
+| 24 GB, RTX PRO 4000 | 24 GB | 896×512, 16 steps | **5 min 54 s** |
+| 24 GB, RTX 4090 | 61 GB | 896×512, 16 steps | **3 min 45 s** |
+| 32 GB, RTX 5090 | 60 GB | 896×512, 16 steps | **2 min 4 s** |
+| 32 GB, RTX 5090 | 60 GB | 896×512, 6 steps | **1 min 10 s** |
 
-### More control
+SSD at 5.6 to 10 GB/s; a slower one takes longer. 6 steps: with [Alissonerdx's LoRA](docs/workflows/lora-6-steps.md). [All measurements](docs/results.md)
 
-- **[Your own sound](docs/workflows/your-sound.md).** Give a voice or music: it is kept, and the model makes a video with it.
-- **[Your own first picture](docs/workflows/first-picture.md).** The clip starts with it. Experimental: [a last picture](docs/workflows/first-picture.md#the-last-picture), and [a person, object, place, movement or voice to follow](docs/workflows/references.md).
-- **[A moving preview](docs/workflows/text-to-video.md#the-preview)** in the sampler after every step.
-- **[The time before you start](docs/workflows/time-estimate.md),** for your PC, prompt and size.
-- **[Your nodes and weights](docs/workflows/other-packs.md).** [ComfyUI's *KSampler*](docs/workflows/comfyui-samplers.md), [LoRAs](docs/workflows/lora-6-steps.md) without converting anything, [Alissonerdx's QTIP 2-bit and 4-bit files](docs/weights.md), and the nodes of Alissonerdx and mesmerlord.
-- **[Every choice is yours](docs/reference/settings.md).** The nodes choose what fits your PC and [tell you what they chose](docs/reference/report.md). You can set every value yourself.
-
-**Needs an NVIDIA card. Tested on Linux; on Windows or with less memory, [try it and tell us](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues). Non-commercial use only.**
-
-| My card | My RAM | A 5-second clip takes |
-|---|---|---|
-| RTX 5090 ¹ | 32 GB | **2 min 11 s** |
-| RTX 4090 | 61 GB | **3 min 45 s** |
-| RTX PRO 4500 ¹ | 30 GB | **4 min 6 s** |
-| RTX PRO 4000 | 24 GB | **5 min 54 s** |
-| RTX 4000 Ada, 20 GB | 71 GB | **9 min 26 s** |
-
-896×512 pixels, 16 steps, with an SSD that reads 6 to 12 GB/s. With 3.5 GB/s, the RTX 5090 took 6 min 56 s. [All measurements](docs/results.md)
-
-¹ 24 GB of the card's 32 GB in use.
+¹ RTX 4090 limited to this memory.
 
 *Click the picture for the sound. The clip was made with MAGI-2 (AI) on an RTX 4090. [More clips, with prompts](samples/README.md). These pages are also a [website with a search](https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/).*
 
 ## What you need
 
-- An NVIDIA card: RTX 30, 40 or 50, or a workstation card of these generations. We tested [20 to 48 GB](docs/your-pc.md), and [8 and 12 GB on a limited RTX 5090](docs/your-pc.md#a-card-with-less-than-20-gb). On other NVIDIA cards the nodes try, and most likely stop when they load the kernels
-- 32 GB of RAM. [24 GB also worked, and 16 GB for 5 seconds at 640×368](docs/your-pc.md#less-than-32-gb-of-ram)
-- An NVMe SSD with 340 GB free
+- An RTX 30, 40 or 50, or a workstation card of these generations, [with 8 GB or more](docs/your-pc.md)
+- 32 GB of RAM, [or less](docs/your-pc.md#less-than-32-gb-of-ram)
+- An NVMe SSD with 340 GB free, or 135 GB with [Alissonerdx's smallest file](docs/weights.md)
 - NVIDIA driver 580 or newer
 - [ComfyUI](https://github.com/comfyanonymous/ComfyUI) 0.50 or newer, with PyTorch for CUDA 12.8 or newer
 
@@ -59,7 +44,7 @@ git clone https://github.com/mamad8c/ComfyUI-MAGI2-Mamad custom_nodes/ComfyUI-MA
 | I have | What to do |
 |---|---|
 | none | run all commands |
-| Alissonerdx's `magi2_qtip_2bit` or `magi2_w4a8_int` | leave out the second command, and choose your file as `model` in step 3. [More](docs/weights.md) |
+| a file by Alissonerdx: `magi2_qtip_2bit`, `magi2_qtip_15_mix` or `magi2_w4a8_int` | leave out the second command. *Load Model* finds your file by itself. [More](docs/weights.md) |
 
 Leave out every other file that you already have, too.
 
@@ -78,7 +63,7 @@ curl -L --create-dirs -o magi2/ear_vae.pyt https://huggingface.co/earlab/EAR_VAE
 | `wan2.2_vae` | 1.4 GB | makes the pictures. Sand.ai also has a faster decoder: in the same 390 frames, it damaged 28 faces, this one 13 |
 | `ear_vae.pyt` | 0.6 GB | makes the sound |
 
-**3. Make a clip.** Restart ComfyUI. Under *Templates*, choose *ComfyUI-MAGI2-Mamad* and `magi2_home_t2v`. It already holds a prompt. Press Run.
+**3. Make a clip.** Restart ComfyUI. Under *Templates*, choose *ComfyUI-MAGI2-Mamad* and the first picture, *Text to video, start here* (`magi2_home_t2v`). It already holds a prompt. Press Run. If you prefer a simple form to the nodes, change from *Graph* to *App* at the top left.
 
 **What you should see.** Before the first clip, the nodes test your card for up to 30 seconds, once. Then the sampler [plays the clip](docs/workflows/text-to-video.md#the-preview) after every step, as it is so far, and shows a line such as "Step 3 of 16, 7.7 s per step". The finished video appears in *Save Video* and in ComfyUI's folder `output/video`.
 
@@ -108,14 +93,34 @@ Next, write [your own prompt](docs/workflows/text-to-video.md). If a message sto
 
 | PC | What to do |
 |---|---|
-| a 24 GB card and 32 GB of RAM | [nothing: the defaults are made for it](docs/your-pc.md#a-24-gb-card-and-32-gb-of-ram) |
-| less than 32 GB of RAM | [close other programs](docs/your-pc.md#less-than-32-gb-of-ram) |
+| a card with 8 to 16 GB | [close other programs](docs/your-pc.md#a-card-with-less-than-20-gb) |
 | a card with 20 GB | [nothing: layers that do not fit wait in RAM](docs/your-pc.md#a-card-with-20-gb) |
-| a smaller card | [close other programs, and start with a small, short clip](docs/your-pc.md#a-card-with-less-than-20-gb) |
+| a card with 24 or 32 GB | [nothing](docs/your-pc.md#a-card-with-24-or-32-gb) |
 | a card with 48 to 96 GB | [nothing: the nodes use the memory](docs/your-pc.md#a-card-with-48-to-96-gb) |
+| less than 32 GB of RAM | [close other programs](docs/your-pc.md#less-than-32-gb-of-ram) |
 | a slow SSD | [make several clips in one run, or add RAM](docs/your-pc.md#a-slow-ssd) |
 | a rented machine or a container | [check its SSD, RAM and driver](docs/your-pc.md#a-rented-machine-or-a-container) |
 | Windows | [try it: a check shows whether the nodes run](docs/your-pc.md#windows) |
+
+## What it can do
+
+### Faster, with less memory
+
+- **[30 seconds at 1280×720 in one go](docs/workflows/30-seconds.md),** our test on an RTX 5090 took 10 min 39 s. The first steps are made at a smaller size.
+- **[Several generations at once](docs/workflows/several-clips.md).** They share what is read from the SSD: four prompts in one run took 2 min 11 s per clip, one alone 6 min 56 s (RTX 5090 with 24 GB in use, 32 GB of RAM, SSD at 3.5 GB/s). The slower the SSD, the more you save. Each generation can have [its own prompt, seed, size, length and steps](docs/workflows/different-clips.md).
+- **[1, 2 or 4 bits per expert, chosen in every step](docs/reference/how-it-works.md#one-step).** The experts that matter most for your clip get more bits. Against 2 bits for all: a fifth less to read, the same error in the picture, about half in the sound.
+- **[Our own kernels](docs/reference/how-it-works.md#the-kernels)** for experts, attention and shared matrices, in 8-bit math, compiled for RTX 30, 40 and 50. Attention runs 2.5 times as fast as in 16 bits.
+- **[Loading ahead](docs/reference/how-it-works.md#one-step).** 64 reads at once, straight from the SSD, while the card computes. RAM and card keep as much as fits for the next step.
+- **[Memory planned for you](docs/your-pc.md#how-the-nodes-use-your-memory).** The nodes choose the fastest way that fits your card, RAM, size and length. A clip too large for the card is computed in pieces; with full attention, the steps give the same result, bit for bit. If the card fills up, only the current step is repeated.
+
+### More control
+
+- **[Your own sound](docs/workflows/your-sound.md).** Give a voice or music: it is kept, and the model makes a video with it.
+- **[Your own first picture](docs/workflows/first-picture.md).** The clip starts with it. Experimental: [a last picture](docs/workflows/first-picture.md#the-last-picture), and [a person, object, place, movement or voice to follow](docs/workflows/references.md).
+- **[A moving preview](docs/workflows/text-to-video.md#the-preview)** in the sampler after every step.
+- **[The time before you start](docs/workflows/time-estimate.md),** for your PC, prompt and size.
+- **[Your nodes and weights](docs/workflows/other-packs.md).** [ComfyUI's *KSampler*](docs/workflows/comfyui-samplers.md), [LoRAs](docs/workflows/lora-6-steps.md) without converting anything, [Alissonerdx's QTIP and 4-bit files](docs/weights.md), and the nodes of Alissonerdx and mesmerlord.
+- **[Every choice is yours](docs/reference/settings.md).** The nodes choose what fits your PC and [tell you what they chose](docs/reference/report.md). You can set every value yourself.
 
 ## Details
 

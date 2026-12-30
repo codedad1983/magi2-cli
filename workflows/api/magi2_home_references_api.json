@@ -26,7 +26,7 @@
   "5": {
     "class_type": "MAGI2HomeLoadModel",
     "inputs": {
-      "experts": "magi2_1-2-4bit.safetensors",
+      "experts": "auto",
       "trunk": "auto",
       "ram_gb": 0,
       "trunk_layers": -1,

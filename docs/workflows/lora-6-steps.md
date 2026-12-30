@@ -16,12 +16,20 @@ This LoRA by Alissonerdx (work in progress) lets MAGI-2 finish in 6 steps instea
 |---|---|---|
 | `strength_model` | *Load LoRA* | 1 |
 | `skip_layers` | *Load LoRA* | `0,1`: the LoRA then leaves these layers of the model unchanged |
-| `steps` | *Sampler* | 6, with *euler* |
+| `steps` | *Sampler* | 6, with *euler*. *lcm* takes as long, but in one of two scenes a visor opened by itself instead of by hand (one seed) |
 | `min_bits` | *Load Model*, advanced | Leave it at `auto`: every expert then gets at least 2 bits. With 1 bit, coloured streaks lay over the people. If you type `bits` yourself, set it to 2: `auto` does not change your bits |
 
 At 1280×720 use 6 steps, too. With 4 steps, both clips of our street market failed: a person appeared twice, a cake smeared. 4 steps also failed in a crowd at 896×512.
 
 With the LoRA's layers 0 and 1, all four 6-step clips of our street market failed; without these two layers, both looked right. Over all scenes, six of our seven clips looked right without them; a fast dance failed.
+
+## Start the LoRA later
+
+`first_step` in *Load LoRA* sets the step from which the LoRA works. The steps before it run without it and are as long as in a clip of 16 steps, so the model lays out the scene by itself.
+
+- **With 8 steps or more,** try `first_step` 4 or 5. In 30 seconds at 720×512 with 8 steps, `first_step` 4 brought more detail and took as long as the LoRA in all steps: 4 min 12 s and 4 min 8 s on an RTX 5090 (one scene, one seed).
+- **With 6 steps,** leave it at 1.
+- **`last_step`** ends a LoRA early. So two can take turns: one with strength 0.4 up to step 3, the next with 0.8 from step 4.
 
 ## Time
 

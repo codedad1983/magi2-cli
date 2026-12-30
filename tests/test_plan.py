@@ -11,9 +11,15 @@ GB = 1.0737                                                       # a card of 24
 BITS = [1.] + [1.58] * 15
 
 
+def before_2_6(index, free, held=0., pictures=0., experts=0., away_gb=0., disk=0., clips=1):
+    """auto_ram() until 2.5.0: 140 GB at most, whatever the clip."""
+    side = S.L.HEADS * index["side_bytes"] / 1e9
+    return float(max(0, min(140, int(min(free + held - S.leave_gb(pictures, free + held), S.lockable_gb()) - side))))
+
+
 def case(card, ram, width, height, seconds, clips=1, ssd=7., slow=1.6, **more):
     c = E.read_clip(dict(width=width, height=height, seconds=seconds, clips=clips, **more))
-    return P.clip_of(c.tokens, BITS, clips, None, c.frames * width * height * 12 / 1e9 * (clips + 1) / 2, asked=None, quality="balanced", levels=c.levels), \
+    return P.clip_of(c.tokens, (BITS + BITS[1:] * 9)[:c.calls], clips, None, c.frames * width * height * 12 / 1e9 * (clips + 1) / 2, asked=None, quality="balanced", levels=c.levels, min_bits=c.least), \
         P.pc_of(card * GB - 1.5, card * GB, ram, ssd, E.SIZES, E.INDEX, 25., slow)
 
 
@@ -25,7 +31,7 @@ def old(clip, pc):
         share, away = S.choose_card(None, clip.tokens + 1000, E.TRUNK, pc.index, None, 0., None, None, n, S.KEEP, card)
     except S.CardFull:
         return None
-    away_gb, ram = sum(E.SIZES[i] for i in away) / 1e9, S.auto_ram(pc.index, pc.ram_free_gb, held, clip.pictures_gb)
+    away_gb, ram = sum(E.SIZES[i] for i in away) / 1e9, before_2_6(pc.index, pc.ram_free_gb, held, clip.pictures_gb)
     if S.host_gb(ram, pc.index, away_gb) + S.RAM_RESERVE > pc.ram_free_gb:
         return None
     return (n, share, away, *S.split_ram(ram, pc.ssd_gb_s, pc.index, away_gb, n))
@@ -43,7 +49,8 @@ for name, built in (("2.1", {}), ("pieces and waiting", dict(piece=True, waiting
         slowest, was = max(slowest, time.perf_counter() - start), old(clip, pc)
         assert p.why and p.step_s > 0 and P.choose(clip, pc) == p
         if was:                                                   # what fits today runs as today
-            assert p.fits and not p.piece and (p.together, p.share_gb, p.away, p.stay_gb, p.ring_gb) == was, (card, ram, w, seconds, n)
+            assert p.fits and not p.piece and (p.together, p.share_gb, p.away) == was[:3], (card, ram, w, seconds, n)
+            assert (p.stay_gb, p.ring_gb) == was[3:] or ram > 122 and 99 <= p.stay_gb <= was[3], (card, ram, w, seconds, n, p.stay_gb, was[3])       # at 1.58 bits, a step needs no more
             same += 1
         assert not any(getattr(p, k) and not P.BUILT[k] for k in ("piece", "waiting", "parked", "disk", "halves")) and (p.slots == 3 or P.BUILT["slots"])
         assert p.fits or "is missing. Trying anyway." in p.why
@@ -55,6 +62,46 @@ for name, built in (("2.1", {}), ("pieces and waiting", dict(piece=True, waiting
         assert (now.away, now.disk, now.piece > 0) == (p.away, p.disk, p.piece > 0)
     assert name == "2.1" and fits[name] == same or fits[name] > same
     print(f"{name}: {len(every)} cases, {same} as in 2.1.2, {fits[name]} fit; slowest choice {slowest * 1000:.0f} ms")
+
+# Large PCs, and that small ones keep their plan. GB of RAM installed (of these, 4 are taken), and GB of experts in RAM: until 2.5.0 and now
+def large(ram, wish={}, width=896, height=512, seconds=5., clips=1, card=32, lock=float("inf"), **more):
+    clip, pc = case(card, ram * GB - 4, width, height, seconds, clips, 7., 1., **more)
+    pc.pool_gb, pc.lock_gb = P.POOL["cudaMallocAsync"], lock
+    return P.choose(clip, pc, wish), pc
+
+
+real, seconds_of = S.auto_ram, {}
+print("GB of RAM:         " + "".join(f"{ram:>10}" for ram in (32, 64, 96, 128, 160, 192, 256, 512)))
+for name, wish, more in (("one clip", {}, {}), ("four clips", {}, dict(clips=4)), ("6 steps, LoRA", {}, dict(steps=6, loras=[{"rank": 32, "matrices": 160}])), ("min_bits 2", {}, dict(min_bits=2)), ("min_bits 4", {}, dict(min_bits=4)),
+                         ("30 s at 1280x720", {}, dict(width=1280, height=720, seconds=30.)), ("the same, 4 bits", {}, dict(width=1280, height=720, seconds=30., min_bits=4)), ("ram_gb 238", dict(ram_gb=238.), {}), ("238, very large", dict(ram_gb=238.), dict(width=1280, height=720, seconds=30.))):
+    row = []
+    for ram in (32, 64, 96, 128, 160, 192, 256, 512):
+        now, pc = large(ram, wish, **more)
+        useful = P._useful
+        S.auto_ram, P._useful = before_2_6, lambda *a: 140.
+        was = large(ram, wish, **more, **(dict(lock=0.) if wish else {}))[0]                      # lock 0: a special plan then stops at 140 GB
+        S.auto_ram, P._useful = real, useful
+        row.append((was.stay_gb, now.stay_gb))
+        assert now.fits and now.ram_gb + S.RAM_RESERVE <= pc.ram_free_gb + 1e-6 or wish and ram < 192, (name, ram, now)
+        if ram <= 96:
+            assert now == was or wish, (name, ram, now, was)
+        if not wish:
+            assert now.stay_gb >= min(was.stay_gb, 99), (name, ram, row)                          # never less than a step at 1.58 bits needs
+            assert now.step_s <= was.step_s * 1.001 or now.stay_gb >= 99
+        seconds_of[name, ram] = was.step_s, now.step_s
+    print(f"{name:19}" + "".join(f"{a:>5.0f}{b:>5.0f}" for a, b in row))
+    if name == "min_bits 4":
+        assert row[-1][1] > 220 and row[-2][1] > 215 and row[-3][1] > 160 and row[-1][0] < 140.1
+    if name == "one clip":
+        assert all(b <= 110 for _, b in row)
+    if name == "ram_gb 238":
+        assert row[-1][1] > 220 and row[-2][1] > 220
+    if name == "238, very large":
+        assert row[-1][1] > 180 and row[-1][0] < 140.1
+p, pc = large(192, dict(ram_gb=238.))
+assert p.fits and p.stay_gb > 140 and "ram_gb is 238, but" in p.why, p
+print(p.why)
+assert "ram_gb is" not in large(256, dict(ram_gb=238.))[0].why + large(32, dict(ram_gb=20.))[0].why
 
 # set by hand: kept as it is, and said if it cannot run
 clip, pc = case(32, 60, 640, 368, 5)

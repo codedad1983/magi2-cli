@@ -146,7 +146,10 @@ class Session:
             free = S.free_ram_gb()
             if not stays(free):
                 free = S.settled_ram_gb(check)
-            ram_gb = self.key[2] if stays(free) else S.auto_ram(index, free, held, pictures)
+            useful = S.experts_gb(index, size, disk, bits, quality, slow, levels[0], max(S.least_bits(min_bits, levels[0], loras, bits not in (None, "rise"))), together, card)
+            ram_gb = S.auto_ram(index, free, held, pictures, useful, away_gb, disk, together)
+            if stays(free) and self.key[2] > ram_gb - 10:                          # unless this clip can use much more than the last one
+                ram_gb = self.key[2]
         p, from_ssd = None, []
         clip, pc = self._ask(file, index, device, size, clips, disk, slow, held, pictures, loras, options, levels[0], bits, quality, min_bits)
         if small or options["piece"] or S.host_gb(ram_gb, index, away_gb) + S.RAM_RESERVE > S.free_ram_gb() + held:            # today's way has no room: engine/plan.py looks for another
@@ -195,7 +198,11 @@ class Session:
             notes.append(f"No expert gets less than {max(least):g} bits" + (", because a LoRA is used with few steps: experts at 1 bit left coloured streaks there." if min_bits is None else ".") + " Setting: min_bits.")
         budget = [min(max(b, m), most) for b, m in zip(budget, least)]
         if "bits" in index:
-            budget, notes = [index["bits"]] * steps, [f"This is Alisson's {'QTIP' if index['forms'][0][0][0] < 4 else '4-bit'} file, with {index['bits']:g} bits for every expert: quality, bits and min_bits change nothing."]
+            rates = {form[0][0] for form in index["forms"]}
+            kind = "QTIP Mix" if len(rates) > 1 else "QTIP" if index["bits"] < 4 else "4-bit"
+            scope = "on average across layers" if len(rates) > 1 else "for every expert"
+            budget = [index["bits"]] * steps
+            notes = [f"Alisson's {kind} file uses {index['bits']:g} bits {scope}. The file fixes the precision, so quality, bits and min_bits have no effect."]
         needs = S.host_gb(0., index, away_gb) - S.L.HEADS * index["side_bytes"] / 1e9
         if asked is not None and asked < needs - .5:
             notes.append(f"ram_gb is {asked:g}, but this clip needs at least {needs:.0f} GB of RAM.")
@@ -249,7 +256,7 @@ class Session:
         """This clip and this PC, as engine/plan.py wants them."""
         fixed, free = list(bits) if bits not in (None, "rise") else None, S.free_ram_gb() + held
         usual = [index["bits"]] * (len(levels) - 1) if "bits" in index else fixed or S.choose_bits(size, disk, 0., quality, slow, levels)
-        least = 1 if fixed or "bits" in index else max(S.least_bits(min_bits, levels, loras, False))
+        least = 1 if "bits" in index else max(S.least_bits(min_bits, levels, loras, bool(fixed)))
         clip = whole_plan.clip_of(size, usual, clips, index.get("gb"), pictures, lora.size_gb(loras), lora.size_gb(loras, True), asked=bits, quality=quality, levels=levels, min_bits=least)
         card = [x / 1e9 for x in torch.cuda.mem_get_info(device)]
         return clip, whole_plan.pc_of(*card, free, disk, S.layer_sizes(file), index, estimate.link_now(), slow=slow, lock_gb=S.lockable_gb(), keep_free_gb=options["keep_free_gb"])
@@ -647,6 +654,7 @@ class Session:
                                side=S.L.HEADS * c.index["side_bytes"] / 1e9, away_gb=c.away_gb, threads=THREADS, reader=S.L.library().name, torch_threads=(torch.get_num_threads(), torch.get_num_threads() == S.L.processor_limit()), direct=loader.direct, budget=c.budget, read_ahead=c.read_ahead, tries=c.tries, notes=c.notes,
                                kernels=kernels.cards(), ram_whole=S.whole_ram_gb(), rows=[(b, n / 1e9, z[0] - a[0], z[1] - a[1]) for b, n, a, z in zip(means, read, clock, clock[1:])], **c.asked,
                                **({"small": [dict(steps=s.steps, width=s.width, height=s.height, tokens=clips[0].T - clips[0].V + s.grid[0] * s.grid[1] * s.grid[2], change_seconds=s.seconds, stayed=s.stayed) for s in chain]} if small else {}))
+        r["lora_strengths"] = [float(l["strength"]) for l in c.loras if l["strength"]]
         self.reports.append(r)
         log.info(which + ("Done: " if count > 1 else "Clip done: ") + "%.0f s to load, %.1f s per step (%.1f s of it the card waited for the SSD). Read per step: %s GB. Card: PyTorch took %.1f GB, at least %.1f GB "
                  "stayed free; its pool was emptied %d times, %.1f s in all. RAM of this process: %.1f GB, of which this pack %.1f GB; %.2f GB more pinned by PyTorch. Kernels for %s.", r["load_seconds"], r["step_seconds"],

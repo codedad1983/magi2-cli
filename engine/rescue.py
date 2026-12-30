@@ -26,7 +26,11 @@ def save(samples):
     folder, name, count, _, _ = folder_paths.get_save_image_path(FOLDER + "/MAGI-2", folder_paths.get_output_directory())
     path = os.path.join(folder, f"{name}_{count:05}_.latent")
     tensors = {"latent_tensor": Wan22().process_out(video.float().cpu()[None]).contiguous(), "latent_format_version_0": torch.tensor([]), "magi2_sound": sound.float().cpu().contiguous()}
-    save_file(tensors, path, metadata={"magi2": json.dumps(dict(fps=float(fps), still=getattr(samples, "still", 0), lead=getattr(samples, "lead", 0)))})
+    own = getattr(samples, "own", None)
+    if own:
+        tensors.update(magi2_own=own.wave.contiguous(), magi2_own_latent=own.latent.contiguous())
+        own = dict(rate=own.rate, before=own.before)
+    save_file(tensors, path, metadata={"magi2": json.dumps(dict(fps=float(fps), still=getattr(samples, "still", 0), lead=getattr(samples, "lead", 0), own=own))})
     return path
 
 
@@ -34,13 +38,18 @@ def load(name):
     """Name in the output folder -> Samples."""
     from comfy.latent_formats import Wan22
     from safetensors import safe_open
-    from .alisson import Samples
+    from .alisson import Own, Samples
     folder, names = _names()
     if name not in names:
         raise FileNotFoundError(f"{name} is not in {folder}.")
     with safe_open(os.path.join(folder, name), "pt") as f:
         about = json.loads(f.metadata()["magi2"])
-        return Samples.of(Wan22().process_in(f.get_tensor("latent_tensor"))[0], f.get_tensor("magi2_sound"), about["fps"], still=about["still"], lead=about["lead"])
+        own = about.get("own")
+        if own:
+            own = Own(f.get_tensor("magi2_own"), own["rate"], own["before"], f.get_tensor("magi2_own_latent"))
+        elif "own" not in about:
+            log.info("%s was saved by an older version. If the clip has a sound of your own, 'Decode' can't give back the original.", name)
+        return Samples.of(Wan22().process_in(f.get_tensor("latent_tensor"))[0], f.get_tensor("magi2_sound"), about["fps"], still=about["still"], lead=about["lead"], own=own)
 
 
 class Rescue:

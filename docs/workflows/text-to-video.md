@@ -6,9 +6,11 @@ Start here. A prompt becomes a clip with sound.
 
 ## Steps
 
-1. Under *Templates*, choose *ComfyUI-MAGI2-Mamad* and `magi2_home_t2v`.
+1. Under *Templates*, choose *ComfyUI-MAGI2-Mamad* and *Text to video, start here*.
 2. Write the prompt in *MAGI-2 Home Text Encode*.
 3. Press Run.
+
+**As a simple form:** at the top left, change from *Graph* to *App*. You see the prompt, length, size, seed and steps, and Run.
 
 ## The prompt
 

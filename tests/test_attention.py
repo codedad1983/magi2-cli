@@ -64,6 +64,17 @@ S.attention = lambda layer, x, clip: x
 real(S.Choice("spark"), "cpu"); S.attention = broken; real(S.Choice("spark"), "cpu")          # once per setting
 # Mamad-Attn: our kernels, plain PyTorch on other cards, full attention for a layer without room and after an error
 from engine import mamad, mamad_any
+torch.manual_seed(0)                                                                         # the first frame, sound and text are exact, the rest is not
+T, V, first, h, plain = 2700, 2560, 384, 11, mamad_any._swap
+q, key, v = (torch.randint(-90, 90, (n, 2816, 128), dtype=torch.int8) for n in (64, 8, 8))
+packed = [q, torch.full((64, 2816), .012), key, torch.full((8,), .012), v, torch.full((8,), .01), torch.zeros(64, 2816)]
+gate, sinks, few = torch.randn(T, 64), torch.randn(64), torch.full((64,), .01)
+got, was = [mamad_any.run(packed, sinks, T, V, gate, few, few, first=n)[0].view(T, 64, 128)[:, h].float() for n in (first, 0)]
+scores = torch.cat([q[h, :T].float() @ plain(key[h // 8])[:T].float().T * (.012 * .012 / 128 ** .5), sinks[h].expand(T, 1)], 1)
+want = scores.softmax(1)[:, :-1] @ (plain(v[h // 8])[:T].float() * .01) * gate[:, h].sigmoid()[:, None]
+off = lambda x, a, b: float((x[a:b] - want[a:b]).norm() / want[a:b].norm())
+assert off(got, 0, first) < .02 and off(got, V, T) < .02 and off(was, 0, first) > .05 and torch.equal(got[first:], was[first:]), (off(got, 0, first), off(got, V, T), off(was, 0, first))
+print("Mamad-Attn: the first latent frame is exact")
 S.torch.cuda.empty_cache = lambda: None
 seen, room, bad = [], set(), {"own": set(), "plain": set()}
 
@@ -124,6 +135,28 @@ first["extra_tokens"] = box["extra_tokens"][0][0]
 assert list(box) == ["model", "method", "tau", "tau_noise", "keep", "extra_tokens", "first_step", "last_step", "full_layers"] and box["method"][0] == list(S.METHODS)          # saved workflows go by the order
 assert all(S.choose(method, **first).typed == () for method in BEST) and all(box[name][1]["advanced"] for name in first), first
 assert set(box["extra_tokens"][0]) == {"auto", 0, 64, 128, 192, 256}
+import json, re
+page = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "fold.js"), encoding="utf-8").read()
+shown = json.loads(re.search(r"const USED = (\{.*?\n\});", re.sub(r" +//.*", "", page), re.S)[1])                      # the page shows an input for exactly the methods that use it
+always = ["first_step", "last_step", "full_layers"]
+assert shown == {m: [n for n in first if m != "full" and (n in always or n in BEST[m])] for m in S.METHODS}, shown
+assert all(f"({auto}: " in box[name][1]["display_name"] and box[name][1]["default"] == auto for name, auto in (("tau", 0), ("tau_noise", -1), ("keep", 0), ("first_step", 0), ("last_step", 10000)))
+names = [n for n in box if n != "model"]          # workflows store values by position: those of 2.3.0, 2.4.0 and 2.5.0
+for row, want in ((["full", .9, 0., .3, 256, 0, 10000, "0, 1, 38, 39"], None),                                         # 2.3.0
+                  (["full", 0., -1., 0., "auto", 0, 10000, "auto"], None),                                           # 2.4.0 and 2.5.0
+                  (["mamad", 0., -1., 0., "auto", 2, 10000, "auto"], S.Choice("mamad", .9, 0., .3, 256, 2)),           # 30 seconds, 2.4.0 and 2.5.0
+                  (["sol", .9, 0., .3, 256, 0, 10000, "0, 1, 38, 39"], S.Choice("sol", .9, 0., .3, 256, 0)),           # 2.3.0 with another method
+                  (["spark", 0., -1., 0., "auto", 0, 10000, "auto"], S.Choice("spark", .9, 0., .3, 256, 0))):
+    for name, value in zip(names, row, strict=True):
+        kind = box[name][0]
+        assert value in kind if isinstance(kind, list) else isinstance(value, str) if kind == "STRING" else box[name][1]["min"] <= value <= box[name][1]["max"], (name, value)
+    assert row[0] == "full" and want is None or S.choose(*row) == want, (row, S.choose(*row))
+folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "workflows")
+for file in ("magi2_home_attention", "magi2_home_30_seconds"):                                                         # the page's file and the one for the API say the same
+    saved = next(n for n in json.load(open(f"{folder}/{file}.json", encoding="utf-8"))["nodes"] if n["type"] == "MAGI2HomeAttention")["widgets_values"]
+    sent = next(n for n in json.load(open(f"{folder}/api/{file}_api.json", encoding="utf-8")).values() if n["class_type"] == "MAGI2HomeAttention")["inputs"]
+    assert dict(zip(names, saved, strict=True)) == {n: v for n, v in sent.items() if n != "model"}, (file, saved, sent)
+assert "tau 0.9 in every step, 256 extra tokens" in chosen("sol") and "tau 0.9 in every step, all" in chosen("spark adaptive") and "tau 0.4 at pure noise to 0.9, all" in chosen("spark adaptive", tau_noise=.4)
 assert "Lower first_step" in note("spark", first=17) and "last_step 3" in note("sol", last=3) and "plain" not in note("mamad") and "full attention is faster" in note("mamad") and "faster" not in note("spark")
 m = clip("m", S.Choice("mamad", first=1)); room.add((2, 5)); heard.clear()
 passes([m], levels[:3])

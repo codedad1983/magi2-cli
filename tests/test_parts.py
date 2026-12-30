@@ -132,10 +132,10 @@ mamad.pack_values = lambda v: (stub(8, 8, 128), stub(8, dtype=torch.float32))
 mamad.value_sizes = lambda *a: stub(8, 8, dtype=torch.float32)
 found = []
 def ranges(fail):
-    def run(safe, packed, sinks, T, V, gate, read, chosen, kept, level, take, rows=0):
+    def run(safe, packed, sinks, T, V, gate, read, chosen, kept, level, take, first=0, rows=0):
         calls.append(1)
         packed.clear()
-        assert gate.shape == (T, 64)
+        assert gate.shape == (T, 64) and first == 1024                   # 920 tokens in a latent frame
         fail(len(calls), take)
         take(torch.empty((T, 8192), dtype=torch.bfloat16, device=META))
         return torch.full((64,), .05)
@@ -195,8 +195,8 @@ names = {n: torch.zeros(1) for n in "K V Kb Vb Sk Skb Bias Size SizeG Sink".spli
 n = -(-T // 128)
 blocks, tried = [], []
 swap = dict(_query_directions=lambda *a: 0, _key_directions=lambda *a: 0, _tables=lambda *a: dict(t=mamad._struct(mamad.Tables, **names, T=T, Tn=n * 128, Vn=V, G=V // 32, n=n, nb=V // 128), q=0, sq=0, vs=0, mu=0),
-            _queries=lambda *a: [torch.zeros(1, 1, dtype=torch.int32).expand(64, n * 128)] + [x for per in (1, 4) for x in (torch.zeros(1, 1, 1, dtype=torch.int8).expand(64, 24576 * per, 128), torch.zeros(1, 1).expand(64, 24576 * per), torch.zeros(1, 1).expand(64, V // 128 * per), 24576 * per)],
-            _thresholds=lambda *a: (0, 0), card=lambda: 40, _choose=lambda *a: None, _exact=lambda *a: blocks.append("rest"),
+            _queries=lambda *a: [torch.zeros(64, n * 128, dtype=torch.int32)] + [x for per in (1, 4) for x in (torch.zeros(1, 1, 1, dtype=torch.int8).expand(64, 24576 * per, 128), torch.zeros(1, 1).expand(64, 24576 * per), torch.zeros(1, 1).expand(64, V // 128 * per), 24576 * per)],
+            _thresholds=lambda *a: (0, 0), card=lambda: 40, _choose=lambda *a: None, _exact=lambda tab, order, gate, out, first: blocks.extend((first, "rest")),
             _lists=lambda tt, d, room, groom: NS(room=1e9, groom=1e9, keep=dict(KCount=torch.ones(8, 4), Next=torch.zeros(2))), _marks=lambda *a: None,
             _go=lambda file, name, grid, threads, memory, tt, *a: a[-1] == 0 and blocks.append(tt.nb))
 old = {k_: getattr(mamad, k_) for k_ in swap}
@@ -215,8 +215,8 @@ kept, half = NS(), torch.full((64,), .05)
 empty_, torch.empty = torch.empty, lambda *a, **kw: empty_(1).expand(1) if a and a[0] == (T, 8192) else empty_(*a, **kw)
 for limit, least in ((1e9, 4), (30000, 12)):
     blocks.clear()
-    real(fits(limit), [0, 0, 0, 0], 0, T, V, torch.zeros(1), half, half, kept, .9, lambda out: blocks.append("taken"))
-    assert blocks[-2:] == ["rest", "taken"] and sum(blocks[:-2]) == V // 128 and len(blocks) - 2 >= least, blocks
+    real(fits(limit), [0, 0, 0, 0], 0, T, V, torch.zeros(1), half, half, kept, .9, lambda out: blocks.append("taken"), 3712)
+    assert blocks[-3:] == [3712, "rest", "taken"] and sum(blocks[:-3]) == V // 128 and len(blocks) - 3 >= least, blocks
 assert tried and kept.step <= 30000
 count = len(tried)
 blocks.clear()

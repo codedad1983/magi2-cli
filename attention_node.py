@@ -20,12 +20,12 @@ class MAGI2HomeAttention:
                 "sol: exact pairs where a block of 64 tokens scores high.\n"
                 "spark: similar tokens in blocks, a fixed share of the blocks stays exact.\n"
                 "spark adaptive: the same blocks, and the clip decides how many stay exact."}),
-            "tau": ("FLOAT", {"default": 0.0, "min": -10.0, "max": 10.0, "step": 0.05, "round": 0.01, "advanced": True, "tooltip": "For sol and spark adaptive. Higher: fewer exact pairs, faster, further from full attention. 0: automatic."}),
-            "tau_noise": ("FLOAT", {"default": -1.0, "min": -1.0, "max": 10.0, "step": 0.05, "round": 0.01, "advanced": True, "tooltip": "For sol and spark adaptive: tau at pure noise. It rises to tau as the noise falls. 0: tau in all steps. -1: automatic."}),
-            "keep": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "advanced": True, "tooltip": "For spark: share of the blocks that stay exact. Lower: faster, further from full attention. 0: automatic."}),
+            "tau": ("FLOAT", {"display_name": "tau (0: auto)", "default": 0.0, "min": -10.0, "max": 10.0, "step": 0.05, "round": 0.01, "advanced": True, "tooltip": "For sol and spark adaptive. Higher: fewer exact pairs, faster, further from full attention. 0: automatic."}),
+            "tau_noise": ("FLOAT", {"display_name": "tau_noise (-1: auto)", "default": -1.0, "min": -1.0, "max": 10.0, "step": 0.05, "round": 0.01, "advanced": True, "tooltip": "For sol and spark adaptive: tau at pure noise. It rises to tau as the noise falls. 0: tau in all steps. -1: automatic."}),
+            "keep": ("FLOAT", {"display_name": "keep (0: auto)", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "advanced": True, "tooltip": "For spark: share of the blocks that stay exact. Lower: faster, further from full attention. 0: automatic."}),
             "extra_tokens": (["auto", 256, 192, 128, 64, 0], {"advanced": True, "tooltip": "For sol: single tokens that stay exact beside the blocks. auto: automatic."}),
-            "first_step": ("INT", {"default": 0, "min": 0, "max": 10000, "advanced": True, "tooltip": "For all methods: steps before this one use full attention. 1: faster, but the clip differs more from the one with full attention. 0: automatic, the same point of the clip for any number of steps." + lora_start()}),
-            "last_step": ("INT", {"default": 10000, "min": 1, "max": 10000, "advanced": True, "tooltip": "For all methods: steps after this one use full attention. 10000: none."}),
+            "first_step": ("INT", {"display_name": "first_step (0: auto)", "default": 0, "min": 0, "max": 10000, "advanced": True, "tooltip": "For all methods: steps before this one use full attention. 1: faster, but the clip differs more from the one with full attention. 0: automatic, the same point of the clip for any number of steps." + lora_start()}),
+            "last_step": ("INT", {"display_name": "last_step (10000: end)", "default": 10000, "min": 1, "max": 10000, "advanced": True, "tooltip": "For all methods: steps after this one use full attention. 10000: none."}),
             "full_layers": ("STRING", {"default": "auto", "advanced": True, "tooltip": f"For all methods: layers that always use full attention, from 0 to {LAYERS - 1}. Ranges work: 0-3, 36-39. Empty: none. auto: automatic."}),
         }}
 

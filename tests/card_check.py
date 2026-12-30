@@ -3,23 +3,50 @@ Close other programs that use the card, then run it with ComfyUI's Python from t
     python custom_nodes/ComfyUI-MAGI2-Mamad/tests/card_check.py
     portable ComfyUI:   python_embeded\\python.exe -s ComfyUI\\custom_nodes\\ComfyUI-MAGI2-Mamad\\tests\\card_check.py
 Its last lines are the report: they name the card, the system, the driver and PyTorch, and no paths."""
-import os, platform, sys, time, traceback
+import math, os, platform, sys, time, traceback
 from types import SimpleNamespace
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(here))
-report = []
+report, failed = [], []
 
 
 def part(title):
     def run(f):
         t = time.time()
         try:
-            line = f()
+            good, line = f()
         except BaseException as e:
             traceback.print_exc()
-            line = f"FAILED: {type(e).__name__}: {str(e).replace(os.path.dirname(here), '...')[:400]}"
-        report.append(f"{title}: {line} ({time.time() - t:.0f} s)")
+            good, line = False, f"{type(e).__name__}: {str(e).replace(os.path.dirname(here), '...')[:400]}"
+        if not good: failed.append(title)
+        report.append(f"{title}: {'' if good else 'FAILED: '}{line} ({time.time() - t:.0f} s)")
         print(report[-1], flush=True)
     return run
+
+
+def compare_blocks(k, measure, torch, cut):
+    previous = k.ROWS
+    try:
+        k.ROWS = None
+        native = k.most_rows()
+        first, a, twice, error = measure()
+        other = 128 if native == 256 else 256
+        k.ROWS = other
+        try:
+            second, b, repeated, alternative = measure()
+        except RuntimeError as e:
+            # Only a missing entry for the optional size is expected in the shipped archives.
+            if not str(e).startswith(("triton.zip has no kernel ", "triton.sm86.zip has no kernel ")):
+                raise
+            return twice and math.isfinite(error), f"{native} rows in use, repeated run same bits {twice}, attention error {error:.6f}; {other} rows not available"
+    finally:
+        k.ROWS = previous
+    same = [torch.equal(p, q) for p, q in zip(first, second)]
+    parts = [torch.equal(cut(p), cut(q)) for p, q in zip(a, b)]
+    diff = (cut(a[0]).int() - cut(b[0]).int()).abs(); share, most = float((diff > 0).double().mean()), int(diff.max()); scale = float(((cut(a[1]) - cut(b[1])).abs() / cut(a[1])).max())
+    wide, narrow = (error, alternative) if native == 256 else (alternative, error)
+    good = all(same) and twice and repeated and all(parts[2:]) and most <= 1 and share < 1e-4 and scale < 3e-6 and abs(wide - narrow) < .001 * wide
+    return good, (f"matrices same bits {same}; repeated runs same bits {twice and repeated}; attention input same bits {dict(zip(('q', 'q scale', 'k', 'k scale', 'v', 'v scale'), parts))}; "
+                  f"queries that differ {share:.2g}, by at most {most} of 127, scales by {scale:.2g}; attention against the exact result: 256 rows {wide:.6f}, 128 rows {narrow:.6f}; in use {native}")
 
 
 def main():
@@ -32,7 +59,7 @@ def main():
     def _():
         p, v = torch.cuda.get_device_properties(d), driver_version()
         free = torch.cuda.mem_get_info(d)[0] / 2**30
-        return (f"{p.name}, chip {p.major}.{p.minor}, {p.multi_processor_count} processors, {p.total_memory / 2**30:.1f} GiB, {free:.1f} free, driver interface {v // 1000}.{v % 1000 // 10}, "
+        return True, (f"{p.name}, chip {p.major}.{p.minor}, {p.multi_processor_count} processors, {p.total_memory / 2**30:.1f} GiB, {free:.1f} free, driver interface {v // 1000}.{v % 1000 // 10}, "
                 f"{platform.system()} {platform.release()}, Python {platform.python_version()}, PyTorch {torch.__version__}")
 
     @part("Right results")
@@ -40,35 +67,36 @@ def main():
         from engine import selftest
         off = selftest.errors(d)
         bad = [n for n, limit in selftest.LIMIT.items() if not off[n] <= limit]
-        return ("WRONG: " + ", ".join(bad) if bad else "yes") + "; errors " + ", ".join(f"{n} {v:.2g}" for n, v in off.items())
+        return not bad, ("WRONG: " + ", ".join(bad) if bad else "yes") + "; errors " + ", ".join(f"{n} {v:.2g}" for n, v in off.items())
 
-    @part("Both block sizes agree")
+    @part("Matrix block sizes")
     def _():
         from engine import kernels as k, model, selftest
-        gen = torch.Generator(d).manual_seed(2); normal = lambda *s: torch.randn(s, device=d, generator=gen)
-        sizes = [2700, 250, 51]; T = sum(sizes); angle = normal(T, 48) * 3; clip = SimpleNamespace(sizes=sizes, T=T, rope=torch.cat((angle.sin(), angle.cos()), 1)); x, same = normal(T, 6144).bfloat16(), []
-        for moe, mods in ((True, 1), (False, 3)):
-            f, out = selftest._layer(gen, moe, mods), []
-            for k.ROWS in (256, 128):
-                ff, src = model.feed_forward(f, x, sizes); out.append([ff])
+        sizes = [2700, 250, 51]; T = sum(sizes)
+        cut = lambda z: z[:, :T] if len(z) == 64 else z    # past the last token the queries are not used
+
+        def measure():
+            # Recreate the same inputs for each size. Finish both layers at the native size first.
+            gen = torch.Generator(d).manual_seed(2); normal = lambda *s: torch.randn(s, device=d, generator=gen)
+            angle = normal(T, 48) * 3; clip = SimpleNamespace(sizes=sizes, T=T, rope=torch.cat((angle.sin(), angle.cos()), 1))
+            x, out = normal(T, 6144).bfloat16(), []
+            for moe, mods in ((True, 1), (False, 3)):
+                f = selftest._layer(gen, moe, mods)
+                ff, src = model.feed_forward(f, x, sizes); out.append(ff)
                 if moe:
-                    q, scale = k.quant_blocks(src); out[-1] += [src, k.mm8(q, scale, *f.merge(), out=ff.clone(), bm=256)]
+                    q, scale = k.quant_blocks(src); out += [src, k.mm8(q, scale, *f.merge(), out=ff.clone(), bm=256)]
+                    want, (xq, sx) = selftest._attention(f, x, clip), k.quant_in(x, f.norm, sizes)
+                    call = lambda: k.qkv8(xq, sx, *f.qkv(), f.q_norm[0].contiguous(), f.k_norm[0].contiguous(), clip.rope)
+                    parts = call()
+                    twice = all(torch.equal(cut(p), cut(q)) for p, q in zip(parts, call()))
+                    error = selftest._off(model.attention(f, x.clone(), clip), want)
+                    del want
                 else:
-                    out[-1].append(model.attention(f, x.clone(), clip))
-            same += [torch.equal(a, b) for a, b in zip(*out)]
-            if moe:                                        # queries are normalised in floats, so their last bit may depend on the size: how much, and which is nearer to the exact result?
-                want, (xq, sx) = selftest._attention(f, x, clip), k.quant_in(x, f.norm, sizes)
-                call = lambda: k.qkv8(xq, sx, *f.qkv(), f.q_norm[0].contiguous(), f.k_norm[0].contiguous(), clip.rope)
-                cut = lambda z: z[:, :T] if len(z) == 64 else z    # past the last token the queries are not used
-                k.ROWS = 256; a, a2, wide = call(), call(), selftest._off(model.attention(f, x.clone(), clip), want)
-                k.ROWS = 128; b, narrow = call(), selftest._off(model.attention(f, x.clone(), clip), want)
-                twice = all(torch.equal(cut(p), cut(q)) for p, q in zip(a, a2)); parts = [torch.equal(cut(p), cut(q)) for p, q in zip(a, b)]
-                diff = (cut(a[0]).int() - cut(b[0]).int()).abs(); share, most = float((diff > 0).double().mean()), int(diff.max()); scale = float(((cut(a[1]) - cut(b[1])).abs() / cut(a[1])).max())
-                del want, a, a2, b, diff
-        k.ROWS = None
-        good = all(same) and twice and all(parts[2:]) and most <= 1 and share < 1e-4 and scale < 3e-6 and abs(wide - narrow) < .001 * wide
-        return (f"{'yes' if good else 'NO'}; matrices same bits {same}; repeated run same bits {twice}; attention input same bits {dict(zip(('q', 'q scale', 'k', 'k scale', 'v', 'v scale'), parts))}; "
-                f"queries that differ {share:.2g}, by at most {most} of 127, scales by {scale:.2g}; attention against the exact result: 256 rows {wide:.6f}, 128 rows {narrow:.6f}; in use {k.most_rows()}")
+                    out.append(model.attention(f, x.clone(), clip))
+            torch.cuda.synchronize(d)
+            return out, parts, twice, error
+
+        return compare_blocks(k, measure, torch, cut)
 
     @part("Speed at 896x512, 5 s")
     def _():
@@ -107,7 +135,7 @@ def main():
         many = len(EXPERT_LAYERS)
         step = (took["mixing"] * LAYERS + (took["attention, layer"] + took["matrices, layer"] + took["choosing experts"] + took["experts, one of 16 heads"] * HEADS) * many
                 + (took["attention, large layer"] + took["matrices, large layer"]) * (LAYERS - many)) / 1e3
-        return f"{step:.1f} s per step for the card alone, calculated from (ms) " + ", ".join(f"{a} {b:.1f}" for a, b in took.items()) + f"; most memory {torch.cuda.max_memory_reserved(d) / 2**30:.1f} GiB"
+        return True, f"{step:.1f} s per step for the card alone, calculated from (ms) " + ", ".join(f"{a} {b:.1f}" for a, b in took.items()) + f"; most memory {torch.cuda.max_memory_reserved(d) / 2**30:.1f} GiB"
 
 
 if __name__ == "__main__":
@@ -115,4 +143,7 @@ if __name__ == "__main__":
         main()
     except BaseException:
         traceback.print_exc()
+        failed.append("start")
+        report.append("FAILED: could not complete the check")
     print("\n---- please send these lines ----\n" + "\n".join(report))
+    sys.exit(int(bool(failed)))

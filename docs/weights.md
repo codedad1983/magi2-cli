@@ -2,19 +2,21 @@
 
 If you already have a weight file by Alissonerdx, start with it: you save the download of 318 GB.
 
-| I have | Choose as `model` in *Load Model* | Size |
+| I have | File | Size |
 |---|---|---|
 | no weights yet | `magi2_1-2-4bit.safetensors` | 318 GB |
 | Alissonerdx's QTIP file | `magi2_qtip_2bit.safetensors` | 137 GB |
+| Alissonerdx's QTIP Mix | `magi2_qtip_15_mix.safetensors` | 113 GB |
 | Alissonerdx's 4-bit file | `magi2_w4a8_int.safetensors` | 275 GB |
 
-The QTIP file is smaller, so you start with less download. Ours reads less per step and is closer to the original model, above all in sound.
+*Load Model* finds what you have by itself: `model` on auto takes our file if it is there, otherwise the smallest one from Alissonerdx. A name you choose always wins.
+
+The QTIP files are smaller, so you start with less download. Ours reads less per step and is closer to the original model, above all in sound.
 
 ## Use Alissonerdx's file
 
 1. Put it, or a link to it, in `models/diffusion_models`. The folder with the same file in parts works too. You also need the other three files of the [README](../README.md#your-first-clip): text encoder, `wan2.2_vae` and `ear_vae.pyt`.
-2. Open `magi2_home_t2v` and choose the file as `model` in *MAGI-2 Home Load Model*. Leave `trunk` at `auto`.
-3. Press Run.
+2. Open `magi2_home_t2v` and press Run. `model` and `trunk` stay on auto.
 
 ## What is different
 
@@ -25,6 +27,8 @@ The QTIP file is smaller, so you start with less download. Ours reads less per s
 | Read per step, with 32 GB of RAM | about 80 to 90 GB | about 114 GB | about 250 GB |
 
 **The QTIP file** took 4 min 32 s for 5 seconds at 896×512 on an RTX 4090 with 61 GB of RAM and an SSD at 7.3 GB/s; our file took 3 min 45 s. With an SSD at 3.5 GB/s, we calculate 9 to 10 minutes. Several prompts in one run, [clips with different settings](workflows/different-clips.md) and LoRAs run with it, too. Our clip with their 6-step LoRA at 640×368 failed: a man appeared out of nowhere, and a face broke.
+
+**The QTIP Mix** has 2 bits in six of the layers and 1.5 in the other 30. One test: 5 seconds at 896×512 with their 6-step LoRA in 3 min 29 s on an RTX 4090, half of it for reserving RAM, which happens once after the start. Its smaller size means less reading per step, about 102 GB for all experts. We have not compared its pictures with those of the other files.
 
 **Alissonerdx's 4-bit file runs too:** 5 seconds at 896×512 in 5 min 31 s on an RTX 5090 with 24 GB in use, 32 GB of RAM and an SSD at 11.5 GB/s; our file took 2 min 11 s. It reads three times as much per step as our file, so it needs a fast SSD: with 3.5 GB/s, we calculate about 20 minutes.
 

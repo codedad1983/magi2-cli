@@ -22,7 +22,7 @@ from .report import Changed
 log = logging.getLogger(__name__)
 BLOCK, ROWS = 64, 32768
 METHODS = ("full", "mamad", "sol", "spark", "spark adaptive")
-MAMAD = "Mamad-Attn 0.4"                                             # its version, for the report and the log
+MAMAD = "Mamad-Attn 0.5"                                             # its version, for the report and the log
 SLOWER_BELOW = {50: 31000, 40: 34000, 30: 34000}                     # tokens. Full attention is faster below: measured on an RTX 5090, also with the kernels for RTX 40 and 30
 KERNELS = tuple(f"_qk|bfloat16.float32.float32.bfloat16|1024.8.128.0.96|4.3|{start}" for start in ("even", "any"))      # in triton.zip only for this file; the three methods need the same
 LEAST = 2048                                                         # as in mamad.py: with fewer picture tokens it cannot sort them
@@ -125,8 +125,8 @@ def _start(choice, steps):
         return first, Changed(f"Attention: full in the whole clip. {name} was to start in step {first}, and the clip has {steps}. Lower first_step.")
     if first > last:
         return first, Changed(f"Attention: full in the whole clip, because last_step {choice.last} comes before step {first}.")
-    low = f"{choice.tau_noise:g} at pure noise to " if 0 < choice.tau_noise < choice.tau else ""
-    rule = {"spark": f" {100 * choice.keep:g}% of the blocks,", "sol": f" tau {low}{choice.tau:g}, {choice.extra} extra tokens,", "spark adaptive": f" tau {low}{choice.tau:g},"}.get(choice.method, "")
+    tau = f"tau {choice.tau_noise:g} at pure noise to {choice.tau:g}" if 0 < choice.tau_noise < choice.tau else f"tau {choice.tau:g} in every step"
+    rule = {"spark": f" {100 * choice.keep:g}% of the blocks,", "sol": f" {tau}, {choice.extra} extra tokens,", "spark adaptive": f" {tau},"}.get(choice.method, "")
     text = f"Attention: {name} from step {first} to {last},{rule} all pairs in {'layers ' + ', '.join(map(str, choice.full_layers)) if choice.full_layers else 'no layer'}"
     if choice.typed is None:
         return first, text + "."

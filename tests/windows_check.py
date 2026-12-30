@@ -68,6 +68,32 @@ def part(title):
     return run
 
 
+def seed_samples(f, head, files, settings):
+    """Give each download-check sample one small nonzero value, keeping the test file sparse."""
+    groups = {tag: [] for tag in ("1bit", "2bit", "4bit", "trunk")}
+    for name, info in json.loads(head).items():
+        if name == "__metadata__": continue
+        if ".codes_" in name: group = name.rsplit("_", 1)[1]
+        elif settings.OTHERS.search(name): continue
+        else: group = "trunk"
+        start, end = info["data_offsets"]
+        size = (end - start) * 5 // 6 if name == settings.ZEROS else end - start
+        if size >= files.LARGE: groups[group].append((8 + len(head) + start, size))
+    # Match the ends and the evenly spaced samples in files.check_full, per expert file and trunk.
+    for regions in groups.values():
+        total = sum(size for _, size in regions)
+        before, i = 0, 0
+        for start, size in sorted(regions):
+            f.seek(start + size - 4); f.write(b"\x01")
+            while i < files.SAMPLES:
+                goal = (2 * i + 1) * total // (2 * files.SAMPLES)
+                if goal >= before + size: break
+                at = start + min(goal - before, size - files.SAMPLE)
+                f.seek((at + 3) // 4 * 4); f.write(b"\x01")   # low byte, even in a float
+                i += 1
+            before += size
+
+
 def main():
     sys.path.insert(0, comfy)
     try: import cuda_malloc  # noqa: ComfyUI chooses PyTorch's memory system here, before PyTorch starts
@@ -206,7 +232,7 @@ def main():
 
     @part("Two steps with an empty model")
     def _():
-        """The real nodes' engine from the file check to the finished latent. The file has the form of the real one, 318 GB, and takes no space."""
+        """The real nodes' engine from the file check to the finished latent. The file has the form of the real one, 318 GB, and only its header, scales and sample marks take space."""
         head = lzma.open(os.path.join(here, "empty_model.xz")).read(); extra = json.loads(head)["__metadata__"]; block, size = int(extra["block"]), int(extra["size"]); end = block + size
         with open(hollow, "wb") as f:
             if WINDOWS:                                                       # Python's own truncate() would write all the zeros
@@ -220,6 +246,7 @@ def main():
                     return False, f"the empty file could not be made: Windows error {ctypes.get_last_error()}"
             else: f.truncate(end)
             f.write(struct.pack("<Q", len(head)) + head)
+            seed_samples(f, head, m["files"], m["settings"])
             f.seek(block); f.write(struct.pack("<f", .01) * (size // 4))           # all scales share this block; a scale must be above 0
         if WINDOWS:
             k.GetCompressedFileSizeW.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p]; k.GetCompressedFileSizeW.restype = ctypes.c_uint32; high = ctypes.c_uint32(); low = k.GetCompressedFileSizeW(hollow, ctypes.byref(high))

@@ -34,7 +34,7 @@ for g in (no_decoder, None, {}): P.look_ahead(g, "5")
 assert told() is None and told(node=5) is None
 known.clear()
 vae = told()
-assert "wan2.2_vae.safetensors was not found: download it from https://" in vae and str(home / "vae") in vae, vae
+assert "wan2.2_vae.safetensors was not found: download it (1.4 GB) from https://" in vae and str(home / "vae") in vae, vae
 assert told(loader="SomebodyElsesLoader") is None and told(decoder="SomebodyElsesDecode") is None
 other = told(vae="mine.safetensors")
 assert other.startswith("mine.safetensors was not found") and "wan2.2_vae.safetensors" in other, other

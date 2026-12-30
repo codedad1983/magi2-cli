@@ -22,6 +22,12 @@ from .trunk import layer_sizes, room_size
 DESKTOP, CONTEXT = 1.5, .55                        # GB of the card counted for the desktop, and for CUDA itself in this process
 DRIVER, KEEP, RAM_RESERVE = 1.25, 1.0, 4.0         # GB left alone: for the driver and its kernels, for the screen and other programs (keep_free_gb), for the system with ComfyUI
 RAM_WAIT = 10.                                     # seconds: RAM that was just given back is not counted as free at once
+PIECE = 393216                                     # bytes of the smallest piece of an expert, see loader.UNIT
+LEAST_RAM = 100.                                   # GB of experts that 'auto' keeps in any case, if they are free: the RAM stays for the next clip, which may need more than this one
+RESERVE = 3.6                                      # GB/s with which RAM is reserved, see estimate.LOCK
+LASTS = 2                                          # clips for which RAM is reserved once
+ROOM = 17 / 16                                     # what a head may need more than usual, as in Loader._share
+FASTEST = .4                                       # of gpu_seconds(): a step of 30 s at 1280x720 takes 125 s with Mamad-Attn, where 297 are calculated in full
 TEXT_FILE = 18.3                                   # GB of the text encoder's file, qwen3.5_27b_w4a8_int
 TEXT_OWN = 1.                                      # GB of RAM of our own text encoder: two layers, and room
 TEXT = 126                                         # text tokens assumed where the prompt should not change the settings
@@ -151,11 +157,16 @@ def host_gb(ram_gb, index, away_gb=0.):
     return max(ram_gb, away_gb + L.HOST_SLOTS * L.slot_size(index) / 1e9) + L.HEADS * index["side_bytes"] / 1e9
 
 
+def ring_gb(disk, index, clips=1):
+    """The most that the ring takes, see split_ram()."""
+    return max(L.HOST_SLOTS * L.slot_size(index) / 1e9, min(1.2 * disk * clips, 12.))
+
+
 def split_ram(ram_gb, disk, index, away_gb=0., clips=1):
     """(GB for the experts that stay, GB for the ring). Between two steps the card does without experts for 1.3 s per clip, and the SSD should not
     have to stop in that time. But what the ring takes, the experts that stay lose: by calculation 1.2 s of reading per clip is about the best."""
     ram_gb = max(0., ram_gb - away_gb)
-    ring = max(L.HOST_SLOTS * L.slot_size(index) / 1e9, min(1.2 * disk * clips, 12., ram_gb / 3))
+    ring = min(ring_gb(disk, index, clips), max(L.HOST_SLOTS * L.slot_size(index) / 1e9, ram_gb / 3))
     return max(0., ram_gb - ring), ring
 
 
@@ -203,10 +214,66 @@ def leave_gb(pictures, free=0.):
     return max(6., .1 * free) + 2 * pictures
 
 
-def auto_ram(index, free, held=0., pictures=0.):
-    """ram_gb for this PC: what is free, with what this node holds already, but not more than the clip can use."""
-    side = L.HEADS * index["side_bytes"] / 1e9
-    return float(max(0, min(140, int(min(free + held - leave_gb(pictures, free + held), lockable_gb()) - side))))
+@functools.lru_cache(1)
+def _typical():
+    """The loader's table: what every head usually needs, in pieces of 384 KiB, at several mean numbers of bits."""
+    with open(os.path.join(L.HERE, "rooms.json")) as f:
+        return sorted((float(b), rooms) for b, rooms in json.load(f).items())
+
+
+def _rooms(bits):
+    """That table at this number of bits, as Loader._share reads it."""
+    known = _typical()
+    bits = min(max(bits, known[0][0]), known[-1][0])
+    n = next(i for i, (b, _) in enumerate(known) if b >= bits)
+    (low, a), (high, b) = known[max(0, n - 1)], known[n]
+    part = (bits - low) / (high - low) if high != low else 0.
+    return [(1 - part) * x + part * y for x, y in zip(a, b)]
+
+
+@functools.lru_cache(512)
+def _useful_gb(steps, most, disk, card_s, on_card):
+    """See experts_gb(). steps: the bits of every step."""
+    usual = _rooms(sorted(b for b, _ in steps)[len(steps) // 2])                          # as the loader divides its share: by what heads usually need
+    again = {}                                                                            # steps that find the pieces of the step before
+    for (before, _), now in zip(steps, steps[1:]):
+        if before >= .8 * now[0]:
+            again[now] = again.get(now, 0) + LASTS
+    needs = {(b, least): [ROOM * (256 * least + (r - 256) * (b - least) / (b - 1) if b > 1 else 256) for r in _rooms(b)] for b, least in again}     # beyond the least, some heads need more than others
+
+    def saved(gb):
+        """Seconds that this share saves."""
+        rooms, total = [min(most, r * gb * 1e9 / PIECE / sum(usual)) for r in usual], 0.
+        for (b, least), n in again.items():
+            here = min(on_card + sum(map(min, needs[b, least], rooms)) * PIECE / 1e9 / ROOM, precision.SIZE * b)
+            total -= n * max(card_s, (precision.SIZE * b - (1. if b == least else .9) * here) / disk)         # all experts at the least: the next step needs the same pieces
+        return total
+
+    gb = LEAST_RAM
+    while gb < 260 and saved(gb + 5) - saved(gb) > 5 / RESERVE:
+        gb += 5
+    return gb
+
+
+def experts_gb(index, tokens, disk, bits=None, quality="balanced", slow=1., levels=None, least=1, clips=1, on_card=0.):
+    """GB of experts in RAM up to which 'auto' goes. More than what one step needs is never read from there: the loader drops what the next step does not use. That is 58 GB per bit
+    (92 GB at 1.58 bits, 232 at 4), and a little more, because heads differ. It ends earlier where the card sets the pace, or where reserving 5 GB more takes longer than they save.
+    Checked with the choices of a real clip of 16 steps, replayed for other sizes: at 1.58 bits it reads 498 GB with 70 GB in RAM, 173 with 100, 166 with 115 and with 160. At 2.25 bits 298 with 130, 246 with 140,
+    238 with 165. At 4 bits 1,614 with 140, 571 with 210, 294 with 245.
+    bits: of every step, None or "rise". least: the fewest bits of an expert. on_card: GB of experts that stay there."""
+    if "gb" in index:                                                                     # a file with the same bits for every expert: each step needs all of it
+        return max(LEAST_RAM, 1.02 * index["gb"] - on_card)
+    if bits in (None, "rise"):
+        bits = choose_bits(tokens, disk, precision.SIZE * 4, quality, slow, levels or [1., 0.], bits == "rise", clips)
+    top = max(float(b) for b in index["levels"])
+    steps = tuple((round(min(max(b, least), top), 2), min(least, top)) for b in bits)
+    return _useful_gb(steps, L.slot_size(index) / PIECE, disk, FASTEST * slow * clips * gpu_seconds(tokens), on_card)
+
+
+def auto_ram(index, free, held=0., pictures=0., experts=140., away_gb=0., disk=10., clips=1):
+    """ram_gb for this PC: what is free, with what this node holds already, but not more than the clip can use: `experts`, see experts_gb(), the ring and the layers that wait in RAM."""
+    side, most = L.HEADS * index["side_bytes"] / 1e9, experts + away_gb + ring_gb(disk, index, clips)
+    return float(max(0, int(min(free + held - leave_gb(pictures, free + held) - side, lockable_gb() - side, most))))
 
 
 def check_ram(ram_gb, index, away_gb=0., auto=False, check=lambda: None):

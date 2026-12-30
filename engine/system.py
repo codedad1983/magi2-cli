@@ -63,9 +63,19 @@ def windows_memory():
 
 
 def promise_left():
-    """Bytes that Windows can still promise to programs. With a small page file that ends before the RAM does. No limit on Linux."""
+    """Bytes that the system can still promise to programs. On Windows with a small page file, that ends before the RAM does. Linux has such a limit only if it was set (vm.overcommit_memory=2)."""
     now = windows_memory()
-    return now["commit_limit"] - now["commit"] if now else float("inf")
+    if now:
+        return now["commit_limit"] - now["commit"]
+    try:
+        with open("/proc/sys/vm/overcommit_memory") as f:
+            if f.read().strip() != "2":
+                return float("inf")
+        with open("/proc/meminfo") as f:
+            kb = {name: int(rest.split()[0]) for name, rest in (line.split(":") for line in f)}
+        return max(0, kb["CommitLimit"] - kb["Committed_AS"]) * 1024
+    except (OSError, ValueError, KeyError, IndexError):
+        return float("inf")
 
 
 # ---- files
@@ -211,7 +221,10 @@ def pages(size, huge=True):
         area = kind.from_address(block.address)
         area.block = block
         return area
-    area = mmap.mmap(-1, size, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
+    try:
+        area = mmap.mmap(-1, size, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
+    except OSError:                                                              # more than all RAM and swap, or than a limit of this system
+        raise MemoryError(f"Linux did not give {size / 1e9:.1f} GB of RAM. Lower 'ram_gb', or close other programs.") from None
     if hasattr(mmap, "MADV_HUGEPAGE"):
         try:
             area.madvise(mmap.MADV_HUGEPAGE if huge else mmap.MADV_NOHUGEPAGE)

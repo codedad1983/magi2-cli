@@ -28,12 +28,17 @@ The first steps decide what happens in the clip, the last ones add the detail.
 | `small_steps`, `scale` | the two *Small Steps* | 1 and 0.5, then 6 and 0.75. `small_steps` counts from the start of the clip, so the node with 6 makes steps 2 to 6. Their order does not matter |
 | `method`, `first_step` | *Attention* | `mamad`, 2. `first_step` counts all steps, also the small ones |
 | `strength_model`, `skip_layers` | *Load LoRA* | 0.8 and `0,1` |
+| `first_step` | *Load LoRA* | 1: the LoRA works in all steps. If your cuts look like dissolves, see below |
 | `steps` | *Sampler (Advanced)* | 8, with *euler* |
 | `bits` | *Sampler (Advanced)* | `1.58*8`. With a LoRA, `auto` takes 2 bits and reads more from the SSD. If you see coloured streaks, try `auto` |
 
 ## Time
 
 10 min 39 s on an RTX 5090, from Run to the finished MP4. It used the card's whole 32 GB, up to 84 GB of RAM and an SSD at 12.2 GB/s. [Time estimate](time-estimate.md) calculates it for your PC.
+
+## Harder cuts
+
+In our test, the three cuts of the story came out as short dissolves. They were hard cuts with 10 steps and the LoRA from step 5 on: `steps` 10, `bits` `1.58*10`, `first_step` 5 in *Load LoRA* and in *Attention*, and `small_steps` 4 with `scale` 0.5, then 8 with 0.75. It took 11 min 4 s instead of 10 min 39 s (one scene, one seed).
 
 ## Smaller first steps in other clips
 

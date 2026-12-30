@@ -446,7 +446,12 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
                 S.not_tested(f"Generation {g.number} ({g.request.size}, {g.about['seconds']}) does not fit on the card by our calculation, not even alone. {e.line}")
         away_gb = sum(sizes[i] for i in away) / 1e9 + lora.size_gb(loras, True)
         stays = held and session.key[-1] == tuple(away) and free > S.leave_gb(pictures) - 2        # once chosen it stays, while the PC has room left
-        ram = pc.get("ram_gb") or (session.key[2] if stays else S.auto_ram(index, free, held, pictures))
+        ram = pc.get("ram_gb")
+        if not ram:
+            read = [r["bits"] for r in timeline([budget(g.request, 0.) for g in requests], [t - 1000 for t in tokens], m, 0., disk, slow, exact, index.get("gb"))]
+            ram = S.auto_ram(index, free, held, pictures, S.experts_gb(index, largest - 1000, disk, read, slow=slow, least=1 if "bits" in index else min(max(g.request.least) for g in requests), clips=m, on_card=card), away_gb, disk, m)
+            if stays and session.key[2] > ram - 10:                    # unless these clips can use much more than the last ones
+                ram = session.key[2]
         if m > 1 and not typed and S.host_gb(ram, index, away_gb) + S.RAM_RESERVE > free + held:
             return None
         stay, ring = S.split_ram(ram, disk, index, away_gb, m)

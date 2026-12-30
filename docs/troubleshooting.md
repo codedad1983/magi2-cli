@@ -188,23 +188,23 @@ Set `first_step` in *Attention* to 0: the node then chooses the step.
 
 Set `last_step` in *Attention* to 10000 and `first_step` to 0.
 
-### CHANGED: Attention: full instead of Mamad-Attn 0.4, which needs at least … picture tokens. This clip has ….
+### CHANGED: Attention: full instead of Mamad-Attn 0.5, which needs at least … picture tokens. This clip has ….
 
 The clip is too small for `mamad`. Full attention is faster at this size.
 
-### CHANGED: Attention: … times a layer got full attention instead of Mamad-Attn 0.4, because the card had no room for it, first in step ….
+### CHANGED: Attention: … times a layer got full attention instead of Mamad-Attn 0.5, because the card had no room for it, first in step ….
 
 The clip is fine, but takes longer. Close other programs that use the card, or make the clip smaller or shorter.
 
-### Layers … keep full attention: Mamad-Attn 0.4 cannot compute them, because they have separate matrices for picture, sound and text.
+### Layers … keep full attention: Mamad-Attn 0.5 cannot compute them, because they have separate matrices for picture, sound and text.
 
 Nothing to do. With `mamad`, layers 0, 1, 38 and 39 always get full attention.
 
-### Mamad-Attn 0.4 gave a wrong result on this card (…), so the clip gets full attention. Please open an issue on … with this line: ….
+### Mamad-Attn 0.5 gave a wrong result on this card (…), so the clip gets full attention. Please open an issue on … with this line: ….
 
 Mamad-Attn does not work on your card yet. Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line, so that we can repair it.
 
-### Mamad-Attn 0.4 failed in step …, layer …. The rest of the clip gets full attention. Please report this: …
+### Mamad-Attn 0.5 failed in step …, layer …. The rest of the clip gets full attention. Please report this: …
 
 Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line.
 

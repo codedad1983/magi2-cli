@@ -6,11 +6,11 @@ It is a fast preview, below the quality of 16 steps. 4 steps failed in a crowd. 
 
 **Start without the LoRA:** with `steps` 10 and `first_step` 5, steps 1 to 4 run without it and 5 to 10 with it. In our 30-second clip, cuts that were soft with 8 steps became hard.
 
-Below 10 steps, every expert gets at least 2 bits (`min_bits` in *Load Model*), because experts at 1 bit left coloured streaks.
+Below 10 steps, every expert gets at least 2 bits (`min_bits` in *Load Model*), because experts at 1 bit left coloured streaks. Typed `bits`, such as `1.58*8`, switch this off.
 
 - **`lora_name`**: a file from `models/loras` or `models/magi2/loras`. It costs 0.2 s per step at 896×512 and 0.4 s at 1280×720 (rank 32, 5 s, RTX 5090)
 - **`strength_model`** (default 1): how strongly it works. 0 switches it off
-- **`skip_layers`** (default empty): layers of the model, 0 to 39, that this LoRA leaves unchanged, such as `0,1,38,39` or `0-1,38-39`
-- **`first_step`** (default 1): the LoRA works from this step on. The steps before it run without it and are as long as in a clip of 16 steps. Only the scheduler *simple* changes the length of the steps
-- **`last_step`** (default 10000): the LoRA works up to this step. 10000: to the end
+- **`skip_layers`** (advanced, default empty): layers of the model, 0 to 39, that this LoRA leaves unchanged, such as `0,1,38,39` or `0-1,38-39`
+- **`first_step`** (advanced, default 1): the LoRA works from this step on. The steps before it run without it and are as long as in a clip of 16 steps. Only the scheduler *simple* changes the length of the steps
+- **`last_step`** (advanced, default 10000): the LoRA works up to this step. 10000: to the end
 - **`model`** (wire): from *Load Model* or another *Load LoRA*

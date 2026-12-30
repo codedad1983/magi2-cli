@@ -1,0 +1,89 @@
+// Shows the few values that everybody needs, and folds the ones marked "advanced" away behind one button: "More settings (14)". Nodes 2.0 has such a button of its own.
+// A folded value that was changed stays visible. 'MAGI-2 Home Attention' also hides what the chosen method doesn't use. Values keep their place in the saved workflow and are sent with every run.
+import { app } from "../../scripts/app.js";
+
+const USED = {                                                       // of 'Attention', as in engine/layout.py, test_attention.py compares them
+  "full": [],
+  "mamad": ["first_step", "last_step", "full_layers"],
+  "sol": ["tau", "tau_noise", "extra_tokens", "first_step", "last_step", "full_layers"],
+  "spark": ["keep", "first_step", "last_step", "full_layers"],
+  "spark adaptive": ["tau", "tau_noise", "first_step", "last_step", "full_layers"]
+};
+const LOW = 58;                                                      // a height that is always too small: Nodes 2.0 grows from there by itself
+const setting = id => app.extensionManager?.setting?.get(id) ?? app.ui?.settings?.getSettingValue(id);
+
+const wired = (node, name) => {
+  const slot = node.inputs?.findIndex(input => input.widget?.name === name) ?? -1;
+  return slot >= 0 && node.isInputConnected(slot);
+};
+const after = (target, name, then) => {
+  const own = target[name];
+  target[name] = function () {
+    const result = own?.apply(this, arguments);
+    then.apply(this, arguments);
+    return result;
+  };
+};
+
+function fold(node) {
+  const values = node.widgets?.filter(w => w.options?.advanced);
+  if (!values?.length) return;
+  const usual = new Map(values.map(w => [w, w.value]));              // the node was just made: these are the defaults
+  const method = node.comfyClass === "MAGI2HomeAttention" ? node.widgets.find(w => w.name === "method") : null;
+  const button = node.addWidget("button", "more_settings", null, () => {
+    node.showAdvanced = !node.showAdvanced;
+    show();
+  }, { serialize: false, canvasOnly: true });
+  button.serialize = false;                                          // takes no place among the saved values
+  node.showAdvanced ??= false;                                       // saved with the workflow. One without it was saved before there was this button
+
+  const high = () => node.computeSize()[1];
+  let least = high();
+  const show = (loaded) => {
+    const used = method && !wired(node, "method") ? USED[method.value] : null;      // another node chooses the method: show everything
+    const all = !!setting("Comfy.Node.AlwaysShowAdvancedWidgets");
+    let folded = 0;
+    for (const w of values) {
+      const wire = wired(node, w.name), hidden = !!used && !used.includes(w.name) && !wire;
+      const away = !hidden && !wire && w.value === usual.get(w);
+      const gone = hidden || away && !all && !node.showAdvanced;
+      w.hidden = w.visibility ? hidden : gone;
+      w.options.advanced = away;                                     // for Nodes 2.0 and the panel at the side
+      if (w.visibility) w.visibility.surfaces.canvas = gone ? "never" : "shown";    // for the classic canvas. "advanced" would leave an empty row there
+      folded += away;
+    }
+    button.hidden = all || !folded;
+    button.label = node.showAdvanced ? "▴ Fewer settings" : `▾ More settings (${folded})`;
+    const before = least;
+    least = high();
+    const height = loaded ? 0 : node.size[1] + least - before;       // whoever made the node higher keeps that
+    if (LiteGraph.vueNodesMode ? loaded || method && before !== least : loaded || before !== least)
+      node.setSize([node.size[0], LiteGraph.vueNodesMode ? LOW : Math.max(least, height)]);
+    node.graph?.setDirtyCanvas(true, true);
+  };
+
+  for (const w of values) after(w, "callback", () => node.showAdvanced && show());  // else a value would vanish under the mouse
+  if (method) after(method, "callback", () => show());
+  after(node, "onConnectionsChange", () => show());
+  after(node, "onConfigure", saved => {                              // loaded, copied or undone
+    if (saved?.showAdvanced === undefined) node.showAdvanced = false;
+    show(saved?.showAdvanced === undefined);
+  });
+  show(true);
+}
+
+app.registerExtension({
+  name: "MAGI2Home.Fold",
+  nodeCreated(node) {
+    if (!node.comfyClass?.startsWith("MAGI2Home")) return;
+    try {
+      fold(node);
+    } catch (e) {
+      console.warn("MAGI-2 Home: all settings stay visible.", e);
+      for (const w of node.widgets ?? []) {
+        w.hidden = false;
+        if (w.visibility) w.visibility.surfaces.canvas = "shown";
+      }
+    }
+  }
+});

@@ -35,7 +35,7 @@ Most say *chosen automatically* or *set by you*, and name their setting.
 | Pieces | how many GB waited in RAM, how long bringing them took, and how often a part was repeated because the card was full | the same |
 | Attention | only with the *Attention* node: the method, its steps and values, which of them you set, and whether full attention is faster at this size | `method`, `first_step`, `last_step` |
 | Bits per weight | 1 bit in the first step, then the number of `quality`. `1*1+1.58*15` means one step at 1 bit and 15 at 1.58 | `quality` or `bits` in the sampler, `min_bits` |
-| RAM | all free RAM, minus 6 GB and room for the pictures, at most 140 GB. It stays reserved for the next clip | `ram_gb` |
+| RAM | what is free, minus a tenth (at least 6 GB) and room for the pictures, up to what the clip can use. It stays reserved for the next clip | `ram_gb` |
 | Card | as many of the 40 trunk layers as fit, then experts in the rest | `trunk_layers`, `card_gb` |
 | Card memory | 1 GB stays free. When it gets scarce, PyTorch's memory pool is emptied | `keep_free_gb` |
 | Kernels | the version for your card | nothing: each is made for one generation of cards |
@@ -59,4 +59,4 @@ Most say *chosen automatically* or *set by you*, and name their setting.
 | Louder reference sounds are turned down to -31 dB | `loudest` in *Encode References* |
 | The last two frames are removed, four with a last picture | `drop_last_frames` in *Decode* |
 
-Settings without a node name are in *MAGI-2 Home Load Model*, most of them under its advanced inputs. [Every setting](settings.md)
+Settings without a node name are in *MAGI-2 Home Load Model*, most of them under *More settings*. [Every setting](settings.md)

@@ -3,6 +3,7 @@
 The packs use the same names for their wires but not the same contents. A value is recognised here by what it holds, and ours can be read
 in all three ways. Nothing is imported from the other packs."""
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 
 from .settings import not_tested
@@ -50,15 +51,42 @@ class Text(list):
 
 # ---- video and sound
 
+OWN = "magi2_own_sound"                                              # in a LATENT: the Own of its clips
+
+
+@dataclass(frozen=True)
+class Own:
+    """The user's own sound as it came, for Decode. A sampler or another node may have changed the clip's sound since, so its latents travel along:
+    only where the clip still holds them is it the user's sound."""
+    wave: object                                                     # [1 or 2, samples]
+    rate: int
+    before: float                                                    # seconds of silence in front of it
+    latent: object                                                   # [n, 64] normalised, of the silence and the sound
+
+    def still_in(self, sound):
+        """sound [tokens, 64] of a finished clip. Rounding to 16 bits on the way is no change."""
+        n = min(len(self.latent), len(sound))
+        return n > 0 and (sound[:n].float().cpu() - self.latent[:n]).square().mean().sqrt().item() < 5e-3
+
+
+def carried(latent):
+    """What a LATENT knows about its clips besides video and sound, for Samples.of(). own is False if the clip starts with a given sound whose original is missing."""
+    own, mask = latent.get(OWN), latent.get("noise_mask")
+    if own is None and getattr(mask, "is_nested", False) and len(mask.unbind()) > 1 and bool((mask.unbind()[1][..., :1] == 0).all()):
+        own = False
+    return dict(still=latent.get("magi2_still", 0), lead=latent.get("magi2_lead", 0), own=own)
+
+
 class Samples(tuple):
     """(video [48, T, h, w] normalised, sound [tokens, 64], fps, path of the sound's statistics), as in ComfyUI-MAGI2Wrapper.
-    MAGI-2-ComfyUI reads it as a dict. still, lead: the extra frames at its end and at its beginning, which our Decode removes. The other packs make none."""
-    still = lead = 0
+    MAGI-2-ComfyUI reads it as a dict. still, lead: the extra frames at its end and at its beginning, which our Decode removes. The other packs make none.
+    own: the user's own sound, an Own; False if it got lost on the way."""
+    still, lead, own = 0, 0, None
 
     @classmethod
-    def of(cls, video, sound, fps, stats=STATS, still=0, lead=0):
+    def of(cls, video, sound, fps, stats=STATS, still=0, lead=0, own=None):
         it = cls((video, sound, fps, stats))
-        it.still, it.lead = still, lead
+        it.still, it.lead, it.own = still, lead, own
         return it
 
     def get(self, name, other=None):

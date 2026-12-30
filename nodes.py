@@ -1,18 +1,22 @@
 """The four nodes: Load Model, Text Encode, Sampler, Decode. Loading this file opens no model and does not touch the card."""
 import logging
+import os
 import re
+import threading
 import time
+from functools import partial
 from pathlib import Path
 
-from .engine.alisson import SOUND_FILES, TEXT_TYPES, Samples, Text, clips, frame_size, is_theirs, own_encoder, references_wire
+from .engine.alisson import SOUND_FILES, TEXT_TYPES, Samples, Text, carried, clips, frame_size, is_theirs, own_encoder, references_wire
 
 log = logging.getLogger("MAGI-2 Home")
 HERE = Path(__file__).parent
 MODEL, TRUNK, QWEN = "magi2_1-2-4bit.safetensors", "magi2_trunk_int8.safetensors", "qwen3.5_27b_w4a8_int.safetensors"          # shown when nothing is installed yet
 AUTO = "auto"
+SIZES = {MODEL: " (318 GB)", QWEN: " (18.3 GB)"}                                     # as in the README
 TEXTS = "magi2_texts"                                                # in a CONDITIONING: the prompts of several clips
 STILL = 2                                                                     # frames at the end of every clip that nearly stand still
-DOWNLOAD = "https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit"
+DOWNLOAD, THEIRS = "https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit", "https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI"
 
 
 def _roots():
@@ -25,39 +29,225 @@ def _roots():
     return list(dict.fromkeys([*(Path(p) for p in extra), Path(folder_paths.models_dir) / "magi2"]))
 
 
+# ---- finding the files. ComfyUI asks for the lists at its start, at every refresh and several times before a run, and a folder may lie on a slow or dead network drive
+
+WAIT, FRESH = 2., 1.                                                 # seconds that a folder gets for its answer, and for which the answer counts as new
+EXPERTS, PART = re.compile(r"1-2-4bit|experts_1bit|magi2.*(qtip|w4a8)"), re.compile(r"-\d+-of-\d+\.safetensors$")
+FOLDER, INDEX = re.compile("magi|qtip|w4a8|expert|trunk"), "model.safetensors.index.json"         # names of subfolders that we open ourselves; ComfyUI's list covers the others
+_lock, _known, _asked, _warned = threading.Lock(), {}, {}, set()     # what -> (when, last answer), what -> (thread, since) as long as it has not answered
+_listings, _there, _models, _faults, _fitting = {}, set(), {}, {}, [None, None]
+
+
+def _ask(questions):
+    """The answers to {what: question}, all asked at the same time. Each has a thread of its own, because a dead network drive can hold it for minutes. One that takes
+    longer than WAIT or fails leaves its last answer, None if there is none. Its late answer counts as soon as it comes; until then nobody waits for it again."""
+    def warn(what, why):
+        if what not in _warned:
+            _warned.add(what)
+            log.warning("%s %s. Until it answers, its last known files count. If one is missing, refresh the page later.", what, why)
+
+    def work(what, question):
+        answer = _known.get(what, (0, None))[1]
+        try:
+            answer = question()
+        except Exception as e:
+            warn(what, f"cannot be read ({e})")
+        with _lock:
+            _known[what] = time.monotonic(), answer
+            del _asked[what]
+
+    with _lock:
+        for what, question in questions.items():
+            if what not in _asked and (what not in _known or time.monotonic() - _known[what][0] >= FRESH):
+                thread = threading.Thread(target=work, args=(what, question), daemon=True)            # daemon: ComfyUI can close without the answer
+                _asked[what] = thread, time.monotonic()
+                thread.start()
+        waiting = {what: _asked[what] for what in questions if what in _asked}
+    for what, (thread, since) in waiting.items():
+        thread.join(max(0, since + WAIT - time.monotonic()))
+        if thread.is_alive():
+            warn(what, f"has not answered within {WAIT:g} s")
+    return [_known.get(what, (0, None))[1] for what in questions]
+
+
+def _listing(folder):
+    """What a folder holds: name -> "" for a file, "folder", or "link" to a folder. Read again only if its date has changed. A date of the last seconds is not
+    trusted: another file could still get the same one."""
+    date = os.stat(folder).st_mtime_ns
+    old = _listings.get(folder)
+    if old and old[0] == date:
+        return old[1]
+    names, whole = {}, True
+    with os.scandir(folder) as entries:
+        for e in entries:
+            try:
+                if e.is_dir():
+                    names[e.name] = "link" if e.is_symlink() else "folder"
+                elif e.is_file():
+                    names[e.name] = ""
+                else:
+                    whole = False
+            except OSError:
+                whole = False
+    if whole and time.time_ns() - date > 3e9:                         # not with a link that leads nowhere: its target can come back without a new date here
+        _listings[folder] = date, names
+    return names
+
+
+def _top(folder):
+    """_listing() of a folder for models. One that does not exist or was deleted is empty. If its drive has gone, this raises."""
+    try:
+        names = _listing(folder)
+    except FileNotFoundError:
+        if folder in _there and not os.path.isdir(os.path.dirname(folder)):
+            raise
+        return {}
+    _there.add(folder)
+    return names
+
+
+def _inside(folder):
+    """_listing() of a subfolder. One that cannot be read must not hide the others."""
+    try:
+        return _listing(folder)
+    except OSError:
+        return _listings.get(folder, (0, {}))[1]
+
+
+def _kinds(name):
+    """For which list a file fits by its name: "experts", "trunk", both or none."""
+    name = name.lower()
+    if not name.endswith(".safetensors"):
+        return []
+    return [kind for kind, fits in (("experts", EXPERTS.search(name) and not PART.search(name)), ("trunk", "trunk" in name)) if fits]
+
+
+def _holds_model(folder):
+    """True for a folder with the experts as our converter writes them, or with one of the models of MAGI-2-ComfyUI in parts."""
+    names = _inside(folder)
+    if "planes.bin" in names and "index.json" in names:
+        return True
+    if INDEX not in names:
+        return False
+    if folder not in _models or _models[folder][0] is not names:     # the same object as long as the folder's date stays
+        from .engine.one_size import is_one
+        _models[folder] = names, is_one(folder)
+    return _models[folder][1]
+
+
+def _look(root, every):
+    """{"experts": {name: path}, "trunk": ...} in one folder and its subfolders. every: open all of them, otherwise only those with a fitting name."""
+    result = {"experts": {}, "trunk": {}}
+
+    def look(names, below):
+        for name, folder in sorted(names.items()):
+            path = os.path.join(root, below, name)
+            if not folder:
+                for kind in _kinds(name):
+                    result[kind][f"{below}/{name}" if below and every else os.path.join(below, name)] = path
+            elif not name.startswith(".") and name != "loras" and (every or below or FOLDER.search(name.lower())):
+                if _holds_model(path):
+                    result["experts"][f"{below}/{name}" if below else name] = path
+                if not below:
+                    look(_inside(path), name)
+    look(_top(root), "")
+    return result
+
+
+def _from_comfyui():
+    """The same from ComfyUI's own list of models/diffusion_models, which goes through all levels and is remembered there. Only names are compared."""
+    import folder_paths
+    names = folder_paths.get_filename_list("diffusion_models")
+    if names != _fitting[0]:
+        fits, folders = {"experts": [], "trunk": []}, {}
+        for name in names:
+            *above, file = name.replace("\\", "/").split("/")
+            for kind in _kinds(file):
+                fits[kind].append(name)
+            if above and (file == "planes.bin" or PART.search(file) or file.startswith("model") and file.endswith(".safetensors")) and not any(a.startswith(".") for a in above):
+                folders["/".join(above)] = None
+        _fitting[:] = names, (fits, list(folders))
+    fits, folders = _fitting[1]
+    result = {kind: {name: path for name in some for path in [folder_paths.get_full_path("diffusion_models", name)] if path} for kind, some in fits.items()}
+    for folder in folders:
+        path = next((path for root in folder_paths.get_folder_paths("diffusion_models") for path in [os.path.join(root, *folder.split("/"))] if _holds_model(path)), None)
+        if path:
+            result["experts"][folder] = path
+    return {**result, "names": names}
+
+
+def _questions():
+    """For _ask(): ComfyUI's list, models/magi2 and models/diffusion_models. The folders are asked themselves too, so that one dead drive does not hide the others."""
+    import folder_paths
+    folders = {**{str(Path(p)): False for p in folder_paths.get_folder_paths("diffusion_models")}, **{str(p): True for p in _roots()}}
+    return {"ComfyUI's list of diffusion_models": _from_comfyui, **{folder: partial(_look, folder, every) for folder, every in sorted(folders.items(), key=lambda f: not f[1])}}
+
+
+def _plain(name):
+    return name.replace("\\", "/")
+
+
 def _found(kind):
     """Name -> path of the installed files, kind "experts" or "trunk": first those in models/diffusion_models, with their subfolders, then
     those in models/magi2. Files with the whole model come before the experts alone, whose 1-bit file stands for all three. Links work."""
-    import folder_paths
-    words, result = "1-2-4bit|experts_1bit|magi2.*(qtip|w4a8)" if kind == "experts" else "trunk", {}
-    fits = lambda name: name.lower().endswith(".safetensors") and re.search(words, name.replace("\\", "/").rsplit("/", 1)[-1].lower())
-    for name in folder_paths.get_filename_list("diffusion_models"):
-        path = folder_paths.get_full_path("diffusion_models", name) if fits(name) else None
-        if path:
-            result[name] = Path(path)
-    for root in [*_roots(), *(map(Path, folder_paths.get_folder_paths("diffusion_models")) if kind == "experts" else ())]:
-        if not root.is_dir():
-            continue
-        for child in sorted(root.iterdir()):
-            inside = sorted(child.iterdir()) if child.is_dir() and not child.name.startswith(".") else []
-            for path in (child, *inside):
-                planes = kind == "experts" and (path / "planes.bin").is_file() and (path / "index.json").is_file()       # as our converter writes it
-                planes = planes or kind == "experts" and _in_parts(path)
-                if planes or (path.is_file() and fits(path.name)):
-                    result.setdefault(path.relative_to(root).as_posix(), path)
-    return dict(sorted(result.items(), key=lambda item: "1-2-4bit" not in item[0].lower()))
-
-
-def _in_parts(path):
-    """True for a folder with one of the models of MAGI-2-ComfyUI in parts."""
-    if not (path / "model.safetensors.index.json").is_file():
-        return False
-    from .engine.one_size import is_one
-    return is_one(path)
+    result = {}
+    for answer in _ask(_questions()):
+        for name, path in (answer or {}).get(kind, {}).items():
+            result.setdefault(_plain(name), (name, Path(path)))      # on Windows, ComfyUI writes folder\file
+    return dict(sorted(result.values(), key=lambda item: "1-2-4bit" not in item[0].lower()))
 
 
 def _names(kind):
-    return ([AUTO, *_found(kind)] if kind == "trunk" else list(_found(kind)) or [MODEL],)
+    return ([AUTO, *_found(kind)],)
+
+
+def _theirs(path):
+    """True for a model of Alisson's: a file by its name, a folder if it has no planes.bin of ours."""
+    name = path.name.lower()
+    return bool(re.search("qtip|w4a8", name)) if name.endswith(".safetensors") else not (path / "planes.bin").is_file()
+
+
+def _fault(name, path):
+    """Why this model cannot run, or "". It is checked as before a clip, so an unfinished download is noticed too. Remembered until one of its files changes."""
+    from .engine.pieces import partners, read_index
+    try:
+        if not _theirs(path) and "1-2-4bit" not in path.name.lower() and not _found("trunk"):
+            raise FileNotFoundError(f"{TRUNK} is missing")
+        files = sorted(e.path for e in os.scandir(path)) if path.is_dir() else [p for p in partners(path) if os.path.isfile(p)]
+        stamp = [(p, os.path.getsize(p), os.stat(p).st_mtime_ns) for p in files]
+        if _faults.get(path, (None,))[0] != stamp:
+            try:
+                read_index(_sources(name, path))
+                _faults[path] = stamp, ""
+            except ValueError as e:                                  # the file itself is wrong. Anything else can be over at the next try
+                _faults[path] = stamp, str(e)
+        why = _faults[path][1]
+    except Exception as e:
+        why = str(e) or repr(e)
+    if why:
+        log.info("auto leaves out %s: %s", name, why)
+    return why
+
+
+def _best(found):
+    """(the name that auto takes, the names that it left out because they cannot run). Ours first, then the smallest of Alisson's: all of it is read in every step."""
+    def size(name):
+        path = found[name]
+        try:
+            return sum(e.stat().st_size for e in os.scandir(path)) if path.is_dir() else path.stat().st_size
+        except OSError:
+            return float("inf")
+
+    if len(found) < 2:
+        return next(iter(found), None), []
+    left = []
+    for theirs in (False, True):
+        some = [name for name in found if _theirs(found[name]) == theirs]
+        for name in sorted(some, key=size) if theirs else some:
+            if not _fault(name, found[name]):
+                return name, left
+            left.append(name)
+    return left[0], []                                               # all are unfinished: the first one says what is wrong with it
 
 
 def _files(experts, trunk):
@@ -76,28 +266,38 @@ def _path(kind, name):
     files, or three times the file with the whole model."""
     import folder_paths
     found = _found(kind)
+    if kind == "experts" and name == AUTO:
+        name = _best(found)[0] or MODEL
+    if name not in found:                                            # a workflow from Windows on Linux, or the other way round
+        name = next((other for other in found if _plain(other) == _plain(name)), name)
     if name not in found:
         folders = folder_paths.get_folder_paths("diffusion_models")      # the first may be the older name, models/unet
         where = next((p for p in folders if Path(p).name == "diffusion_models"), folders[0])
         others = ", with the two 2-bit files," if "experts_1bit" in name.lower() else ""
-        hint = f" Or choose an installed file: {', '.join(found)}." if found else ""
-        raise FileNotFoundError(f"{name} was not found: download it from {DOWNLOAD}{others} and put it in {where}, then refresh the page.{hint}")
-    path = found[name]
-    from .engine.one_size import is_one
-    if kind == "experts" and is_one(path):
-        return [str(path)] * 3
-    if kind != "experts" or path.is_dir():
-        return path
+        late = "".join(f" {what} has not answered yet: if the file is there, try again in a moment." for what in _questions() if what in _asked)
+        if found:
+            source = THEIRS if re.search("qtip|w4a8", name.lower()) else DOWNLOAD
+            raise FileNotFoundError(f"{name} was not found. Choose auto, or an installed file: {', '.join(found)}. Or download {name} from {source}{others} and put it in {where}, then refresh the page.{late}")
+        raise FileNotFoundError(f"{name} was not found: download it{SIZES.get(name, '')} from {DOWNLOAD}{others} and put it in {where}, then refresh the page.{late}")
+    return _sources(name, found[name]) if kind == "experts" else found[name]
+
+
+def _sources(name, path):
+    """What the engine opens for the experts: a folder with planes.bin, the three files, or three times the file or folder with the whole model."""
+    import folder_paths
     from .engine.files import SafeFile
+    from .engine.one_size import is_one
     from .engine.pieces import is_whole, partners
+    if path.is_dir():
+        return [str(path)] * 3 if is_one(path) else path
     try:
-        if is_whole(SafeFile(path)):
+        if is_one(path) or is_whole(SafeFile(path)):
             return [str(path)] * 3
-    except (ValueError, KeyError, OSError) as e:
+    except Exception as e:                                           # also a file of a few bytes
         raise RuntimeError(f"{path} cannot be read as a safetensors file: {e}. Download it again.") from None
     result = [str(path)]
     for other in partners(path)[1:]:                                 # beside the first, or in any other folder that ComfyUI knows
-        others = [n for n in folder_paths.get_filename_list("diffusion_models") if Path(n).name == Path(other).name]
+        others = [n for n in (_ask(_questions())[0] or {}).get("names", ()) if Path(n).name == Path(other).name]
         result.append(other if Path(other).is_file() else folder_paths.get_full_path("diffusion_models", others[0]) if others else None)
     if result[1] is None:
         raise FileNotFoundError(f"{Path(partners(path)[1]).name} was not found: download it from {DOWNLOAD} and put it beside {name}.")
@@ -111,7 +311,7 @@ def _part(name, what):
         for file in SOUND_FILES if name == SOUND_FILES[0] else (name,):
             if (root / file).is_file():
                 return root / file
-    raise FileNotFoundError(f"{name} was not found: it {what}. Download https://huggingface.co/earlab/EAR_VAE/resolve/main/pretrained_weight/ear_vae_44k.pyt and save it as {_roots()[-1] / name}.")
+    raise FileNotFoundError(f"{name} was not found: it {what}. Download https://huggingface.co/earlab/EAR_VAE/resolve/main/pretrained_weight/ear_vae_44k.pyt (0.6 GB) and save it as {_roots()[-1] / name}.")
 
 
 WAN = "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/main/split_files/vae/wan2.2_vae.safetensors"
@@ -150,15 +350,16 @@ def look_ahead(graph, node):
             continue
         if not known:
             where = folder_paths.get_folder_paths("vae")[0]
-            raise FileNotFoundError(f"{name} was not found: download it from {WAN} and put it in {where}, then refresh the page. Without it, the finished clip could not be decoded."
+            raise FileNotFoundError(f"{name} was not found: download it (1.4 GB) from {WAN} and put it in {where}, then refresh the page. Without it, the finished clip could not be decoded."
                                     if Path(name.replace("\\", "/")).name == Path(WAN).name else
-                                    f"{name} was not found. Choose another file in 'Load VAE': the clip needs {Path(WAN).name}. To get it, download it from {WAN} and put it in {where}, then refresh the page.")
+                                    f"{name} was not found. Choose another file in 'Load VAE': the clip needs {Path(WAN).name}. To get it, download it (1.4 GB) from {WAN} and put it in {where}, then refresh the page.")
 
 
 def _texts():
     """The text encoder's files that fit, the one we use first."""
     import folder_paths
-    names = [n for n in folder_paths.get_filename_list("text_encoders") if "qwen3.5" in n.lower() and "27b" in n.lower() and n.endswith(".safetensors")]
+    listed, = _ask({"ComfyUI's list of text_encoders": lambda: folder_paths.get_filename_list("text_encoders")})
+    names = [n for n in listed or () if "qwen3.5" in n.lower() and "27b" in n.lower() and n.endswith(".safetensors")]
     return sorted(names, key=lambda n: ("w4a8" not in n.lower(), n)) or [QWEN]
 
 
@@ -249,7 +450,7 @@ def _samples(samples):
         raise ValueError("This latent has no sound. Use 'VAE Decode', or connect the latent of a MAGI-2 sampler.")
     video, sound = samples["samples"].unbind()[:2]
     fps = clip_fps(video.shape[2], sound.shape[2])
-    return [Samples.of(v, s.T.float().contiguous(), fps, still=samples.get("magi2_still", 0), lead=samples.get("magi2_lead", 0)) for v, s in zip(Wan22().process_in(video.float()), sound)]
+    return [Samples.of(v, s.T.float().contiguous(), fps, **carried(samples)) for v, s in zip(Wan22().process_in(video.float()), sound)]
 
 
 SEED = "The random numbers that the clip starts from. The same seed gives exactly the same clip only with the same version of these nodes on the same kind of card: other cards round differently."
@@ -268,13 +469,13 @@ class MAGI2HomeLoadModel:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "experts": (*_names("experts"), {"display_name": "model", "tooltip": "magi2_1-2-4bit holds the whole model. With separate files, choose the 1-bit file; the others are found beside it. The QTIP and 4-bit (w4a8) files of Alisson's MAGI-2-ComfyUI work too: they have the same bits for every expert, so quality and bits change nothing. Read during every step: keep it on your fastest SSD."}),
+            "experts": (*_names("experts"), {"default": AUTO, "display_name": "model", "tooltip": "Leave it at auto: it finds the file that you have. Our file if it is there, otherwise the smallest of Alisson's, because it is read fastest. Unfinished downloads are left out. The report names the file. magi2_1-2-4bit holds the whole model. With separate files, choose the 1-bit file; the others are found beside it. The QTIP and 4-bit (w4a8) files of Alisson's MAGI-2-ComfyUI work too: their bits are fixed, so quality and bits change nothing. Read during every step: keep it on your fastest SSD."}),
             "trunk": (*_names("trunk"), {"default": AUTO, "advanced": True, "tooltip": "The 4% of the model outside the experts. auto: from the model file, otherwise the installed trunk file."}),
-            "ram_gb": ("INT", {"default": 0, "min": 0, "max": 10000, "tooltip": "RAM for the experts, in GB. More is faster. 0: all that is free, minus room for the rest of the PC. It stays reserved for the next clip. Lower it if other programs run out of RAM."}),
-            "trunk_layers": ("INT", {"default": -1, "min": -1, "max": 40, "advanced": True, "tooltip": "How many of the trunk's 40 layers stay on the card. The others wait in RAM. -1: as many as fit."}),
+            "ram_gb": ("INT", {"display_name": "ram_gb (0: auto)", "default": 0, "min": 0, "max": 10000, "tooltip": "Leave it at 0. Then the model uses all RAM that is free, minus room for the rest of the PC. Your own: GB of RAM for the experts. More is faster. It stays reserved for the next clip. Lower it if other programs run out of RAM."}),
+            "trunk_layers": ("INT", {"display_name": "trunk_layers (-1: auto)", "default": -1, "min": -1, "max": 40, "advanced": True, "tooltip": "How many of the trunk's 40 layers stay on the card. The others wait in RAM. -1: as many as fit."}),
         }, "optional": {
-            "card_gb": ("FLOAT", {"default": -1.0, "min": -1.0, "max": 10000.0, "step": 0.5, "advanced": True, "tooltip": "GB of the card for experts that stay there. -1: what is left beside the trunk layers and a safe margin."}),
-            "ssd_gb_s": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 100.0, "step": 0.1, "advanced": True, "tooltip": "Reading speed of the SSD in GB/s. 0: measured for 1.5 seconds, once, and remembered."}),
+            "card_gb": ("FLOAT", {"display_name": "card_gb (-1: auto)", "default": -1.0, "min": -1.0, "max": 10000.0, "step": 0.5, "advanced": True, "tooltip": "GB of the card for experts that stay there. -1: what is left beside the trunk layers and a safe margin."}),
+            "ssd_gb_s": ("FLOAT", {"display_name": "ssd_gb_s (0: auto)", "default": 0.0, "min": 0.0, "max": 100.0, "step": 0.1, "advanced": True, "tooltip": "Reading speed of the SSD in GB/s. 0: measured for 1.5 seconds, once, and remembered."}),
             "read_ahead": (["auto", "on", "off"], {"default": "auto", "advanced": True, "tooltip": "Reserve the RAM and start reading the experts while the text is encoded. auto: only if the RAM is enough for both, otherwise encoding becomes very slow."}),
             "retries": ("INT", {"default": 3, "min": 0, "max": 100, "advanced": True, "tooltip": "New tries when the card's memory runs out, each with 2.5 GB less for the experts. Finished steps are kept."}),
             "unload_models": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Move ComfyUI's other models off the card before sampling."}),
@@ -283,8 +484,8 @@ class MAGI2HomeLoadModel:
             "keep_free_gb": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 10000.0, "step": 0.25, "advanced": True, "tooltip": "GB of the card that stay free for the screen and other programs. If they take more during a clip, raise it."}),
             "min_bits": (["auto", "1", "2", "4"], {"default": "auto", "advanced": True, "tooltip": "No effect with Alisson's files. The fewest bits per weight that an expert may get in a step. auto: 1, or 2 with a LoRA and fewer than 10 steps, where experts at 1 bit left coloured streaks. "
                                                                                      "auto does not change bits that you wrote yourself. 2 or 4 also raises those, and more is read from the SSD."}),
-            "piece_tokens": ("INT", {"default": 0, "min": -1, "max": 10000000, "advanced": True, "tooltip": "How many tokens of a clip the card computes at once. 0: auto, the whole clip if it fits, otherwise pieces. -1: always the whole clip. Smaller pieces need less of the card and take longer; the clip stays the same. Rounded to 128. 5 s at 896x512 has about 30,000 tokens."}),
-            "waiting_tokens": ("INT", {"default": -1, "min": -1, "max": 10000000, "advanced": True, "tooltip": "Only with piece_tokens above 0. How many tokens wait in RAM while the card computes others, 49 KB each. More frees more of the card and takes longer. -1: as many as needed."}),
+            "piece_tokens": ("INT", {"display_name": "piece_tokens (0: auto)", "default": 0, "min": -1, "max": 10000000, "advanced": True, "tooltip": "How many tokens of a clip the card computes at once. 0: auto, the whole clip if it fits, otherwise pieces. -1: always the whole clip. Smaller pieces need less of the card and take longer; the clip stays the same. Rounded to 128. 5 s at 896x512 has about 30,000 tokens."}),
+            "waiting_tokens": ("INT", {"display_name": "waiting_tokens (-1: auto)", "default": -1, "min": -1, "max": 10000000, "advanced": True, "tooltip": "Only with piece_tokens above 0. How many tokens wait in RAM while the card computes others, 49 KB each. More frees more of the card and takes longer. -1: as many as needed."}),
             "trunk_from_ssd": (["auto", "off"], {"default": "auto", "advanced": True, "tooltip": "auto: trunk layers that fit neither on the card nor in RAM are read from the SSD in every step. That takes longer; the clip stays the same."}),
         }}
 
@@ -297,16 +498,27 @@ class MAGI2HomeLoadModel:
         except SetupError as e:
             return str(e)
         try:
-            _files(experts, AUTO)
+            if experts is not None:                                  # None: a wire
+                _files(experts, AUTO)
         except (RuntimeError, FileNotFoundError) as e:
             return str(e)
         return True
 
+    @classmethod
+    def IS_CHANGED(cls, experts=None, trunk=AUTO, **settings):
+        """ComfyUI keeps what load() gave. With auto, a new or deleted file can change it."""
+        try:
+            return str(_files(experts, trunk)) if AUTO in (experts, trunk) and experts else ""
+        except (RuntimeError, FileNotFoundError):                    # load() says it
+            return ""
+
     def load(self, experts, trunk, ram_gb, trunk_layers, card_gb=-1., ssd_gb_s=0., read_ahead="auto", retries=3, unload_models=True, self_test=True, keep_timings=True, keep_free_gb=1., min_bits="auto",
              piece_tokens=0, waiting_tokens=-1, trunk_from_ssd="auto"):
         from .engine.settings import by_hand
-        experts, trunk = _files(experts, trunk)
-        return (dict(experts=experts, trunk=trunk, ram_gb=ram_gb or None, trunk_layers=None if trunk_layers < 0 else trunk_layers, card_gb=None if card_gb < 0 else card_gb,
+        name, left = _best(_found("experts")) if experts == AUTO else (experts, [])
+        weights = f"Model file: {name}" + (f" (chosen by auto{'; unfinished or not readable: ' + ', '.join(left) if left else ''})" if experts == AUTO else "")
+        experts, trunk = _files(name or AUTO, trunk)
+        return (dict(experts=experts, trunk=trunk, weights=weights, ram_gb=ram_gb or None, trunk_layers=None if trunk_layers < 0 else trunk_layers, card_gb=None if card_gb < 0 else card_gb,
                      ssd_gb_s=ssd_gb_s or None, options=dict(read_ahead=read_ahead, retries=retries, keep_free_gb=keep_free_gb, **by_hand(piece_tokens, waiting_tokens, trunk_from_ssd)), unload_models=unload_models, self_test=self_test, keep_timings=keep_timings,
                      min_bits=None if min_bits == "auto" else int(min_bits)),)
 
@@ -314,13 +526,36 @@ class MAGI2HomeLoadModel:
 NO_LORA = "The LoRA {} was not found. Put it in models/loras or models/magi2/loras and refresh the page, or choose another one."
 
 
+class _Loras(dict):
+    """Name -> path. For the files of ComfyUI's list, ComfyUI is asked for the path only when it is needed: thousands of them on a network drive would take long."""
+    def get(self, name, default=None):
+        import folder_paths
+        return folder_paths.get_full_path("loras", name) or default if name in self and self[name] is None else super().get(name, default)
+
+
+def _all_loras(folder):
+    """The LoRAs in a folder, on all levels. Links to folders are not followed."""
+    result = []
+
+    def look(names, below):
+        for name, is_folder in sorted(names.items()):
+            if is_folder == "folder":
+                look(_inside(os.path.join(folder, below, name)), os.path.join(below, name))
+            elif not is_folder and name.lower().endswith(".safetensors"):
+                result.append(os.path.join(below, name))
+    look(_top(folder), "")
+    return result
+
+
 def _loras():
-    """Name -> path of the files in models/loras, then of those in models/magi2/loras."""
+    """The files in models/loras, then those in models/magi2/loras."""
     import folder_paths
-    result = {name: folder_paths.get_full_path("loras", name) for name in folder_paths.get_filename_list("loras")}
-    for root in _roots():
-        for path in sorted((root / "loras").rglob("*.safetensors")):
-            result.setdefault(str(Path("magi2") / path.relative_to(root / "loras")), str(path))
+    folders = [str(root / "loras") for root in _roots()]
+    listed, *own = _ask({"ComfyUI's list of loras": lambda: folder_paths.get_filename_list("loras"), **{folder: partial(_all_loras, folder) for folder in folders}})
+    result = _Loras.fromkeys(listed or ())
+    for folder, names in zip(folders, own):
+        for name in names or ():
+            result.setdefault(os.path.join("magi2", name), os.path.join(folder, name))
     return result
 
 
@@ -352,10 +587,10 @@ class MAGI2HomeLoadLoRA:
             "lora_name": (list(_loras()), {"tooltip": "From models/loras or models/magi2/loras."}),
             "strength_model": ("FLOAT", {"default": 1.0, "min": -100.0, "max": 100.0, "step": 0.01, "tooltip": "How strongly the LoRA changes the model. 0 switches it off."}),
         }, "optional": {
-            "skip_layers": ("STRING", {"default": "", "tooltip": "Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as 0,1,38,39 or 0-1,38-39. Empty: it changes all it was made for."}),
-            "first_step": ("INT", {"default": 1, "min": 1, "max": 10000, "tooltip": "The LoRA works from this step on. The steps before it run without it and are as long as in a clip of 16 steps. "
+            "skip_layers": ("STRING", {"advanced": True, "default": "", "tooltip": "Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as 0,1,38,39 or 0-1,38-39. Empty: it changes all it was made for."}),
+            "first_step": ("INT", {"advanced": True, "default": 1, "min": 1, "max": 10000, "tooltip": "The LoRA works from this step on. The steps before it run without it and are as long as in a clip of 16 steps. "
                                    "With a LoRA for few steps, 5 of 10 steps kept the cuts hard that 1 of 8 made soft. Only the scheduler 'simple' changes the length of the steps. 1: from the start."}),
-            "last_step": ("INT", {"default": 10000, "min": 1, "max": 10000, "tooltip": "The LoRA works up to this step. The steps after it run without it. 10000: to the end."}),
+            "last_step": ("INT", {"advanced": True, "default": 10000, "min": 1, "max": 10000, "tooltip": "The LoRA works up to this step. The steps after it run without it. 10000: to the end."}),
         }}
 
     @classmethod
@@ -387,7 +622,7 @@ class MAGI2HomeTextEncode:
     def VALIDATE_INPUTS(cls, text_encoder):
         import folder_paths
         if folder_paths.get_full_path("text_encoders", text_encoder) is None:
-            return f"{text_encoder} was not found: download it from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI and put it in {folder_paths.get_folder_paths('text_encoders')[0]}, then refresh the page."
+            return f"{text_encoder} was not found: download it{SIZES.get(text_encoder, '')} from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI and put it in {folder_paths.get_folder_paths('text_encoders')[0]}, then refresh the page."
         return True
 
     def encode(self, text_encoder, prompt, references=None, node_id=None):
@@ -457,6 +692,9 @@ class MAGI2HomeSampler:
             raise RuntimeError(f"A part of PyTorch is missing: {e}. The sampler needs PyTorch with CUDA 12.8 or newer." + (f"\n{UNTESTED}" if WINDOWS else "")) from e
         model = dict(model)
         self.keep_timings, _ = model.pop("keep_timings", True), model.pop("small", None)          # small: the caller makes it, see engine/small.py
+        weights = model.pop("weights", None)                         # for the log and the report, once per run
+        if weights and S.note(weights, lambda *a: None):
+            log.info(weights)
         if model.pop("unload_models", True):
             _empty_card()
 
@@ -558,7 +796,7 @@ class MAGI2HomeDecode:
     CATEGORY = "MAGI-2 Home"
     RETURN_TYPES = ("IMAGE", "AUDIO", "FLOAT")
     RETURN_NAMES = ("images", "audio", "fps")
-    OUTPUT_TOOLTIPS = ("The frames.", "The sound, as long as the frames.", "Frames per second.")
+    OUTPUT_TOOLTIPS = ("The frames.", "The sound, as long as the frames. Your own sound from guide_audio comes back unchanged.", "Frames per second.")
     FUNCTION = "decode"
     INPUT_IS_LIST, OUTPUT_IS_LIST = True, (True, True, True)           # the nodes after this one run once for every clip
     DESCRIPTION = "Decodes video and sound. Connect all three outputs to 'Create Video'. Several clips become several videos."
@@ -593,7 +831,7 @@ class MAGI2HomeDecode:
         from comfy.latent_formats import Wan22
         from comfy.utils import ProgressBar
         from .engine.ear_vae import decode
-        from .engine import frames, report
+        from .engine import frames, inputs, report
         from .engine.rescue import Rescue
         from .engine.settings import free_ram_gb
         start = time.time()
@@ -622,8 +860,10 @@ class MAGI2HomeDecode:
             if samples.still == 3:                                  # a clip made with 2.2.0 and a last picture: of its four frames, the first is blended with the clip, the last is the picture itself
                 images[-4] = images[-1]
             images = images[samples.lead:max(samples.lead + 1, len(images) - samples.still)]    # after decoding: with one latent less, the frames before would change too
-            wave = wave[..., round(samples.lead * 44100 / fps):]
-        return images, {"waveform": wave[..., :round(len(images) * 44100 / fps)], "sample_rate": 44100}, fps
+        start = samples.lead / fps if drop_last_frames else 0
+        wave, rate = inputs.own_sound(samples.own, sound, wave, start + len(images) / fps)
+        start = round(start * rate)
+        return images, {"waveform": wave[..., start:start + round(len(images) * rate / fps)], "sample_rate": rate}, fps
 
 
 from .engine.rescue import MAGI2HomeLoadLatent  # noqa: E402

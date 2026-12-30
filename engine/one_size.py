@@ -1,7 +1,8 @@
-"""Model files with the same number of bits for every expert: those of Alisson's MAGI-2-ComfyUI (huggingface.co/Alissonerdx/MAGI-2-ComfyUI).
+"""Model files with fixed bits per layer from Alisson's MAGI-2-ComfyUI (huggingface.co/Alissonerdx/MAGI-2-ComfyUI).
 
     4 bits       codes [E, R, K / 2], a scale per 16 weights, a scale per row, a table of 16 values
     QTIP         codes [E, R, K / 4], 2 bits, a scale per 64 weights, a scale per row, a trellis table [1024, 2]
+    QTIP Mix     the same scales and table, with codes [E, R, 3 * K / 16] for the layers in 1.5 bits
 
 One file or a folder with parts. Both hold the whole model, with the trunk in 4 bits. The weights are rotated as ours are, so the card makes
 INT8 weights of them while it reads, and nothing is written. Every step reads every expert: there is nothing to choose, and no 1-bit first step.
@@ -19,7 +20,10 @@ from .pieces import FILE, PAGE
 LAYERS_WITH = range(2, 38)
 MATRICES = (("W_gate_up", 4096, 512), ("W_down", 512, 2048))
 PART, TABLE = 1 << 20, 8192                                              # one read; room for a table
-FORMS = {(1, 2): (4., 16, "weight_codebook", [16]), (1, 4): (2., 64, "weight_codebook_qtip", [1024, 2])}     # bytes per weight: bits, weights per scale, table
+# Bytes per weight -> bits, weights per scale, table name and shape.
+FORMS = {(1, 2): (4., 16, "weight_codebook", [16]),
+         (1, 4): (2., 64, "weight_codebook_qtip", [1024, 2]),
+         (3, 16): (1.5, 64, "weight_codebook_qtip", [1024, 2])}
 
 
 def _name(layer, w, rest):
@@ -87,6 +91,8 @@ def read_index(path):
             try:
                 dtype, shape, at, size = file.at[_name(layer, w, "weight")]
                 bits, group, table, table_shape = next(f for (a, b), f in FORMS.items() if list(shape) == [4096, rows, width * a // b])
+                if bits < 4 and (dtype != "U8" or size != 4096 * rows * shape[-1]):
+                    raise KeyError
                 want = {"weight_s_rel": ("F8_E4M3", [4096, rows, width // group]), "weight_s_channel": ("F32", [4096, rows]), table: ("F32", table_shape)}
                 if any((file.at[_name(layer, w, k)][0], list(file.at[_name(layer, w, k)][1])) != v for k, v in want.items()):
                     raise KeyError
@@ -95,6 +101,8 @@ def read_index(path):
             places += [(at, size), *(file.at[_name(layer, w, k)][2:] for k in ("weight_s_rel", "weight_s_channel"))]
             form.append((bits, group, table))
             codes, weights = codes + size, weights + 4096 * rows * width
+        if form[0][0] != form[1][0]:
+            raise ValueError(f"Layer {layer} has different bit widths for gate/up and down. This version needs the same width within each layer.")
         for h in range(16):
             ram, card, pieces = 0, 0, []
             for at, size in places:
@@ -267,7 +275,7 @@ def decode(card, start, segments, forms, tables):
         from .experts import decode as unpack
         return unpack(*given)
     from .qtip import decode_qtip
-    return decode_qtip(*given)
+    return decode_qtip(*given, rate=gate)
 
 
 # ---- the trunk

@@ -1,8 +1,8 @@
-"""Mamad-Attn 0.4 (experimental): attention that computes only the important pairs of video tokens exactly.
+"""Mamad-Attn 0.5 (experimental): attention that computes only the important pairs of video tokens exactly.
 
 Queries are sorted into blocks of 128 like ones, in four parts of 32. Keys are sorted into groups of 32 like ones. A block looks at the mean key of every group,
 reads the groups that matter, and each part takes the single keys that matter to it. Every other key still counts, through the mean of its group.
-Sound, text and all references are exact: as keys for every token, and as queries for all keys. How many groups and keys a head gets was learned beforehand
+Sound, text and all references are exact: as keys for every token, and as queries for all keys. So are the queries of the first latent frame. How many groups and keys a head gets was learned beforehand
 (mamad_shares.safetensors: for each noise level, layer and head). This changes the clip a little.
 
 With its own kernels for RTX 50, 40 and 30 cards; older ones use mamad_any.py. attention() writes into x only at the end, so that after an error x is still the input."""
@@ -352,21 +352,22 @@ def _choose(t, keys_map, qs, l, mk, groups, single, kv):
     _go("pick", "pack4b", 8 * t.nb, 128, 0, l, mk)
 
 
-def _exact(tab, order, gate, out, ranges=4):
-    """The rows of the exact queries, against all keys: sound, text, references and the last few tokens of the video. In parts, because references can be many."""
+def _exact(tab, order, gate, out, first=0, ranges=4):
+    """The rows of the exact queries, against all keys: sound, text, references and the last few tokens of the video, then the first tokens (a multiple of 128). In parts, because references can be many. Changes order."""
     t, d = tab["t"], gate.device
     maps, tiles = ([_map(t.keep[n], 8 * t.Tn, 64) for n in "KV"], 4) if card() == 50 else ([], 3)
-    for first in range(t.nb, t.n, TAIL // 128):
-        groups = min(TAIL // 128, t.n - first) * 4
-        N, part = 8 * groups * ranges * 8 * 32, _struct(Tables, **{**t.keep, "nb": first})                 # the two kernels begin at block nb
+    order[:, :first] = torch.arange(first, dtype=torch.int32, device=d)                                    # in their own order, over what the lists gave them
+    for at, end in [(z, e) for a, e in ((t.nb, t.n), (0, first // 128)) for z in range(a, e, TAIL // 128)]:
+        groups = min(TAIL // 128, end - at) * 4
+        N, part = 8 * groups * ranges * 8 * 32, _struct(Tables, **{**t.keep, "nb": at})                 # the two kernels begin at block nb
         g = _struct(Long, M=torch.empty(N, device=d), L=torch.empty(N, device=d), O=torch.empty((N, 64), dtype=torch.int32, device=d), Count=torch.zeros(1, dtype=torch.int32, device=d),
                     groups=groups, ranges=ranges, per=_up(_up(t.T, 64), ranges))
         _go("pick", "long_", min(170, 8 * groups * ranges), 256, tiles * 16384 + 1024 + 32768, part, g, *maps, tab["q"], tab["sq"], order)
         _go("pick", "long_end", 64 * groups * 32 // 8, 256, 0, part, g, order, gate, tab["vs"], tab["mu"], out)
 
 
-def run(packed, sinks, T, V, gate, read, chosen, kept, level):
-    """packed: queries INT8 [64, n * 128, 128] and scales, keys and scale, values and scales, value sizes. V: tokens of the clip's own video, a multiple of 128; all behind them are exact. kept: a namespace for this layer and clip.
+def run(packed, sinks, T, V, gate, read, chosen, kept, level, first=0):
+    """packed: queries INT8 [64, n * 128, 128] and scales, keys and scale, values and scales, value sizes. V: tokens of the clip's own video, a multiple of 128; all behind them are exact, and so are the first ones, also a multiple of 128. kept: a namespace for this layer and clip.
     -> [T, 8192] BF16 and, for each head, the share of the video keys that a block took."""
     d, packed = gate.device, list(packed)
     fresh = getattr(kept, "level", None) != level                    # once per noise level: some samplers run the model twice there
@@ -397,11 +398,11 @@ def run(packed, sinks, T, V, gate, read, chosen, kept, level):
             need, N = [max(z[j] for z in seen) for j in (0, 1)], 8 * t.nb
             kept.room = [max(1.3 * kept.room[j], 1.3 * need[j] / N * n) if need[j] > there else kept.room[j] for j, (n, there) in enumerate(((512, l.room), (128, l.groom)))]
         del l, mk
-    _exact(tab, qs[0], gate, out)
+    _exact(tab, qs[0], gate, out, first)
     return out, share.view(64)
 
 
-def run_ranges(safe, packed, sinks, T, V, gate, read, chosen, kept, level, take, rows=90112):
+def run_ranges(safe, packed, sinks, T, V, gate, read, chosen, kept, level, take, first=0, rows=90112):
     """run() for clips that leave little room on the card. All queries are sorted together, then their blocks go in ranges of at most `rows` tokens, and of fewer where the card has no room for that: the result is the same.
     safe(work): work(), again with more room if the card's memory runs out. packed: a list, emptied here. take(out): gets the result [T, 8192] BF16 when nothing else is needed any more.
     -> for each head, the share of the video keys that a block took."""
@@ -465,7 +466,7 @@ def run_ranges(safe, packed, sinks, T, V, gate, read, chosen, kept, level, take,
             kept.step = step = _up(step // 2, 128) * 128             # also in the steps that follow
             continue
         a = b
-    safe(lambda: _exact(tab, order, gate, out))
+    safe(lambda: _exact(tab, order, gate, out, first))
     tab.clear()
     means.clear()
     del t, order
@@ -474,6 +475,16 @@ def run_ranges(safe, packed, sinks, T, V, gate, read, chosen, kept, level, take,
 
 
 # ---- in the clip
+
+def first_frame(clip):
+    """Tokens of the first latent frame, up to a multiple of 128. It is a picture alone: approximated, it got pale spots."""
+    return min(_up(clip.grid[1] * clip.grid[2], 128) * 128, clip.V // 128 * 128)
+
+
+def pairs(share, V, T, first):
+    """The part of all pairs that was exact. share: of the video keys, for each head."""
+    return ((V - first) * (share.mean() * V + T - V) + (T - V + first) * T) / T ** 2
+
 
 def table(s, V):
     """The file with the shares for a clip of V picture tokens. Only the length decides, so that a clip is the same on every card. s: the clip's sparse.Sparse, for the line in the report."""
@@ -522,8 +533,9 @@ def branch(layer, x, clip, gate, run):
     packed = [q, sq, *pack_keys(key, layer.k_norm[0]), *pack_values(v), value_sizes(v, kept.size, V, n)]
     del q, sq, key, v
     read, chosen = shares(s.level, layer.i, table(s, clip.V))
-    out, share = run(packed, layer.sinks, T, V, gate, read, chosen, kept, s.level)
-    s.shares.append((V * (share.mean() * V + T - V) + (T - V) * T) / T ** 2)
+    first = first_frame(clip)
+    out, share = run(packed, layer.sinks, T, V, gate, read, chosen, kept, s.level, first)
+    s.shares.append(pairs(share, V, T, first))
     return out
 
 

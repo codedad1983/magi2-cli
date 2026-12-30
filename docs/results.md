@@ -32,9 +32,14 @@ What we measured and saw, with the failures. 30 December 2026.
 | RTX 5090 | 24 GB ¹ | 32 GB | 11.5 GB/s | 896×512 | 5 s | 16 | Text to video: 4-bit file | 5 min 31 s | 19.5 s |
 | RTX 5090 | 12 GB ¹ | 16 GB | 3.7 GB/s | 640×368 | 5 s | 6 | 6 steps with Alissonerdx's LoRA | 3 min 57 s | 34.6 s |
 | RTX 5090 | 8 GB ¹ | 32 GB | 3.7 GB/s | 640×368 | 5 s | 6 | 6 steps with Alissonerdx's LoRA | 3 min 42 s | 31.3 s |
+| RTX 4090 | 8 GB ⁴ | 32 GB | 5.6 GB/s | 640×368 | 5 s | 6 | 6 steps with Alissonerdx's LoRA | 2 min 35 s | 22.4 s |
+| RTX 4090 | 12 GB ⁴ | 32 GB | 5.6 GB/s | 640×368 | 5 s | 6 | 6 steps with Alissonerdx's LoRA | 2 min 33 s | 22.1 s |
+| RTX 4090 | 16 GB ⁴ | 32 GB | 5.6 GB/s | 640×368 | 5 s | 6 | 6 steps with Alissonerdx's LoRA | 2 min 30 s | 21.3 s |
+| RTX 5090 | 32 GB | 60 GB | 10.2 GB/s | 896×512 | 5 s | 16 | Text to video | 2 min 4 s | 6.7 s |
+| RTX 5090 | 32 GB | 60 GB | 10.2 GB/s | 896×512 | 5 s | 6 | 6 steps with Alissonerdx's LoRA | 1 min 10 s | — |
 | RTX 5090 | 32 GB | 94 GB | 12.2 GB/s | 1280×720 ³ | 30 s | 8 | 30 seconds at 1280×720 | 10 min 39 s | — |
 
-¹ Of 32 GB. ² Of 96 GB. ³ Step 1 at 640×368, steps 2 to 6 at 960×544.
+¹ Of 32 GB. ² Of 96 GB. ³ Step 1 at 640×368, steps 2 to 6 at 960×544. ⁴ Of 24 GB.
 
 RAM is what the PC or container allowed. For several clips, the time is for all of them.
 

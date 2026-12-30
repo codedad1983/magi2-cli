@@ -79,6 +79,17 @@ session.log.setLevel('ERROR')
 lines, calls, away, together, seen = [], [0], [], [], []
 
 
+def beside(gb):
+    """Free RAM of a pretended PC: gb, less what the session with the RAM holds, as on a real one. Without that, the plan would grow from run to run."""
+    def free():
+        s = session._holder()
+        return gb - ((s.loader.host_bytes if s.loader else 0) + (s.trunk.size if s.trunk else 0)) / 1e9 if s else gb
+    return free
+
+
+S.free_ram_gb = beside(60.)                                       # whatever this PC has free, and whatever else runs on it
+
+
 def run(s, stop_after=None, **k):
     calls[0] = 0
 
@@ -306,7 +317,7 @@ except S.SetupError as e:
 broken[:] = []
 S.told()
 f = session.Session()                                              # the card is full again and again. No expert is on it: first more of the trunk goes to RAM, then the clip goes on in smaller and smaller pieces
-torch.cuda.mem_get_info, S.free_ram_gb = lambda d: (int(15e9), int(17e9)), lambda: 60.
+torch.cuda.mem_get_info, S.free_ram_gb = lambda d: (int(15e9), int(17e9)), beside(60.)
 first = run(f, ram_gb=None); clean()
 nth[0], broken[:] = 0, [*range(2, 8)]
 v = run(f, ram_gb=None); clean()
@@ -341,7 +352,7 @@ clean()
 print(lines[-1])
 g, session.can_read_each_step, before = session.Session(), lambda file: True, S.free_ram_gb                    # neither the card nor the RAM holds the trunk: the rest comes from the SSD in every step
 torch.cuda.mem_get_info = lambda d: (int(11e9), int(12.5e9))
-S.free_ram_gb = lambda: 12. - (g.trunk.size / 1e9 if g.trunk else 0) - (g.loader.host_bytes / 1e9 if g.loader else 0)
+S.free_ram_gb = beside(12.)
 S.told()
 run(g, ram_gb=None, ssd_gb_s=3.5); clean()
 trunk, kept = g.trunk, g.loader
@@ -353,15 +364,15 @@ full[0] = 1
 run(g, ram_gb=None, ssd_gb_s=3.5); clean()
 print("card with 12 GB and 12 GB of RAM free:", len(trunk.disk), "layers from the SSD,", len(trunk.away) - len(trunk.disk), "in RAM, also for the next clip and after a full card")
 steps_before, h = len(together), session.Session()
-S.free_ram_gb = lambda: 60. if len(together) == steps_before else .1
+S.free_ram_gb = lambda: beside(60.)() if len(together) == steps_before else .1
 v = run(h); clean()
 assert h.loader is None and h.trunk is None and len(h.report["rows"]) == 3 and torch.isfinite(v[0]).all()
 print("too little RAM for the pictures after the last step: the share was given back")
-S.free_ram_gb = lambda: 60.
+S.free_ram_gb = beside(60.)
 run(g, ram_gb=None, ssd_gb_s=3.5); clean()
 assert not getattr(g.trunk, "disk", ()) and not trunk.open and g.report["layers_from_ssd"] == 0
 S.free_ram_gb, session.can_read_each_step = before, lambda file: False
-torch.cuda.mem_get_info, S.free_ram_gb = lambda d: (int(22.5e9), int(24e9)), lambda: 26.
+torch.cuda.mem_get_info, S.free_ram_gb = lambda d: (int(22.5e9), int(24e9)), beside(26.)
 for clips in (2, 4, 8, 5):
     e, bar = session.Session(), []
     with torch.inference_mode():
@@ -413,6 +424,29 @@ for loras, least in (((), None), ([one], None), ([one, {**one, "path": "b.safete
     assert len(made) == 4 and not asked and got.get("card") is None and got.get("free_ram") is None and got["loras"] == loras and got["min_bits"] == least, got
     print(f"4 clips, {len(loras)} LoRAs, min_bits {least}: groups of {[r['clips'] for r in f.reports]}")
 f, session.share_out, session.lora.size_gb, session.lora.load = None, real, size, load
+
+# a PC with 256 GB: the bits decide how much RAM auto takes, and Time Estimate says the same. Only planned: nothing is reserved
+from engine import estimate as E
+real, S.free_ram_gb, torch.cuda.mem_get_info = (S.check_experts, L.HEADS, L.UNIT, S.free_ram_gb), beside(265.), lambda d: (int(31e9), int(33.67e9))
+S.check_experts, L.HEADS, L.UNIT = lambda f: {**E.INDEX, "id": "large"}, 576, S.PIECE
+took = []
+for least, clips in ((None, 1), (4, 1), (4, 2), (2, 1)):
+    f = session.Session()
+    f.prepare(root, "trunk", 896, 512, 5., None, ssd_gb_s=7., levels=steps.schedule(16), device=torch.device("cpu"), ahead=False, clips=clips, min_bits=least)
+    guess = E.estimate({"clip": dict(min_bits=least or "auto", clips=clips), "pc": dict(card="RTX 5090", card_free_gb=31, ram_free_gb=265, ssd_gb_s=7.)})["plan"]["kept_in_ram_gb"]
+    assert abs(f.setup.stay - guess) < 1.5, (least, clips, f.setup.stay, guess)
+    took.append(round(f.setup.stay))
+assert 95 < took[0] < 105 and took[1] > 200 and took[1] >= took[2] > 150 and took[0] < took[3] < 130, took
+S.check_experts, L.HEADS, L.UNIT, S.free_ram_gb = real
+f = None
+print("256 GB of RAM, experts there at 1.58, 4, 4 (two clips) and 2 bits:", took)
+
+# more RAM than the system gives in one piece, as with a typed ram_gb far above the PC's: a message that says what to do
+try:
+    L.pages(1 << 50); raise SystemExit("no error")
+except MemoryError as e:
+    assert "Lower 'ram_gb'" in str(e)
+    print(e)
 
 # the pool: 3 GB of freed blocks are given back before the next layer could take what should stay free, and not earlier
 card, S.LAYERS = [0, 0], 40

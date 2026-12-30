@@ -25,6 +25,7 @@ PIECES = 43008, 32768, 24576, 16384, 12288, 8192, 6144, 4096, 2048
 # What the engine can do. A plan uses nothing else; what a user or a test asks for is kept, and said
 BUILT = dict(piece=True, waiting=True, parked=False, disk=True, slots=False, halves=False)
 NAMES = dict(piece="computing in pieces", waiting="data that waits in RAM", parked="parked tokens", disk="layers read from the SSD in every step", slots="two slots for experts", halves="large layers in parts")
+TRIED = 140.                                                      # GB of experts in RAM that a typed ram_gb gets even if less is free. Until 2.5.0 this was the most there was
 TIGHT = .3                                                        # keep_free_gb when nothing else makes the clip fit
 HALVES = .6e9                                                     # what the largest layers need less if their three large matrices come one by one
 
@@ -105,6 +106,11 @@ def seconds(clip, pc, plan):
     return max(card, (need - (1 if clip.whole else .9) * min(kept, need) + read) / pc.ssd_gb_s, link)
 
 
+def _useful(clip, pc, together, share):
+    """GB of experts in RAM up to which the automatic value goes."""
+    return S.experts_gb(pc.index, clip.tokens, pc.ssd_gb_s, clip.asked if clip.quality else clip.bits, clip.quality or "balanced", pc.slow, clip.levels, clip.min_bits, together, share)
+
+
 # ---- the search
 
 def _today(clip, pc, wish, now):
@@ -120,7 +126,7 @@ def _today(clip, pc, wish, now):
     except S.CardFull:
         return None
     away_gb = sum(pc.sizes[i] for i in away) / 1e9 + clip.lora_ram_gb
-    ram = S.auto_ram(pc.index, pc.ram_free_gb, 0., clip.pictures_gb) if ram is None else ram
+    ram = S.auto_ram(pc.index, pc.ram_free_gb, 0., clip.pictures_gb, _useful(clip, pc, n, share), away_gb, pc.ssd_gb_s, n) if ram is None else ram
     need = S.host_gb(ram, pc.index, away_gb)
     if need + S.RAM_RESERVE > pc.ram_free_gb:
         return None
@@ -152,8 +158,12 @@ def _place(clip, pc, piece, waiting, parked, slots, halves, wish):
     plan.away, plan.disk = [i for i in away if i not in plan.disk], sorted(plan.disk)
     spare = (min(pc.ram_free_gb - S.leave_gb(clip.pictures_gb, pc.ram_free_gb), pc.lock_gb) - side if wish.get("ram_gb") is None else wish["ram_gb"]) - streams - away_gb
     plan.ring_gb = max(least_ring, min(1.2 * pc.ssd_gb_s, 12., spare / 3))
-    plan.stay_gb = min(140., max(0., spare - plan.ring_gb))
     plan.share_gb = max(0., int(left * 2) / 2) if wish.get("card_gb") is None else wish["card_gb"]
+    plan.stay_gb = max(0., spare - plan.ring_gb)
+    if wish.get("ram_gb") is None:
+        plan.stay_gb = min(plan.stay_gb, _useful(clip, pc, 1, plan.share_gb))
+    elif plan.stay_gb > TRIED:                                                              # above that only what is free, as with auto. Below, more is tried, and check_ram() says so
+        plan.stay_gb = max(TRIED, min(plan.stay_gb, min(pc.ram_free_gb - S.leave_gb(clip.pictures_gb, pc.ram_free_gb), 1.25 * pc.lock_gb) - side - streams - away_gb - plan.ring_gb))        # 1.25: from .4 of the RAM to the half at which Windows stops
     plan.card_gb, plan.ram_gb = free - left - S.DRIVER - pc.keep_free_gb + plan.share_gb, side + streams + away_gb + plan.stay_gb + plan.ring_gb
     plan.fits = left >= 0 and ram >= away_gb - 1e-9
     plan.step_s = seconds(clip, pc, plan)
@@ -207,6 +217,9 @@ def choose(clip, pc, wish={}, now=None):
             if closer[1] < card:
                 plan, card, ram = closer
     plan.step_s, plan.why = seconds(clip, pc, plan), _why(clip, pc, plan, card, ram)
+    experts, asked = plan.stay_gb + plan.ring_gb, (wish.get("ram_gb") or 0) - waiting_gb(plan) - clip.lora_ram_gb - sum(pc.sizes[i] for i in plan.away) / 1e9 - 2 * max((pc.sizes[i] for i in plan.disk), default=0) / 1e9
+    if plan.stay_gb >= TRIED and asked > experts + 1:
+        plan.why += f" ram_gb is {wish['ram_gb']:g}, but {pc.ram_free_gb:.0f} GB of RAM is free, so {experts:.0f} instead of {asked:.0f} GB are for the experts."
     return plan
 
 

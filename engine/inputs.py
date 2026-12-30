@@ -1,13 +1,19 @@
 """What a clip can start from besides its text: a first and a last picture, a sound of the user's own, and references.
 The two reference nodes are here, and what 'MAGI-2 Home Sampler' does with its pictures and its sound."""
+import logging
+import math
+
 import torch
 
 from . import ear_vae, references as R
-from .alisson import frame_size
+from .alisson import OWN, Own, frame_size
 from .report import Changed
 from .settings import SetupError
 from ..nodes import HERE, NEEDS_VAE, WRONG_VAE, _empty_card, _is_picture, _part, _say
 
+log = logging.getLogger("MAGI-2 Home")
+FADE = .03                                                           # seconds from the end of the user's own sound into the model's
+RATES = 44100, 48000, 64000, 88200, 96000, 32000, 24000, 22050, 16000, 12000, 11025, 8000       # that an MP4 with AAC can hold
 NOTES = "magi2_notes"                                                # in a LATENT: lines for the sampler's report
 STATS = HERE / "engine" / "audio_latent_stats.safetensors"
 
@@ -47,9 +53,10 @@ def latent_frame(name, frame, vae, width, height, how, say, notes=None):
 
 
 def guide(audio, seconds, say, before=0., notes=None):
-    """The user's own sound -> normalised latents [n, 64], as loud as it is. before: seconds of silence in front of it. notes: a list that gets lines for the report."""
+    """The user's own sound -> an Own, with its normalised latents as loud as it is. before: seconds of silence in front of it. notes: a list that gets lines for the report."""
     track, mm = R.sound(audio), _empty_card()
-    new = R.fit_sound(track, None, R.LONGEST if seconds < R.LONGEST + 1 else seconds)
+    longest = R.LONGEST if seconds < R.LONGEST + 1 else seconds
+    new = R.fit_sound(track, None, longest)
     if before:
         new = torch.nn.functional.pad(new, (round(before * R.SOUND_HZ), 0))
     try:
@@ -63,13 +70,43 @@ def guide(audio, seconds, say, before=0., notes=None):
     if notes is not None:
         notes += [R.mixed("guide_audio", track.channels)] * (track.channels > 2)
         notes += [f"guide_audio runs {track.seconds:.1f} s and the clip {seconds:.1f} s.{rest}"] * (track.seconds > seconds + .1)
-    return latent
+    return Own(track.waveform[:, :math.ceil(longest * track.sample_rate)].clone(), track.sample_rate, before, latent)      # a copy: the whole of a long file would stay in RAM
+
+
+def _resample(wave, old, new):
+    from scipy.signal import resample_poly
+    same = math.gcd(old, new)
+    return wave if old == new else torch.from_numpy(resample_poly(wave.float().numpy(), new // same, old // same, axis=-1).copy()).float()
+
+
+def own_sound(own, sound, wave, end):
+    """Lays the user's own sound over the decoded one. own: of the Samples. sound: their latents [tokens, 64]. wave: those decoded, [1, 2, samples] at 44.1 kHz. end: second of the wave at which the clip ends.
+    Returns (wave, its sample rate). The rate is that of the user's sound, so none of its samples is changed: 'Create Video' takes any rate, and 'Save Video' writes the sound with the rate it gets.
+    44.1 kHz instead if an MP4 can't hold the user's rate, or if it is lower and the model goes on after it, whose sound would get dull."""
+    if own is None:
+        return wave, 44100
+    if not own or not own.still_in(sound):
+        log.warning("Decode: " + ("the sound was changed after 'Empty Latent', so you hear the changed sound, not the original from guide_audio." if own else
+                                  "the original of the given sound did not come along with this clip, so you hear what the model's decoder makes of it."))
+        return wave, 44100
+    rate = own.rate if own.rate in RATES and (own.rate >= 44100 or own.before + own.wave.shape[-1] / own.rate > end - .1) else 44100
+    mine, out = _resample(own.wave, own.rate, rate).expand(2, -1), _resample(wave.float().cpu(), 44100, rate).clone()
+    a, b, n = (round(own.before * rate), round(own.before * rate) + mine.shape[-1], round(FADE * rate))
+    out[..., :a] = 0                                                 # the silence in front of it was given too
+    part = out[..., a:b]
+    part[:] = mine[:, :part.shape[-1]]
+    rest = out[..., b:b + min(n, mine.shape[-1])]                    # the user's sound is over: its last moment, mirrored, fades out while the model's fades in. Neither the value nor the loudness jumps
+    if rest.shape[-1]:
+        t = torch.arange(rest.shape[-1]) / n * math.pi / 2
+        rest[:] = mine.flip(-1)[:, :rest.shape[-1]] * t.cos() + rest * t.sin()
+    log.info("Decode: %s is your own sound, %s.", "all of it" if b / rate >= end - .001 else f"{mine.shape[-1] / rate:.1f} s of {end - own.before:.1f} s", "unchanged" if rate == own.rate else f"brought from {own.rate} to {rate} Hz")
+    return out, rate
 
 
 INPUTS = {                                                           # of 'MAGI-2 Home Empty Latent', all optional
     "first_frame": ("IMAGE,MAGI2_FRAME,MAGI2_FIRST_FRAME", {"tooltip": "Experimental. The clip starts with this picture."}),
     "last_frame": ("IMAGE,MAGI2_FRAME", {"tooltip": "Experimental: the model was not made for it. The clip ends just before this picture, so another clip can start from it. It works better together with first_frame."}),
-    "guide_audio": ("AUDIO", {"tooltip": "Experimental: the model was not made for it. This is the clip's sound, and the model makes a video with it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use 'MAGI-2 Home Reference'."}),
+    "guide_audio": ("AUDIO", {"tooltip": "Experimental: the model was not made for it. This is the clip's sound: 'MAGI-2 Home Decode' gives it back unchanged, and the model makes a video with it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use 'MAGI-2 Home Reference'."}),
     "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE. Needed when first_frame or last_frame is a picture."}),
     "frame_fit": (["crop", "pad", "stretch"], {"default": "crop", "tooltip": "What happens to a first picture of another shape than the clip."}),
 }
@@ -94,7 +131,8 @@ def put_in(latent, seconds, node_id=None, first_frame=None, last_frame=None, fra
             frame_size(name, frame, video.shape[4] * 16, video.shape[3] * 16)
             video[:, :, i], new[0][:, :, i] = Wan22().process_out(frame.float().cpu()[None])[:, :, 0], 0          # as ComfyUI's own latents
     if guide_audio is not None:
-        given = guide(guide_audio, seconds, say, latent.get("magi2_lead", 0) / clip_fps(video.shape[2], sound.shape[2]), notes)[:sound.shape[2]]
+        own = guide(guide_audio, seconds, say, latent.get("magi2_lead", 0) / clip_fps(video.shape[2], sound.shape[2]), notes)
+        latent, given = {**latent, OWN: own}, own.latent[:sound.shape[2]]
         sound[:, :, :len(given)], new[1][:, :, :len(given)] = given.T, 0
     return {**latent, "samples": NestedTensor([video, sound]), "noise_mask": NestedTensor(new), **({NOTES: notes} if notes else {})}
 
@@ -135,7 +173,7 @@ class MAGI2HomeReference:
 
     def add(self, references=None, image=None, video=None, audio=None, fps=12.5, video_sound=True, too_long="stop", node_id=None):
         if image is None and video is None and audio is None:
-            raise ValueError("Connect an image, a video or a sound.")
+            raise ValueError("Connect an image, a video or a sound, or bypass this node (Ctrl+B).")
         return (R.add(R.bundle(references), image, video, audio, fps, video_sound, too_long == "cut", _say(node_id)),)
 
 

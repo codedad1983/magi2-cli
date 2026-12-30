@@ -8,7 +8,7 @@ import time
 import torch
 
 from ..nodes import HERE, SEED, STILL, MAGI2HomeLoadLoRA, MAGI2HomeSampler, MAGI2HomeTextEncode, _empty_card, _part, _with_lora, TEXTS, _embeddings, conditioning, look_ahead
-from .alisson import Samples, check_layer, ids, numbers, own_encoder
+from .alisson import Samples, carried, check_layer, ids, numbers, own_encoder
 from .inputs import INPUTS, NOTES, REFS, kept, put_in
 from .layout import SHIFT, SOUND_SHIFT, lengths, with_last, noise as seeded
 from .references import latents
@@ -51,7 +51,7 @@ class Clip:
         from . import report
         from .text import encode
         if self.path is None:
-            raise FileNotFoundError("qwen3.5_27b_w4a8_int.safetensors was not found: download it from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI, put it in models/text_encoders and refresh the page.")
+            raise FileNotFoundError("qwen3.5_27b_w4a8_int.safetensors was not found: download it (18.3 GB) from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI, put it in models/text_encoders and refresh the page.")
         start, mm, bar = time.time(), _empty_card(), ProgressBar(LAYERS)
         try:
             texts = encode(self.path, [tokens["magi2"] if "magi2" in tokens else ids(tokens)], mm.get_torch_device(), mm.throw_exception_if_processing_interrupted, lambda done, total: bar.update_absolute(done, total))
@@ -642,12 +642,12 @@ class MAGI2HomeKSampler:
         return {"required": {
             "model": ("MAGI2_HOME_MODEL",),
             "seed": _words("seed", default=42, tooltip=SEED),
-            "steps": _words("steps", default=16, tooltip="The model is made for 16. Fewer are for quick tests."),
-            "sampler_name": _words("sampler_name", default="euler", tooltip="euler is the model's own. Samplers that ask the model twice per step, such as heun, take twice as long."),
-            "scheduler": _words("scheduler", default="simple", tooltip=f"How the noise falls from step to step. simple is the model's own. {FOLLOWS}"),
+            "steps": _words("steps", default=16, tooltip="More steps take longer. The model is made for 16. Fewer are for quick tests, or for a LoRA made for few steps."),
+            "sampler_name": _words("sampler_name", advanced=True, default="euler", tooltip="euler is the model's own. Samplers that ask the model twice per step, such as heun, take twice as long."),
+            "scheduler": _words("scheduler", advanced=True, default="simple", tooltip=f"How the noise falls from step to step. simple is the model's own. {FOLLOWS}"),
             "positive": (old["text"][0], {"lazy": True, "tooltip": "The encoded prompt."}),
             "latent_image": ("LATENT", {"tooltip": "From 'MAGI-2 Home Empty Latent', or a clip to change with denoise below 1."}),
-            "denoise": _words("denoise", tooltip="1 makes a new clip. Lower values keep more of latent_image."),
+            "denoise": _words("denoise", advanced=True, tooltip="1 makes a new clip. Lower values keep more of latent_image."),
             "quality": old["quality"],
         }, "optional": REFS, "hidden": {"node_id": "UNIQUE_ID", "graph": "PROMPT"}}
 
@@ -738,7 +738,7 @@ class MAGI2HomeKSampler:
             return out, [None], report
         video, sound = out["samples"].unbind()[:2]
         raw = raw or [(v, s.T.float().contiguous()) for v, s in zip(Wan22().process_in(video.float()), sound)]
-        return out, [Samples.of(v, s, clip_fps(v.shape[1], len(s)), still=latent.get("magi2_still", 0), lead=latent.get("magi2_lead", 0)) for v, s in raw], report
+        return out, [Samples.of(v, s, clip_fps(v.shape[1], len(s)), **carried(latent)) for v, s in raw], report
 
 
 class MAGI2HomeKSamplerAdvanced(MAGI2HomeKSampler):
@@ -747,25 +747,25 @@ class MAGI2HomeKSamplerAdvanced(MAGI2HomeKSampler):
     @classmethod
     def INPUT_TYPES(cls):
         old, simple = MAGI2HomeSampler.INPUT_TYPES()["required"], MAGI2HomeKSampler.INPUT_TYPES()["required"]
-        shown = lambda name, **more: (old[name][0], {**old[name][1], "advanced": False, **more})
+        shown = lambda name, of=old, **more: (of[name][0], {**of[name][1], "advanced": False, **more})
         return {"required": {
             "model": simple["model"],
-            "add_noise": _words("add_noise", tooltip="disable: latent_image already holds noise, from a sampler that stopped earlier.", advanced=False),
+            "add_noise": _words("add_noise", tooltip="disable: latent_image already holds noise, from a sampler that stopped earlier.", advanced=True),
             "noise_seed": _words("noise_seed", default=42, tooltip=SEED),
             "steps": simple["steps"],
             "cfg": _words("cfg", default=1.0, tooltip="MAGI-2 was made for 1, without a negative prompt. Any other value computes every step twice."),
-            "sampler_name": simple["sampler_name"],
-            "scheduler": simple["scheduler"],
+            "sampler_name": shown("sampler_name", simple),
+            "scheduler": shown("scheduler", simple),
             "positive": simple["positive"],
             "latent_image": simple["latent_image"],
-            "start_at_step": _words("start_at_step", advanced=False),
-            "end_at_step": _words("end_at_step", advanced=False),
-            "return_with_leftover_noise": _words("return_with_leftover_noise", tooltip="enable: stop at end_at_step and leave the noise in, for the next sampler.", advanced=False),
+            "start_at_step": _words("start_at_step", advanced=True),
+            "end_at_step": _words("end_at_step", advanced=True),
+            "return_with_leftover_noise": _words("return_with_leftover_noise", tooltip="enable: stop at end_at_step and leave the noise in, for the next sampler.", advanced=True),
             "quality": old["quality"],
             "bits": shown("bits", tooltip="auto: as quality says. Your own: a number from 1.4 to 4 (the first step then takes 1), or a plan with one entry per step, such as 1*1+2.25*15. "
                                           "rise: more than quality where the SSD is fast enough. Takes longer, and the same seed then gives another clip on another PC."),
-            "video_shift": shown("video_shift"),
-            "audio_shift": shown("audio_shift"),
+            "video_shift": old["video_shift"],
+            "audio_shift": old["audio_shift"],
         }, "optional": {
             "negative": (simple["positive"][0], {"tooltip": "Used only when cfg is not 1."}),
             "noise": ("NOISE", {"tooltip": "Your own noise. Replaces noise_seed."}),
@@ -847,7 +847,7 @@ class MAGI2HomeEmptyLatent:
     def INPUT_TYPES(cls):
         sizes = MAGI2HomeSampler.INPUT_TYPES()["required"]
         return {"required": {name: sizes[name] for name in ("width", "height", "seconds", "fps")},
-                "optional": {**INPUTS, "batch_size": ("INT", {"default": 1, "min": 1, "max": 4096, "tooltip": "Several clips: one prompt with seed, seed + 1 and so on, or as many prompts as clips. As many as fit are computed together and share the reading of the experts, "
+                "optional": {**INPUTS, "frame_fit": (INPUTS["frame_fit"][0], {**INPUTS["frame_fit"][1], "advanced": True}), "batch_size": ("INT", {"advanced": True, "default": 1, "min": 1, "max": 4096, "tooltip": "Several clips: one prompt with seed, seed + 1 and so on, or as many prompts as clips. As many as fit are computed together and share the reading of the experts, "
                                                                                                       "which saves time where the SSD is the brake. With another sampler than euler or cfg above 1, one after the other. All of them get the same pictures and sound."})},
                 "hidden": {"node_id": "UNIQUE_ID"}}
 

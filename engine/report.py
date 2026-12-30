@@ -1,9 +1,10 @@
 """What a clip used and what was chosen for it: as text for the 'report' output of the sampler, and as one line in a file for the time estimate."""
 import json
 import os
+import re
 import time
 
-VERSION = "2.5.0"                                # as in pyproject.toml
+VERSION = "2.6.0"                                # as in pyproject.toml
 parts = dict(text_seconds=None, file=None)       # what the text encoder took since the last clip; where the last clip's timings went, None if keep_timings is off
 
 
@@ -23,7 +24,7 @@ def keep(r, file, **more):
     """Adds one line of JSON to the file. No prompt, no seed, no file names."""
     os.makedirs(os.path.dirname(file), exist_ok=True)
     short = lambda x: round(x, 3) if isinstance(x, float) else [short(y) for y in x] if isinstance(x, (list, tuple)) else x
-    line = {"version": 1, "nodes": VERSION, "time": time.strftime("%Y-%m-%d %H:%M:%S"), **more, **{k: short(v) for k, v in r.items() if k not in ("seed", "notes", "which", "plan")}}
+    line = {"version": 1, "nodes": VERSION, "time": time.strftime("%Y-%m-%d %H:%M:%S"), **more, **{k: short(v) for k, v in r.items() if k not in ("seed", "notes", "which", "plan", "lora_strengths")}}
     with open(file, "a", encoding="utf-8") as f:
         f.write(json.dumps(line) + "\n")
 
@@ -34,12 +35,38 @@ def small_first(r):
     return ", ".join(sizes) + ", then " if some else ""
 
 
+def hardware(r):
+    """Short labels only. The model's path, GPU identifiers and LoRA names stay private."""
+    gpu = "unknown"
+    try:
+        import torch
+        card = torch.cuda.get_device_properties(torch.cuda.current_device())
+        match = re.search(r"\b((?:RTX|GTX) (?:PRO |A)?[0-9]{3,4}(?: Ti)?(?: SUPER)?(?: Laptop)?|[ABHLT][0-9]{1,3}S?)\b", card.name)
+        gpu = f"{match[1] if match else 'unknown'} ({-(-card.total_memory // 2 ** 30)} GB)"          # as it is sold: the driver keeps a little of it
+    except (ImportError, AttributeError, RuntimeError, AssertionError):
+        pass  # a report can also be rendered away from the card
+    weights = "1-2-4 bit"
+    if r["asked_bits"] == "file":
+        bits = round(r["rows"][0][0], 2) if r["rows"] else 0
+        weights = {4: "4 bit", 2: "QTIP 2 bit", 1.58: "QTIP 1.5 Mix"}.get(bits, "fixed")
+    attention = r.get("attention") or "full"
+    if attention not in ("full", "mamad", "sol", "spark", "spark adaptive"):
+        attention = "unknown"
+    strengths = r.get("lora_strengths")
+    lora = "unknown"
+    if isinstance(strengths, (tuple, list)) and all(type(x) in (float, int) and -100 <= x <= 100 for x in strengths):
+        values = ", ".join(f"{x:.3f}".rstrip("0").rstrip(".") for x in strengths if x)
+        lora = values or "off"
+    return f"GPU: {gpu}. Weights: {weights}. Attention: {attention}. LoRA: {lora}."
+
+
 def text(r):
     """r: one of Session.reports, for the clips that were computed together."""
     n, total = len(r["seed"]), sum(row[2] for row in r["rows"])
     seeds = f"seed {r['seed'][0]}" if n == 1 else f"{n} clips at once"
     more = f" ({r['ref_tokens']} of them from the references)" if r.get("ref_tokens") else ""
-    lines = [f"ComfyUI-MAGI2-Mamad {VERSION}", *(f"CHANGED: {note}" for note in r["notes"] if isinstance(note, Changed)), f"{r['which']}{small_first(r)}{r['width']} x {r['height']}, {r['frames']} frames computed, at {r['fps']:g} per second, {r['tokens']} tokens{more}, {seeds}",
+    lines = [f"ComfyUI-MAGI2-Mamad {VERSION}", *(f"CHANGED: {note}" for note in r["notes"] if isinstance(note, Changed)),
+             hardware(r), f"{r['which']}{small_first(r)}{r['width']} x {r['height']}, {r['frames']} frames computed, at {r['fps']:g} per second, {r['tokens']} tokens{more}, {seeds}",
              *([f"Clip {int(r['which'].split()[1]) + i}: seed {seed}, {total / n:.0f} s of the {total:.0f} s that the steps took" for i, seed in enumerate(r["seed"])] if n > 1 else []), "",
              "step   bits   read      time     card waited for the SSD"]
     for i, (bits, read, seconds, waited) in enumerate(r["rows"]):

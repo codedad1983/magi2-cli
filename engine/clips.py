@@ -12,7 +12,10 @@ def share_out(clips, tokens, file, index, device, disk, ram_gb, held_gb, picture
             share, away = S.choose_card(None, tokens + 1000, file, index, device, lora_gb, layers, keep, n, spare, card)
         except S.CardFull:
             break
-        away_gb, ram = sum(sizes[i] for i in away) / 1e9 + lora.size_gb(loras, True), S.auto_ram(index, free_ram, held_gb, pictures) if ram_gb is None else ram_gb
+        away_gb, ram = sum(sizes[i] for i in away) / 1e9 + lora.size_gb(loras, True), ram_gb
+        if ram is None:
+            least = max(S.least_bits(min_bits, levels, loras, bits not in (None, "rise")))
+            ram = S.auto_ram(index, free_ram, held_gb, pictures, S.experts_gb(index, tokens, disk, bits, quality, slow, levels, least, n, share), away_gb, disk, n)
         if n > 1 and S.host_gb(ram, index, away_gb) + S.RAM_RESERVE > free_ram + held_gb:
             break
         stay, _ = S.split_ram(ram, disk, index, away_gb, n)

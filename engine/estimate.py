@@ -22,8 +22,9 @@ from .when import short_steps
 
 # ---- what the plan needs to know about the files, so that no file must be there
 INDEX = {"pieces": [393216, 786432, 786432], "side_bytes": 3616768, "levels": {"1": [0], "2": [1], "4": [1, 2]}}
-# files with the same bits for every expert (one_size.py), Alisson's MAGI-2-ComfyUI: GB per step, bytes of the largest head. Read from their headers
-ONE = {name: dict(gb=gb, bits=bits, slot=slot, pieces=[slot], side_bytes=16384, levels={f"{bits:g}": [0]}) for name, gb, bits, slot in (("qtip", 125.93, 2., 219021312), ("w4a8", 263.64, 4., 458096640))}
+# Fixed bits per layer (one_size.py), Alisson's MAGI-2-ComfyUI. The headers give GB per step, mean bits, and bytes of the largest head.
+ONE = {name: dict(gb=gb, bits=bits, slot=slot, pieces=[slot], side_bytes=16384, levels={f"{bits:g}": [0]})
+       for name, gb, bits, slot in (("qtip", 125.93, 2., 219021312), ("qtip15", 101.77, 1.583, 219021312), ("w4a8", 263.64, 4., 458096640))}
 ONE_SSD = 1.15                                                                # times faster than the SSD test, perhaps because these files are read in larger pieces. One clip: 113.9 GB in 11.2 s, test 8.85 GB/s (C, 640 x 368)
 LARGE, SMALL = 1265397504, 379987712                                          # bytes of the trunk's layers: the first two and the last two, the others
 SIZES = [LARGE if i in (0, 1, 38, 39) else SMALL for i in range(LAYERS)]
@@ -612,7 +613,7 @@ def plan(c, pc, together=None, bits=None, pictures=None, others=None):
     except S.CardFull as e:
         raise DoesNotFit(str(e).split(" Close other")[0].rstrip(".")) from None
     away_gb = sum(SIZES[i] for i in away) / 1e9
-    ram = pc.ram_gb if pc.ram_gb is not None else S.auto_ram(index, pc.ram, 0., pictures)
+    ram = pc.ram_gb if pc.ram_gb is not None else S.auto_ram(index, pc.ram, 0., pictures, S.experts_gb(index, c.tokens, pc.disk, bits, c.quality, slow, c.levels, 1 if c.one else c.least, together, share), away_gb, pc.disk, together)
     need = S.host_gb(ram, index, away_gb)
     if need + S.RAM_RESERVE > pc.ram:
         raise DoesNotFit(f"Not enough free RAM: this needs {need:.0f} GB and leaves {S.RAM_RESERVE:.0f} GB for the rest, but only {pc.ram:.0f} GB is free")
@@ -1128,7 +1129,10 @@ def estimate(request, files=None, where=None, held=0.):
                 "link": f"The link between RAM and card sets the pace: {link:.0f} seconds per step."}[pace]
     names = {"check": "Checking the card, only the first time", "load": "Loading", "text": "Reading the prompt", "steps": "1 step" if len(steps) == 1 else f"{len(steps) if several else c.steps} steps", "change": "Changing the size", "decode": "Decoding", "save": "Writing the MP4"}
     exact = not c.one and _known(pc.card) in MEASURED and seen["card_speed"]["from"] != "typed" or seen["card_speed"]["from"] == "learned"
-    note = "" if exact else "This model file has the same number of bits for every expert. Its time is only calculated, not measured." if c.one else "This PC is measured, but it has not made a clip yet. Its first clips can make this time more precise." if seen["card_speed"]["from"] == "measured" else "The speed of this card is only calculated, not measured, so this is a rough guess." + ("" if typed.get("card") else " Measure this PC for a better one.")
+    file_note = "This model file has the same number of bits for every expert."
+    if c.one and c.one["bits"] == 1.583:
+        file_note = "QTIP Mix stores layers at 1.5 or 2 bits, averaging 1.583 bits per weight."
+    note = "" if exact else file_note + " Its time is only calculated, not measured." if c.one else "This PC is measured, but it has not made a clip yet. Its first clips can make this time more precise." if seen["card_speed"]["from"] == "measured" else "The speed of this card is only calculated, not measured, so this is a rough guess." + ("" if typed.get("card") else " Measure this PC for a better one.")
     chosen = getattr(p, "chosen", None)
     if chosen and (chosen.piece or chosen.disk):
         exact, note = False, "This clip needs a way of computing that saves memory. Its time is only calculated, not measured."

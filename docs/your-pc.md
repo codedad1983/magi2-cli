@@ -1,19 +1,20 @@
 # Your PC
 
-Find your PC here. The nodes adapt to card, RAM and SSD by themselves; this page says when you should help. All times are in [Results](results.md#clips).
+The nodes adapt to your card, RAM and SSD. All times: [Results](results.md#clips)
 
-## A 24 GB card and 32 GB of RAM
+## A card with less than 20 GB
 
-Change nothing: the defaults are made for this PC. Close other programs that use the card.
+Change nothing. With 8 GB, close other programs first. 5 seconds at 640×368 in [6 steps with Alissonerdx's LoRA](workflows/lora-6-steps.md):
 
-An RTX 5090 limited to this memory took 2 min 11 s for 5 seconds at 896×512, and 5 min 15 s at 1280×720.
+| Card | RAM | SSD | Takes |
+|---|---|---|---|
+| 8 GB | 32 GB | 5.6 GB/s | 2 min 35 s |
+| 12 GB | 32 GB | 5.6 GB/s | 2 min 33 s |
+| 16 GB | 32 GB | 5.6 GB/s | 2 min 30 s |
+| 8 GB | 32 GB | 3.7 GB/s | 3 min 42 s |
+| 12 GB | 16 GB | 3.7 GB/s | 3 min 57 s |
 
-## Less than 32 GB of RAM
-
-24 GB worked, also at 1280×720: an RTX PRO 4000 took 5 min 54 s at 896×512. With 16 GB, [an RTX 5090 with limited memory](#a-card-with-less-than-20-gb) made a complete clip of 5 seconds at 640×368. Layers that do not fit in RAM are then read from the SSD in every step.
-
-- Close large programs on this PC, such as the browser. ComfyUI's page can also be opened from another device.
-- If a message about free RAM names a number, enter it as `ram_gb` in *MAGI-2 Home Load Model*.
+Measured on an RTX 4090 and an RTX 5090 limited to this memory.
 
 ## A card with 20 GB
 
@@ -22,26 +23,22 @@ An RTX 4000 Ada took 9 min 26 s at 896×512 and 23 min 3 s at 1280×720.
 - Keep `trunk_layers` in *Load Model* at -1. The layers that do not fit on the card then wait in RAM: 28 of 40, or 10.6 GB, at 896×512.
 - If the [report](reference/report.md) shows no waiting for the SSD, a smaller `ram_gb` starts faster.
 
-## A card with less than 20 GB
+## A card with 24 or 32 GB
 
-Change nothing: the nodes compute the clip in pieces if they must. We have no such card, so we limited an RTX 5090; a real card with 8 or 12 GB is slower. Complete clips in ComfyUI, 5 seconds at 640×368 in [6 steps with Alissonerdx's LoRA](workflows/lora-6-steps.md), with an SSD at 3.7 GB/s:
-
-| Limited to | From Run to the MP4 | Per step | Of it waiting for the SSD | Card memory used, at most |
-|---|---|---|---|---|
-| 12 GB card, 16 GB of RAM | 3 min 57 s | 34.6 s | 29.5 s | 9.9 GB |
-| 8 GB card, 32 GB of RAM | 3 min 42 s | 31.3 s | 26.0 s | 6.9 GB |
-
-The two clips are identical, bit for bit.
-
-**With 8 GB, close other programs first:** only 0.3 GB of the card stays free.
-
-Not tested: 8 GB with 16 GB of RAM as a complete clip, and larger or longer clips on these cards. Start with 3 seconds at 640×368 and [tell us what happens](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues). For people far from the camera, use 896×512.
+Change nothing. 5 seconds at 896×512 took 2 min 4 s on an RTX 5090 and 3 min 45 s on an RTX 4090.
 
 ## A card with 48 to 96 GB
 
 Change nothing. All layers outside the experts stay on the card, and experts fill the rest. An A40 with 48 GB took 8 min 11 s.
 
 `unload_models` in *Load Model* moves ComfyUI's other models off the card before each clip. Switch it off if they fit beside MAGI-2 and you want to skip loading them again.
+
+## Less than 32 GB of RAM
+
+24 GB worked, also at 1280×720: an RTX PRO 4000 took 5 min 54 s at 896×512. With 16 GB, [an RTX 5090 with limited memory](#a-card-with-less-than-20-gb) made a complete clip of 5 seconds at 640×368. Layers that do not fit in RAM are then read from the SSD in every step.
+
+- Close large programs on this PC, such as the browser. ComfyUI's page can also be opened from another device.
+- If a message about free RAM names a number, enter it as `ram_gb` in *MAGI-2 Home Load Model*.
 
 ## How the nodes use your memory
 

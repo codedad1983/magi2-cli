@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.6.0
+
+**New**
+
+- *Load Model* finds your weights by itself: `model` on auto takes our file, otherwise the smallest one from Alissonerdx. All example workflows use it, so they run with either
+- Alissonerdx's QTIP Mix with 1.5 and 2 bits, 113 GB, runs. [Which weights?](weights.md)
+- *Copy for Discord* under the report: settings and times of your clip as short text, without file names. Nothing is posted; the prompt is added only if you tick the box. Not yet for *Run Together*
+- The note in every example workflow says which version of these nodes it needs, and what is new
+- The nodes show the few settings that everybody needs. *More settings* shows all the others, also in ComfyUI's classic look. One that you changed stays visible, and old workflows keep their values
+- The example workflows have pictures under *Templates*, and *Text to video, start here* comes first
+- `magi2_home_t2v` says what to change first, and can be used as a simple form: at the top left, change from *Graph* to *App*
+
+**Changed**
+
+- Mamad-Attn 0.5 computes the first frames exactly. With 0.4, they could get small pale spots. Clips with it come out slightly different than in 2.5.0
+
+**Better**
+
+- ComfyUI starts faster if you have many model folders or a network drive, and our nodes no longer wait for an unreachable drive
+- More than 140 GB of RAM are used if the clip needs them, for example with `min_bits` 4. A number typed into `ram_gb` is no longer cut
+- *Attention* and *Load Model* say which number means automatic, and *Attention* offers only the inputs that the chosen method uses
+- If a file is missing, the message also says how large it is
+- `card_check.py` and `windows_check.py` no longer report faults that are none
+- More answers in the [FAQ](faq.md)
+
+**Fixed**
+
+- Your own sound in `guide_audio` comes back unchanged. Until now, it went through the model's encoder and decoder, which changed voices and music a little. [Your sound](workflows/your-sound.md)
+
 ## 2.5.0
 
 **New**

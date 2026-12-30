@@ -459,9 +459,10 @@ def chosen_pairs(parts, layer, c, whole, pieces, lora_out):
 
     read, chosen = M.shares(s.level, layer.i, M.table(s, c.V))
     parts.look()
-    share = M.run_ranges(parts.safe, packed, layer.sinks, T, V, gate, read, chosen, kept, s.level, take)
+    first = M.first_frame(c)
+    share = M.run_ranges(parts.safe, packed, layer.sinks, T, V, gate, read, chosen, kept, s.level, take, first)
     s.kept[layer.i] = _moved(kept, "cpu")
-    s.shares.append(((V * (share.mean() * V + T - V) + (T - V) * T) / T ** 2).cpu())
+    s.shares.append(M.pairs(share, V, T, first).cpu())
     return made
 
 

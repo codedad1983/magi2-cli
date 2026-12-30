@@ -55,7 +55,7 @@ We have judged two scenes, 5 seconds each, with `first_step` 1. A knight at 1280
 
 ## Settings that matter
 
-Pick `method`. The node sets the rest, and the report shows what it used. To set a value yourself, open the node's advanced inputs. A number you type wins:
+Pick `method`. The node sets the rest, and the report shows what it used. *More settings* shows the inputs that the method uses (in Nodes 2.0: *Show advanced inputs*). Behind a name stands the number that means automatic, as in `tau (0: auto)`. Any other number you type wins:
 
 | Setting | What it does |
 |---|---|

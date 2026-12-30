@@ -1,6 +1,6 @@
 # Every setting
 
-The defaults work as they are. ComfyUI shows the same texts beside each node: select it and press *i*. Times are for 5 seconds at 896×512, unless noted. ᴬ marks advanced inputs, which ComfyUI hides until you open them.
+The defaults work as they are. ComfyUI shows the same texts beside each node: select it and press *i*. Times are for 5 seconds at 896×512, unless noted. ᴬ marks settings that are folded away: *More settings* on the node shows them (in Nodes 2.0: *Show advanced inputs*). One that you changed stays visible.
 
 **Which setting changes what**
 
@@ -19,12 +19,12 @@ The defaults work as they are. ComfyUI shows the same texts beside each node: se
 
 ## MAGI-2 Home Load Model
 
-Chooses the weights and how much RAM and card memory they may use. The defaults are for a PC with 24 GB of card memory and 32 GB of RAM.
+Chooses the weights and how much RAM and card memory they may use. Auto fits your card, RAM and SSD.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `model` | — | installed files | The weights: our file, or from Alissonerdx `magi2_qtip_2bit.safetensors` or `magi2_w4a8_int.safetensors` (4 bits). With theirs, leave `trunk` on auto; `quality`, `bits` and `min_bits` change nothing, because every expert has the same bits. The 4-bit file reads three times as much per step as ours: use it with a fast SSD. Use both at 896×512 or larger: at 640×368, small faces broke in a few frames |
-| `ram_gb` | 0 | 0 to 10000 | GB of RAM for the experts, kept for the next clip. 0: all free RAM, minus 6 GB and room for the pictures, at most 140 GB. More is faster. If ComfyUI closes while it loads, another program took the RAM: close it, or enter fewer GB here |
+| `model` | auto | auto, installed files | The weights. auto: our file if you have it, otherwise the smallest one from Alissonerdx, because it is read fastest. Unfinished downloads are left out, and the log names the file. Or choose: our file, or from Alissonerdx `magi2_qtip_2bit.safetensors`, the QTIP Mix with 1.5 and 2 bits, or `magi2_w4a8_int.safetensors` (4 bits). With theirs, leave `trunk` on auto; `quality`, `bits` and `min_bits` change nothing, because their bits are fixed. The 4-bit file reads three times as much per step as ours: use it with a fast SSD. Use them at 896×512 or larger: at 640×368, small faces broke in a few frames |
+| `ram_gb` | 0 | 0 to 10000 | GB of RAM for the experts, kept for the next clip. 0: what is free, minus a tenth (at least 6 GB) and room for the pictures, up to what the clip can use: about 105 to 120 GB with the defaults, up to about 260 GB with `min_bits` 4. A number you enter is not limited, except by the free RAM. If ComfyUI closes while it loads, another program took the RAM: close it, or enter fewer GB here |
 | `trunk` ᴬ | auto | auto | The 4% of the model outside the experts. auto: from the model file |
 | `trunk_layers` ᴬ | -1 | -1 to 40 | How many of these 40 layers stay on the card; the others wait in RAM. -1: as many as fit. Fewer: room for larger clips, but slower steps |
 | `card_gb` ᴬ | -1 | -1 to 10000, steps of 0.5 | GB of the card for experts. -1: what is left beside the layers and a margin. Too high: the clip stops with an error |
@@ -38,7 +38,7 @@ Chooses the weights and how much RAM and card memory they may use. The defaults 
 | `piece_tokens` ᴬ | 0 | -1 to 10,000,000 | How many tokens of a clip the card computes at once. 0: the whole clip if it fits, otherwise pieces. -1: always the whole clip. Smaller pieces need less card memory and take longer; the clip stays the same. 5 s at 896×512 has about 30,000 tokens |
 | `waiting_tokens` ᴬ | -1 | -1 to 10,000,000 | How many tokens wait in RAM meanwhile, 49 KB each. More frees more of the card and takes longer. -1: as many as needed. Only with `piece_tokens` above 0 |
 | `trunk_from_ssd` ᴬ | auto | auto, off | Reads the layers of the trunk that fit neither on the card nor in RAM from the SSD in every step. That takes longer; the clip stays the same |
-| `min_bits` ᴬ | auto | auto, 1, 2, 4 | The fewest bits an expert may get: 1, 2 or 4. auto: 2 in steps with a LoRA if the clip has fewer than 10, otherwise 1. 2 or 4 also raises bits that you set in the sampler |
+| `min_bits` ᴬ | auto | auto, 1, 2, 4 | The fewest bits an expert may get: 1, 2 or 4. auto: 2 in steps with a LoRA if the clip has fewer than 10, otherwise 1. If you type `bits` in the sampler, such as `1.58*8`, auto leaves them as they are. 2 or 4 also raises typed bits |
 
 Only *MAGI-2 Home* samplers and *for KSampler* accept this `model`. The nodes of MAGI-2-ComfyUI cannot read our file. More: [Which weights?](../weights.md)
 
@@ -48,15 +48,15 @@ Between *Load Model* and the sampler. Several in a row are combined. The LoRA wo
 
 For 6 steps instead of 16, see [6 steps with a LoRA](../workflows/lora-6-steps.md).
 
-Below 10 steps, every expert gets at least 2 bits (`min_bits` in *Load Model*), because experts at 1 bit left coloured streaks.
+Below 10 steps, every expert gets at least 2 bits (`min_bits` in *Load Model*), because experts at 1 bit left coloured streaks. Typed `bits`, such as `1.58*8`, switch this off.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
 | `lora_name` | — | installed files | A file from `models/loras` or `models/magi2/loras`. It costs 0.2 s per step at 896×512 and 0.4 s at 1280×720 (rank 32, 5 s, RTX 5090) |
 | `strength_model` | 1 | -100 to 100 | How strongly it works. 0 switches it off |
-| `skip_layers` | empty | text | Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as `0,1,38,39` or `0-1,38-39` |
-| `first_step` | 1 | 1 to 10000 | The LoRA works from this step on. The steps before it run without it and are as long as in a clip of 16 steps. Only the scheduler *simple* changes the length of the steps |
-| `last_step` | 10000 | 1 to 10000 | The LoRA works up to this step. 10000: to the end |
+| `skip_layers` ᴬ | empty | text | Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as `0,1,38,39` or `0-1,38-39` |
+| `first_step` ᴬ | 1 | 1 to 10000 | The LoRA works from this step on. The steps before it run without it and are as long as in a clip of 16 steps. Only the scheduler *simple* changes the length of the steps |
+| `last_step` ᴬ | 10000 | 1 to 10000 | The LoRA works up to this step. 10000: to the end |
 | `model` | — | wire | From *Load Model* or another *Load LoRA* |
 
 ## MAGI-2 Home Load LoRA (KSampler)
@@ -67,9 +67,9 @@ The same as [MAGI-2 Home Load LoRA](#magi-2-home-load-lora). This node is for th
 |---|---|---|---|
 | `lora_name` | — | installed files | A file from `models/loras` or `models/magi2/loras` |
 | `strength_model` | 1 | -100 to 100 | How strongly it works. 0 switches it off |
-| `skip_layers` | empty | text | Layers of the model, 0 to 39, that this LoRA leaves unchanged |
-| `first_step` | 1 | 1 to 10000 | The LoRA works from this step on. ComfyUI's scheduler sets the length of the steps |
-| `last_step` | 10000 | 1 to 10000 | The LoRA works up to this step. 10000: to the end |
+| `skip_layers` ᴬ | empty | text | Layers of the model, 0 to 39, that this LoRA leaves unchanged |
+| `first_step` ᴬ | 1 | 1 to 10000 | The LoRA works from this step on. ComfyUI's scheduler sets the length of the steps |
+| `last_step` ᴬ | 10000 | 1 to 10000 | The LoRA works up to this step. 10000: to the end |
 | `model` | — | wire | From *for KSampler* or another node of this kind |
 
 ## MAGI-2 Home Text Encode
@@ -157,10 +157,10 @@ Size, length and number of clips. The latent holds video and sound and fits our 
 | `width`, `height` | 896, 512 | 64 to 16384, steps of 16 | The size. We tested 640×368, 896×512 and 1280×720. *Time Estimate* shows what a size costs |
 | `seconds` | 5 | 0.1 to 3600, steps of 0.1 | The length, rounded up to the next one possible |
 | `fps` | 12.5 | 12.5, 25 | 12.5 or 25 frames per second. 25: twice the frames, so a longer time |
-| `batch_size` | 1 | 1 to 4096 | Several clips: one prompt with `seed`, `seed` + 1 and so on, or one prompt per clip. With euler and cfg 1 they share the reading from the SSD; with other samplers or cfg above 1 they are computed one after the other. Each further clip takes 2.84 GB of card memory. What doesn't fit runs in the next round. All clips get the same picture and sound |
+| `batch_size` ᴬ | 1 | 1 to 4096 | Several clips: one prompt with `seed`, `seed` + 1 and so on, or one prompt per clip. With euler and cfg 1 they share the reading from the SSD; with other samplers or cfg above 1 they are computed one after the other. Each further clip takes 2.84 GB of card memory. What doesn't fit runs in the next round. All clips get the same picture and sound |
 | `first_frame` | — | wire | The clip starts with this picture. The contrast can come out harder than from text alone, and in a crowd, a similar person can appear twice |
 | `last_frame` | — | wire | The clip ends just before this picture, so another clip can start from it. Experimental: the model was not made for it. It works better together with `first_frame` |
-| `frame_fit` | crop | crop, pad, stretch | A picture of another shape: crop, pad or stretch |
+| `frame_fit` ᴬ | crop | crop, pad, stretch | A picture of another shape: crop, pad or stretch |
 | `guide_audio` | — | wire | This is the clip's sound, and the model makes a video with it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use *Reference* |
 | `vae` | — | wire | The Wan 2.2 VAE, needed for the pictures |
 
@@ -193,9 +193,9 @@ Makes the clip. It works like ComfyUI's *KSampler*, without `cfg` and without a 
 |---|---|---|---|
 | `seed` | 42 | 0 to 2⁶⁴ − 1 | The clip. The same seed gives the same clip only with the same version on the same kind of card |
 | `steps` | 16 | 1 to 10000 | The model is made for 16. Fewer only with a LoRA made for it. Each step takes the same time |
-| `sampler_name` | euler | ComfyUI's list | euler is the model's own. heun and others compute the model twice per step |
-| `scheduler` | simple | ComfyUI's list | How the noise falls. simple is the model's own |
-| `denoise` | 1 | 0 to 1 | Below 1, it keeps part of `latent_image` and computes fewer steps |
+| `sampler_name` ᴬ | euler | ComfyUI's list | euler is the model's own. heun and others compute the model twice per step |
+| `scheduler` ᴬ | simple | ComfyUI's list | How the noise falls. simple is the model's own |
+| `denoise` ᴬ | 1 | 0 to 1 | Below 1, it keeps part of `latent_image` and computes fewer steps |
 | `quality` | balanced | fast, balanced, best | Average bits per expert weight. *fast* 1.4 (judged in two scenes only), *balanced* 1.58, *best* 2.25. The first of 16 steps takes 1. *best* reads 40% more: 2% longer steps with 11.5 GB/s (RTX PRO 4500) |
 | `model` | — | wire | From *Load Model* or *Load LoRA* |
 | `positive` | — | wire | The encoded prompt; for several clips, all prompts |
@@ -214,13 +214,13 @@ Each expert gets 1, 2 or 4 bits, by what it added to the clip one step earlier. 
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `add_noise` | enable | enable, disable | disable: `latent_image` already holds noise, from a sampler that stopped earlier |
+| `add_noise` ᴬ | enable | enable, disable | disable: `latent_image` already holds noise, from a sampler that stopped earlier |
 | `noise_seed` | 42 | 0 to 2⁶⁴ − 1 | Like `seed` |
 | `cfg` | 1 | 0 to 100, steps of 0.1 | MAGI-2 was made for 1, without a negative prompt. Any other value: twice the time |
-| `start_at_step`, `end_at_step` | 0, 10000 | 0 to 10000 | Computes only these steps |
-| `return_with_leftover_noise` | disable | disable, enable | enable: leaves the noise in, for the next sampler |
+| `start_at_step`, `end_at_step` ᴬ | 0, 10000 | 0 to 10000 | Computes only these steps |
+| `return_with_leftover_noise` ᴬ | disable | disable, enable | enable: leaves the noise in, for the next sampler |
 | `bits` | auto | text | auto: as `quality` says. A number from 1 to 4: all steps after the first; we tested 1.4 and more. A plan for each step, such as `1*1+2.25*15`. `rise`: more bits where the SSD is fast enough; the same seed then gives another clip on another PC. 3.05 instead of 1.58 makes a step 8% longer (RTX PRO 4500, SSD 11.6 GB/s) |
-| `video_shift`, `audio_shift` | 7, 3 | 0.1 to 1000, steps of 0.1 | higher: more steps at high noise, for picture and sound |
+| `video_shift`, `audio_shift` ᴬ | 7, 3 | 0.1 to 1000, steps of 0.1 | higher: more steps at high noise, for picture and sound |
 | `negative` | — | wire | A negative prompt, used only if `cfg` is not 1 |
 | `noise` | — | wire | Your own noise, instead of `noise_seed` |
 | `sampler` | — | wire | Your own sampler, instead of `sampler_name` |
@@ -288,7 +288,7 @@ ComfyUI makes the noise, so a seed gives another clip than in *MAGI-2 Home Sampl
 
 Cheaper attention, between *Load Model* or *Load LoRA* and the sampler. Experimental. It changes the picture a little, and can change what happens. Without this node, and with `method` on full, every token meets every other token.
 
-Choose `method`; the node sets the rest, and the report shows what it used. Values that you set stay, also those in saved workflows. If something runs differently from what you chose, the first lines of the report say CHANGED and why.
+Choose `method`; the node sets the rest, and the report shows what it used. The node shows only the inputs that the method uses. Values that you set stay, also hidden ones and those in saved workflows. If something runs differently from what you chose, the first lines of the report say CHANGED and why.
 
 It is faster only when the card, not the SSD, sets the pace: long or large clips, or experts in RAM. *Time Estimate* counts it. Tested on an RTX 5090 only. Sound and text always use full attention; with mamad, references too. With sol and spark, parts of references can be left out, which we have not tested. With sol and spark, and on cards older than RTX 30, a clip that is computed in pieces gets full attention.
 

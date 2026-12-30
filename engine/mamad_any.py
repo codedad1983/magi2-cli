@@ -55,8 +55,8 @@ def _attend(q, k, v):
     return F.scaled_dot_product_attention(q[:, None], k[:, None], v[:, None], scale=1.)[:, 0]
 
 
-def run(packed, sinks, T, V, gate, read, chosen, kept=None, level=None):
-    """As run() of mamad.py. packed: q, sq, key, sk, v, sv, size. V: tokens of the clip's own video, a multiple of 128; the tokens from V to T are always exact.
+def run(packed, sinks, T, V, gate, read, chosen, kept=None, level=None, first=0):
+    """As run() of mamad.py. packed: q, sq, key, sk, v, sv, size. V: tokens of the clip's own video, a multiple of 128; the tokens from V to T are always exact, and as queries the first ones too.
     -> [T, 8192] BF16 times the gates, and the share of the video's keys that each head met one by one [64]"""
     q, sq, key, sk, v, sv, size = packed
     d, kind, share = gate.device, torch.bfloat16, torch.ones(64)
@@ -64,7 +64,7 @@ def run(packed, sinks, T, V, gate, read, chosen, kept=None, level=None):
     depth, cuts = max(0, math.ceil(math.log2(V / GROUP))), max(0, math.ceil(math.log2(V / BLOCK)))
     G, B = 1 << depth, 1 << cuts                                                  # groups of keys, blocks of queries
     kn, qn = V // G * G, V // (4 * B) * (4 * B)                                    # tokens that take part in the sorting; the few others are exact
-    late = torch.arange(qn, T, device=d)
+    late = torch.cat([torch.arange(first, device=d), torch.arange(max(first, qn), T, device=d)])
     for kv in range(8):
         heads = range(8 * kv, 8 * kv + 8)
         k = _swap(key[kv].reshape(-1, 128))[:T].float()
@@ -97,10 +97,9 @@ def run(packed, sinks, T, V, gate, read, chosen, kept=None, level=None):
             many = math.ceil(min(1., MORE * float(chosen[h])) * G)
             sig = torch.sigmoid(gate[:, h].float())[:, None]
             full = many > FULL * G
-            rows = torch.arange(T, device=d) if full else late
-            if len(rows):
-                out[rows, h] = (_attend(_wide(qs[j, rows], 1.).to(kind)[None], all_k[None], all_v[None])[0].float() * sig[rows]).to(kind)
+            exact = lambda rows: out.__setitem__((rows, h), (_attend(_wide(qs[j, rows], 1.).to(kind)[None], all_k[None], all_v[None])[0].float() * sig[rows]).to(kind))
             if full:
+                exact(torch.arange(T, device=d))
                 continue
             share[h] = many / G
             qb = _wide(qs[j, blocks[j].view(-1)], 1.).view(B, -1, WIDE)
@@ -118,6 +117,8 @@ def run(packed, sinks, T, V, gate, read, chosen, kept=None, level=None):
                 vs = torch.cat([vg[i].view(c, -1, 128), mv[r], ev.expand(c, -1, -1)], 1)
                 at = blocks[j, a:a + step].reshape(-1)
                 out[at, h] = (_attend(qb[a:a + step], ks, vs).reshape(-1, 128).float() * sig[at]).to(kind)
+            if len(late):                                                                                      # last, because the first tokens are in the blocks too
+                exact(late)
     return out.view(T, 8192), share
 
 
