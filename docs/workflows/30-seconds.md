@@ -46,6 +46,22 @@ For 5 seconds at 1280×720 there is a [ready workflow](720p.md#faster). In other
 - **More small steps:** faster, and a little softer.
 - **`scale` 0.5:** damages fine details. Use it for the first step only.
 - **Two sizes:** connect the node twice, as in this workflow.
-- **`upscaler`:** [wan2.2_latent_upscaler_v1_mamad8](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) stays in latent space and takes 0.1 s. Choose it, then press *Download* in the node. *picture upscaler (mamad8)* and *pixels* decode the clip and encode it again: slower, with cleaner edges on people who move.
+- **`upscaler`:** the first one in the list, [v1](#the-upscaler).
 
 [All settings](../reference/settings.md#magi-2-home-small-steps)
+
+## The upscaler
+
+*Small Steps* enlarges the unfinished clip, and MAGI-2 goes on from there. [Our network v1](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) does it without leaving latent space: no decoding, no encoding. *Download* fetches it.
+
+| `upscaler` | In latent space | Near to the real video ¹ | Time ² |
+|---|---|---|---|
+| **wan2.2_latent_upscaler_v1_mamad8** | yes | 29.4 dB | 0.2 s |
+| wan2.2_latent_upscaler_v2_mamad8 | yes | 32.8 dB | 1.2 s |
+| wan2.2_latent_resizer_fp16, by LBH | yes | 25.4 dB | — |
+| picture upscaler (mamad8) | no | 34.3 dB | — |
+| pixels | no | 34.0 dB | 5.4 s |
+
+¹ Eight clips with fast movement, 1.33 times larger. More is better; the VAE alone reaches 36.2 dB. ² 5 seconds to 1280×720 on an RTX 5090.
+
+v1 is the default: finished clips come out crisper with it. Choose v2 for the last enlargement when straight lines matter, such as window bars: they stay straight, and the picture is a little softer. v2 needs 2.7 GB of the card, pixels 9.9 GB. v2 needs ComfyUI's own *Load VAE* with `wan2.2_vae.safetensors`; with another VAE, *Small Steps* takes pixels and says so in the report.

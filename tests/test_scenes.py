@@ -91,6 +91,26 @@ many = "\n---\n".join(f"Scene {i}. " + "The fox runs through the wood. " * 20 fo
 takes = [dict(id=f"t{i}", scene=i + 1, take=1, text=x.text, seconds=5., seed=1, asked=None, after=f"t{i - 1}" if i else "", start=START) for i, x in enumerate(S.parse(many))]
 begin = time.process_time()
 assert len(S.parse(many, together=30, takes=takes, start=START)) == 100 and time.process_time() - begin < 5     # a long project doesn't wait before it starts
+# only as many together as the memory allows. What cannot be told counts as enough
+span = lambda scenes: [(x.first, x.last) for x in scenes]
+assert span(S.parse(T, 3, "", 9, room=lambda seconds, later: seconds <= 6)) == [(1, 2), (3, 3)] and span(S.parse(T, 3, "", 9, room=lambda seconds, later: False)) == [(1, 1), (2, 2), (3, 3)]
+E = importlib.import_module(P.__name__.rsplit(".", 1)[0] + ".nodes_estimate")
+with open(os.path.join(ROOT, "workflows", "api", "magi2_home_scenes_api.json"), encoding="utf-8") as f:
+    graph = json.load(f)
+me = next(k for k, n in graph.items() if n["class_type"] == "MAGI2HomeScenes")
+asked = E.answer(graph, {"clip": dict(width=640, height=368, fps=12.5, seconds=9.24)}, me=me)
+assert graph[asked["sampler"]]["class_type"] == "MAGI2HomeKSampler" and (asked["clip"]["seconds"]["value"], asked["clip"]["width"]["value"], asked["clip"]["steps"]["value"]) == (9.24, 640, 8) and asked["tried"], asked
+real, lines, wanted = E.answer, [], []
+for result, enough in (({"fits": False}, False), ({"fits": True}, True), ({"fits": False, "wrong": True}, True), (None, True)):
+    E.answer = lambda graph, tried, me: wanted.append(tried["clip"]["seconds"]) or {"sampler": "6", "tried": result}
+    assert S.room_for(graph, me, 640, 368, 12.5, 1.25, lines.append)(6., False) is enough
+assert len(lines) == 1 and "6 s" in lines[0] and "640 x 368" in lines[0]
+room = S.room_for(graph, me, 640, 368, 12.5, 1.25, lines.append)
+room(6., True), room(6., True)
+assert wanted[-1] == 6 + S.TAIL + 1.25 and len(wanted) == 5          # a later scene sees the one before, and each length is asked once
+E.answer = lambda *a, **k: 1 / 0
+assert S.room_for(graph, me, 640, 368, 12.5, 1.25, lines.append)(6., False) is True and len(lines) == 1
+E.answer = real
 takes = before
 cut = S.parse("One.\n---\ncut: yes\nTwo.\n---\nThree.")
 takes = []
@@ -188,6 +208,19 @@ with tempfile.TemporaryDirectory() as folder:
 
     both = run("seconds: 1\nOne.\n---\nseconds: 1\nTwo.\n---\nseconds: 1\nThree.", together=2.)
     assert both[:3] == (1, 42, 0) and any(f.startswith("scene_01_to_02_take_") for f in os.listdir(base)) and run("seconds: 1\nOne.\n---\nseconds: 1\nTwo.\n---\nseconds: 1\nThree.", together=2.)[:3] == (2, 44, 25)
+    # 10 makes as many together as fit. Another number is the user's own: used as typed, with a remark. Workflows from before, without this value, make each scene by itself
+    three = "seconds: 3\nOne.\n---\nseconds: 3\nTwo.\n---\nseconds: 3\nThree."
+    first = lambda **more: (lambda out: (out[3]["scenes"][0].last, " ".join(out[1][I.NOTES])))(Scenes.make(three, "Together", S.NEXT, 0, 640, 368, 5., Vae, graph=graph, node_id=me, **more))
+    E.answer = lambda graph, tried, me: {"sampler": "6", "tried": {"fits": tried["clip"]["seconds"] < 7}}
+    assert first(together=10.)[0] == 2 and "fewer scenes are made together" in first(together=10.)[1]
+    assert first(together=9.)[0] == 3 and "Trying anyway" in first(together=9.)[1] and "Trying" not in first(together=6.)[1] and first(together=0.)[0] == 1 and first()[0] == 1
+    E.answer = real
+    # one of them again: all of that pass, and the report says so before it starts
+    again = Scenes.make("seconds: 1\nOne.\n---\nseconds: 1\nTwo.\n---\nseconds: 1\nThree.", "My film", S.AGAIN, 2, 192, 128, 3., Vae, together=2.)
+    assert again[3]["number"] == 1 and any("Scenes 1 to 2 are one pass" in x for x in again[1][I.NOTES]) and I.NOTES not in both[3]
+    # and the values of every scene, so that nobody has to look them up in the workflow
+    joined = Scenes.make("seconds: 1\nOne.\n---\nseconds: 1\nTwo.\n---\nseconds: 1\nThree.", "My film", S.AGAIN, 3, 192, 128, 3., Vae, together=2., memory_until=.5, match_detail=1.)[1][I.NOTES]
+    assert "together 2" in again[1][I.NOTES][0] and joined[0].startswith("Scene 3 of 3") and any("memory_until 0.5" in x and "match_detail 1" in x for x in joined), joined
 
     # twice the frames per second, as the Refiner makes them: also the next scenes, in the size and at the rate of the first
     def twice(text, number):

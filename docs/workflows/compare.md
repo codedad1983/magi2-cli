@@ -11,6 +11,8 @@ Several clips in one video, with their names: for a post, or to choose between s
 3. In *MAGI-2 Home Compare Clips*, write a name for each clip, one per line.
 4. Press Run.
 
+**One setting, several values:** [*Try Values*](try-values.md) makes the clips and writes the names.
+
 **Finished clips:** connect one *Load Video* per clip to *MAGI-2 Home Compare Clips*. That takes seconds and needs no card.
 
 ## Layouts

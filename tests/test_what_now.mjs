@@ -1,0 +1,78 @@
+// Run with node tests/test_what_now.mjs. Under a node that stopped: one sentence and the buttons that do what the message advises. The messages are read from the Python files, so a new wording there fails here.
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+const root = new URL("../", import.meta.url), read = name => readFileSync(new URL(name, root), "utf8"), module = text => "data:text/javascript," + encodeURIComponent(text);
+class Element {
+  constructor() { this.children = []; this.style = {}; }
+  append(...some) { this.children.push(...some); }
+  replaceChildren(...some) { this.children = some; }
+  addEventListener() {}
+  remove() {}
+}
+globalThis.document = { createElement: () => new Element() };
+globalThis.requestAnimationFrame = f => f(); globalThis.cancelAnimationFrame = () => {};
+globalThis.window = { open: url => opened = url };
+let extension, opened, runs = 0, copied, freed, shown, loaded;
+Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText: t => copied = t } }, configurable: true });
+const on = {}, graph = { id: "a", links: {}, nodes: [], getNodeById: id => graph.nodes.find(n => n.id === Number(id)), add: n => { n.graph = graph; graph.nodes.push(n); }, remove: n => graph.nodes.splice(graph.nodes.indexOf(n), 1), serialize: () => ({}) };
+let refuse = null;
+globalThis.app = { graph, registerExtension: e => extension = e, queuePrompt: () => runs++, canvas: { centerOnNode: n => shown = n, selectNode() {} }, loadGraphData: async (...all) => loaded = all };
+globalThis.api = { addEventListener: (name, f) => on[name] = f, queuePrompt: async () => { if (refuse) throw refuse; }, fetchApi: async (path, how) => freed = [path, JSON.parse(how.body)] };
+globalThis.LiteGraph = { createNode: type => node(99, type, type === "VAELoader" ? { vae_name: "" } : { file: "" }) };
+const shared = module(read("web/graph.js").replace(/^import .*$/m, "")), row = module(read("web/row.js"));
+const { advice, refused, CASES } = await import(module(read("web/what_now.js").replace(/^import \{ (app|api) \}.*$/gm, "").replace('"./graph.js"', JSON.stringify(shared)).replace('"./row.js"', JSON.stringify(row))));
+extension.setup();
+
+function node(id, type, values = {}, inputs = []) {
+  return { id, type, comfyClass: type, graph, mode: 0, pos: [0, 0], size: [300, 200], widgets: Object.entries(values).map(([name, value]) => ({ name, value, options: {} })), inputs: inputs.map(([name, link = null]) => ({ name, link })),
+    computeSize: () => [300, 100], setSize() {}, setDirtyCanvas() {}, addDOMWidget(name, kind, box) { const w = { name, box }; this.widgets.push(w); return w; },
+    connect(from, to, slot) { to.inputs[slot].link = 1000 + this.id; graph.links[1000 + this.id] = { origin_id: this.id, target_id: to.id }; } };
+}
+const sampler = node(1, "MAGI2HomeKSampler", {}, [["latent_image", 1]]), latent = node(2, "MAGI2HomeEmptyLatent", { width: 896, height: 512, seconds: 5 }, [["first_frame", 2], ["last_frame"], ["vae"]]), picture = node(3, "LoadImage"), model = node(4, "MAGI2HomeLoadModel"), decode = node(5, "MAGI2HomeDecode", {}, [["samples", 3], ["vae"]]);
+graph.nodes = [sampler, latent, picture, model, decode]; graph.links = { 1: { origin_id: 2 }, 2: { origin_id: 3 }, 3: { origin_id: 1 } };
+const value = name => latent.widgets.find(w => w.name === name).value, names = found => found.slice(1).map(b => b[0]), press = (found, name) => found.find(b => b[0] === name)[1]();
+
+// every case has a message in the code. {…} becomes a number or a name
+const code = [...readdirSync(root), ...readdirSync(new URL("engine/", root)).map(f => "engine/" + f)].filter(f => f.endsWith(".py")).map(read).join("\n");
+const lines = code.split("\n").map(l => l.replace(/\{size\}/g, "1024 x 576").replace(/\{[^{}]*\}/g, "7"));
+for (const [what] of CASES) assert.ok(lines.some(l => what.test(l)) || what.test(code), `no message like ${what}`);
+
+let a = advice(sampler, "The card ran out of memory in step 3. Choose a smaller or shorter clip, or close other programs that use the card. At 896 x 512, up to 4 s should fit.");
+assert.equal(a[0], "The card ran out of memory in step 3."); assert.deepEqual(names(a), ["Set 4 s", "Set 720×416", "Run again"]);
+press(a, "Set 4 s"); assert.equal(value("seconds"), 4); press(a, "Set 720×416"); assert.deepEqual([value("width"), value("height")], [720, 416]); press(a, "Run again"); assert.equal(runs, 1);
+assert.deepEqual(names(advice(sampler, "The card ran out of memory in step 1. Choose a smaller or shorter clip.")), ["Set 576×336", "Run again"]);
+a = advice(sampler, "Width and height must be multiples of 16, not 900 x 500."); assert.deepEqual(names(a), ["Set 896×496"]); press(a, "Set 896×496"); assert.equal(value("height"), 496);
+a = advice(sampler, "The first_frame is 1024 x 576, but the clip is 896 x 496. Both must have the same size: set width and height to that of the picture, or encode it again."); press(a, "Set 1024×576"); assert.equal(value("width"), 1024);
+a = advice(latent, "A picture in first_frame or last_frame needs a VAE: add 'Load VAE', choose wan2.2_vae.safetensors and connect it to vae."); press(a, "Connect Load VAE");
+const vae = graph.nodes.at(-1); assert.equal(vae.type, "VAELoader"); assert.equal(vae.widgets[0].value, "wan2.2_vae.safetensors"); assert.equal(latent.inputs[2].link, 1099);
+graph.nodes = [sampler, latent, picture, model, decode, Object.assign(node(6, "SaveVideo", {}, [["video", 4]]), { comfyClass: "SaveVideo" }), node(7, "VAELoader", { vae_name: "x" }), node(8, "PreviewAny", {}, [["source", 5]])];
+decode.inputs[1].link = 6; graph.links[4] = { origin_id: 5, target_id: 6 }; graph.links[5] = { origin_id: 1, target_id: 8 }; graph.links[6] = { origin_id: 7, target_id: 5 }; decode.outputs = [{ links: [4] }];
+a = advice(decode, "Decoding failed: no memory\nThe clip is not lost. It was saved as /x/output/latents/MAGI-2_00007_.latent. To decode it later, connect 'MAGI-2 Home Load Latent' to 'MAGI-2 Home Decode'.");
+assert.deepEqual(names(a), ["Decode it again"]); await a[1][1](); assert.equal(loaded[3], "Decode again"); assert.equal(graph.nodes.at(-1).widgets[0].value, "MAGI-2_00007_.latent"); assert.equal(decode.inputs[0].link, 1099);
+assert.deepEqual(graph.nodes.map(n => n.type), ["MAGI2HomeDecode", "SaveVideo", "VAELoader", "MAGI2HomeLoadLatent"]);      // nothing that would compute the clip again
+graph.nodes = [sampler, latent, picture, model, decode];
+a = advice(sampler, "The weights file changed while it was read. Press ComfyUI's 'Unload Models', then Run."); await a[1][1](); assert.deepEqual(freed, ["/free", { unload_models: true, free_memory: true }]); assert.equal(runs, 2);
+a = advice(sampler, "x.safetensors was not found. Press Download in 'Load Model'."); press(a, "Go to Load Model"); assert.equal(shown, model);
+assert.deepEqual(advice(sampler, "x.safetensors is missing. Press Download in 'MAGI-2 Home Small Steps', or put it in models/x yourself."), ["A file is missing. Press Download in this node."]);      // the button stands there, not in 'Load Model'
+
+// an unknown error: the report can be copied. The line goes with the next run
+const buttons = () => (sampler.widgets.at(-1)?.box?.children[0].children ?? []).map(b => b.textContent);
+on["magi2home.ask"]({ detail: { text: "ask", block: "the block" } });
+on.execution_error({ detail: { node_id: "1", node_type: "MAGI2HomeKSampler", exception_message: "index 7 is out of bounds\n" } });
+assert.deepEqual(buttons(), ["index 7 is out of bounds", "Run again", "Copy report", "Help", "×"]); sampler.widgets.at(-1).box.children[0].children[2].onclick(); assert.equal(copied, "the block");
+sampler.widgets.at(-1).box.children[0].children[3].onclick(); assert.match(opened, /troubleshooting\.md$/);
+on.execution_start({}); assert.deepEqual(buttons(), []);
+on.execution_error({ detail: { node_id: "1", workflow_id: "b", node_type: "MAGI2HomeKSampler", exception_message: "x" } }); assert.deepEqual(buttons(), []);      // a run of another tab
+on.execution_error({ detail: { node_id: "3", node_type: "LoadImage", exception_message: "x" } }); assert.equal(picture.widgets.length, 0);
+
+// refused before the start: the same line, and the error goes on
+refuse = Object.assign(new Error("no"), { response: { node_errors: { 1: { class_type: "MAGI2HomeKSampler", errors: [{ type: "custom_validation_failed", details: "width - Width and height must be multiples of 16, not 900 x 500." }] } } } });
+await assert.rejects(api.queuePrompt(0, {})); assert.deepEqual(buttons(), ["Width and height must be multiples of 16.", "Set 896×496", "Help", "×"]);
+const said = (n, ...errors) => refused(n, { class_type: n.type, errors }), missing = (name) => ({ type: "required_input_missing", extra_info: { input_name: name } });
+assert.deepEqual(said(picture, { type: "custom_validation_failed" }), ["Choose a picture first."]); assert.equal(said(node(9, "SaveVideo"), missing("video")), null);
+assert.deepEqual(said(sampler, missing("positive"), missing("model")), ["Connect positive and model."]); assert.deepEqual(names(said(node(9, "VAELoader"), { type: "value_not_in_list", extra_info: { received_value: "a/x.safetensors" } })), ["Go to Load Model"]);
+decode.inputs[1].link = null; a = said(decode, missing("vae")); assert.equal(a[0], "Connect vae."); press(a, "Connect Load VAE"); assert.ok(decode.inputs[1].link);
+sampler.widgets.at(-1).box.children[0].children[1].onclick(); assert.equal(value("height"), 496); assert.deepEqual(buttons(), ["Done.", "Run", "×"]);      // repaired: Run comes next
+assert.deepEqual(names(advice(sampler, "This sampler needs an NVIDIA card. ComfyUI is running without one.")), ["Without a card"]);
+assert.equal(advice(sampler, "The file is broken. Get a new one from there.")[0], "The file is broken."); assert.equal(advice(sampler, "word ".repeat(60))[0].length <= 110, true);
+console.log("ok");

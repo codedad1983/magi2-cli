@@ -16,7 +16,7 @@ Several scenes, one after the other. Each goes on where the last one ends. Every
 - **`seen_seconds`** (advanced, default 0): how much it sees at full size. 0: only the last picture
 - **`memory_noise`** (advanced, default 0.08): a little noise on what it sees, so that brightness and contrast don't climb from scene to scene. 0: none
 - **`memory_until`** (advanced, default 0.5): the part of the steps in which the model sees the scene before at the smaller size. 0.5: the first half, which decides movement and light. In all steps (1) it copies texture from the small pictures, and patterns appear
-- **`together`** (default 0): how many seconds of scenes are made in one pass, without a join between them. *scene again* makes all of them again. Finished scenes stay as they are. 0: every scene by itself
+- **`together`** (default 0, every scene by itself): 10: scenes of up to 10 s in all are made in one Run, without a join, as far as it fits your PC. Another number is used as you type it. *scene again* makes all of them again. Finished scenes stay as they are
 - **`match_detail`** (advanced, default 1): keeps fine detail as strong as in the scene before, so that no pattern appears where they meet. 0: off
 
 Connect all four outputs: `prompt` to *Text Encode*, `latent` and `seed` to the sampler, `scene` to *Save Scene*.

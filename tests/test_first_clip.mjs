@@ -16,7 +16,7 @@ let tick, extension, saved = 0;
 globalThis.setInterval = f => { tick = f; };
 const graph = { setDirtyCanvas() {} }, w = JSON.parse(read("workflows/magi2_home_main.json"));
 globalThis.app = { registerExtension: e => extension = e, canvas: { graph }, extensionManager: { workflow: { activeWorkflow: { changeTracker: { checkState: () => saved++ } } } } };
-const parts = { "./shots.js": module(read("web/shots.js")), "./row.js": module(read("web/row.js")) };
+const parts = { "./shots.js": module(read("web/shots.js")), "./row.js": module(read("web/row.js")), "./graph.js": module(read("web/graph.js").replace(/^import .*$/m, "")) };
 await import(module(read("web/first_clip.js").replace(/^import \{ app \}.*$/m, "").replace(/from "(\.\/\w+\.js)"/g, (_, name) => `from ${JSON.stringify(parts[name])}`)));
 
 const names = { MAGI2HomeTextEncode: ["text_encoder", "prompt"], MAGI2HomeEmptyLatent: ["width", "height", "seconds"], LoadImage: ["image"] };

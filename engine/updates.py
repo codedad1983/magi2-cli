@@ -1,7 +1,9 @@
 """Says when a new version of these nodes is out, what it brings, and installs it with git. web/updates.js shows it.
-Only the page asks, so nothing happens while ComfyUI starts. GitHub gets one request an hour at most, and it says nothing about the PC."""
+A folder that ComfyUI Manager made is updated there: the page then says what to press, once the Comfy Registry has the version.
+Only the page asks, so nothing happens while ComfyUI starts. GitHub, and the registry for such a folder, get one request an hour at most, and it says nothing about the PC."""
 import asyncio
 import ipaddress
+import json
 import logging
 import os
 import re
@@ -12,16 +14,29 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .. import installer
+from .download import _context
 from .report import VERSION
+
+try:
+    from .. import installer
+    Problem = installer.Problem
+except ImportError:                                                  # the copy in the Comfy Registry comes without it: ComfyUI Manager installs and updates there
+    installer = None
+
+    class Problem(Exception):
+        """Its text is for the user."""
 
 log = logging.getLogger("MAGI-2 Home")
 FOLDER = Path(__file__).absolute().parent.parent                     # absolute() keeps a link, resolve() would follow it
 SOURCE = "https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/docs/changelog.md"
+REGISTRY = "https://api.comfy.org/nodes/comfyui-magi2-mamad"          # the name in pyproject.toml
 SETTING = "MAGI2Home.NewVersions"                                    # as in web/updates.js
-START = "install_windows.bat" if installer.WINDOWS else "python3 installer.py"
+START = "install_windows.bat" if os.name == "nt" else "python3 installer.py"
+MANAGER = "In the Manager, search for MAGI2-Mamad, press Update, then restart ComfyUI."
+MANAGER_UNCHECKED = "In the Manager, search for MAGI2-Mamad, press the arrow beside Update, choose Latest Installable, then restart ComfyUI."
 BY_HAND = f"Close ComfyUI, then start {START} in the folder of these nodes."
 _text, _asked, _thread = "", None, None
+_registry = {}                                                       # its newest version: {version, status}
 _lock, _updating = threading.Lock(), threading.Lock()
 
 
@@ -57,15 +72,23 @@ def versions(text):
     return found
 
 
+def managed():
+    """Whether ComfyUI Manager made this folder from the Comfy Registry. It notes the files there. A folder that it made with git is like any other with git."""
+    return (FOLDER / ".tracking").exists() and not (FOLDER / ".git").exists()
+
+
+def _get(source):
+    with urllib.request.urlopen(urllib.request.Request(source, headers={"User-Agent": "ComfyUI-MAGI2-Mamad"}), timeout=3, context=_context() if source.startswith("https") else None) as got:
+        return got.read(2_000_000).decode("utf-8", "replace")
+
+
 def _fetch():
-    global _text
+    global _text, _registry
     source = os.environ.get("MAGI2_HOME_CHANGELOG") or SOURCE        # for tests: a file or another address
     try:
-        if "://" not in source:
-            _text = Path(source).read_text("utf-8")
-            return
-        with urllib.request.urlopen(urllib.request.Request(source, headers={"User-Agent": installer.NAME}), timeout=3, context=installer.context() if source.startswith("https") else None) as got:
-            _text = got.read(2_000_000).decode("utf-8", "replace")
+        if managed():
+            _registry = json.loads(_get(REGISTRY)).get("latest_version") or {}
+        _text = _get(source) if "://" in source else Path(source).read_text("utf-8")
     except Exception as e:                                           # offline: the next try is in an hour
         log.debug("The changelog could not be read: %r", e)
 
@@ -90,8 +113,13 @@ def installed():
 
 
 def news():
-    there = installed()
-    return {"installed": there, "news": [v for v in versions(_text) if number(v["version"]) > number(there or VERSION)]}
+    there, by_manager = installed(), managed()
+    new = [v for v in versions(_text) if number(v["version"]) > number(there or VERSION)]
+    if not by_manager:
+        return {"installed": there, "news": new}
+    offered = _registry.get("version") or "0"                        # only what the Manager can install
+    checked = _registry.get("status") == "NodeVersionStatusActive"   # by the registry. The Manager's button 'Update' leaves other versions out
+    return {"installed": there, "news": [v for v in new if number(v["version"]) <= number(offered)], "manager": MANAGER if checked or not _registry else MANAGER_UNCHECKED}
 
 
 def obstacle(folder):
@@ -99,12 +127,14 @@ def obstacle(folder):
     if folder.is_symlink():
         return "The folder of these nodes is a link. Update the folder it leads to."
     if not (folder / ".git").exists():
-        return "These nodes came with ComfyUI Manager. Update them there." if (folder / ".tracking").exists() else BY_HAND
+        return MANAGER if (folder / ".tracking").exists() else BY_HAND
+    if not installer:
+        return "installer.py is missing in the folder of these nodes. Install them again."
     if not shutil.which("git"):
         return "Install git, restart ComfyUI, then press Update again."
     try:
         origin = installer.git("config", "--get-all", "remote.origin.url", folder=folder)
-    except installer.Problem:
+    except Problem:
         origin = ""
     if origin not in (installer.REPO, installer.REPO + ".git"):
         return "This copy does not come from our GitHub page. Update it where you got it."
@@ -116,21 +146,21 @@ def obstacle(folder):
 
 
 def update():
-    """Only forward, only from our repository. Raises installer.Problem with a sentence for the user."""
+    """Only forward, only from our repository. Raises Problem with a sentence for the user."""
     if not _updating.acquire(blocking=False):
-        raise installer.Problem("The update is running.")
+        raise Problem("The update is running.")
     try:
         instead = obstacle(FOLDER)
         if instead:
-            raise installer.Problem(instead)
+            raise Problem(instead)
         installer.git("-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20", "fetch", "--quiet", "--no-tags", "origin", "main", folder=FOLDER)
         if installer.WINDOWS and installer.in_use(FOLDER) and ".dll" in installer.git("diff", "--name-only", "HEAD", "FETCH_HEAD", folder=FOLDER):
-            raise installer.Problem(BY_HAND)                         # Windows doesn't replace a library in use: git would stop halfway
+            raise Problem(BY_HAND)                         # Windows doesn't replace a library in use: git would stop halfway
         installer.git("merge", "--quiet", "--ff-only", "FETCH_HEAD", folder=FOLDER)
     finally:
         _updating.release()
     if not installed():
-        raise installer.Problem("The new version is not there yet. Try again in a few minutes.")
+        raise Problem("The new version is not there yet. Try again in a few minutes.")
 
 
 def here(request):
@@ -167,10 +197,10 @@ def routes(server):
     async def install(request):
         try:
             if not here(request):
-                raise installer.Problem(f"On the PC that runs ComfyUI: close ComfyUI, then start {START} in the folder of these nodes.")
+                raise Problem(f"On the PC that runs ComfyUI: close ComfyUI, then start {START} in the folder of these nodes.")
             if server.prompt_queue.get_tasks_remaining():
-                raise installer.Problem("A clip is running. Press Update when it is finished.")
+                raise Problem("A clip is running. Press Update when it is finished.")
             await asyncio.get_running_loop().run_in_executor(None, update)
             return web.json_response(news())
-        except (installer.Problem, OSError) as e:
+        except (Problem, OSError) as e:
             return web.json_response({"error": str(e)})

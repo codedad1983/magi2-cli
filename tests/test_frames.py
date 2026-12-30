@@ -90,4 +90,26 @@ with torch.inference_mode():
     assert tries[:2] == [8, 1] and (c - d).abs().max() < 1e-3 * c.abs().max(), tries
     most, tries = 0, []; d = X.by_vae(vae, torch.device("cpu"), load=lambda: net)(clean, 18, 24)
     assert tries == [8, 1] and torch.equal(d, b), tries
+    # the network between the layers of the VAE: any grouping in time gives the same, a frame never sees a later one, and every ratio gives the right size
+    import tempfile
+    from safetensors.torch import save_file
+    with tempfile.TemporaryDirectory() as d:
+        path, net = os.path.join(d, "between.safetensors"), U.Between(64, 32, 2, 2, 24, 2, 32)
+        for v in net.parameters(): v.copy_(torch.randn_like(v) * .1)
+        save_file({k: v.contiguous() for k, v in net.state_dict().items()}, path)
+        assert U.look(path) == ("between", "") and U.has_layers(vae) and not U.has_layers(N(first_stage_model=None))
+        own, y, keep = U.load(path)[0], torch.randn(7, 64, 6, 8), {}
+        whole = own(y, 1.5, 9, 12, {})
+        assert whole.shape == (7, 32, 9, 12) and torch.allclose(torch.cat([own(some, 1.5, 9, 12, keep) for some in (y[:1], y[1:3], y[3:])]), whole, atol=1e-4)
+        ask = U.by_layers(path, vae, torch.device("cpu"))
+        a, later = ask(clean, 18, 24), clean.clone(); later[:, 2:] += 1
+        b = ask(later, 18, 24)
+        assert a.shape == (48, 4, 18, 24) and a.isfinite().all() and torch.equal(a[:, :2], b[:, :2]) and not torch.allclose(a[:, 2:], b[:, 2:]), a.shape
+        assert ask(clean, 15, 20).shape == (48, 4, 15, 20)
+        save_file({**{k: v.contiguous() for k, v in net.state_dict().items()}, "deep": torch.tensor(2)}, path); deeper = ask(clean, 18, 24)
+        assert deeper.shape == a.shape and deeper.isfinite().all() and not torch.allclose(deeper, a), "two more blocks of the decoder"
+        s = X.Small(X.Choice(2, .75, vae, network=path), 2, 4, 384, 288, [1., .9, .8, .5, 0.], torch.device("cpu"), 4)
+        assert s.way == "in the latents, between.safetensors" and s.finish(torch.randn(48, 4, *s.grid[1:])).shape == (48, 4, 18, 24)
+        other = X.Small(X.Choice(2, .75, N(first_stage_model=None), network=path), 2, 4, 384, 288, [1., .9, .8, .5, 0.], torch.device("cpu"), 4)
+        assert other.network is None and other.way == "through the pictures", "a VAE without these layers: pixels, with a note"
 print("the same bits as ComfyUI's decoding; tiles, a full card and little RAM work")

@@ -1,5 +1,6 @@
 """Small networks that enlarge a clip between two sizes, each known by the names in its file. In the latents of the Wan 2.2 VAE, without the way through the pictures:
 LBH's Wan 2.2 resizer (any ratio, every latent frame alone), the same trained further by us (it also sees the frames before) and DreamX-Creator's Flash upsampler (only twice the size, looks at the latent frame before).
+Between, ours (any ratio): takes the first layers of the VAE's decoder and the last ones of its encoder along, but never makes pictures.
 Between decoding and encoding: Pictures, ours (any ratio), in place of the plain filter.
 Rebuilt from the authors' code: github.com/LBH-123-AI/Comfyui-Wan-latent-Resizer and github.com/AMAP-ML/DreamX-Creator, both Apache 2.0."""
 import os
@@ -9,6 +10,7 @@ import torch.nn.functional as F
 from torch import nn
 
 TOGETHER = 4                                                          # latent frames at once
+LAYERS = 400e3                                                        # bytes per large latent pixel that by_layers() takes, for one latent frame
 LBH, FROM = "wan2.2_latent_resizer_fp16.safetensors", "102 MB, huggingface.co/LBH-123-AI/Wan-latent-Resizer"
 OURS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wan2.2_picture_upscaler_v2_mamad8.safetensors")          # comes with the nodes
 
@@ -231,8 +233,55 @@ class Pictures(nn.Module):
         return plain[..., :H, :W] + x[..., :H, :W].float()
 
 
+class Near(nn.Module):
+    """Adds to each place what it finds around it. A quarter of what it looks at is one moment older."""
+    def __init__(self, n):
+        super().__init__()
+        self.a, self.b, self.gain = nn.Conv2d(n, n, 3, padding=1), nn.Conv2d(n, n, 3, padding=1), nn.Parameter(torch.ones(n, 1, 1))
+
+    def forward(self, x, keep, i):
+        h = even(x) * self.gain
+        k = h.shape[1] // 4
+        old = torch.cat([keep.get(i, h[:1, :k]), h[:, :k]])
+        keep[i] = old[-1:].clone()
+        return x + self.b(F.silu(self.a(torch.cat([old[:-1], h[:, k:]], 1))))
+
+
+def even(x):
+    """Every place with strength 1."""
+    return x * torch.rsqrt(x.float().pow(2).mean(1, keepdim=True) + 1e-6).to(x.dtype)
+
+
+class Between(nn.Module):
+    """From what the VAE's decoder knows after its first layers to what its encoder expects in front of its last ones, both at 1/8 of the picture. It works on moments of two pictures; the first is a single one.
+    It lays out what it knows as `hidden` pictures, one value for each dot, and the plain filter enlarges those."""
+    def __init__(self, known, m, before, hidden, n, after, out):
+        super().__init__()
+        self.which, self.shift = nn.Parameter(torch.zeros(3, m, known)), nn.Parameter(torch.zeros(3, m, 1))                     # the first moment of a clip, and the first and second of a latent frame
+        self.before, self.after = nn.ModuleList(Near(m) for _ in range(before)), nn.ModuleList(Near(n) for _ in range(after))
+        self.hide, self.near, self.open, self.close = nn.Conv2d(m, 64 * hidden, 1), nn.Conv2d(m, n, 1), nn.Conv2d(64 * hidden, n, 3, padding=1), nn.Conv2d(n, out, 3, padding=1)
+        self.register_buffer("mean", torch.zeros(out)), self.register_buffer("std", torch.ones(out))
+        self.deep = 0                                                                         # so many more blocks of the decoder run in front of it
+
+    def forward(self, x, ratio, H, W, keep):
+        """x: moments [t, known, h, w] -> [t, out, H, W]. keep: what it saw last, for the next moments."""
+        at = keep.get("at", 0)
+        keep["at"] = at + len(x)
+        k = torch.tensor([0 if i == 0 else 1 + (i - 1) % 2 for i in range(at, at + len(x))], device=x.device)
+        x = (self.which[k] @ even(x).to(self.which.dtype).flatten(2) + self.shift[k]).unflatten(2, x.shape[-2:]).contiguous(memory_format=torch.channels_last)
+        for i, one in enumerate(self.before):
+            x = one(x, keep, ("before", i))
+        fit = lambda x, h, w: F.pad(x[..., :h, :w], (0, w - min(w, x.shape[-1]), 0, h - min(h, x.shape[-2])), mode="replicate")
+        big = fit(F.interpolate(F.pixel_shuffle(self.hide(x), 8), scale_factor=ratio * (1 + 1e-12), mode="bicubic"), 8 * H, 8 * W)
+        x = self.open(F.pixel_unshuffle(big, 8)) + fit(F.interpolate(self.near(x), scale_factor=ratio * (1 + 1e-12), mode="bilinear"), H, W)
+        for i, one in enumerate(self.after):
+            x = one(x, keep, ("after", i))
+        return self.close(F.silu(x)).float() * self.std.float().view(-1, 1, 1) + self.mean.float().view(-1, 1, 1)
+
+
 def look(path, ratio=None):
-    """("latents", what the names in front of LBH's enlarging network are), ("twice", "") for DreamX's or ("pictures", "") for ours between decoding and encoding.
+    """("latents", what the names in front of LBH's enlarging network are), ("twice", "") for DreamX's, ("between", "") for ours with layers of the VAE
+    or ("pictures", "") for ours between decoding and encoding.
     Raises if the file can't be used, or not for this ratio."""
     from safetensors import safe_open
     name = os.path.basename(path)
@@ -240,6 +289,8 @@ def look(path, ratio=None):
         names = list(f.keys())
         if {"open.weight", "close.weight", "four.weight"} <= set(names):
             return "pictures", ""
+        if {"which", "hide.weight", "near.weight"} <= set(names):
+            return "between", ""
         start = next((n[:-len("conv_in.weight")] for n in names if n.endswith("conv_in.weight") and "downscaler" not in n), None)       # LBH's file holds a second network, which makes clips smaller
         if start is None and "pre_shuffle.0.weight" not in names:
             raise ValueError(f"upscaler: {name} holds no network that this node knows. Choose {LBH} ({FROM}), or pixels.")
@@ -262,10 +313,15 @@ def load(path):
     kind, start = look(path)
     with safe_open(path, "pt") as f:
         state = {n[len(start):]: f.get_tensor(n) for n in f.keys() if n.startswith(start)}
+    deep = int(state.pop("deep", 0)) if kind == "between" else 0
     with torch.device("meta"):
         if kind == "pictures":
             small, large = (len({n.split(".")[1] for n in state if n.startswith(part)}) for part in ("small.", "large."))
             net = Pictures(len(state["open.weight"]), small, large)
+        elif kind == "between":
+            before, after = (len({n.split(".")[1] for n in state if n.startswith(part)}) for part in ("before.", "after."))
+            net = Between(state["which"].shape[2], state["which"].shape[1], before, len(state["hide.bias"]) // 64, len(state["open.bias"]), after, len(state["close.bias"]))
+            net.deep = deep
         else:
             net = Flash() if kind == "twice" else Resizer(**parts(state))
     net.load_state_dict(state, assign=True)
@@ -293,3 +349,55 @@ def by_pictures(path, vae, device, check=lambda: None, kind=None):
     from .small import by_vae
     kind = kind or (torch.float32 if device.type == "cpu" else torch.float16)
     return by_vae(vae, device, check, lambda: load(path)[0].to(device, kind).to(memory_format=torch.channels_last))
+
+
+def has_layers(vae):
+    """Whether this is ComfyUI's own Wan 2.2 VAE, whose layers by_layers() uses."""
+    try:
+        from comfy.ldm.wan.vae2_2 import WanVAE
+        return type(vae.first_stage_model) is WanVAE and vae.first_stage_model.patch_size == 2
+    except (ImportError, AttributeError):
+        return False
+
+
+def _through(layers, x, known, at):
+    """Some layers of the VAE. known: what each convolution keeps from the moments before, at: the number of the next one."""
+    from comfy.ldm.wan.vae2_2 import CausalConv3d, Down_ResidualBlock, ResidualBlock
+    for one in layers:
+        if isinstance(one, CausalConv3d):
+            i, last = at[0], x[:, :, -2:].clone()
+            if last.shape[2] < 2 and known[i] is not None:
+                last = torch.cat([known[i][:, :, -1:], last], 2)
+            x, known[i] = one(x, known[i]), last
+            at[0] += 1
+        else:
+            x = one(x, known, at) if isinstance(one, (ResidualBlock, Down_ResidualBlock)) else one(x)
+    return x
+
+
+def by_layers(path, vae, device, check=lambda: None, kind=None):
+    """enlarge(clean [48, T, h, w], H, W) -> [48, T, H, W], one latent frame after the other: the first layers of the VAE's decoder, the network, the last layers of its encoder. No pictures."""
+    kind = kind or (torch.float32 if device.type == "cpu" else torch.bfloat16)                 # as it was trained
+
+    def enlarge(clean, H, W):
+        from comfy import model_management as mm
+        from comfy.latent_formats import Wan22
+        from comfy.ldm.wan.vae2_2 import count_conv3d
+        z, ratio = Wan22().process_out(clean.float()[None]), W / clean.shape[-1]
+        vae.throw_exception_if_invalid()
+        with mm.cuda_device_context(vae.device):
+            mm.load_models_gpu([vae.patcher], memory_required=LAYERS * H * W + os.path.getsize(path), force_full_load=vae.disable_offload)
+            net, model = load(path)[0].to(device, kind).to(memory_format=torch.channels_last), vae.first_stage_model
+            decoder, encoder, keep, out = model.decoder, model.encoder, {}, []
+            known, behind = ([None] * count_conv3d(m) for m in (decoder, encoder))
+            x = model.conv2(z.to(vae.device, vae.vae_dtype))
+            for i in range(x.shape[2]):
+                check()
+                at = [0]
+                y = decoder.upsamples[0](_through([decoder.conv1, *decoder.middle], x[:, :, i:i + 1], known, at), known, at, i == 0)
+                y = _through(decoder.upsamples[1].upsamples[:net.deep], y, known, at)
+                y = net(y[0].transpose(0, 1).to(device), ratio, 2 * H, 2 * W, keep)
+                out.append(_through([*encoder.downsamples[2:], *encoder.middle, *encoder.head], y.transpose(0, 1)[None].to(vae.device, vae.vae_dtype), behind, [0]))
+            latent = model.conv1(torch.cat(out, 2)).chunk(2, dim=1)[0]
+            return Wan22().process_in(latent.cpu().float())[0]
+    return enlarge

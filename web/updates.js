@@ -1,4 +1,4 @@
-// One quiet line in 'Load Model' when a new version of these nodes is out. A click shows what it brings, and Update installs it: engine/updates.py does the work.
+// One quiet line in 'Load Model' when a new version of these nodes is out. A click shows what it brings, and Update installs it: engine/updates.py does the work. If ComfyUI Manager made the folder, a button opens the Manager instead.
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { el, Panel } from "./download.js";
@@ -56,6 +56,16 @@ async function update() {
   draw();
 }
 
+async function openManager() {
+  try {
+    await app.extensionManager.command.execute("Comfy.OpenManagerDialog");
+    problem = null;
+  } catch {                                                          // a ComfyUI without this command
+    problem = "Press Manager at the top right of ComfyUI, search for MAGI2-Mamad, press Update, then restart ComfyUI.";
+    draw();
+  }
+}
+
 function notNow() {
   try { localStorage.setItem(HIDDEN, answer.news[0].version); } catch { /* hidden until the page is loaded again */ }
   answer = { ...answer, news: [] };
@@ -65,7 +75,7 @@ function notNow() {
 }
 
 function content() {
-  const { news = [], installed } = answer ?? {};
+  const { news = [], installed, manager } = answer ?? {};
   if (busy || !wanted()) return null;
   if (!news.length || news[0].version === hidden()) return installed ? [el("p", { textContent: "Installed. Restart ComfyUI." })] : null;
   const line = el("button", { className: "line", textContent: `${open ? "▴" : "▾"} ${news[0].version} is out`, onclick: () => { open = !open; draw(); } });
@@ -79,9 +89,9 @@ function content() {
   return [
     line,
     list,
-    problem ? el("p", { textContent: problem }) : null,
+    problem || manager ? el("p", { textContent: problem ?? manager }) : null,
     el("div", { className: "row" },
-      el("button", { className: "main", textContent: updating ? "Updating" : "Update", disabled: updating, onclick: update }),
+      manager ? el("button", { className: "main", textContent: "Open the Manager", onclick: openManager }) : el("button", { className: "main", textContent: updating ? "Updating" : "Update", disabled: updating, onclick: update }),
       el("button", { textContent: "Not now", disabled: updating, onclick: notNow }),
       el("a", { textContent: "Full changelog", href: PAGE, target: "_blank", rel: "noopener" })),
   ];

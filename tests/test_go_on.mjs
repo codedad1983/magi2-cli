@@ -15,7 +15,7 @@ let extension, executed, opened, asked;
 const graph = { getNodeById: id => graph.nodes.find(n => n.id === Number(id)) };
 globalThis.app = { graph, registerExtension: e => extension = e, loadGraphData: async (...all) => { opened = all; } };
 globalThis.api = { addEventListener: (_, f) => executed = f, fetchApi: async path => { asked = path; return { ok: true, json: async () => JSON.parse(read("workflows/" + path.split("/").at(-1))) }; } };
-const { prompts } = await import(module(read("web/go_on.js").replace(/^import \{ (app|api) \}.*$/gm, "").replace(/^import \{ readable \}.*$/m, "const readable = () => {};").replace('"./row.js"', JSON.stringify(module(read("web/row.js"))))));
+const { prompts } = await import(module(read("web/go_on.js").replace(/^import \{ (app|api) \}.*$/gm, "").replace(/^import \{ readable \}.*$/m, "const readable = () => {};").replace('"./graph.js"', JSON.stringify(module(read("web/graph.js").replace(/^import .*$/m, "")))).replace('"./row.js"', JSON.stringify(module(read("web/row.js"))))));
 extension.setup();
 const node = (id, comfyClass, widgets = []) => ({ id, comfyClass, widgets, graph, size: [500, 400], computeSize: () => [300, 100], setSize() {}, setDirtyCanvas() {}, addDOMWidget(name, type, box) { const w = { name, box }; this.widgets.push(w); return w; } });
 const save = node(10, "SaveVideo"), text = node(2, "MAGI2HomeTextEncode", [{ name: "text_encoder", value: "mine.safetensors" }, { name: "prompt", value: "A dog." }]);
@@ -53,7 +53,7 @@ for (const file of readdirSync(new URL("../workflows/", import.meta.url)).filter
   const w = JSON.parse(read("workflows/" + file)), links = new Map(w.links.map(([id, origin_id]) => [id, { origin_id }])), g = { getLink: id => links.get(id), getNodeById: id => g.nodes.find(n => n.id === id) };
   g.nodes = w.nodes.map(n => ({ ...n, graph: g, comfyClass: n.type, widgets: (NAMES[n.type] ?? []).map((name, i) => ({ name, value: n.widgets_values[i] })) }));
   const saver = g.nodes.find(n => n.type === "SaveVideo"), texts = saver ? prompts(saver) : null;
-  if (saver && !/idea|with_magi2/.test(file)) assert.ok(texts.length && texts.every(t => t.length > 20), file);
+  if (saver && !/idea|with_magi2|join/.test(file)) assert.ok(texts.length && texts.every(t => t.length > 20), file);
   if (/several_prompts/.test(file)) assert.equal(texts.length, 2);
 }
 console.log("ok");

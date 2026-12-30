@@ -242,10 +242,11 @@ def _tell(node, names, args, inputs, error):
         return
     error._magi2_told = True
     given = {name: value for name, value in [*zip(names, args), *inputs.items()] if name not in ("self", "cls")}
-    log.error("%s", "\n" + block(node, given, error) + ("" if simple(error) else "\n" + ASK))
+    text = block(node, given, error)
+    log.error("%s", "\n" + text + ("" if simple(error) else "\n" + ASK))
     if not simple(error):
-        from server import PromptServer                              # web/messages.js adds this line to the notice about the error
-        PromptServer.instance.send_sync("magi2home.ask", {"text": ASK})
+        from server import PromptServer                              # web/messages.js adds this line to the notice about the error, web/what_now.js copies the block
+        PromptServer.instance.send_sync("magi2home.ask", {"text": ASK, "block": text})
 
 
 def tells(node, call):

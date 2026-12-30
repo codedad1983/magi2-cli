@@ -1,6 +1,8 @@
-# Join two clips, or make a loop
+# New seconds between two clips, or a loop
 
 MAGI-2 makes the seconds between two clips, with the movement, light and sound of both. With one clip, the new part leads from its end back to its start: a loop. Experimental.
+
+Only one clip after the other, with a cut or a dissolve: [*Join Clips*](join.md).
 
 **File:** `magi2_home_bridge.json`
 

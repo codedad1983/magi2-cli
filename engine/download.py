@@ -69,6 +69,8 @@ REFINER = {                                                          # for 'MAGI
 UPSCALER = {                                                         # for 'MAGI-2 Home Small Steps': its list shows them in this order. One more needs only its line here
     "upscaler_ours": _file("wan2.2_latent_upscaler_v1_mamad8.safetensors", "latent_upscale_models", 59622288, "810303a9159c5db57260d40a30e6bfea2adf41825d1fe9220c41cd17119f3882", ("Mamad8/Wan2.2-Latent-Upscaler", "ac3fbb555cff89b1295449986b9150e3cd97f369"),
                   "enlarges the clip after the small steps"),
+    "upscaler_v2": _file("wan2.2_latent_upscaler_v2_mamad8.safetensors", "latent_upscale_models", 223951440, "06033c2fe292e479420b5a68cc5301a01ea037de4aba7b16b9d9e1aa50fe6308", ("Mamad8/Wan2.2-Latent-Upscaler", "291881a20e7aa6ce40d356a34fe15400665c577e"),
+                  "enlarges the clip after the small steps"),
     "upscaler_lbh": _file("wan2.2_latent_resizer_fp16.safetensors", "latent_upscale_models", 102338840, "396dfdae0f5f004d88430aad220725f18d68e62f5b63080e9fd4f03d20f7a0df", ("LBH-123-AI/Wan-latent-Resizer", "668d5d6c9fda3f5606c11a690e3a19912cda3d21"),
                       "enlarges the clip after the small steps"),
 }

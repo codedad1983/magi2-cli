@@ -48,6 +48,12 @@ class MAGI2HomeQuality:
         found = _installed(lora_name)
         return nodes.MAGI2HomeLoadLoRA.VALIDATE_INPUTS(found, skip_layers) if found else LOST.format(os.path.basename(lora_name))
 
+    @classmethod
+    def IS_CHANGED(cls, quality=None, steps=0, small_steps=-1, **others):
+        """ComfyUI keeps what choose() gave. When the network for the small steps was missing and is there now, the next Run takes it."""
+        from .small_node import KNOWN, _path
+        return bool((quality is None or preset.recipe(quality, steps, small_steps)["small"]) and _path(next(iter(KNOWN))))
+
     def choose(self, model, quality, vae=None, steps=0, small_steps=-1, lora_name=preset.LORA, strength_model=.8, skip_layers="0,1", first_step=5):
         r = preset.recipe(quality, steps, small_steps, vae is not None)
         if r["lora"]:
@@ -56,8 +62,8 @@ class MAGI2HomeQuality:
                 raise FileNotFoundError(LOST.format(os.path.basename(lora_name)))
             model = nodes.MAGI2HomeLoadLoRA().load(model, found, strength_model, skip_layers, first_step)[0]
         if r["small"]:
-            from .small_node import OWN, MAGI2HomeSmallSteps
-            model = MAGI2HomeSmallSteps().set(model, vae, r["small"], preset.SCALE, OWN)[0]
+            from .small_node import MAGI2HomeSmallSteps, first
+            model = MAGI2HomeSmallSteps().set(model, vae, r["small"], preset.SCALE, first())[0]
         return model, r["steps"]
 
 

@@ -142,6 +142,8 @@ def check_card(device):
     """There is code for NVIDIA cards only. Which of them were tested: see name_card()."""
     if device.type != "cuda" or not torch.cuda.is_available():
         raise SetupError("This sampler needs an NVIDIA card. ComfyUI is running without one. If this PC has one, start ComfyUI without --cpu and install PyTorch with CUDA in ComfyUI's Python.")
+    if getattr(getattr(torch, "version", None), "hip", None):        # PyTorch for AMD calls its cards cuda too
+        raise SetupError("This sampler needs an NVIDIA card of the RTX 30, 40 or 50 generation. Its code cannot run on AMD cards.")
 
 
 def name_card(device):

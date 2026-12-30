@@ -1,5 +1,5 @@
 """engine/updates.py: comparing versions, reading the changelog, who may update, and which folders git may update. Without network. python tests/test_updates.py"""
-import asyncio, importlib, re, shutil, subprocess, sys, tempfile, types, urllib.request
+import asyncio, importlib, json, re, shutil, subprocess, sys, tempfile, types, urllib.request
 from pathlib import Path
 from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent.parent
@@ -89,7 +89,27 @@ assert f'"{U.SETTING}"' in script and "defaultValue: true" in script
 # ---- the folder
 copy = home / "custom_nodes" / I.NAME; (copy / "engine").mkdir(parents=True); U.FOLDER = copy
 assert ask("update")["error"] == U.BY_HAND                                                                          # a ZIP
-(copy / ".tracking").touch(); assert "Manager" in ask("update")["error"]
+(copy / ".tracking").touch(); assert ask("update")["error"] == U.MANAGER and U.managed()
+# made by ComfyUI Manager: only what the registry has, and what to press there
+text = U._text
+
+
+def both(version, status="NodeVersionStatusActive"):
+    def urlopen(request, timeout, context):
+        asked.append(request.full_url)
+        return Got(later if request.full_url == U.SOURCE else json.dumps({"latest_version": {"version": version, "status": status}}))
+    return patch.object(U.urllib.request, "urlopen", urlopen)
+
+
+for version, status, seen, says in (("99.9.0", "NodeVersionStatusActive", ["99.9.0"], U.MANAGER), ("99.10.0", "NodeVersionStatusFlagged", ["99.10.0", "99.9.0"], U.MANAGER_UNCHECKED), ("99.10.0", "NodeVersionStatusPending", ["99.10.0", "99.9.0"], U.MANAGER_UNCHECKED), (U.VERSION, "NodeVersionStatusActive", [], U.MANAGER)):
+    U._asked, U._registry = None, {}; asked.clear()
+    with both(version, status): got = ask("updates")
+    assert asked == [U.REGISTRY, U.SOURCE] and [v["version"] for v in got["news"]] == seen and got["manager"] == says, got
+U._asked, U._registry = None, {}
+with web(OSError("offline")): assert not ask("updates")["news"]                                                    # the registry does not answer: nothing is promised
+assert U.REGISTRY.endswith("/" + re.search(r'^name = "(.+)"', (ROOT / "pyproject.toml").read_text("utf-8"), re.M)[1])
+(copy / ".git").mkdir(); assert not U.managed() and "manager" not in U.news()                                      # the Manager's "nightly" is a git folder
+U._text, U._registry = text, {}
 shutil.rmtree(copy)
 if shutil.which("git"):
     def g(folder, *a): return subprocess.run(["git", "-C", str(folder), "-c", "user.name=x", "-c", "user.email=x@x", *a], check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()

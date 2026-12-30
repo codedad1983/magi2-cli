@@ -42,6 +42,8 @@ def comfyui(folder, arguments):
     places = [Path(folder)] if folder else [Path(os.path.abspath(__file__)).parents[2], PACK.parents[1], Path.cwd()]            # the nodes can be a link
     home = next((p.resolve() for p in places if (p / "folder_paths.py").is_file()), None)
     if not home:                                                     # ComfyUI Desktop keeps its program elsewhere
+        if not (PACK / "installer.py").is_file():                    # a copy from ComfyUI Manager
+            sys.exit("ComfyUI was not found. Add --comfyui FOLDER, or press Download in 'Load Model'.")
         installer = importlib.import_module("magi2_pack.installer")
         try:
             app = installer.named(folder) if folder else installer.desktop()
@@ -86,7 +88,7 @@ def reply(question):
 
 def roomy(need):
     """Windows: the other drives with enough space."""
-    if os.name != "nt":
+    if os.name != "nt" or not (PACK / "installer.py").is_file():
         return []
     found = []
     for d in importlib.import_module("magi2_pack.installer").drives():
@@ -177,7 +179,7 @@ def main():
                 extra(download, "refiner", [node.AUTO if given.refiner == "int8" else download.REFINER["refiner_bf16"].name], None, given)
             if given.upscaler:
                 node = importlib.import_module("magi2_pack.small_node")
-                extra(download, "upscaler", [download.UPSCALER["upscaler_ours"].name], None, given)
+                extra(download, "upscaler", [next(iter(download.UPSCALER.values())).name], None, given)
         except download.Failed as e:
             sys.exit(str(e))
         return

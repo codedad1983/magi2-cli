@@ -15,6 +15,8 @@
 | `engine/scenes.py` | *Scenes* and *Save Scene*: which scene comes next, its files, joining them |
 | `engine/frames.py`, `engine/ear_vae.py`, `engine/rescue.py` | decoding pictures and sound, saving a clip whose decoding failed |
 | `engine/shown.py` | *Save Clip*: the line below the picture, and the settings in the file |
+| `join_node.py`, `engine/join.py` | *Join Clips* |
+| `try_node.py`, `engine/try_values.py`, `web/try_values.js` | *Try Values* |
 | `latent_node.py`, `engine/latent_file.py` | *Save Latent*, and ComfyUI's own *Save Latent* and *Load Latent* for clips with sound |
 | `engine/session.py` | one run: checks, planning, new tries, what stays in RAM |
 | `engine/settings.py`, `engine/plan.py` | what fits the PC, bits per step |
@@ -59,7 +61,11 @@ Run them in the folder of the pack, with ComfyUI's Python. `test_sound.py` needs
 | `node tests/test_discord.mjs` | Node.js instead of Python |
 | `node tests/test_finished.mjs`, `node tests/test_shapes.mjs` | Node.js instead of Python |
 | `node tests/test_clip_handles.mjs` | Node.js instead of Python |
+| `node tests/test_panel_height.mjs` | Node.js instead of Python |
 | `python tests/test_shown.py` | FFmpeg and Node.js |
+| `python tests/test_join.py COMFYUI` | ComfyUI's folder |
+| `python tests/test_try_values.py`, `node tests/test_try_values.mjs` | Python and Node.js |
+| `python tests/test_registry.py` | Git |
 | `python tests/test_time_left.py` | |
 | `python tests/test_workflows.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_lora.py` | |

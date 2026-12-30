@@ -2,6 +2,7 @@
 // 'Empty Latent' says when the prompt describes another length. A picture chosen in a switched-off 'Load Image' switches the way to 'References' on, and 'Text Encode' offers to write it into the prompt.
 import { app } from "../../scripts/app.js";
 import { compare, first, named, round } from "./shots.js";
+import { change } from "./graph.js";
 import { Row } from "./row.js";
 
 const LATENT = "MAGI2HomeEmptyLatent", TEXT = "MAGI2HomeTextEncode", REFERENCES = "MAGI2HomeReferences", OFF = 4;
@@ -12,15 +13,6 @@ const wired = (node, name) => node.inputs?.find(i => i.name === name)?.link ?? n
 const from = (node, name) => { const l = link(node.graph, wired(node, name)); return l && node.graph.getNodeById(l.origin_id); };
 const next = node => (node.outputs ?? []).flatMap(o => o.links ?? []).map(id => node.graph.getNodeById(link(node.graph, id)?.target_id)).filter(Boolean);
 const widget = (node, name) => wired(node, name) == null ? node.widgets?.find(w => w.name === name) : null;
-/** One step for Ctrl+Z. */
-function change(node, ...pairs) {
-  const record = () => app.extensionManager?.workflow?.activeWorkflow?.changeTracker?.checkState?.();
-  record();                                                          // what was typed just before is a step of its own
-  for (const [w, value] of pairs) { w.value = value; w.callback?.(value, app.canvas, w.node ?? node); }
-  node.graph.setDirtyCanvas(true, true);
-  record();
-}
-
 /** The prompt describes 30 s, the clip has 5. */
 function length(node) {
   const seconds = widget(node, "seconds"), text = next(node).map(n => from(n, "positive")).find(n => n?.comfyClass === TEXT), prompt = text && widget(text, "prompt");

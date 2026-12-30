@@ -89,7 +89,7 @@ def twins(flow, api):
     return wrong
 
 
-LATER = {"magi2_home_main": "2.8.4"}                                 # the note speaks of buttons that came with this version, the nodes need less
+LATER = {}                                                            # an example whose note speaks of buttons that came later than its nodes: name -> version
 
 
 def check(real=None):

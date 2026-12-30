@@ -21,6 +21,20 @@ The nodes adapt to your card, RAM and SSD: change nothing for your first clip. [
 
 All with an SSD at 6.4 GB/s or more. With [8 steps](workflows/lora-8-steps.md), 896×512 took 1 min 24 s instead of 2 min 4 s on the RTX 5090. [All times](results.md#clips)
 
+### What to take
+
+| Card memory | Workflow | Up to, with 32 GB of RAM ² |
+|---|---|---|
+| 8 GB | [8 steps](workflows/lora-8-steps.md), set to 640×368 | 5 seconds |
+| 12 GB | [The main workflow](workflows/main.md), or [1280×720](workflows/720p.md) | 44 seconds at 896×512, 21 at 1280×720 |
+| 16 GB | the same | 60 seconds at 896×512, 32 at 1280×720 |
+| 24 GB | the same | 60 seconds at 896×512, 44 at 1280×720 |
+| 32 GB | the same | 60 seconds at 896×512, 54 at 1280×720 |
+
+² At 12.5 frames per second. From 12 GB on by calculation, for longer clips see the time first. [More RAM and sizes](#the-longest-clip)
+
+Which weights you take depends on your SSD, not on your card: *Download* proposes the best that fit. [*Choose Quality*](workflows/text-to-video.md#fast-good-or-best) shows how long your clip takes with Fast, Good and Best.
+
 - **8 GB:** close other programs that use the card before you press Run.
 - **Up to 20 GB:** keep `trunk_layers` in *Load Model* at -1. Layers that do not fit on the card then wait in RAM.
 - **48 GB and more:** *Load Model* moves ComfyUI's other models off the card before each clip. If they fit beside MAGI-2, switch off `unload_models`, and they need not load again.

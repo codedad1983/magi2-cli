@@ -86,6 +86,11 @@ assert x.images.shape[1:3] == (512, 896)
 near(x.images[0, 384, 448], [.8 * c for c in BLUE]), near(x.images[0, 384, 100], (0, 0, 0)), near(x.images[0, 128, 5], [.8 * c for c in RED])
 assert run(red, green, blue, layout="side by side").images.shape[2] == 1344 and run(red, green, blue, layout="side by side", width=640).images.shape[2] == 640
 
+# columns: as many as wanted, never more than clips, 0 as before
+of = lambda n, wanted, layout="auto": M.Board(layout, [""] * n, (448, 256), (448, 256), 0., 0, wanted).across
+assert of(6, 3) == 3 and of(6, 0) == M.columns(6, 448, 256) == 2 and of(6, 9) == 6 and of(4, 1, "grid") == 1 and of(4, 3, "side by side") == 4
+assert run(red, green, blue, columns=3, name_size=0.).images.shape[1:3] == (256, 1344)
+
 # a line that moves
 x = run(red, green, layout="moving line", line_seconds=2., names="old\nnew")
 near(x.images[0, 128, 200], [.8 * c for c in RED], .08), near(x.images[0, 128, 250], [.8 * c for c in GREEN], .08)

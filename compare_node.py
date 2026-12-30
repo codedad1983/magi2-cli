@@ -154,11 +154,13 @@ def look(cell, zoom, x, y, both):
 
 class Board:
     """Where everything stands in the video."""
-    def __init__(self, layout, names, cell, extra, name_size, width):
+    def __init__(self, layout, names, cell, extra, name_size, width, across=0):
         self.layout, n = layout, len(names)
         self.names = [f"{x} minus {names[0]}" if x and names[0] else x for x in names[1:]] if layout == DIFFERENCE and n > 1 else names
         n = len(self.names)
         self.across = 1 if layout in (LINE, TURNS, ABOVE) else n if layout == SIDE else math.ceil(math.sqrt(n)) if layout == GRID else columns(n, *extra)
+        if across and layout in (AUTO, GRID):
+            self.across = min(across, n)
         self.down = 1 if layout in (LINE, TURNS) else math.ceil(n / self.across)
         scale = width / (self.across * extra[0]) if width else min(1, LONGEST / (self.across * extra[0]), LONGEST / (self.down * extra[1] * 1.1))
         self.cell = tuple(max(2, int(x * scale / 2 + 1e-6) * 2) for x in cell)
@@ -271,12 +273,13 @@ class MAGI2HomeCompareClips(io.ComfyNode):
                     io.Float.Input("name_size", default=1.0, min=0.0, max=10.0, step=0.1, advanced=True, tooltip="Size of the names. 0: none."),
                     io.Int.Input("width", default=0, min=0, max=16384, step=2, advanced=True, tooltip="Of the whole video. 0: the clips keep their size, up to 3840 for all together."),
                     io.Float.Input("fps", default=12.5, min=0.1, max=1000.0, step=0.01, advanced=True, tooltip="Only for clips that come as pictures. Connect 'fps' of 'MAGI-2 Home Decode'."),
-                    io.Audio.Input("audio", optional=True, tooltip="The sound of clips that come as pictures. Beside videos only, it replaces the sound.")],
+                    io.Audio.Input("audio", optional=True, tooltip="The sound of clips that come as pictures. Beside videos only, it replaces the sound."),
+                    io.Int.Input("columns", default=0, min=0, max=MOST * 100, optional=True, advanced=True, tooltip="How many clips beside each other, for the layouts auto and grid. 0: auto.")],
             outputs=[io.Video.Output(display_name="video", tooltip="For 'Save Video'.")],
             hidden=[io.Hidden.unique_id])
 
     @classmethod
-    def execute(cls, clips, names, layout, sound_from, zoom, zoom_x, zoom_y, zoom_shows, line_seconds, difference_strength, name_size, width, fps, audio=None):
+    def execute(cls, clips, names, layout, sound_from, zoom, zoom_x, zoom_y, zoom_shows, line_seconds, difference_strength, name_size, width, fps, audio=None, columns=(0,)):
         import folder_paths
         from comfy import model_management as mm
         from comfy.utils import ProgressBar
@@ -292,7 +295,7 @@ class MAGI2HomeCompareClips(io.ComfyNode):
         rate = max(c.fps for c in films)
         cell = max((c.size for c in films), key=lambda s: s[0] * s[1])
         both = zoom_shows[0] == BOTH
-        board = Board(layout, titles, cell, look(cell, zoom, zoom_x[0], zoom_y[0], both)[1], name_size[0], width[0])
+        board = Board(layout, titles, cell, look(cell, zoom, zoom_x[0], zoom_y[0], both)[1], name_size[0], width[0], columns[0])
         for c in films:
             c.shape, _ = look(board.cell, zoom, zoom_x[0], zoom_y[0], both)
         node_id = cls.hidden.unique_id

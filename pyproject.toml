@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-magi2-mamad"
-version = "2.8.4"
+version = "2.8.5"
 description = "ComfyUI nodes that run the full MAGI-2, video and sound, on one home PC"
 license = { file = "LICENSE" }
 readme = "README.md"
@@ -17,4 +17,8 @@ Documentation = "https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/"
 PublisherId = "mamad8"                           # must exist at registry.comfy.org before the first upload
 DisplayName = "ComfyUI-MAGI2-Mamad"
 Icon = "https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/web/icon.svg"
+Banner = "https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/samples/banner.jpg"
 requires-comfyui = ">=0.50.0"
+
+[tool.ruff]                                      # comfy node validate: looks at what is packed, as .comfyignore says
+extend-exclude = ["installer.py", "kernels/build*", "locales/update.py", "samples", "tests"]

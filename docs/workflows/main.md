@@ -58,5 +58,5 @@ Under the clip in *Save Video*, press *Continue it*, *Change some seconds* or *I
 | `strength_model`, `skip_layers` | *Load LoRA* | 0.8, `0,1,38,39` |
 | `method`, `first_step` | *Attention* | `mamad`, 5: [Mamad-Attn](attention.md#mamad-attn) from step 5 |
 | `small_steps`, `scale` | the two *Small Steps* | 1 and 0.5, then 6 and 0.75: step 1 at half the size, steps 2 to 6 at three quarters |
-| `upscaler` | the two *Small Steps* | [wan2.2_latent_upscaler_v1_mamad8](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler): stays in latent space, 0.1 s. For cleaner fine lines, such as window bars, choose *pixels* or *picture upscaler (mamad8)*: they decode and encode the clip, which takes seconds |
+| `upscaler` | the two *Small Steps* | [wan2.2_latent_upscaler_v1_mamad8](30-seconds.md#the-upscaler): stays in latent space, 0.2 s. For straighter lines and a slightly softer picture, choose v2 in the second one |
 | `steps`, `bits` | *Sampler (Advanced)* | 8, `2.25*8` |

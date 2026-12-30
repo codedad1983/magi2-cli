@@ -377,7 +377,7 @@ Several scenes, one after the other. Each goes on where the last one ends. [Seve
 | `seconds` | 5 | 0.1 to 3600, steps of 0.1 | The length of a scene that has none of its own |
 | `vae` | — | wire | The Wan 2.2 VAE |
 | `first_frame` | — | wire | The first scene starts with this picture |
-| `together` | 0 | 0 to 3600 | How many seconds of scenes are made in one pass, without a join between them. *scene again* makes all of them again. Finished scenes stay as they are. 0: every scene by itself |
+| `together` | 0 | 0 to 3600 | 10: scenes of up to 10 s in all are made in one Run, without a join, as far as it fits your PC. Another number is used as you type it. *scene again* makes all of them again. Finished scenes stay as they are. 0: every scene by itself |
 | `every_scene` ᴬ | — | text | Stands before the text of every scene |
 | `first_seed` ᴬ | 42 | 0 to 2⁶⁴ − 1 | The second scene gets the next one, and so on |
 | `fps` ᴬ | 12.5 | 0.01 to 1000 | Frames per second |
@@ -535,7 +535,7 @@ For two smaller sizes, connect the node twice.
 | `small_steps` | 4 | 0 to 10000 | How many steps are small, counted from the start of the clip, also in a second node. More: faster and a little softer. The last step always has the clip's own size. 0: none |
 | `scale` | 0.75 | 0.01 to 1, steps of 0.05 | Width and height of the small steps, as a part of the clip's own. 0.5 damages fine details if it is used for more than the first step |
 | `vae` | — | wire | `wan2.2_vae.safetensors`, from *Load VAE*. It enlarges the clip |
-| `upscaler` | picture upscaler (mamad8) | picture upscaler (mamad8), pixels, files in `models/latent_upscale_models` | How the clip grows. Two files stay in latent space and take 0.1 s: [wan2.2_latent_upscaler_v1_mamad8.safetensors](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) (60 MB), LBH's network trained further by us, and [wan2.2_latent_resizer_fp16.safetensors](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB), LBH's own. Choose one, then press *Download* in the node. pixels and *picture upscaler (mamad8)* decode the clip, enlarge it and encode it again: about 7 s for 5 s of video at 1280×720. Edges of people who move come out cleaner |
+| `upscaler` | wan2.2_latent_upscaler_v1_mamad8.safetensors | files in `models/latent_upscale_models`, picture upscaler (mamad8), pixels | How the clip grows. The files stay in latent space: [wan2.2_latent_upscaler_v1_mamad8.safetensors](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) (60 MB, 0.2 s) gives the crisper picture. v2 (224 MB, about 2 s) keeps straight lines straight, such as window bars, in a slightly softer picture. It is meant for the last enlargement and needs ComfyUI's own *Load VAE* with `wan2.2_vae.safetensors`. Both are ours, [wan2.2_latent_resizer_fp16.safetensors](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB) is LBH's. Choose one, then press *Download*. pixels and *picture upscaler (mamad8)* decode the clip, enlarge it and encode it again: about 7 s for 5 s of video at 1280×720 |
 | `model` | — | wire | From *Load Model*, *Load LoRA*, *Attention* or another *Small Steps* |
 
 ## MAGI-2 Home Encode Clip
@@ -598,6 +598,39 @@ Saves a clip as H.264, H.265 or ProRes in ComfyUI's folder `output`, with a numb
 | `fps` | — | wire | From *Decode*, so that picture and sound stay together |
 | `audio` | — | wire | From *Decode*. Empty: a silent clip |
 
+## MAGI-2 Home Join Clips
+
+Clips in a row become one film, from any program. Connect *Save Video*. Example: `magi2_home_join.json`. [How to use it](../workflows/join.md)
+
+The first clip decides size and frame rate. A clip without sound stays silent at its place.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `folder` | empty | text | All videos of this folder, in the order of their names, after the connected clips. A full path, or a folder in ComfyUI's output or input folder. Save the film into another one, or it is part of the next film |
+| `transition` | cut | cut, dissolve, through black | dissolve: the clips overlap, so each transition makes the film shorter. through black: half of the time at the end of one clip, half at the start of the next |
+| `seconds` | 0.5 | 0 to 60, steps of 0.1 | Length of the transition, at most half of the shorter clip |
+| `frame_fit` | pad | pad, crop | For clips of another shape. pad: black bars. crop: fills the picture |
+| `same_loudness` | on | on, off | All clips as loud as the first one with sound, changed by at most 12 dB |
+| `quality` | high | high, lossless | high: MP4, plays everywhere. lossless: a large MOV for further editing |
+| `cut_start`, `cut_end` ᴬ | empty | text | Seconds to cut off each clip: `0.5, 0, 1`. One number: for all clips |
+| `sound_fade` ᴬ | 0.02 | 0 to 5, steps of 0.01 | For *cut*: seconds in which one sound passes into the next, against clicks |
+| `width`, `height` ᴬ | 0 | 0 to 16,384, steps of 2 | 0: those of the first clip |
+| `film_fps` ᴬ | 0 | 0 to 1000 | Frames per second of the film. 0: those of the first clip |
+| `fps` ᴬ | 12.5 | 0.1 to 1000 | Only for clips that come as pictures. Connect `fps` of *MAGI-2 Home Decode* |
+| `clips` | — | wire | Videos or pictures, in the film's order. A new slot appears when the last one is connected. Several clips from one *Decode* need only one slot |
+| `audio` | — | wire | The sound of clips that come as pictures |
+
+[What stays unchanged, bit for bit](../workflows/join.md#what-stays-unchanged)
+
+## MAGI-2 Home Try Values
+
+One Run makes everything behind this node once for every value. *Compare Clips* shows the results with their values. Connect `value` to a setting of any node. Example: `magi2_home_try_values.json`. [How to use it](../workflows/try-values.md)
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `values` | empty | text | `0.4, 0.6, 0.8` or `euler, lcm`. `1-4`: 1, 2, 3, 4. `0.2-0.8:0.2`: in steps of 0.2. `on, off`: a switch. `all`: every choice of a menu. Prompts: one per line |
+| `place` ᴬ | auto | auto, columns, rows | With two of these nodes: where its values stand. auto: the first in columns, the second in rows |
+
 ## MAGI-2 Home Compare Clips
 
 Several clips in one video, each with its name below it. Connect *Save Video*. Example: `magi2_home_compare.json`.
@@ -618,6 +651,7 @@ Sizes, lengths and frame rates may differ: a shorter clip holds its last picture
 | `name_size` ᴬ | 1 | 0 to 10, steps of 0.1 | 0: no names |
 | `width` ᴬ | 0 | 0 to 16,384, steps of 2 | Of the whole video. 0: the clips keep their size, up to 3840 for all together |
 | `fps` ᴬ | 12.5 | 0.1 to 1000 | Only for clips that come as pictures. Connect `fps` of *MAGI-2 Home Decode* |
+| `columns` ᴬ | 0 | 0 to 3200 | For auto and grid: how many clips stand beside each other. 0: chosen for you |
 | `clips` | — | wire | Videos or pictures. A new slot appears when the last one is connected. Several clips from one *Decode* need only one slot. Sizes, lengths and frame rates may differ |
 | `audio` | — | wire | The sound of clips that come as pictures. Beside videos only, it replaces the sound |
 

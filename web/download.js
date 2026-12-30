@@ -35,6 +35,7 @@ export const el = (tag, props = {}, ...inside) => {
   e.append(...inside.filter(x => x != null));
   return e;
 };
+const link = (text, page) => el("a", { textContent: text, href: `https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/${page}`, target: "_blank", rel: "noopener", style: "color:inherit;text-decoration:underline" });
 const gb = bytes => bytes < .95e9 ? Math.round(bytes / 1e6) + " MB" : (bytes >= 99.5e9 ? Math.round(bytes / 1e9) : (bytes / 1e9).toFixed(1)) + " GB";
 const time = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min left` : s >= 90 ? `${Math.round(s / 60)} min left` : `${Math.round(s)} s left`;
 const nodes = graph => (graph?.nodes ?? []).flatMap(n => [n, ...(n.subgraph ? nodes(n.subgraph) : [])]);
@@ -42,11 +43,12 @@ const nodes = graph => (graph?.nodes ?? []).flatMap(n => [n, ...(n.subgraph ? no
 const needsLora = n => LORAS.includes(n.comfyClass) || n.comfyClass === "MAGI2HomeQuality" && n.widgets?.find(w => w.name === "quality")?.value !== "Best";
 const usesLora = name => nodes(app.rootGraph ?? app.graph).some(n => needsLora(n) && n.widgets?.some(w => String(w.value).replaceAll("\\", "/").split("/").at(-1) === name));
 const LORA = "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors";          // as in engine/download.py, test_download.py compares them
+const UPSCALER = "wan2.2_latent_upscaler_v1_mamad8.safetensors";     // the first one there: 'Choose Quality' takes it for Fast
 
-/** The missing files of one kind of node, and their download. name: one of EXTRAS in engine/download.py, "" for 'Load Model'. widget: the input that chooses the file. own: every node shows only the file that it chose. */
+/** The missing files of some kinds of nodes, and their download. name: one of EXTRAS in engine/download.py, "" for 'Load Model'. widget: the input that chooses the file. own: every node shows only the file that it chose. */
 class Files {
-  constructor(type, name = "", widget = null, own = false) {
-    Object.assign(this, { type, name, widget, own });
+  constructor(types, name = "", widget = null, own = false) {
+    Object.assign(this, { types, name, widget, own });
     this.panels = new Map();                                         // node -> its panel
     this.choice = { weights: null, where: null, lora: null };        // null: the server chooses; for the LoRA: whether the workflow uses it
     this.answer = this.asking = null;
@@ -71,8 +73,10 @@ class Files {
   }
 
   value(node) {
-    if (node.subgraph) node = nodes(node.subgraph).find(n => n.comfyClass === this.type) ?? node;                    // a block: onBlock()
-    return String(node.widgets?.find(w => w.name === this.widget)?.value ?? "");
+    if (node.subgraph) node = nodes(node.subgraph).find(n => this.types.includes(n.comfyClass)) ?? node;                    // a block: onBlock()
+    const of = name => node.widgets?.find(w => w.name === name)?.value;
+    if (node.comfyClass === "MAGI2HomeQuality") return (of("small_steps") >= 0 ? of("small_steps") > 0 : of("quality") === "Fast") ? UPSCALER : "";
+    return String(of(this.widget) ?? "");
   }
 
   wish() {
@@ -158,6 +162,7 @@ class Files {
       el("b", { textContent: other ? "Download weights" : begun ? "Download not finished" : "Files are missing" }),
       weights,
       a.why ? el("p", { className: a.lack ? "bad" : "soft", textContent: a.why }) : null,
+      weights ? el("p", { className: "soft" }, "One file is enough. ", link("Which weights?", "weights.html"), " · ", link("Questions", "faq.html#files")) : null,
       folder,
       lora,
       job?.state === "failed" && job.error !== a.error ? el("p", { className: "bad", textContent: job.error }) : null,
@@ -200,7 +205,7 @@ class Files {
   fit() { for (const panel of this.panels.values()) panel.fit(); }
 
   add(node) {
-    const panel = new Panel(node), { panels, look } = this, { onAdded, onRemoved, getExtraMenuOptions } = node, chooser = this.name && node.widgets?.find(w => w.name === this.widget);
+    const panel = new Panel(node), { panels, look } = this, { onAdded, onRemoved, getExtraMenuOptions } = node, choosers = this.name ? (node.widgets ?? []).filter(w => [this.widget, ...(node.comfyClass === "MAGI2HomeQuality" ? ["quality", "small_steps"] : [])].includes(w.name)) : [];
     panels.set(node, panel);
     node.onAdded = function () { panels.set(node, panel); look(); return onAdded?.apply(this, arguments); };
     node.onRemoved = function () { panels.delete(node); return onRemoved?.apply(this, arguments); };
@@ -209,7 +214,7 @@ class Files {
       options.push({ content: "Download weights", callback: () => { this.open = this.shut = true; look(); } });
       return result;
     };
-    if (chooser) {
+    for (const chooser of choosers) {
       const { callback } = chooser;
       chooser.callback = function () { const result = callback?.apply(this, arguments); look(); return result; };
     }
@@ -236,15 +241,24 @@ export class Panel {
     this.high = heights.get(node);
     this.root = el("div", { className: look });
     this.box = el("div", {}, el("style", { textContent: STYLE }), this.root);
+    if (globalThis.ResizeObserver) new ResizeObserver(() => {        // ComfyUI can give the panel its full width after fit(): its text needs fewer lines then
+      const { offsetHeight: now, offsetWidth: wide } = this.root;
+      if (this.widget && now && now !== this.fitted && wide >= this.node.size[0] / 2) this.fit();
+    }).observe(this.root);
     for (const name of ["pointerdown", "mousedown", "dblclick"]) this.box.addEventListener(name, e => { if (e.target.closest("input, select, button, summary, label, a")) e.stopPropagation(); });
   }
 
+  tall() { return this.root.offsetHeight || 170; }                     // 170: ComfyUI has not shown it yet
+
+  /** The node's height, and the least it needed when this panel was measured last. What else changed since, such as 'More settings', is in both. */
+  was() { return [this.node.size[1], this.node.computeSize()[1] - (this.widget && this.fitted ? this.tall() - this.fitted : 0)]; }
+
   show(parts) {
     if (!parts && !this.widget) return;
-    this.high.before ??= [this.node.size[1], this.node.computeSize()[1]];
+    this.high.before ??= this.was();
     if (parts) {
       this.root.replaceChildren(...parts.filter(Boolean));
-      const high = () => (this.root.offsetHeight || 170) + 8;
+      const high = () => this.tall() + 8;
       this.widget ??= this.node.addDOMWidget(this.name, "magi2_home_files", this.box, { getMinHeight: high, getMaxHeight: high, hideOnZoom: false, margin: 4, serialize: false });
       this.widget.serialize = false;
     } else {
@@ -261,16 +275,17 @@ export class Panel {
 
   /** The node grows and shrinks with the panel, and keeps the height that the user added. */
   fit() {
-    this.high.before ??= [this.node.size[1], this.high.least ?? this.node.computeSize()[1]];
+    this.high.before ??= this.was();
     cancelAnimationFrame(this.high.frame);
     const measure = tries => this.high.frame = requestAnimationFrame(() => {
       if (tries && this.widget && this.root.offsetWidth < this.node.size[0] / 2) return measure(tries - 1);         // ComfyUI has not given it its width yet: its text would stand in a narrow, high column
       const [high, least] = this.high.before;
       this.high.before = null;
       if (this.node.flags?.collapsed) return;
-      this.high.least = this.node.computeSize()[1];
-      this.high.added += this.high.least - least;
-      if (this.high.least !== least || high !== this.node.size[1]) this.node.setSize([this.node.size[0], Math.max(this.high.least, high + this.high.least - least)]);
+      this.fitted = this.widget && this.tall();
+      const now = this.node.computeSize()[1];
+      this.high.added += now - least;
+      if (now !== least || high !== this.node.size[1]) this.node.setSize([this.node.size[0], Math.max(now, high + now - least)]);
       this.node.setDirtyCanvas?.(true, true);
     });
     measure(30);
@@ -278,16 +293,16 @@ export class Panel {
 }
 
 const all = [
-  new Files("MAGI2HomeLoadModel"),
-  new Files("MAGI2HomeRefiner", "refiner", "refiner"),
-  new Files("MAGI2HomeSmallSteps", "upscaler", "upscaler", true),
+  new Files(["MAGI2HomeLoadModel"]),
+  new Files(["MAGI2HomeRefiner"], "refiner", "refiner"),
+  new Files(["MAGI2HomeSmallSteps", "MAGI2HomeQuality"], "upscaler", "upscaler", true),
 ];
 export const look = () => all.forEach(files => files.look());
 
 /** Shows on a block (subgraph) what the nodes inside it show: blocks.js. */
 export function onBlock(block) {
   for (const files of all) {
-    if (!nodes(block.subgraph).some(n => n.comfyClass === files.type)) offBlock(block, files);
+    if (!nodes(block.subgraph).some(n => files.types.includes(n.comfyClass))) offBlock(block, files);
     else if (!files.panels.has(block)) files.panels.set(block, new Panel(block, "magi2_files" + files.name));
   }
   look();
@@ -302,7 +317,7 @@ export function offBlock(block, ...some) {
 app.registerExtension({
   name: "MAGI2Home.Download",
   nodeCreated(node) {
-    all.find(files => files.type === node.comfyClass)?.add(node);
+    all.find(files => files.types.includes(node.comfyClass))?.add(node);
     if (node.comfyClass !== "MAGI2HomeSmallSteps") return;
     const { onConfigure } = node;                                    // a workflow from before there was 'upscaler' was made with pixels
     node.onConfigure = function (saved) {

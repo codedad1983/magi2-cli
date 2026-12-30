@@ -4,7 +4,7 @@
 
 [MAGI-2](https://huggingface.co/sand-ai/MAGI-2) turns a text into a video with sound. These ComfyUI nodes run the whole model on your PC, optimized for small and large setups: from 8 GB cards to workstations.
 
-**Needs an NVIDIA card. Non-commercial use only.**
+**Needs an NVIDIA card. Non-commercial use only.** [Does it run on my PC?](docs/faq.md#does-it-run-on-my-card) [What do I take for 8, 12, 16, 24 or 32 GB?](docs/your-pc.md#what-to-take)
 
 *Click the picture for the sound. The clip was made with MAGI-2 (AI) on an RTX 4090. [Gallery: more clips, each with its workflow](samples/README.md). These pages are also a [website with a search](https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/).*
 
@@ -60,7 +60,7 @@ Then write [your own prompt](docs/prompts.md) and choose the seconds: [the main 
 | RTX 5090 | 60 GB | 896×512 | 16 | **2 min 4 s** |
 | RTX 5090 | 60 GB | 896×512 | 8 | **1 min 24 s** |
 
-SSD at 6.4 to 10.3 GB/s; a slower one takes longer. 16 steps give the best quality, 8 need [Alissonerdx's LoRA](docs/workflows/lora-8-steps.md). [Your PC](docs/your-pc.md), [all times](docs/results.md)
+At 12.5 frames per second: 5 seconds are 65 frames. SSD at 6.4 to 10.3 GB/s; a slower one takes longer. 16 steps give the best quality, 8 need [Alissonerdx's LoRA](docs/workflows/lora-8-steps.md). [Your PC](docs/your-pc.md), [all times](docs/results.md)
 
 ¹ RTX 5090 limited to this memory. A slower card takes longer.
 

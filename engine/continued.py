@@ -351,6 +351,7 @@ class MAGI2HomeContinue:
             known[PAST] = past
         _past[:] = [(video[:, :, :1].clone(), past), *_past[:7]]     # without a memory too: else found() gives this clip the memory of an earlier run from the same picture
         say(line)
+        notes.append(("" if past is None else f"memory_seconds {memory_seconds:g}, memory_scale {memory_scale:g}, memory_noise {memory_noise:g}, memory_until {memory_until:g}, ") + f"match_colors {'on' if match_colors else 'off'}, match_detail {match_detail:g}")
         notes.append(Changed(line) if change and not width and not height else line)
         if rate not in (12.5, 25.):                                  # as 'Empty Latent' does it
             known[official.RATE] = rate

@@ -153,6 +153,9 @@
    "clips": {
     "tooltip": "비디오 또는 이미지. 마지막 입력을 연결하면 새 입력이 나타납니다. 한 'MAGI-2 Home Decode'에서 온 여러 클립은 입력 하나면 됩니다. 크기, 길이, 프레임 속도는 달라도 됩니다."
    },
+   "columns": {
+    "tooltip": "나란히 놓을 클립 수. 레이아웃 auto와 grid에 쓰입니다. 0: 자동."
+   },
    "difference_strength": {
     "tooltip": "'difference'용: 차이를 얼마나 더 밝게 보여 줄지."
    },
@@ -621,6 +624,61 @@
   "outputs": {
    "0": {
     "tooltip": "'MAGI-2 Home Sampler'의 latent_image에 연결합니다. 그 denoise는 1로 두세요. 강도는 함께 전달됩니다."
+   }
+  }
+ },
+ "MAGI2HomeJoinClips": {
+  "description": "여러 클립을 차례로 이어 하나의 영상으로 만듭니다. 어떤 프로그램의 클립이든 됩니다. 'Save Video' (비디오 저장)를 연결하세요.",
+  "inputs": {
+   "audio": {
+    "tooltip": "이미지로 들어오는 클립의 소리."
+   },
+   "clips": {
+    "tooltip": "영상에 나오는 순서입니다. 마지막 입력을 연결하면 새 입력이 나타납니다. 크기와 프레임 속도는 첫 클립이 정합니다."
+   },
+   "cut_end": {
+    "tooltip": "각 클립의 끝에서 잘라 낼 초. 숫자 하나: 모든 클립에 적용."
+   },
+   "cut_start": {
+    "tooltip": "각 클립의 처음에서 잘라 낼 초. 숫자 하나: 모든 클립에 적용."
+   },
+   "film_fps": {
+    "tooltip": "영상의 초당 프레임 수. 0: 첫 클립과 같게."
+   },
+   "folder": {
+    "tooltip": "이 폴더의 모든 비디오를 이름순으로, 연결된 클립 뒤에 잇습니다. 전체 경로 또는 ComfyUI의 output이나 input 폴더 안의 폴더를 적으세요."
+   },
+   "fps": {
+    "tooltip": "이미지로 넣은 클립에만 씁니다. 'MAGI-2 Home Decode'의 'fps'를 연결하세요."
+   },
+   "frame_fit": {
+    "tooltip": "모양이 다른 클립용. pad: 검은 띠. crop: 화면을 채웁니다."
+   },
+   "height": {
+    "tooltip": "0: 첫 클립과 같게."
+   },
+   "quality": {
+    "tooltip": "high: 어디서나 재생됩니다. lossless: 추가 편집을 위한 큰 파일."
+   },
+   "same_loudness": {
+    "tooltip": "모든 클립의 음량을 소리가 있는 첫 클립에 맞춥니다."
+   },
+   "seconds": {
+    "tooltip": "전환의 길이. 최대 더 짧은 클립의 절반까지입니다."
+   },
+   "sound_fade": {
+    "tooltip": "'cut'용: 한 소리가 다음 소리로 넘어가는 초. 딸깍 소리를 막습니다. 0: 끔."
+   },
+   "transition": {
+    "tooltip": "dissolve: 클립이 겹치므로 전환마다 영상이 짧아집니다."
+   },
+   "width": {
+    "tooltip": "0: 첫 클립과 같게."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'Save Video' (비디오 저장)에 연결합니다."
    }
   }
  },
@@ -1639,7 +1697,7 @@
     "tooltip": "모델이 원래 크기로 보는 클립 끝부분의 길이. 0: 마지막 한 장만. 길면 새 부분의 대비가 올라가기 쉽습니다."
    },
    "together": {
-    "tooltip": "모두 합쳐 이 길이를 넘지 않는 장면들은 이음매 없이 한 번에 만듭니다. 'scene again'은 그 장면들을 모두 다시 만듭니다. 0: 장면마다 따로."
+    "tooltip": "0: 장면을 하나씩 차례로 만들어 먼저 각각 확인할 수 있습니다. 10: 합쳐서 10초 이내인 이웃한 장면을 PC에 맞는 한 이음매 없이 한 번의 Run으로 만듭니다. 다른 숫자는 입력한 그대로 사용합니다. 'scene again'은 한 번의 Run에 속한 장면을 모두 다시 만듭니다."
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
@@ -1673,7 +1731,7 @@
     "tooltip": "처음부터 몇 스텝을 작게 할지. 많을수록 빠르고 조금 부드러워집니다. 0: 없음."
    },
    "upscaler": {
-    "tooltip": "클립을 확대하는 방법. picture upscaler (mamad8): 1280 x 720 비디오 5초에 약 7초 걸립니다. pixels: 같은 방식에 일반 필터를 씁니다. 두 파일은 0.1초면 되지만 움직이는 사람의 윤곽이 덜 깨끗합니다. 하나를 고른 뒤 Download를 누르세요. wan2.2_latent_upscaler_v1_mamad8은 LBH의 네트워크를 더 학습시킨 것으로, 윤곽이 더 깨끗하며 이 노드에서만 작동합니다. wan2.2_latent_resizer_fp16은 LBH의 것입니다."
+    "tooltip": "클립을 확대하는 방법. 파일은 잠재 공간 안에서 처리하며 1280 x 720 비디오 5초에 약 2초 걸립니다. 하나를 고른 뒤 Download를 누르세요. pixels와 picture upscaler (mamad8)는 클립을 디코딩해 확대한 다음 다시 인코딩하며, 1280 x 720 비디오 5초에 약 7초 걸립니다. 이름에 mamad8이 있는 파일은 저희 것으로 이 노드에서만 작동하고, 나머지 하나는 LBH의 것입니다."
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE. 작은 스텝과 큰 스텝 사이에서 클립을 확대합니다."
@@ -1848,6 +1906,28 @@
    },
    "4": {
     "tooltip": "클립이 들어가지 않으면 0."
+   }
+  }
+ },
+ "MAGI2HomeTryGather": {
+  "description": "'MAGI-2 Home Try Values'의 일부이며 자동으로 추가됩니다."
+ },
+ "MAGI2HomeTryKeep": {
+  "description": "'MAGI-2 Home Try Values'의 일부이며 자동으로 추가됩니다."
+ },
+ "MAGI2HomeTryValues": {
+  "description": "이 설정은 무엇을 할까요? 출력을 원하는 설정에 연결하세요. 한 번 실행하면 그 뒤의 모든 것을 값마다 한 번씩 만들고, 'MAGI-2 Home Compare Clips'가 이름과 함께 결과를 보여 줍니다. 이 노드 두 개로 격자를 만듭니다.",
+  "inputs": {
+   "place": {
+    "tooltip": "이 노드를 두 개 쓸 때: 이 값을 열로 할지 행으로 할지. auto: 첫 노드의 값이 열이 됩니다."
+   },
+   "values": {
+    "tooltip": "쉼표로: 0.4, 0.6, 0.8 또는 euler, lcm. 1-4: 1부터 4까지의 정수. 0.2-0.8:0.2: 0.2 간격. on, off는 스위치용. all: 메뉴의 모든 선택지. 프롬프트처럼 값에 쉼표가 있으면 한 줄에 값 하나씩 적으세요."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "어떤 노드의 어떤 설정에든 쓸 수 있습니다."
    }
   }
  }

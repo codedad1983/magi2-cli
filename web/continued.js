@@ -1,7 +1,7 @@
 // 'Continue Clip' and 'Scenes' from a workflow that was saved before these settings came (2.8.3): they get the values that give the same clip as then. New nodes begin with 0.5 and 1.
 import { app } from "../../scripts/app.js";
 
-const BEFORE = { memory_until: 1, match_detail: 0 };
+const BEFORE = { memory_until: 1, match_detail: 0, together: 0 };
 
 app.registerExtension({
   name: "MAGI2Home.Continued",

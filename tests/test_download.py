@@ -244,11 +244,14 @@ try:
         for x in [*flow["nodes"], *(x for g in flow.get("definitions", {}).get("subgraphs", ()) for x in g["nodes"])]:
             named = [v for v in (x.get("widgets_values") or ()) if isinstance(v, str) and v in links]
             models = {m["name"]: (m["url"], m["directory"]) for m in x.get("properties", {}).get("models", ())}
+            if "with_magi2_comfyui" not in path.name:                # ComfyUI would offer to download these before it opens the example, without MAGI-2 itself: 'Load Model' fetches all
+                assert not models, f"{path.name}, {x['type']}: no list of files"
+                continue
             assert models == {v: links[v] for v in named}, f"{path.name}, {x['type']}: its links aren't those of engine/download.py"
     page = (ROOT / "web/download.js").read_text("utf-8")
-    assert f'LORA = "{REAL["lora"].name}"' in page and f"LoRA for {REAL['lora'].does.replace(' steps', '', 1)}" in page
+    assert f'LORA = "{REAL["lora"].name}"' in page and f'UPSCALER = "{next(iter(D.UPSCALER.values())).name}"' in page and f"LoRA for {REAL['lora'].does.replace(' steps', '', 1)}" in page
     assert all(f'"{name}"' in page for name in D.EXTRAS)
-    print("the example workflows link to the same files")
+    print("the example workflows leave the files to 'Load Model'")
 finally:
     server.shutdown(); shutil.rmtree(home, ignore_errors=True)
 print("all right")

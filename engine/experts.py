@@ -4182,7 +4182,8 @@ def plain(bank):
     """The two INT8 matrices [E, 4096, 512] and [E, 512, 2048] in their usual order (slow, for tests)."""
     res = []
     for out, rows, pieces in ((bank[0], 4096, 8), (bank[2], 512, 32)):
-        r = torch.arange(rows, device=out.device); low, wc, q = r & 1, (r >> 6) & 3, (r >> 4) & 3
+        r = torch.arange(rows, device=out.device)
+        low, wc, q = r & 1, (r >> 6) & 3, (r >> 4) & 3
         if pieces == 8:
             z, group = (r >> 11) * 128 + wc * 32 + ((r >> 1) & 3) * 8 + q * 2 + low, ((r >> 8) & 7) * 2 + ((r >> 3) & 1)
         else:

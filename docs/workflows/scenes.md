@@ -1,6 +1,6 @@
 # Several scenes
 
-Write several scenes. Each one goes on where the last one ends, with its movement, light and voice. You look at each, make a bad one again, and get one clip.
+Write several scenes. Each one goes on where the last one ends, with its movement, light and voice. You look at each, make a bad one again, and get one clip. Several short scenes can also be made in one Run, without a join: `together`.
 
 Experimental: fine textures come out a little sharper from scene to scene.
 
@@ -11,10 +11,10 @@ Experimental: fine textures come out a little sharper from scene to scene.
 1. In *Scenes*, write what happens. A line `---` begins the next scene. Name the people as they look, in every scene.
 2. Give the clip a `name`.
 3. Press Run. *Save Scene* shows the clip so far.
-4. Good: press Run for the next scene. Bad: set `run` to *scene again* and press Run. It gets another seed.
+4. Good: press Run for the next scene. Bad: set `run` to *scene again* and press Run. It gets another seed. Scenes made in one Run are made again together.
 5. Go on with *next scene*, or let *all scenes* make the rest without stopping.
 
-After a restart it goes on where it was. If you change the text of a scene, that scene and the ones after it are made again.
+After a restart it goes on where it was. If you change the text of a scene, that scene, those made in one Run with it and the ones after it are made again.
 
 ## Settings that matter
 
@@ -27,7 +27,7 @@ All in *Scenes*.
 | `seconds` | The length of a scene that has none of its own |
 | `every_scene`, advanced | Stands before every scene, for example how the people look |
 | `first_frame` | The first scene starts with this picture |
-| `together` | 0 makes every scene by itself. 10 makes neighbours of up to 10 seconds in all in one pass: no join between them, but *scene again* makes all of them again. Finished scenes stay as they are |
+| `together` | 0: every scene by itself. 10: scenes of up to 10 seconds in all are made in one Run, without a join, as far as it fits your PC. Another number is used as you type it. Finished scenes stay as they are |
 
 ## For one scene
 
@@ -46,7 +46,7 @@ References, LoRAs, *Small Steps* and *Attention* work as in other workflows.
 
 ## Time
 
-On an RTX 5090 at 640×368, from Run to the finished MP4:
+On an RTX 5090 at 640×368, every scene by itself, from Run to the finished MP4:
 
 | Scenes of 3 seconds | Time |
 |---|---|
@@ -58,6 +58,10 @@ On an RTX 5090 at 640×368, from Run to the finished MP4:
 ![A woman walks her dog along a harbour wall, crouches beside it, then runs laughing towards the camera](../../samples/harbour_scenes.webp)
 
 The three scenes of the workflow, at 640×368.
+
+![The same three scenes on another harbour wall: she walks, crouches beside the dog, runs towards the camera](../../samples/harbour_together.webp)
+
+The same scenes with `together` at 10: one pass, no join. [Clip](../../samples/harbour.mp4), 2 min 28 s on an RTX 5090 with the QTIP Mix.
 
 ## Files
 

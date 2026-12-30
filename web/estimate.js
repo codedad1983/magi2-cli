@@ -489,7 +489,15 @@ function openAdvisor(node, part = null) {
   close.style.cssText = "color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:4px 10px;cursor:pointer";
   close.onclick = () => dialog.close();
   head.append("MAGI-2 time estimate", close);
-  dialog.append(head, view.box);
+  const help = document.createElement("div");
+  help.style.cssText = "display:flex;flex-wrap:wrap;gap:4px 14px;padding:10px 6px 0;font:12px system-ui";
+  for (const [text, page] of [["What to take for 8 to 32 GB", "your-pc.html#what-to-take"], ["What makes it faster?", "faq.html#speed"], ["All times", "results.html#clips"]]) {
+    const a = document.createElement("a");
+    Object.assign(a, { textContent: text, href: `https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/${page}`, target: "_blank", rel: "noopener" });
+    a.style.cssText = "color:inherit;text-decoration:underline";
+    help.append(a);
+  }
+  dialog.append(head, view.box, help);
   dialog.addEventListener("close", () => {
     view.closed = true;
     view.controller?.abort();

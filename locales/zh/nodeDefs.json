@@ -153,6 +153,9 @@
    "clips": {
     "tooltip": "视频或图片。最后一个接口连上后，会出现新的接口。来自一个 'MAGI-2 Home Decode' 的多个片段只需一个接口。尺寸、长度和帧率可以不同。"
    },
+   "columns": {
+    "tooltip": "并排放几个片段，用于布局 auto 和 grid。0：自动。"
+   },
    "difference_strength": {
     "tooltip": "用于 'difference'：差别显示得亮多少倍。"
    },
@@ -621,6 +624,61 @@
   "outputs": {
    "0": {
     "tooltip": "接到 'MAGI-2 Home Sampler' 的 latent_image。让那里的 denoise 保持为 1：强度会一起传过去。"
+   }
+  }
+ },
+ "MAGI2HomeJoinClips": {
+  "description": "把多个片段依次连成一部影片，片段可来自任何程序。请连接 'Save Video'（保存视频）。",
+  "inputs": {
+   "audio": {
+    "tooltip": "以图片形式传入的片段的声音。"
+   },
+   "clips": {
+    "tooltip": "按影片中的顺序。连接最后一个接口后会出现新的接口。第一个片段决定尺寸和帧率。"
+   },
+   "cut_end": {
+    "tooltip": "每个片段结尾剪掉的秒数。只写一个数：用于所有片段。"
+   },
+   "cut_start": {
+    "tooltip": "每个片段开头剪掉的秒数。只写一个数：用于所有片段。"
+   },
+   "film_fps": {
+    "tooltip": "影片的每秒帧数。0：与第一个片段相同。"
+   },
+   "folder": {
+    "tooltip": "此文件夹中的所有视频，按名称排序，接在已连接的片段之后。填写完整路径，或 ComfyUI 的 output 或 input 文件夹中的文件夹。"
+   },
+   "fps": {
+    "tooltip": "仅用于以图片输入的片段。接上 'MAGI-2 Home Decode' 的 'fps'。"
+   },
+   "frame_fit": {
+    "tooltip": "用于形状不同的片段。pad：加黑边。crop：填满画面。"
+   },
+   "height": {
+    "tooltip": "0：与第一个片段相同。"
+   },
+   "quality": {
+    "tooltip": "high：到处都能播放。lossless：文件很大，适合继续剪辑。"
+   },
+   "same_loudness": {
+    "tooltip": "让所有片段与第一个有声音的片段一样响。"
+   },
+   "seconds": {
+    "tooltip": "过渡的长度。最多为较短片段的一半。"
+   },
+   "sound_fade": {
+    "tooltip": "用于 'cut'：两段声音相互过渡的秒数，避免咔嗒声。0：关闭。"
+   },
+   "transition": {
+    "tooltip": "dissolve：片段会重叠，因此每次过渡都会让影片变短。"
+   },
+   "width": {
+    "tooltip": "0：与第一个片段相同。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'Save Video'（保存视频）。"
    }
   }
  },
@@ -1639,7 +1697,7 @@
     "tooltip": "模型以完整尺寸看到片段结尾的多少。0：只看最后一帧。越多，新部分的对比度越容易升高。"
    },
    "together": {
-    "tooltip": "总长不超过这个值的场景会一次生成，中间没有衔接处。'scene again' 会把它们全部重做。0：每个场景单独生成。"
+    "tooltip": "0：场景一个接一个生成，可以先逐个查看。10：总长不超过 10 秒的相邻场景会在一次 Run 中生成，中间没有衔接处，以您的电脑能容纳为限。其他数字按您输入的使用。'scene again' 会把一次 Run 的所有场景全部重做。"
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
@@ -1673,7 +1731,7 @@
     "tooltip": "从第一步起，有多少步用小尺寸。越多越快，画面略软。0：无。"
    },
    "upscaler": {
-    "tooltip": "片段怎样放大。picture upscaler (mamad8)：1280 x 720 的 5 秒视频约需 7 秒。pixels：方式相同，但用普通滤镜。那两个文件只需 0.1 秒，但运动人物的边缘不够干净：选择一个，然后按 Download。wan2.2_latent_upscaler_v1_mamad8 是在 LBH 的网络上继续训练的，边缘更干净，只能在本节点中使用。wan2.2_latent_resizer_fp16 是 LBH 自己的。"
+    "tooltip": "片段怎样放大。这些文件留在潜空间里，1280 x 720 的 5 秒视频约需 2 秒：选择一个，然后按 Download。pixels 和 picture upscaler (mamad8) 会先解码片段，放大后再编码：1280 x 720 的 5 秒视频约需 7 秒。名称带 mamad8 的文件是我们自己的，只能在本节点中使用；另一个是 LBH 的。"
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE。在小尺寸步和大尺寸步之间放大片段。"
@@ -1848,6 +1906,28 @@
    },
    "4": {
     "tooltip": "片段放不下时为 0。"
+   }
+  }
+ },
+ "MAGI2HomeTryGather": {
+  "description": "属于 'MAGI-2 Home Try Values'，由它自动添加。"
+ },
+ "MAGI2HomeTryKeep": {
+  "description": "属于 'MAGI-2 Home Try Values'，由它自动添加。"
+ },
+ "MAGI2HomeTryValues": {
+  "description": "这个设置有什么作用？把输出连接到任意设置。运行一次，后面的一切会对每个值各生成一次，'MAGI-2 Home Compare Clips' 会显示带名称的结果。两个这样的节点组成一个网格。",
+  "inputs": {
+   "place": {
+    "tooltip": "使用两个这样的节点时：这些值作为列还是行。auto：第一个节点的值作为列。"
+   },
+   "values": {
+    "tooltip": "用逗号：0.4, 0.6, 0.8 或 euler, lcm。1-4：从 1 到 4 的整数。0.2-0.8:0.2：每步 0.2。on, off 用于开关。all：菜单中的所有选项。如果值本身含有逗号，例如提示词：每行一个值。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "用于任意节点的任意设置。"
    }
   }
  }

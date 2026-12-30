@@ -153,6 +153,9 @@
    "clips": {
     "tooltip": "Vidéos ou images. Une nouvelle entrée apparaît quand la dernière est reliée. Plusieurs clips d'un même 'MAGI-2 Home Decode' n'ont besoin que d'une entrée. Tailles, durées et images par seconde peuvent être différentes."
    },
+   "columns": {
+    "tooltip": "Nombre de clips côte à côte, pour les dispositions auto et grid. 0 : auto."
+   },
    "difference_strength": {
     "tooltip": "Pour 'difference' : de combien elle est éclaircie."
    },
@@ -621,6 +624,61 @@
   "outputs": {
    "0": {
     "tooltip": "Pour latent_image de 'MAGI-2 Home Sampler'. Laissez son denoise à 1 : la force est transmise avec le clip."
+   }
+  }
+ },
+ "MAGI2HomeJoinClips": {
+  "description": "Des clips à la suite forment un seul film, quel que soit le programme d'origine. Connectez 'Save Video'.",
+  "inputs": {
+   "audio": {
+    "tooltip": "Le son des clips qui arrivent sous forme d'images."
+   },
+   "clips": {
+    "tooltip": "Dans l'ordre du film. Une nouvelle entrée apparaît quand la dernière est connectée. Le premier clip décide de la taille et de la fréquence d'images."
+   },
+   "cut_end": {
+    "tooltip": "Secondes à couper à la fin de chaque clip. Un seul nombre : pour tous les clips."
+   },
+   "cut_start": {
+    "tooltip": "Secondes à couper au début de chaque clip. Un seul nombre : pour tous les clips."
+   },
+   "film_fps": {
+    "tooltip": "Images par seconde du film. 0 : celles du premier clip."
+   },
+   "folder": {
+    "tooltip": "Toutes les vidéos de ce dossier, dans l'ordre de leurs noms, après les clips connectés. Un chemin complet, ou un dossier dans le dossier output ou input de ComfyUI."
+   },
+   "fps": {
+    "tooltip": "Seulement pour des clips qui arrivent en images. Reliez 'fps' de 'MAGI-2 Home Decode'."
+   },
+   "frame_fit": {
+    "tooltip": "Pour les clips d'un autre format. pad : bandes noires. crop : remplit l'image."
+   },
+   "height": {
+    "tooltip": "0 : celle du premier clip."
+   },
+   "quality": {
+    "tooltip": "high : se lit partout. lossless : un gros fichier pour la suite du montage."
+   },
+   "same_loudness": {
+    "tooltip": "Tous les clips aussi forts que le premier qui a du son."
+   },
+   "seconds": {
+    "tooltip": "Durée de la transition. Au plus la moitié du clip le plus court."
+   },
+   "sound_fade": {
+    "tooltip": "Pour 'cut' : secondes pendant lesquelles un son passe au suivant, contre les clics. 0 : désactivé."
+   },
+   "transition": {
+    "tooltip": "dissolve : les clips se chevauchent, donc chaque transition raccourcit le film."
+   },
+   "width": {
+    "tooltip": "0 : celle du premier clip."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Pour 'Save Video' (Enregistrer la vidéo)."
    }
   }
  },
@@ -1639,7 +1697,7 @@
     "tooltip": "La durée de la fin du clip que le modèle voit en taille réelle. 0 : seulement la dernière image. Avec plus, le contraste monte dans la nouvelle partie."
    },
    "together": {
-    "tooltip": "Les scènes qui ne durent pas plus que cela en tout sont faites en une seule passe, sans jonction entre elles. 'scene again' les refait toutes. 0 : chaque scène séparément."
+    "tooltip": "0 : une scène après l'autre, pour regarder d'abord chacune d'elles. 10 : les scènes voisines qui durent jusqu'à 10 s en tout sont faites en un seul Run, sans jonction, dans la mesure où votre PC le permet. Tout autre nombre est utilisé tel que vous le tapez. 'scene again' refait toutes les scènes d'un Run."
    },
    "vae": {
     "tooltip": "Le VAE de Wan 2.2 : wan2.2_vae.safetensors."
@@ -1673,7 +1731,7 @@
     "tooltip": "Combien d'étapes, à partir de la première, sont petites. Plus, c'est plus rapide et un peu plus doux. 0 : aucune."
    },
    "upscaler": {
-    "tooltip": "Comment le clip est agrandi. picture upscaler (mamad8) : environ 7 s pour 5 s de vidéo en 1280 x 720. pixels : la même méthode avec un simple filtre. Les deux fichiers prennent 0.1 s, mais les contours des personnes en mouvement sont moins propres : choisissez-en un, puis cliquez sur Download. wan2.2_latent_upscaler_v1_mamad8 est le réseau de LBH, entraîné plus longtemps, avec des contours plus propres ; il ne fonctionne que dans nos nœuds. wan2.2_latent_resizer_fp16 est celui de LBH."
+    "tooltip": "Comment le clip est agrandi. Les fichiers restent dans l'espace latent, environ 2 s pour 5 s de vidéo en 1280 x 720 : choisissez-en un, puis cliquez sur Download. pixels et picture upscaler (mamad8) décodent le clip, l'agrandissent et l'encodent de nouveau : environ 7 s pour 5 s de vidéo en 1280 x 720. Les fichiers signés mamad8 sont les nôtres et ne fonctionnent que dans nos nœuds, l'autre est celui de LBH."
    },
    "vae": {
     "tooltip": "Le VAE de Wan 2.2. Il agrandit le clip entre les petites et les grandes étapes."
@@ -1848,6 +1906,28 @@
    },
    "4": {
     "tooltip": "0 si le clip ne tient pas."
+   }
+  }
+ },
+ "MAGI2HomeTryGather": {
+  "description": "Fait partie de 'MAGI-2 Home Try Values', qui l'ajoute tout seul."
+ },
+ "MAGI2HomeTryKeep": {
+  "description": "Fait partie de 'MAGI-2 Home Try Values', qui l'ajoute tout seul."
+ },
+ "MAGI2HomeTryValues": {
+  "description": "Que fait ce réglage ? Connectez la sortie à n'importe quel réglage. Un seul Run fait tout ce qui suit une fois par valeur, et 'MAGI-2 Home Compare Clips' montre les résultats avec leurs noms. Deux de ces nodes forment une grille.",
+  "inputs": {
+   "place": {
+    "tooltip": "Avec deux de ces nodes : si ces valeurs deviennent des colonnes ou des lignes. auto : celles du premier node deviennent des colonnes."
+   },
+   "values": {
+    "tooltip": "Avec des virgules : 0.4, 0.6, 0.8 ou euler, lcm. 1-4 : nombres entiers de 1 à 4. 0.2-0.8:0.2 : par pas de 0.2. on, off pour un interrupteur. all : tous les choix d'un menu. Si une valeur contient des virgules, comme un prompt : une valeur par ligne."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Pour n'importe quel réglage de n'importe quel node."
    }
   }
  }

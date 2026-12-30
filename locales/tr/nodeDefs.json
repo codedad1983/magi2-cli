@@ -153,6 +153,9 @@
    "clips": {
     "tooltip": "Videolar ya da resimler. Sonuncu bağlanınca yeni bir giriş çıkar. Tek bir 'MAGI-2 Home Decode' düğümünden gelen birkaç klip için bir giriş yeter. Boyutlar, süreler ve kare hızları farklı olabilir."
    },
+   "columns": {
+    "tooltip": "auto ve grid düzenlerinde yan yana kaç klip olacağı. 0: auto."
+   },
    "difference_strength": {
     "tooltip": "'difference' için: farkın ne kadar daha parlak gösterileceği."
    },
@@ -621,6 +624,61 @@
   "outputs": {
    "0": {
     "tooltip": "'MAGI-2 Home Sampler' düğümünün latent_image girişi için. Oradaki denoise 1 kalsın: güç klip ile birlikte aktarılır."
+   }
+  }
+ },
+ "MAGI2HomeJoinClips": {
+  "description": "Art arda klipler tek bir film olur, hangi programdan gelirse gelsin. 'Save Video' bağlayın.",
+  "inputs": {
+   "audio": {
+    "tooltip": "Görüntü olarak gelen kliplerin sesi."
+   },
+   "clips": {
+    "tooltip": "Filmdeki sırayla. Son giriş bağlanınca yeni bir giriş belirir. Boyutu ve kare hızını ilk klip belirler."
+   },
+   "cut_end": {
+    "tooltip": "Her klibin sonundan kesilecek saniye. Tek sayı: tüm klipler için."
+   },
+   "cut_start": {
+    "tooltip": "Her klibin başından kesilecek saniye. Tek sayı: tüm klipler için."
+   },
+   "film_fps": {
+    "tooltip": "Filmin saniyedeki kare sayısı. 0: ilk klibinki."
+   },
+   "folder": {
+    "tooltip": "Bu klasördeki tüm videolar, adlarına göre sıralı, bağlı kliplerden sonra. Tam bir yol ya da ComfyUI'nin output veya input klasöründeki bir klasör."
+   },
+   "fps": {
+    "tooltip": "Yalnızca resimler halinde gelen klipler için. 'MAGI-2 Home Decode' düğümünün 'fps' çıkışını bağlayın."
+   },
+   "frame_fit": {
+    "tooltip": "Başka biçimdeki klipler için. pad: siyah şeritler. crop: görüntüyü doldurur."
+   },
+   "height": {
+    "tooltip": "0: ilk klibinki."
+   },
+   "quality": {
+    "tooltip": "high: her yerde oynar. lossless: kurguya devam etmek için büyük bir dosya."
+   },
+   "same_loudness": {
+    "tooltip": "Tüm klipler, sesi olan ilk klip kadar yüksek sesli."
+   },
+   "seconds": {
+    "tooltip": "Geçişin uzunluğu. En fazla kısa olan klibin yarısı."
+   },
+   "sound_fade": {
+    "tooltip": "'cut' için: tıkırtıya karşı, bir sesin sonrakine geçtiği saniye. 0: kapalı."
+   },
+   "transition": {
+    "tooltip": "dissolve: klipler üst üste biner, bu yüzden her geçiş filmi kısaltır."
+   },
+   "width": {
+    "tooltip": "0: ilk klibinki."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'Save Video' (Videoyu Kaydet) için."
    }
   }
  },
@@ -1639,7 +1697,7 @@
     "tooltip": "Modelin klibin sonundan ne kadarını tam boyutta gördüğü. 0: yalnızca son resim. Fazlası yeni kısımda kontrastı yükseltir."
    },
    "together": {
-    "tooltip": "Toplamda bundan uzun sürmeyen sahneler, aralarında birleşme yeri olmadan tek geçişte yapılır. 'scene again' hepsini yeniden yapar. 0: her sahne ayrı ayrı."
+    "tooltip": "0: her birine önce bakabilmeniz için sahneler birbiri ardına yapılır. 10: toplamı 10 sn'ye kadar olan komşu sahneler, PC'nizin elverdiği ölçüde, ek yeri olmadan tek bir Run'da yapılır. Başka bir sayı yazdığınız gibi kullanılır. 'scene again' bir Run'ın tüm sahnelerini yeniden yapar."
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
@@ -1673,7 +1731,7 @@
     "tooltip": "İlkinden başlayarak kaç adımın küçük olduğu. Fazlası daha hızlı ve biraz daha yumuşaktır. 0: hiçbiri."
    },
    "upscaler": {
-    "tooltip": "Klibin nasıl büyütüldüğü. picture upscaler (mamad8): 1280 x 720 boyutunda 5 sn video için yaklaşık 7 sn. pixels: basit bir filtreyle aynı yol. İki dosya 0.1 sn sürer, ama hareket eden kişilerin kenarları daha az temiz olur: birini seçin, sonra Download düğmesine basın. wan2.2_latent_upscaler_v1_mamad8, LBH'nin daha çok eğitilmiş, kenarları daha temiz ağıdır ve yalnızca bizim düğümlerimizde çalışır. wan2.2_latent_resizer_fp16, LBH'nin kendisininkidir."
+    "tooltip": "Klibin nasıl büyütüldüğü. Dosyalar latent uzayda kalır, 1280 x 720 boyutunda 5 sn video için yaklaşık 2 sn: birini seçin, sonra Download düğmesine basın. pixels ve picture upscaler (mamad8) klibin kodunu çözer, onu büyütür ve yeniden kodlar: 1280 x 720 boyutunda 5 sn video için yaklaşık 7 sn. Adında mamad8 geçen dosyalar bizimdir ve yalnızca bizim düğümlerimizde çalışır, diğeri LBH'nindir."
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE. Klibi küçük ve büyük adımlar arasında büyütür."
@@ -1848,6 +1906,28 @@
    },
    "4": {
     "tooltip": "Klip sığmıyorsa 0."
+   }
+  }
+ },
+ "MAGI2HomeTryGather": {
+  "description": "Kendisini otomatik ekleyen 'MAGI-2 Home Try Values' node'unun parçası."
+ },
+ "MAGI2HomeTryKeep": {
+  "description": "Kendisini otomatik ekleyen 'MAGI-2 Home Try Values' node'unun parçası."
+ },
+ "MAGI2HomeTryValues": {
+  "description": "Bu ayar ne yapar? Çıkışı herhangi bir ayara bağlayın. Tek bir Run, arkasındaki her şeyi her değer için bir kez yapar ve 'MAGI-2 Home Compare Clips' sonuçları adlarıyla gösterir. Bu node'lardan ikisi bir ızgara oluşturur.",
+  "inputs": {
+   "place": {
+    "tooltip": "Bu node'lardan ikisiyle: bu değerlerin sütun mu satır mı olacağı. auto: ilk node'unkiler sütun olur."
+   },
+   "values": {
+    "tooltip": "Virgülle: 0.4, 0.6, 0.8 veya euler, lcm. 1-4: 1'den 4'e tam sayılar. 0.2-0.8:0.2: 0.2'lik adımlarla. Bir anahtar için on, off. all: bir menünün tüm seçenekleri. Bir değerde prompt gibi virgül varsa: her satıra bir değer."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Herhangi bir node'un herhangi bir ayarı için."
    }
   }
  }

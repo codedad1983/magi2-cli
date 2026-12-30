@@ -20,3 +20,4 @@ Sizes, lengths and frame rates may differ: a shorter clip holds its last picture
 - **`width`** (advanced, default 0): of the whole video. 0: the clips keep their size, up to 3840 for all together
 - **`fps`** (advanced): only for clips that come as pictures. Connect `fps` of *MAGI-2 Home Decode*
 - **`audio`** (wire): the sound of clips that come as pictures. Beside videos only, it replaces the sound
+- **`columns`** (advanced, default 0): how many clips beside each other, for the layouts auto and grid. 0: auto

@@ -38,10 +38,11 @@ def _found():
 
 
 def _upscalers():
+    """The first one is the default: the first network of engine/download.py."""
     found = _found()
     there = {_leaf(name): name for name in found}
     ours = [there.get(name, name) for name in KNOWN]                 # also those that are not there yet: choose, press Download, go on
-    return [OWN, PIXELS, *ours, *(name for name in found if name not in ours)]
+    return [*ours, OWN, PIXELS, *(name for name in found if name not in ours)]
 
 
 def _path(name):
@@ -52,6 +53,16 @@ def _path(name):
         if path and (_leaf(n) not in KNOWN or download.whole(path, KNOWN[_leaf(n)][1].size)):
             return path
     return None
+
+
+def first():
+    """The default for nodes that have no list of their own. While its file is missing: the network that comes with these nodes, with a note."""
+    name = next(iter(KNOWN))
+    if _path(name):
+        return name
+    from .engine.settings import changed
+    changed(f"Small steps: {OWN}, because {name} is missing. Press Download in 'MAGI-2 Home Choose Quality'.")
+    return OWN
 
 
 def missing(values):
@@ -91,15 +102,14 @@ class MAGI2HomeSmallSteps:
 
     @classmethod
     def INPUT_TYPES(cls):
+        names = _upscalers()
         return {"required": {
             "model": ("MAGI2_HOME_MODEL",),
             "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE. It enlarges the clip between the small and the large steps."}),
             "small_steps": ("INT", {"default": 4, "min": 0, "max": 10000, "tooltip": "How many steps, from the first on, are small. More is faster and a little softer. 0: none."}),
             "scale": ("FLOAT", {"default": 0.75, "min": 0.01, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "Size of the small steps: 0.75 is three quarters of the width and height. Smaller is faster, but below 0.75 fine details suffer."}),
         }, "optional": {
-            "upscaler": (_upscalers(), {"default": OWN, "tooltip": f"How the clip grows. {OWN}: about 7 s for 5 s of video at 1280 x 720. pixels: the same way with a plain filter. The two files take 0.1 s, "
-                                                                   "but people who move get less clean edges: choose one, then press Download. wan2.2_latent_upscaler_v1_mamad8 is LBH's network trained further, with cleaner edges, and runs only in our nodes. "
-                                                                   "wan2.2_latent_resizer_fp16 is LBH's own."}),
+            "upscaler": (names, {"default": names[0], "tooltip": "How the clip grows. The files stay in latent space, about 2 s for 5 s of video at 1280 x 720: choose one, then press Download. pixels and picture upscaler (mamad8) decode the clip, enlarge it and encode it again: about 7 s for 5 s of video at 1280 x 720. The files by mamad8 are ours and run only in our nodes, the other one is LBH's."}),
         }}
 
     @classmethod

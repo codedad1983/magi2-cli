@@ -90,22 +90,23 @@ fails(lambda: R._model("magi2_refiner/" + bf16.name), bf16.name, "Press Download
 assert offer("refiner", "auto", bf16.name) == [place(bf16), place(lora)]
 mine = put(models / "magi2/loras" / lora.sub / lora.name, lora); assert offer("refiner", "auto") == [] and R._lora() == str(mine) and R.MAGI2HomeRefiner.VALIDATE_INPUTS("auto") is True
 best = put(models / bf16.kind / bf16.sub / bf16.name, bf16); assert R._model("auto") == str(best) and offer("refiner", "auto", "magi2_refiner\\" + bf16.name) == []
-net, lbh, first = D.UPSCALER["upscaler_ours"], D.UPSCALER["upscaler_lbh"], [S.OWN, "pixels"]
-assert S._upscalers() == [*first, net.name, lbh.name] and offer("upscaler") == offer("upscaler", *first, "", "x.safetensors") == [] and offer("upscaler", "pixels", net.name) == [place(net)] and offer("upscaler", lbh.name, net.name) == [place(net), place(lbh)]
+net, old, lbh, first = D.UPSCALER["upscaler_ours"], D.UPSCALER["upscaler_v2"], D.UPSCALER["upscaler_lbh"], [S.OWN, "pixels"]
+assert S._upscalers() == [net.name, old.name, lbh.name, *first] and offer("upscaler") == offer("upscaler", *first, "", "x.safetensors") == [] and offer("upscaler", "pixels", net.name) == [place(net)] and offer("upscaler", lbh.name, net.name) == [place(net), place(lbh)]
 assert S._file("pixels") is None is S._file(None) and S.MAGI2HomeSmallSteps.VALIDATE_INPUTS(upscaler=net.name) is True; fails(lambda: S._file("x.safetensors"), "Choose another")
-for one in (net, lbh):
+for one in (net, old, lbh):
     try: S._file(one.name); raise SystemExit("no error")
     except FileNotFoundError as e: assert one.name in str(e) and "Press Download in 'MAGI-2 Home Small Steps'" in str(e) and D.link(one) in str(e)
 other = put(models / "latent_upscale_models/other.safetensors", net, .1)
-file = put(models / "second/latent_upscale_models/lbh" / net.name, net); assert S._file(net.name) == S._file("lbh/" + net.name) == str(file) and offer("upscaler", net.name) == [] and S._upscalers() == [*first, "lbh/" + net.name, lbh.name, "other.safetensors"] and S._file("other.safetensors") == str(other)
+file = put(models / "second/latent_upscale_models/lbh" / net.name, net); assert S._file(net.name) == S._file("lbh/" + net.name) == str(file) and offer("upscaler", net.name) == [] and S._upscalers() == ["lbh/" + net.name, old.name, lbh.name, *first, "other.safetensors"] and S._file("other.safetensors") == str(other)
 put(file, net, .5); assert offer("upscaler", net.name, lbh.name) == [(net.name, str(file.parent)), place(lbh)]
-kinds.pop("latent_upscale_models"); assert offer("upscaler", net.name) == [place(net)] and S._upscalers() == [*first, net.name, lbh.name]                                          # an older ComfyUI
+kinds.pop("latent_upscale_models"); assert offer("upscaler", net.name) == [place(net)] and S._upscalers() == [net.name, old.name, lbh.name, *first]                                          # an older ComfyUI
 
-# the network inside the pack: the default of new nodes. Without 'upscaler' it stays pixels, and a damaged file ends in pixels with a note
+# the first network of the list is the default, also for 'Choose Quality'; while its file is missing, that takes the one inside the pack, with a note. Without 'upscaler' it stays pixels, and a damaged file ends in pixels with a note
 G, small = importlib.import_module("magi2_pack.engine.settings"), S.MAGI2HomeSmallSteps()
 network = lambda *a: small.set({}, None, 4, .75, *a)[0]["small"][0].network
-G.told(); assert S.MAGI2HomeSmallSteps.INPUT_TYPES()["optional"]["upscaler"][1]["default"] == S.OWN and network(S.OWN) == network(os.path.basename(S.INSIDE)) == S.INSIDE and network() is None is network("pixels") and not G.told()
+G.told(); assert S.MAGI2HomeSmallSteps.INPUT_TYPES()["optional"]["upscaler"][1]["default"] == net.name and network(S.OWN) == network(os.path.basename(S.INSIDE)) == S.INSIDE and network() is None is network("pixels") and not G.told()
 assert importlib.import_module("magi2_pack.engine.upscale").look(S.INSIDE)[0] == "pictures"
+assert next(iter(D.UPSCALER.values())) == net == S.KNOWN[S.MAGI2HomeSmallSteps.INPUT_TYPES()["optional"]["upscaler"][1]["default"]][1] and S.first() == S.OWN and net.name in " ".join(G.told())
 real = S.INSIDE
 for S.INSIDE, word in ((str(models / "gone"), "missing"), (str(other), "damaged")): assert network(S.OWN) is None and word in " ".join(G.told())
 S.INSIDE = real

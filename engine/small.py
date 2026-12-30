@@ -242,23 +242,24 @@ class Small:
         w, h = into or (width, height)
         self.full, self.grid, self.seconds, self.stayed, self.network = (h // 16, w // 16), (T, self.height // 16, self.width // 16), 0., None, choice.network
         self.whole, self.states, self.noise, self.frames, self.device = width, None, None, {}, device
-        own, for_pictures = choice.enlarge or (by_latents(device) if into else None), False
+        own, for_pictures, layers = choice.enlarge or (by_latents(device) if into else None), False, False
         if choice.network and not choice.enlarge:
-            from .upscale import by_network, by_pictures, look
-            kind, ratio = look(choice.network)[0], self.full[1] / self.grid[2]                 # a wrong file is found before the first step
-            for_pictures = kind == "pictures"
+            from .upscale import by_layers, by_network, by_pictures, has_layers, look
+            kind, ratio, name = look(choice.network)[0], self.full[1] / self.grid[2], os.path.basename(choice.network)       # a wrong file is found before the first step
+            for_pictures, layers, plain = kind == "pictures", kind == "between", "a plain filter" if own else "pixels"
             if kind == "twice" and ratio != 2:
-                name = os.path.basename(choice.network)
-                changed(f"Small steps: {'a plain filter' if own else 'pixels'} instead of {name}, which only doubles the size, and here it grows {ratio:.3g} times. It needs a step to exactly twice the size, for example scale 0.5 with one Small Steps.")
-                choice = replace(choice, network=None)
-                self.network = None
+                changed(f"Small steps: {plain} instead of {name}, which only doubles the size, and here it grows {ratio:.3g} times. It needs a step to exactly twice the size, for example scale 0.5 with one Small Steps.")
+                choice, self.network = replace(choice, network=None), None
+            elif layers and not has_layers(choice.vae):
+                changed(f"Small steps: {plain} instead of {name}, which works with layers of the Wan 2.2 VAE. Connect wan2.2_vae.safetensors from ComfyUI's own Load VAE to use it.")
+                choice, self.network, layers = replace(choice, network=None), None, False
         if choice.network and not choice.enlarge:
-            own = own if for_pictures else by_network(choice.network, device, check)
+            own = own if for_pictures else by_layers(choice.network, choice.vae, device, check) if layers else by_network(choice.network, device, check)
         self.enlarge = own or (by_pictures(choice.network, choice.vae, device, check) if for_pictures else by_vae(choice.vae, device, check))
         self.way = "in the latents" if own else "through the pictures"
         self.way += f", {os.path.basename(choice.network)}" if choice.network and not choice.enlarge and (for_pictures or own) and not (for_pictures and own) else ""
-        self.gb = 2. if own else card_gb(choice.vae, T, self.grid[1:], self.full)
-        self.rest = lambda: None if own or choice.vae is None else leave_card(choice.vae)
+        self.gb = 4. if layers else 2. if own else card_gb(choice.vae, T, self.grid[1:], self.full)
+        self.rest = lambda: None if own and not layers or choice.vae is None else leave_card(choice.vae)
 
     def chain(self):
         """All small sizes of the clip, the first one first."""

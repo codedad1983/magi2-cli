@@ -16,7 +16,7 @@ from fractions import Fraction
 
 import torch
 
-from .inputs import INPUTS
+from .inputs import INPUTS, NOTES
 from .settings import SetupError
 from ..nodes import _samples, _say
 
@@ -29,7 +29,7 @@ NAMES = {"memory_seconds": "memory", "seen_seconds": "overlap"}
 RETAKE = 1000                                                        # how much the seed grows from take to take: the scenes themselves are 1 apart
 SPARE = 1.                                                           # seconds more than asked for that lie ready for the next scene
 TAIL = .24                                                           # seconds made in addition and cut off: at the end of a clip, the model lets the sound die away and the movement stop
-TOGETHER = 0.                                                        # default of together: up to how many seconds of scenes are made in one pass. The help pages name it too
+TOGETHER = 10.                                                       # with this value of together, as many scenes are made in one pass as fit this PC. Any other is used as typed
 SOFT = .004                                                          # seconds over which a step in the sound at a join fades
 
 
@@ -71,10 +71,11 @@ def together_as(parts, always=""):
     return "\n\n".join(lines)
 
 
-def parse(text, seconds=5., always="", together=0., takes=(), start=None):
+def parse(text, seconds=5., always="", together=0., takes=(), start=None, room=None):
     """The text field -> [Scene]. A line of three or more dashes lies between two scenes. A scene can begin with lines such as 'seconds: 5' or 'seconds: 5, seed: 7'.
     together: neighbours that last no longer than this in all become one Scene, made in one pass. One with a seed or a take of its own begins anew.
-    takes, start: what is there already, as for chosen(). It stays as it was made, alone or together, whatever together says now."""
+    takes, start: what is there already, as for chosen(). It stays as it was made, alone or together, whatever together says now.
+    room: room(seconds, whether a scene comes before) -> whether the card and the RAM are enough for that in one pass."""
     scenes = []
     for number, part in enumerate((p for p in re.split(r"(?m)^[ \t]*-{3,}[ \t]*$", text.replace("\r\n", "\n")) if p.strip()), 1):
         lines, known = part.strip().split("\n"), {}
@@ -100,10 +101,10 @@ def parse(text, seconds=5., always="", together=0., takes=(), start=None):
         scenes.append(Scene(prompt, known.pop("seconds", float(seconds)), **known, first=number, last=number))
     if not scenes:
         raise SetupError("Write at least one scene. A line --- begins the next one.")
-    return grouped(scenes, always.strip(), together, takes, start)
+    return grouped(scenes, always.strip(), together, takes, start, room)
 
 
-def grouped(scenes, always, together, takes, start):
+def grouped(scenes, always, together, takes, start, room=None):
     """[Scene] one by one -> [Scene] as they are made: first those that are there, as their takes were made, then the others, as many together as fit."""
     out, ways, last = [], {}, None                                   # last: the id of the take before. None: it is not there yet
     for i, one in enumerate(scenes):                                 # every scene alone, and with those after it
@@ -126,11 +127,35 @@ def grouped(scenes, always, together, takes, start):
             last = found[1]["id"]
         else:
             j, long, last = i + 1, scenes[i].seconds, None
-            while j < len(scenes) and scenes[j].seed is None and scenes[j].take is None and long + scenes[j].seconds <= together + 1e-6 and not (scenes[j].cut and there(j, "")):
+            while j < len(scenes) and scenes[j].seed is None and scenes[j].take is None and long + scenes[j].seconds <= together + 1e-6 and not (scenes[j].cut and there(j, "")) \
+                    and (room is None or room(long + scenes[j].seconds, i > 0 and not scenes[i].cut)):
                 long, j = long + scenes[j].seconds, j + 1
             out.append(replace(scenes[i], text=together_as(scenes[i:j], always), seconds=sum(x.seconds for x in scenes[i:j]), last=scenes[j - 1].last))
         i = out[-1].last
     return out
+
+
+def room_for(graph, node_id, width, height, fps, memory, say, then="So fewer scenes are made together."):
+    """room() for grouped(): what the time estimate says about the sampler behind this node. What cannot be told counts as enough, then the sampler decides.
+    memory: seconds that a later scene sees of the one before, as seconds of its own size."""
+    known = {}
+
+    def room(seconds, later):
+        long = seconds + TAIL + (memory if later else 0)
+        if long not in known:
+            known[long] = True
+            try:
+                from .. import nodes_estimate
+                with nodes_estimate._lock:                            # the page can ask at the same moment
+                    a = nodes_estimate.answer(graph, {"clip": dict(width=width, height=height, fps=fps, seconds=long)}, me=node_id)
+                if a["sampler"] and a["tried"] and not a["tried"]["fits"] and not a["tried"].get("wrong"):
+                    if all(known.values()):
+                        say(f"By our calculation {seconds:g} s in one pass at {width} x {height} need more memory than there is. {then}")
+                    known[long] = False
+            except Exception as e:
+                log.debug("Scenes: no estimate for %g s: %s", seconds, e)
+        return known[long]
+    return room
 
 
 def fits(take, scene, before, start):
@@ -413,7 +438,7 @@ class MAGI2HomeScenes:
         }, "optional": {
             "first_frame": INPUTS["first_frame"],
             **{k: MAGI2HomeContinue.INPUT_TYPES()["optional"][k] for k in ("memory_noise", "memory_until")},
-            "together": ("FLOAT", {"default": TOGETHER, "min": 0.0, "max": 3600.0, "step": 1.0, "round": 0.1, "tooltip": "Scenes that last no longer than this in all are made in one pass, without a join between them. 'scene again' makes all of them again. 0: every scene by itself."}),
+            "together": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3600.0, "step": 1.0, "round": 0.1, "tooltip": "0: one scene after the other, to look at each first. 10: neighbouring scenes of up to 10 s in all are made in one Run, without a join, as far as it fits your PC. Another number is used as you type it. 'scene again' makes all scenes of a Run again."}),
             "match_detail": MAGI2HomeContinue.INPUT_TYPES()["optional"]["match_detail"],
         }, "hidden": {"node_id": "UNIQUE_ID", "graph": "PROMPT", "extra": "EXTRA_PNGINFO"}}
 
@@ -426,7 +451,10 @@ class MAGI2HomeScenes:
         from .official import MAGI2HomeEmptyLatent
         say, project, fps = _say(node_id), Project(name), float(fps)
         start = [width // 16 * 16, height // 16 * 16, fps, picture(first_frame)]
-        scenes = parse(scenes, seconds, every_scene, together, project.takes, start)
+        notes = []                                                   # for the sampler's report
+        remark = lambda line: (say(line), notes.append(line))
+        room = room_for(graph, node_id, *start[:3], memory_seconds * memory_scale ** 2, remark) if together == TOGETHER and graph else None     # another number is the user's own: it is used as typed
+        scenes = parse(scenes, seconds, every_scene, together, project.takes, start, room)
         n, before = choose(scenes, project.takes, start, run, scene)
         if n is None:
             from comfy_execution.graph import ExecutionBlocker
@@ -437,12 +465,19 @@ class MAGI2HomeScenes:
         seed = seed_of(one, project.takes, first_seed, last["id"] if last else "")
         W, H, rate = before[0]["made"] if before else start[:3]                      # all scenes of a clip have one size
         memory, overlap = memory_seconds if one.memory is None else one.memory, seen_seconds if one.overlap is None else one.overlap
+        if one.last > one.first and together != TOGETHER and graph:
+            room_for(graph, node_id, W, H, rate, memory * memory_scale ** 2, remark, "Trying anyway.")(one.seconds, bool(last))
         late = [i for i in outdated(scenes, project.takes, before) if i > one.last]
-        say(f"{one.name} of {scenes[-1].last}, {one.seconds:g} s, seed {seed}" + (f", goes on after take {last['take']} of scene {scenes[n - 2].last}" if last else "") + (f". Outdated: {', '.join(map(str, late))}" if late else ""))
+        if one.last > one.first and any((t["scene"], t.get("last")) == (one.first, one.last) for t in project.takes):
+            notes.append(f"{one.name} are one pass, so all of them are made again.")
+        made = f"{one.name} of {scenes[-1].last}, {one.seconds:g} s, seed {seed}" + (f", goes on after take {last['take']} of scene {scenes[n - 2].last}" if last else "") + (f". Outdated: {', '.join(map(str, late))}" if late else "")
+        say(made + "".join(f". {x.rstrip('.')}" for x in notes))
+        notes.insert(0, f"{made}. together {together:g}")
         if last:
             latent, = MAGI2HomeContinue().make(read_end(project.path(last, ".end.mkv"), last["fps"]), vae, one.seconds + TAIL, seen_seconds=overlap, width=W, height=H, model_fps=rate, memory_seconds=memory, memory_scale=memory_scale, memory_noise=memory_noise, memory_until=memory_until, match_detail=match_detail, node_id=None)
         else:
             latent, = MAGI2HomeEmptyLatent().make(W, H, one.seconds + TAIL, rate, node_id=None, **({"first_frame": first_frame, "vae": vae} if first_frame is not None and n == 1 else {}))
+        latent = {**latent, NOTES: [*notes, *latent.get(NOTES, ())]}
         job = dict(project=project.name, scenes=scenes, start=start, number=n, seed=seed, after=last["id"] if last else "", before=[t["id"] for t in before], old=last["end"] if last else 0,
                    made=[W, H, rate], fps=last["fps"] if last else rate, film=before[0]["fps"] if before else None, keep=max([memory_seconds + seen_seconds, *((s.memory if s.memory is not None else memory_seconds) + (s.overlap if s.overlap is not None else seen_seconds) for s in scenes)]) + SPARE, all=run == ALL)
         return one.text, latent, seed, job

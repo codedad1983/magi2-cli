@@ -65,6 +65,7 @@
   "inputs": {
    "audio": "The sound of clips that come as pictures. Beside videos only, it replaces the sound.",
    "clips": "Videos or pictures. A new slot appears when the last one is connected. Several clips from one 'MAGI-2 Home Decode' need only one slot. Sizes, lengths and frame rates may differ.",
+   "columns": "How many clips beside each other, for the layouts auto and grid. 0: auto.",
    "difference_strength": "For 'difference': how much brighter it is shown.",
    "fps": "Only for clips that come as pictures. Connect 'fps' of 'MAGI-2 Home Decode'.",
    "layout": "auto: as large as possible on a PC and on a phone. moving line: the clips lie on each other, a line moves between them. difference: what each clip has other than the first.",
@@ -274,6 +275,29 @@
   },
   "outputs": {
    "0": "For latent_image of 'MAGI-2 Home Sampler'. Leave its denoise at 1: the strength travels along."
+  }
+ },
+ "MAGI2HomeJoinClips": {
+  "description": "Clips in a row become one film, from any program. Connect 'Save Video'.",
+  "inputs": {
+   "audio": "The sound of clips that come as pictures.",
+   "clips": "In the film's order. A new slot appears when the last one is connected. The first clip decides size and frame rate.",
+   "cut_end": "Seconds to cut off at the end of each clip. One number: for all clips.",
+   "cut_start": "Seconds to cut off at the start of each clip. One number: for all clips.",
+   "film_fps": "Frames per second of the film. 0: those of the first clip.",
+   "folder": "All videos of this folder, in the order of their names, after the connected clips. A full path, or a folder in ComfyUI's output or input folder.",
+   "fps": "Only for clips that come as pictures. Connect 'fps' of 'MAGI-2 Home Decode'.",
+   "frame_fit": "For clips of another shape. pad: black bars. crop: fills the picture.",
+   "height": "0: that of the first clip.",
+   "quality": "high: plays everywhere. lossless: a large file for further editing.",
+   "same_loudness": "All clips as loud as the first one with sound.",
+   "seconds": "Length of the transition. At most half of the shorter clip.",
+   "sound_fade": "For 'cut': seconds in which one sound passes into the next, against clicks. 0: off.",
+   "transition": "dissolve: the clips overlap, so the film gets shorter by each transition.",
+   "width": "0: that of the first clip."
+  },
+  "outputs": {
+   "0": "For 'Save Video'."
   }
  },
  "MAGI2HomeJoinTexts": {
@@ -696,7 +720,7 @@
    "scenes": "A line --- begins the next scene. Say who does what, and name people as they look. A scene can begin with lines such as seconds: 8, seed: 7, take: 1 or cut: yes.",
    "seconds": "Length of a scene that has no 'seconds:' of its own.",
    "seen_seconds": "How much of the clip's end the model sees at full size. 0: only the last picture. More lets contrast rise in the new part.",
-   "together": "Scenes that last no longer than this in all are made in one pass, without a join between them. 'scene again' makes all of them again. 0: every scene by itself.",
+   "together": "0: one scene after the other, to look at each first. 10: neighbouring scenes of up to 10 s in all are made in one Run, without a join, as far as it fits your PC. Another number is used as you type it. 'scene again' makes all scenes of a Run again.",
    "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
    "width": "In pixels, in steps of 16. 896 x 512 is a good start. Larger shows more detail, takes longer and needs more memory."
   },
@@ -712,7 +736,7 @@
   "inputs": {
    "scale": "Size of the small steps: 0.75 is three quarters of the width and height. Smaller is faster, but below 0.75 fine details suffer.",
    "small_steps": "How many steps, from the first on, are small. More is faster and a little softer. 0: none.",
-   "upscaler": "How the clip grows. picture upscaler (mamad8): about 7 s for 5 s of video at 1280 x 720. pixels: the same way with a plain filter. The two files take 0.1 s, but people who move get less clean edges: choose one, then press Download. wan2.2_latent_upscaler_v1_mamad8 is LBH's network trained further, with cleaner edges, and runs only in our nodes. wan2.2_latent_resizer_fp16 is LBH's own.",
+   "upscaler": "How the clip grows. The files stay in latent space, about 2 s for 5 s of video at 1280 x 720: choose one, then press Download. pixels and picture upscaler (mamad8) decode the clip, enlarge it and encode it again: about 7 s for 5 s of video at 1280 x 720. The files by mamad8 are ours and run only in our nodes, the other one is LBH's.",
    "vae": "The Wan 2.2 VAE. It enlarges the clip between the small and the large steps."
   }
  },
@@ -785,6 +809,22 @@
    "2": "The same latent, for the sampler.",
    "3": "The estimate in a few sentences.",
    "4": "0 if the clip does not fit."
+  }
+ },
+ "MAGI2HomeTryGather": {
+  "description": "Part of 'MAGI-2 Home Try Values', which adds it by itself."
+ },
+ "MAGI2HomeTryKeep": {
+  "description": "Part of 'MAGI-2 Home Try Values', which adds it by itself."
+ },
+ "MAGI2HomeTryValues": {
+  "description": "What does this setting do? Connect the output to any setting. One Run makes everything behind it once for every value, and 'MAGI-2 Home Compare Clips' shows the results with their names. Two of these nodes make a grid.",
+  "inputs": {
+   "place": "With two of these nodes: whether these values become columns or rows. auto: the first node's become columns.",
+   "values": "With commas: 0.4, 0.6, 0.8 or euler, lcm. 1-4: whole numbers from 1 to 4. 0.2-0.8:0.2: in steps of 0.2. on, off for a switch. all: every choice of a menu. If a value holds commas, such as a prompt: one value per line."
+  },
+  "outputs": {
+   "0": "For any setting of any node."
   }
  }
 }

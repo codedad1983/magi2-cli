@@ -56,6 +56,10 @@ From Run to the finished MP4, for the first clip after a start of ComfyUI. All w
 
 RAM is what the PC or container allowed. For several clips, the time is for all of them.
 
+## Upscalers
+
+*Small Steps* with our two networks, LBH's, the picture upscaler and pixels, on the same eight clips: [table](workflows/30-seconds.md#the-upscaler).
+
 ## What was judged
 
 Actions, people and speech first, then stains, sharpness and sound. Most rows rest on one to three clips.

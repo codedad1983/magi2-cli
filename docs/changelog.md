@@ -1,34 +1,56 @@
 # Changelog
 
+## 2.8.5
+
+**New**
+
+- [Several values of a setting](workflows/try-values.md): one Run makes a clip for each value and shows them side by side, with the value above each. *Try Values*
+- [Put clips together](workflows/join.md): two clips, or a whole folder, become one film, with hard cuts or soft ones. Works without a graphics card. *Join Clips*
+- When a clip stops with an error, the node says why, often with a button that repairs it: another size, the missing *Load VAE*, *Decode it again*
+- [Several short scenes made as one clip](workflows/scenes.md): in *Scenes*, set `together` to 10. Scenes of up to 10 seconds in all are then made at once, as far as it fits your PC
+- *Compare Clips*: choose how many clips stand in one row
+- [What to take for your PC](your-pc.md#what-to-take), from 8 to 32 GB of graphics memory, and [answers to common questions](faq.md)
+- [A second upscaler to choose](workflows/30-seconds.md#the-upscaler) in *Small Steps*, v2: cleaner edges, a softer picture. v1 stays the default
+
+**Better**
+
+- Example workflows open without ComfyUI's download window, which left out MAGI-2 itself. *Download* in *Load Model* fetches everything
+- *Choose Quality* on *Fast* makes a 5 s clip at 1280×720 about 5 s sooner. The same seed gives a slightly different clip. Press *Download* once (60 MB)
+- A new Run closes the old error messages
+
+**Fixed**
+
+- The line with your settings below a clip looks the same on every PC
+
 ## 2.8.4
 
 **New**
 
-- A finished clip goes on with one press: *Continue it*, *Change some seconds* or *Improve it* below the video
-- [*Save Clip*](workflows/save.md): `show_settings` puts size, steps, LoRA, card and time in a line below the picture. *Copy for Discord* copies them as text
-- [Your own people](workflows/main.md#your-own-people): choose a picture, and it switches itself on and goes into the prompt
-- [Gallery](../samples/README.md): twelve clips, each with its prompt, settings, time and workflow
-- Three more MAGI-2 [blocks](workflows/text-to-video.md#as-one-block): *Continue Clip*, *Improve Clip* and *References*
-- [*Change Seconds*](workflows/change-seconds.md): drag two handles below the clip
-- [*Improve Clip*](workflows/improve.md): *Paint the area* opens the mask editor on the frame you stopped at
-- *Empty Latent*: choose `shape` and `size`, such as 9:16 at 720p or the shape of your picture
-- *Empty Latent*: `frames` gives a clip exactly that many frames
-- *Save Latent* keeps a clip before decoding, all clips of a batch in one file. *Load Latent* opens it again for *Decode*, *Refiner* or a sampler. ComfyUI's own *Save Latent* and *Load Latent* work with our clips too
+- [Go on from a finished clip](workflows/continue.md) with one button below it: make it longer, change some seconds, or improve it
+- [Put yourself or friends into a clip](workflows/main.md#your-own-people): choose a photo in the main workflow, then press *Use the picture* below the prompt
+- [Twelve example clips](../samples/README.md), each with its prompt, its settings and the time it took. Download the workflow and make your own version
+- [Show how a clip was made](workflows/save.md): a line below the picture names size, steps, graphics card and time. One button copies it as text for Discord
+- [Change a part of a clip](workflows/change-seconds.md): drag two handles below the video to choose the seconds
+- [Improve only one place in the picture](workflows/improve.md): stop the video there and paint over it
+- Choose a shape such as 9:16 and a size such as 720p from two menus, or take the shape of your photo. *Empty Latent*
+- A clip of exactly as many frames as you need. *Empty Latent*, `frames`
+- Keep a clip before it becomes a video, and make the video later without computing the clip again. *Save Latent*, *Load Latent*
+- Making a clip longer, improving it, and using photos of people: each is now [a single block](workflows/text-to-video.md#as-one-block) for your own workflows
 
 **Better**
 
-- Examples open at a readable size. In the main workflow, prompt, download and finished video stand side by side
-- *Empty Latent* says when the prompt describes another length, and makes them match
-- [*Refiner*](workflows/refiner.md): `size` *same size* doubles the frames and leaves the size. Experimental
-- *Scenes*: a project with many takes starts without a wait
-- Messages say what is wrong and what to press. [Troubleshooting](troubleshooting.md) has an entry for each
+- Example workflows open large enough to read. In the main workflow, the prompt, the download button and the finished video stand side by side
+- When your prompt describes a longer or shorter clip than you set, *Empty Latent* says so and corrects it with one press
+- [Smoother movement](workflows/refiner.md) without a larger picture: *Refiner*, `size` *same size*, doubles the frames. Experimental
+- Films with many attempts per scene start without a wait. *Scenes*
+- Error messages say what is wrong and what to press. [More help for each](troubleshooting.md)
 
 **Fixed**
 
-- Nodes no longer grow when a workflow is loaded again or a change is undone
-- *Decode*: loud peaks no longer crackle; they are lowered softly
-- *Test full size* works again
-- *Improve Clip*: an area painted in ComfyUI's mask editor is now made completely new. Before, part of the old picture stayed in it
+- Nodes became taller each time you opened a workflow or undid a change. Now they keep their size
+- Loud moments in the sound no longer crackle
+- The button *Test full size* in *Time Estimate* showed an error. Now it shows how long a step takes
+- Places you painted over in *Improve Clip* kept a part of the old picture. Now they are made completely new
 
 ## 2.8.3
 

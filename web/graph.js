@@ -1,0 +1,36 @@
+// Small helpers for lines and buttons that act on the workflow: go_on.js, what_now.js.
+import { app } from "../../scripts/app.js";
+
+export const root = () => app.rootGraph ?? app.graph;
+export const all = graph => (graph?.nodes ?? []).flatMap(n => [n, ...(n.subgraph ? all(n.subgraph) : [])]);
+export const linked = (node, name) => !!node.inputs?.some(i => i.name === name && i.link != null);
+
+/** The node of an event: "12", or "5:12" for node 12 in the block 5. outside: the block itself, because a line in it would not be seen. */
+export function find(id, outside = true) {
+  let graph = root(), node;
+  for (const part of String(id).split(":")) {
+    node = graph?.getNodeById?.(part) ?? graph?.getNodeById?.(Number(part));
+    if (outside) return node;
+    graph = node?.subgraph;
+  }
+  return node;
+}
+
+/** This node and everything that leads to it, the nearest first. Without what is connected to an input called negative. */
+export function above(node) {
+  const seen = new Set([node]), { graph } = node;
+  for (const at of seen) for (const input of at.inputs ?? []) {
+    const link = input.link == null || input.name === "negative" ? null : graph.getLink?.(input.link) ?? graph.links?.[input.link], from = link && graph.getNodeById(link.origin_id);
+    if (from) seen.add(from);
+  }
+  return [...seen];
+}
+
+/** Sets values as one step for Ctrl+Z. pairs: [widget, value] */
+export function change(node, ...pairs) {
+  record();                                                          // what was typed just before is a step of its own
+  for (const [w, value] of pairs) { w.value = value; w.callback?.(value, app.canvas, w.node ?? node); }
+  node.graph?.setDirtyCanvas?.(true, true);
+  record();
+}
+export const record = () => app.extensionManager?.workflow?.activeWorkflow?.changeTracker?.checkState?.();

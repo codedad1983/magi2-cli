@@ -24,7 +24,7 @@ class Save(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve()
         self.images = torch.rand(6, 39, 61, 3)
         self.audio = {"waveform": torch.zeros(1, 2, 44100), "sample_rate": 44100}
         self.meta = {"prompt": {"1": {"inputs": {"seed": 1}}}, "workflow": {"nodes": [], "extra": "#;=\\é\n" * 25000}}

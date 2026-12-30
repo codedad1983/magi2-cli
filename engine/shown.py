@@ -164,30 +164,48 @@ def about(graph, link, width, height, seconds, seed=False):
     return parts, dict(reports=each("report")[:16], seconds=None if took is None else round(took, 1), clips=several)
 
 
+def _letters():
+    """size -> the font that comes with Pillow, so the line looks the same on every PC. An old Pillow has none in every size: then one of the PC's."""
+    from PIL import ImageFont
+    try:
+        ImageFont.load_default(20).getlength("a")
+        return ImageFont.load_default
+    except (TypeError, AttributeError, OSError, ImportError):
+        from ..compare_node import letters
+        return letters("abc")[1]
+
+
 def strip(parts, width):
     """The line as a picture [h, width, 3] from 0 to 1. Its height is a multiple of 16, so the blocks of the codec don't mix it with the picture."""
     import numpy as np
     import torch
     from PIL import Image, ImageDraw
-    from ..compare_node import letters
-    full, font = letters(" · ".join(parts))
-    dot = " · " if " · " in full else " - "
-    size, room = max(LEAST, round(width * SIZE)), .96 * width
-    if font(max(LEAST, round(size * .85))).getlength(full) <= room:  # a little smaller, if that saves the second line
-        while font(size).getlength(full) > room:
+    parts, whole = [part.replace("×", "x") for part in parts], _letters()       # Pillow's font knows neither × nor ·
+    font = lambda size: whole(4 * size)                              # drawn four times as large and made smaller: even gaps, also in small letters
+    size, room = max(LEAST, round(width * SIZE)), 4 * .96 * width
+    gap = lambda f: 1.4 * f.getlength("x")                           # between two parts, with a dot in its middle
+    long = lambda f, some: sum(f.getlength(part) for part in some) + gap(f) * (len(some) - 1)
+    if long(font(max(LEAST, round(size * .82))), parts) <= room:     # a little smaller, if that saves the second line
+        while long(font(size), parts) > room:
             size -= 1
     f, lines = font(size), []
-    for unit in full.split(dot):
-        if lines and f.getlength(lines[-1] + dot + unit) <= room:
-            lines[-1] += dot + unit
+    for part in parts:
+        if lines and long(f, [*lines[-1], part]) <= room:
+            lines[-1].append(part)
         else:
-            lines.append(unit)
+            lines.append([part])
     high = -(-int(size * (.7 + 1.25 * len(lines))) // 16) * 16
-    picture = Image.new("RGB", (width, high), BAR)
+    picture = Image.new("RGB", (4 * width, 4 * high), BAR)
     draw = ImageDraw.Draw(picture)
     for i, line in enumerate(lines):
-        draw.text((width / 2, high / 2 + (i - (len(lines) - 1) / 2) * size * 1.25), line, font=f, fill=(225, 225, 225), anchor="mm")
-    return torch.from_numpy(np.asarray(picture).astype("float32") / 255)
+        x, y = 2 * width - long(f, line) / 2, 4 * (high / 2 + (i - (len(lines) - 1) / 2) * size * 1.25 + .36 * size)       # y: where the letters stand
+        for n, part in enumerate(line):
+            if n:
+                draw.text((x + gap(f) / 2, y - 4 * .27 * size), ".", font=f, fill=(225, 225, 225), anchor="ms")
+                x += gap(f)
+            draw.text((x, y), part, font=f, fill=(225, 225, 225), anchor="ls")
+            x += f.getlength(part)
+    return torch.from_numpy(np.asarray(picture.resize((width, high), Image.LANCZOS)).astype("float32") / 255)
 
 
 class Below:

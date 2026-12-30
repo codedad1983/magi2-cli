@@ -40,9 +40,19 @@ Yes. The browser tab shows the time left, then "Finished". For a soft tone or a 
 
 `fps` in *Empty Latent* is 12.5 by default, which can look choppy. 25 is smoother and has twice the frames: with a fast SSD it takes about twice as long, with a slow one hardly longer. The model was made for both.
 
+To compare times with others, compare frames: 5 seconds are 65 at 12.5 frames per second and about 125 at 25.
+
 ### Can it do 720p, and how long can a clip be?
 
 Yes: 5 seconds at 1280×720 took 2 min 1 s on an RTX 5090 in [8 steps, the first ones smaller](workflows/720p.md#faster), and 7 min 43 s on an RTX 4090 in 16 steps. 30 seconds took 10 min 39 s on an RTX 5090, in 8 steps. [1280×720](workflows/720p.md), [30 seconds](workflows/30-seconds.md), [the longest clip for your card](your-pc.md#the-longest-clip)
+
+### Can I make a finished clip larger?
+
+Yes, with the *Refiner*: 896×512 at 12.5 frames per second becomes 1920×1088 at 25. [The refiner](workflows/refiner.md)
+
+### Can it make a single picture?
+
+Yes: set `seconds` to 0, or open the workflow [*A still picture*](workflows.md#from-a-text).
 
 ### How much quality do I lose below 2 bits?
 
@@ -64,11 +74,19 @@ The average bits per expert weight in that step. The first step takes 1, because
 
 ### Does it run on my card?
 
-On NVIDIA cards of the RTX 30, 40 and 50 generation, [from 8 GB](your-pc.md#your-card). AMD, Intel and Macs do not work; [a rented card](without-a-card.md) does. For AMD there is a [fork of Alissonerdx's nodes](https://github.com/patientx/MAGI-2-ComfyUI).
+On NVIDIA cards of the RTX 30, 40 and 50 generation, [from 8 GB](your-pc.md#your-card), and their workstation cards, with 32 GB of RAM or [less](your-pc.md#less-than-32-gb-of-ram).
+
+### Does it run on AMD, Intel, a Mac or an older NVIDIA card?
+
+No. The sampler runs machine code made for the cards above; AMD, Intel, Macs, RTX 20, A100 and H100 cannot load it. [A rented card](without-a-card.md) works. For AMD there is a [fork of Alissonerdx's nodes](https://github.com/patientx/MAGI-2-ComfyUI).
+
+### What do I take for 8, 12, 16, 24 or 32 GB?
+
+With 8 GB, the workflow for 8 steps at 640×368. From 12 GB, the main workflow and 1280×720. More memory allows longer clips. [The table](your-pc.md#what-to-take)
 
 ### Does the model have to fit in VRAM or RAM?
 
-No. The nodes read what each step needs from the SSD. 32 GB of RAM are enough, and [less can work](your-pc.md#less-than-32-gb-of-ram).
+No. The nodes read what each step needs from the SSD. 32 GB of RAM are enough, and [less can work](your-pc.md#less-than-32-gb-of-ram). More RAM holds more of the model, so less is read: the steps get shorter if your card waits for the SSD.
 
 ### Why is part of my card's memory free?
 
@@ -81,6 +99,10 @@ With the defaults, a step needs 92 GB of experts, so about 110 GB of RAM are eno
 ### Does it wear out my SSD?
 
 No. The nodes only read the model file. But reading for minutes makes it hot. [Keep it cool](your-pc.md#a-slow-ssd)
+
+### Does a second SSD help?
+
+Yes, if your card waits for the SSD: with a copy of the weights on each, the nodes read from both. [How to](your-pc.md#a-slow-ssd)
 
 ### The card runs out of memory. What can I do?
 
@@ -118,6 +140,17 @@ Yes, in ComfyUI's settings: *Say when a new version is out*. Then the nodes don'
 
 *Download* in *Load Model* proposes the best one for your SSD, from 113 to 318 GB. [Which weights?](weights.md)
 
+One is enough. It goes into `models/diffusion_models`, and *Download* puts it there together with the other files.
+
+### Can the files lie on another drive?
+
+Yes, best on your fastest. In ComfyUI's folder, write the place into `extra_model_paths.yaml` and restart ComfyUI. *Download* then offers this folder too.
+
+```yaml
+magi2:
+    diffusion_models: 'D:/models'
+```
+
 ### Can I use the files of Alissonerdx or mesmertech?
 
 Yes, and then you need no other weights. The names tell whose they are: `magi2_1-2-4bit` is ours, `magi2_qtip_…`, `magi2_w4a8_int` and `entropack_…` are by Alissonerdx, *INT4 ConvRot* is by mesmertech. All are made from Sand.ai's MAGI-2. [Which weights?](weights.md)
@@ -134,9 +167,9 @@ Alissonerdx's `magi2_w4a8_int.safetensors`: 275 GB instead of our 318 GB. [Which
 
 Neither INT4 nor FP4: each expert is stored as a 2-bit trellis code and a second one of 2 bits that refines it. The card unpacks both to 8 bits. [The file](reference/how-it-works.md#the-file)
 
-### Which LoRA loader do I use?
+### Which LoRA do I take, and with which loader?
 
-*MAGI-2 Home Load LoRA*, between *Load Model* and the sampler. [8 steps with Alissonerdx's LoRA](workflows/lora-8-steps.md)
+For 8 steps: `magi2_dmd2_v3_4-6step_WIP_g0042.safetensors` by Alissonerdx. *Download* has it. *MAGI-2 Home Load LoRA* goes between *Load Model* and the sampler. [8 steps with Alissonerdx's LoRA](workflows/lora-8-steps.md)
 
 ### Why is the model so big if only a part of it is active?
 

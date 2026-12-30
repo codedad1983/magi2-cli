@@ -134,8 +134,16 @@ read, told, seen = t.feed._read, [], []
 def slow(i, place, copied):                                          # how far ahead it reads, and what one failure does
     told.append(i)
     if len(told) == 4:
+        copied.synchronize()                                         # a reading can only fail after this wait: before it, the card may still copy what lies there
         raise OSError("once")
     read(i, place, copied)
+
+
+def get(i):
+    try:
+        return s.get(i)
+    except OSError:                                                  # told, if the layer is needed just then. The next try reads it again
+        return s.get(i)
 
 
 t.feed._read = slow
@@ -145,7 +153,7 @@ while len(told) < 2:
 assert told == [2, 3], told                                          # before anybody asks
 for step in range(3):
     for i in (2, 3, 4):
-        v = s.get(i)
+        v = get(i)
         main.jobs.append(("check", [(k, v.tensor(k)) for k in keys[i]]))
         later = {2: {3, 4}, 3: {4, 2}, 4: {2, 3}}[i]
         assert later <= {slot[0] for slot in t.feed.slots}, (i, t.feed.slots)          # both of the next ones are on their way as soon as this one is used

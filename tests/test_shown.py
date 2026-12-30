@@ -2,6 +2,7 @@
 import importlib
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -82,10 +83,11 @@ assert shown.before(circle, ["1", 0]) and shown.mark(circle, "1") and shown.abou
 _, about = shown.about(graph(), wire, 896, 512, 5)
 assert about["seconds"] and "PRIVATE" not in json.dumps(about) and "seed" not in json.dumps(about) and "Bob" not in json.dumps(about)
 
-# the line: readable, one line where it fits, and the picture above it as it was
-for width, most in ((1280, 1), (896, 1), (512, 2), (368, 3)):
+# the line: readable, in one row on every PC, and the picture above it as it was
+for width, most in ((1280, 1), (896, 1), (512, 1), (368, 1)):
     strip = shown.strip(first.split(" · "), width)
     assert strip.shape[1:] == (width, 3) and len(strip) % 16 == 0 and len(strip) <= 16 + width / 38 * (.7 + 1.25 * most) and strip.max() > .8, (width, strip.shape)
+assert len(shown.strip(first.split(" · ") + ["seeds 1, 2, 3, 4, 5"], 512)) == 48 and not torch.equal(shown.strip(["1×2", "a"], 512), shown.strip(["1×2"], 512))        # more than one row holds
 images = torch.rand(6, 512, 896, 3)
 below = shown.Below(images, shown.strip(first.split(" · "), 896))
 assert len(list(below)) == len(below) == 6 and all(torch.equal(a[:512], b) and a.shape == below.shape[1:] for a, b in zip(below, images))
@@ -97,7 +99,9 @@ with tempfile.TemporaryDirectory() as folder:
         for deep, tags in ((False, {**meta, "magi2": about}), (True, meta)):
             files.append(str(save.save(folder, below, 25, codec=codec, ten_bit=deep, metadata=tags)[0]))
     files.append(str(save.save(folder, images, 25)[0]))              # without a workflow
-    read = json.loads(subprocess.check_output(["node", str(ROOT / "tests" / "read_clip.mjs"), *files]))
+    read = json.loads(subprocess.check_output(["node", str(ROOT / "tests" / "read_clip.mjs"), *files])) if shutil.which("node") else []
+if not read:
+    print("no Node.js here: the files are not read by the page's code")
 for i, (one, file) in enumerate(zip(read, files)):
     print(Path(file).name, json.dumps(one, ensure_ascii=False))
     if i == 6:
