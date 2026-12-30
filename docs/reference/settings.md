@@ -38,7 +38,7 @@ Chooses the weights and how much RAM and card memory they may use. The defaults 
 | `piece_tokens` ᴬ | 0 | -1 to 10,000,000 | How many tokens of a clip the card computes at once. 0: the whole clip if it fits, otherwise pieces. -1: always the whole clip. Smaller pieces need less card memory and take longer; the clip stays the same. 5 s at 896×512 has about 30,000 tokens |
 | `waiting_tokens` ᴬ | -1 | -1 to 10,000,000 | How many tokens wait in RAM meanwhile, 49 KB each. More frees more of the card and takes longer. -1: as many as needed. Only with `piece_tokens` above 0 |
 | `trunk_from_ssd` ᴬ | auto | auto, off | Reads the layers of the trunk that fit neither on the card nor in RAM from the SSD in every step. That takes longer; the clip stays the same |
-| `min_bits` ᴬ | auto | auto, 1, 2, 4 | The fewest bits an expert may get: 1, 2 or 4. auto: 2 with a LoRA and fewer than 10 steps, otherwise 1. 2 or 4 also raises bits that you set in the sampler |
+| `min_bits` ᴬ | auto | auto, 1, 2, 4 | The fewest bits an expert may get: 1, 2 or 4. auto: 2 in steps with a LoRA if the clip has fewer than 10, otherwise 1. 2 or 4 also raises bits that you set in the sampler |
 
 Only *MAGI-2 Home* samplers and *for KSampler* accept this `model`. The nodes of MAGI-2-ComfyUI cannot read our file. More: [Which weights?](../weights.md)
 
@@ -55,6 +55,8 @@ Below 10 steps, every expert gets at least 2 bits (`min_bits` in *Load Model*), 
 | `lora_name` | — | installed files | A file from `models/loras` or `models/magi2/loras`. It costs 0.2 s per step at 896×512 and 0.4 s at 1280×720 (rank 32, 5 s, RTX 5090) |
 | `strength_model` | 1 | -100 to 100 | How strongly it works. 0 switches it off |
 | `skip_layers` | empty | text | Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as `0,1,38,39` or `0-1,38-39` |
+| `first_step` | 1 | 1 to 10000 | The LoRA works from this step on. The steps before it run without it and are as long as in a clip of 16 steps. Only the scheduler *simple* changes the length of the steps |
+| `last_step` | 10000 | 1 to 10000 | The LoRA works up to this step. 10000: to the end |
 | `model` | — | wire | From *Load Model* or another *Load LoRA* |
 
 ## MAGI-2 Home Load LoRA (KSampler)
@@ -66,6 +68,8 @@ The same as [MAGI-2 Home Load LoRA](#magi-2-home-load-lora). This node is for th
 | `lora_name` | — | installed files | A file from `models/loras` or `models/magi2/loras` |
 | `strength_model` | 1 | -100 to 100 | How strongly it works. 0 switches it off |
 | `skip_layers` | empty | text | Layers of the model, 0 to 39, that this LoRA leaves unchanged |
+| `first_step` | 1 | 1 to 10000 | The LoRA works from this step on. ComfyUI's scheduler sets the length of the steps |
+| `last_step` | 10000 | 1 to 10000 | The LoRA works up to this step. 10000: to the end |
 | `model` | — | wire | From *for KSampler* or another node of this kind |
 
 ## MAGI-2 Home Text Encode

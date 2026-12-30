@@ -44,6 +44,7 @@ class Choice:
     full_layers: tuple = (0, 1, 38, 39)
     shift: float = SHIFT                # of the clip's noise schedule, for tau_noise
     lora: bool = False                  # whether the clip has one, for first_step()
+    short: int = 0                      # steps before a LoRA starts, for first_step()
     typed: tuple = field(default=None, compare=False)      # the node's inputs that were not left automatic. None: not chosen in the node
 
     def __post_init__(self):
@@ -119,7 +120,7 @@ def rehearse(choice, device):
 
 def _start(choice, steps):
     """The first step with cheaper attention, and the line about it for the report."""
-    first, last, name = choice.first or first_step(choice.method, steps, choice.lora), min(choice.last, steps), MAMAD if choice.method == "mamad" else choice.method
+    first, last, name = choice.first or first_step(choice.method, steps, choice.lora, choice.short), min(choice.last, steps), MAMAD if choice.method == "mamad" else choice.method
     if first > steps:
         return first, Changed(f"Attention: full in the whole clip. {name} was to start in step {first}, and the clip has {steps}. Lower first_step.")
     if first > last:
@@ -133,7 +134,7 @@ def _start(choice, steps):
     used = [n for n in choice.typed if n not in idle]
     possible = 3 + sum(n in UNUSED for n in BEST[choice.method])                         # first_step, last_step, full_layers and the method's own
     text += f" ({_and(used)} set in the node{'' if len(used) == possible else ', the rest automatic'})." if used else " (automatic)."
-    if not choice.first and first != first_step(choice.method, steps):
+    if not choice.first and first != first_step(choice.method, steps, short=choice.short):
         text += lora_start()
     return first, text + (f" {_and(idle)} {'does' if len(idle) == 1 else 'do'} nothing with {choice.method}." if idle else "")
 

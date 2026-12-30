@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.0
+
+**New**
+
+- *Load LoRA*: `first_step` and `last_step` set the steps in which a LoRA works. [Settings](reference/settings.md#magi-2-home-load-lora)
+
 ## 2.4.1
 
 **Fixed**

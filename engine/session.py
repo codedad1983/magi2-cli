@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import torch
 
-from . import estimate, kernels, lora, plan as whole_plan, precision, references as R, settings as S
+from . import estimate, kernels, lora, plan as whole_plan, precision, references as R, settings as S, when
 from .clips import share_out
 from .layout import FPS, LAYERS, first_step, lengths, token_count
 from .loader import THREADS, Loader, make_plan
@@ -86,7 +86,7 @@ class Session:
         """One line in the log: the seconds of all steps by calculation, at every size of the clip. Only a line, so nothing here may stop a clip."""
         try:
             steps, video, way = len(c.budget), lengths(seconds, c.fps)[0], c.options["attention"]
-            way = way and dict(method=way.method, first=way.first or first_step(way.method, steps, bool(c.loras)), last=way.last, tau=way.tau, tau_noise=way.tau_noise, keep=way.keep, extra=way.extra,
+            way = way and dict(method=way.method, first=way.first or first_step(way.method, steps, bool(c.loras), way.short), last=way.last, tau=way.tau, tau_noise=way.tau_noise, keep=way.keep, extra=way.extra,
                                full_layers=len(way.full_layers), automatic=not way.first)
             loras, card, whole = [estimate.lora(x["path"], x["strength"], x["skip"]) for x in c.loras], torch.cuda.get_device_name(c.device), video * (width // 16) * (height // 16)
             sizes, times = [*((s.steps, s.width, s.height) for s in (small.chain() if small else ())), (steps, width, height)], []
@@ -450,7 +450,13 @@ class Session:
         loader = self._open(say)
         check()
         say("Loading the trunk")
-        model = Model(c.file, c.device, check, self.trunk, lora.load(c.loras, c.file, c.device, log.info))
+        stages = lora.stages(c.loras, c.file, c.device, log.info)
+        model = Model(c.file, c.device, check, self.trunk, stages[0][1] if len(stages) == 1 else None)
+        model.stages = stages
+        for line in when.lines(c.loras, c.levels[0]):
+            if line not in c.notes:
+                c.notes.append(line)
+                (log.warning if isinstance(line, Changed) else log.info)("%s", line)
         model.parts = Parts(c.piece, c.waiting, c.device) if c.piece else None
         try:
             return self._all(c, model, made, wanted, given, size, fps, start, say, check, progress, drive)
@@ -472,7 +478,8 @@ class Session:
                     out.append(small.dress(one, tiny, c.options["attention"], c.levels[0], give, *how))
                 else:
                     out.append(give(one, c.options["attention"], c.levels[0], *how))
-            for one in [x for y in out for x in sizes_of(y)]:
+            for one, levels in [x for y in out for x in zip(sizes_of(y), [*(s.levels for s in (small.chain() if small else ())), c.levels[0]])]:
+                one.stages = when.timed(model.stages, levels)
                 if getattr(one, "sparse", None):
                     one.sparse.notes = c.notes
             for one in sizes_of(out[0]) if out else ():
@@ -664,7 +671,7 @@ def given_parts(frames, sound, width, height, seconds, fps):
 
 
 def _named(loras):
-    return tuple((str(l["path"]), float(l["strength"]), tuple(l.get("skip", ()))) for l in loras)
+    return tuple((str(l["path"]), float(l["strength"]), tuple(l.get("skip", ())), *when.span(l)) for l in loras)
 
 
 @S.L.fewer_threads()

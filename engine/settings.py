@@ -511,12 +511,13 @@ def fixed_bits(text, count=16, start=1.):
 
 
 def least_bits(wish, levels, loras, typed=False, shift=SHIFT):
-    """The fewest bits that an expert may get, for every step. wish: 1, 2 or 4, one number per step, or None for auto: 2 with a LoRA and few steps, otherwise 1.
+    """The fewest bits that an expert may get, for every step. wish: 1, 2 or 4, one number per step, or None for auto: 2 in steps with a LoRA if there are few, otherwise 1.
     There, experts at 1 bit left coloured streaks and ghost letters in the clip. typed: the user wrote the bits himself, auto leaves them alone.
     levels: the video's noise levels. Few steps are large ones, whatever their number: a sampler may call the model twice per step."""
     even = [v / (shift - (shift - 1) * v) for v in levels]
     if wish is None:
-        wish = 2 if any(float(l["strength"]) for l in loras) and not typed and max(a - b for a, b in zip(even, even[1:])) > 1 / 9.5 else 1
+        from .when import working
+        wish = [2 if on else 1 for on in working(loras, levels)] if not typed and max(a - b for a, b in zip(even, even[1:])) > 1 / 9.5 else 1
     return list(wish) if isinstance(wish, (list, tuple)) else [wish] * (len(levels) - 1)
 
 

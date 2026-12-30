@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import torch
 
-from . import lora, precision, references as R, settings as S
+from . import lora, precision, references as R, settings as S, when
 from .layout import LAYERS, token_count
 from .loader import UNIT, Plan, make_plan
 from .model import HEADS, Clip, Model
@@ -189,10 +189,12 @@ class Seat:
                     clips.append(small.dress(clip, tiny, choice, levels[0], give, *how))
                 else:
                     clips.append(give(clip, choice, levels[0], *how))
-            for clip in [x for y in clips for x in sizes_of(y)]:
-                clip.loras = model.sets and model.sets[_loras(pc)]
+            stages = model.sets[_loras(pc)]
+            for clip, own in [x for y in clips for x in zip(sizes_of(y), [*(s.levels for s in (small.chain() if small else ())), levels[0]])]:
+                clip.loras, clip.stages = stages[0][1] if len(model.sets) > 1 else None, when.timed(stages, own)
                 if getattr(clip, "sparse", None):
                     clip.sparse.notes = self.notes
+            self.notes += [x for x in when.lines(pc.get("loras") or (), levels[0]) if x not in self.notes]
             self.notes += [x.attention_note for x in sizes_of(clips[0]) if getattr(x, "attention_note", None)]
 
             def change(work, small=small):
@@ -575,11 +577,12 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
         loader = session._open(say)
         check()
         say("Loading the trunk")
-        sets = {_loras(pc): lora.load(pc.get("loras") or (), c.file, device, log.info) for pc in {_loras(g.request.pc): g.request.pc for g in requests}.values()}
+        sets = {_loras(pc): lora.stages(pc.get("loras") or (), c.file, device, log.info) for pc in {_loras(g.request.pc): g.request.pc for g in requests}.values()}
         if len(sets) > 1:
             log.info("%d different choices of LoRAs in this run: every clip gets its own.", len(sets))
-        model = Model(c.file, device, check, session.trunk, next(iter(sets.values())) if len(sets) == 1 else None)
-        model.sets = sets if len(sets) > 1 else None
+        only = next(iter(sets.values()))
+        model = Model(c.file, device, check, session.trunk, only[0][1] if len(sets) == 1 and len(only) == 1 else None)
+        model.sets = sets
         model.project(*(t for g in requests for t in g.request.texts))
         model.look = spare = S.Spare(device, c.options["keep_free_gb"], max(c.tokens))
         t0, ready, total, done = time.time(), time.time() - start, sum(g.left for g in requests), 0

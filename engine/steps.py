@@ -1,14 +1,15 @@
 """The steps of a clip: the model's own Euler schedule."""
 import torch
 
-from .layout import SHIFT, SOUND_SHIFT, STEPS
+from .layout import SHIFT, SOUND_SHIFT, STEPS, pace
 
 
-def schedule(steps=STEPS, shift=SHIFT, sound_shift=SOUND_SHIFT, sigmas=None):
+def schedule(steps=STEPS, shift=SHIFT, sound_shift=SOUND_SHIFT, sigmas=None, short=0):
     """Noise levels of the video and of the sound before every step, and the 0 at the end. 1 is pure noise, 0 the finished clip.
-    sigmas: levels of the video from another node. The sound's levels then come from the same place of the schedule."""
+    sigmas: levels of the video from another node. The sound's levels then come from the same place of the schedule.
+    short: steps before a LoRA starts, see layout.pace()."""
     if sigmas is None:
-        even = [1 - i / steps for i in range(steps + 1)]
+        even = pace(steps, short)
         video = [shift * t / (1 + (shift - 1) * t) for t in even]
     else:
         video = [float(v) for v in sigmas]

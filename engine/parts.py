@@ -202,12 +202,16 @@ class Parts:
             self.embed(model, c, some, *state, *t)
         for i in range(LAYERS):
             self.layer, layer = i, model.layer(i)
+            shared = layer.lora
             for c, some in zip(clips, cut):
+                if getattr(c, "loras", None) is not None:               # all clips of a pass have the same
+                    layer.lora = c.loras.get(i, {})
                 attention(self, layer, c, some)
                 if c.sparse and i == LAYERS - 1:
                     c.sparse.report(c.sparse.first <= c.sparse.step <= c.sparse.choice.last)
             if layer.moe:
                 self.experts(model, layer, clips, [p for some in cut for p in some], plan, loader)
+            layer.lora = shared
             del layer
             model.layer_done(i)
             tick()

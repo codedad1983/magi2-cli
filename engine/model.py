@@ -134,11 +134,20 @@ def feed_forward(layer, x, sizes):
     return ff, lora.up(lora.down(x, sizes, layer.mlp_norm), src, sizes) if lora else src
 
 
+def turn(clip, level):
+    """Before a step: which LoRAs have started at this noise level. level: one number, or one per token."""
+    some = getattr(clip, "stages", None)
+    if some:
+        level = float(level.max() if torch.is_tensor(level) else level)
+        clip.loras = [loras for i, (at, loras) in enumerate(some) if not i or level <= at][-1]
+
+
 class Clip:
     """One clip: its tokens, positions, text, references and first noise. Reference pictures and videos stand behind the video, reference
     sounds behind the sound: every kind stays together, as the layers want it."""
     sparse = None                                                    # what the attention node chose, sparse.Sparse
     loras = None                                                     # {layer: {part: Lora}} of this clip alone, instead of the model's: together.py
+    stages = None                                                    # [(noise level, LoRAs)] if they change on the way: when.timed()
 
     def __init__(self, model, text, width, height, seconds, seed, fps=FPS, start=None, refs=None, frames=None, sound=None):
         """frames: given latent frames, {number: [48, 1, h, w]}. sound: the given beginning of the sound, [up to A, 64]."""
@@ -228,9 +237,11 @@ class Model:
         """One pass over the whole model: the velocities of video and sound of every clip. The clips take turns in every layer and share
         each head of experts. `tick` runs after every layer and may raise. tv, ta: the noise levels of video and sound, or lists with those of
         every clip. A plan with split() and note() gives every clip bits of its own."""
+        each = lambda t: t if isinstance(t, list) else [t] * len(clips)
+        for c, t in zip(clips, each(tv)):
+            turn(c, t)
         if self.parts:
             return self.parts.step(self, clips, states, tv, ta, plan, loader, tick)
-        each = lambda t: t if isinstance(t, list) else [t] * len(clips)
         streams = [self.embed_state(c, *state, *t) for c, state, *t in zip(clips, states, each(tv), each(ta))]
         split, note = getattr(plan, "split", None), getattr(plan, "note", None)
         done = [None] * len(clips)                                  # per clip, results of the last two branches with their mixing weights, not

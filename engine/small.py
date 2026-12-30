@@ -183,7 +183,7 @@ class Small:
         kinds = lambda levels: len({round(float(v), 6) for v in levels})                  # a step is a noise level, however often the sampler runs the model there
         n = kinds(levels[:-1])
         lora = getattr(choice, "lora", None)
-        first, last = choice.first or first_step(choice.method, n, *(() if lora is None else (lora,))), min(choice.last, n)
+        first, last = choice.first or first_step(choice.method, n, bool(lora), getattr(choice, "short", 0)), min(choice.last, n)
         k = 0
         for one, s in zip(tiny, chain):
             at, k = k, kinds(levels[:s.steps])

@@ -18,6 +18,7 @@ from .layout import FPS, HEADS, LAYERS, attention_settings, first_step, lengths,
 from .loader import CARD_SLOTS, slot_size
 from .steps import schedule
 from .trunk import room_size
+from .when import short_steps
 
 # ---- what the plan needs to know about the files, so that no file must be there
 INDEX = {"pieces": [393216, 786432, 786432], "side_bytes": 3616768, "levels": {"1": [0], "2": [1], "4": [1, 2]}}
@@ -87,13 +88,13 @@ def calls(steps, sampler="euler", cfg=1.):
     return max(1, n) * (2 if cfg != 1 else 1)
 
 
-def noise_levels(steps, shift=7., denoise=1., start=0, end=10000, leftover=False, sigmas=None):
+def noise_levels(steps, shift=7., denoise=1., start=0, end=10000, leftover=False, sigmas=None, short=0):
     """The video's noise levels that are really computed, cut as KSampler (Advanced) cuts them. Other schedulers than 'simple' count as simple: for the
     time, only the first levels matter."""
     if sigmas is None:
         if not 0 < denoise <= 1:
             raise S.SetupError("Denoise: a number above 0 and up to 1.")
-        sigmas = schedule(steps if denoise > .9999 else int(steps / denoise), shift)[0][-(steps + 1):]
+        sigmas = schedule(steps if denoise > .9999 else int(steps / denoise), shift, short=short if denoise > .9999 else 0)[0][-(steps + 1):]
     levels = [float(x) for x in sigmas]
     if end < len(levels) - 1:
         levels = levels[:max(0, int(end)) + 1]
@@ -424,7 +425,7 @@ def learn_around(lines, decoded, pc, ssd):
 # ---- the clip
 
 DEFAULTS = dict(width=896, height=512, seconds=5., fps=FPS, latent_frames=None, steps=16, quality="balanced", bits=None, min_bits="auto", clips=1, sampler="euler", cfg=1., same_negative=False,
-                denoise=1., start_at_step=0, end_at_step=10000, leftover_noise=False, sigmas=None, loras=0, attention=None, first_frame=False, last_frame=False, text_tokens=None, small_steps=0, small_scale=.75, small=None,
+                denoise=1., start_at_step=0, end_at_step=10000, leftover_noise=False, sigmas=None, loras=0, short=0, attention=None, first_frame=False, last_frame=False, text_tokens=None, small_steps=0, small_scale=.75, small=None,
                 reference_tokens=0, reference_text=0, reference_mp=0., reference_gb=0., begun=False, texts=1, self_test=True, decode=True, warm=False, read_ahead="auto", same_prompt=False, video_shift=7., audio_shift=3., trunk_layers=None, card_gb=None, keep_free_gb=None, weights=None, piece=None, waiting=None, disk=None)
 STILL = 2                                                                     # frames that the sampler adds and the decoder drops, see nodes.py
 WORDS = dict(width="Width", height="Height", seconds="Length in seconds", fps="Frames per second", steps="Steps", clips="Clips at once", latent_frames="Latent frames", card_free_gb="Free card memory in GB",
@@ -497,11 +498,11 @@ def read_clip(wish):
     if c.sampler == "dpm_adaptive":
         raise S.SetupError("dpm_adaptive chooses its own number of steps, so its time cannot be estimated.")
     passes = 2 if c.cfg != 1 and not c.same_negative else 1                                 # a negative prompt equal to the positive one costs nothing
-    levels = noise_levels(c.steps, c.video_shift, c.denoise, c.start_at_step, c.end_at_step, c.leftover_noise, c.sigmas)
+    levels = noise_levels(c.steps, c.video_shift, c.denoise, c.start_at_step, c.end_at_step, c.leftover_noise, c.sigmas, c.short)
     c.steps = len(levels) - 1
     if c.attention and not c.attention["first"]:
         c.attention["automatic"] = True
-        c.attention["first"] = first_step(c.attention["method"], c.steps, bool(c.loras))
+        c.attention["first"] = first_step(c.attention["method"], c.steps, bool(c.loras), c.short)
     single = calls(c.steps, c.sampler)
     per, last = max(1, round(single / c.steps)), c.steps - 1
     c.calls, c.at = single * passes, [min(last, i // passes // per) for i in range(single * passes)]              # at: the step of every pass
@@ -558,6 +559,7 @@ def request(model, positive=None, latent=None, negative=None, sigmas=None, sampl
     loras = [lora(str(x["path"]), x.get("strength", 1.), x.get("skip", ())) for x in model.get("loras") or ()]
     if any(loras):
         clip["loras"] = [x for x in loras if x]
+        clip.setdefault("short", short_steps(model["loras"]))
     if clip.get("bits") == "auto":
         del clip["bits"]
     if positive is not None:

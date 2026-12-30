@@ -48,8 +48,20 @@ def attention_settings(method, tau=0., tau_noise=-1., keep=0., extra_tokens="aut
     return {name: best[name] if value is None else value for name, value in given.items()}, tuple(name for name, value in given.items() if value is not None)
 
 
-def first_step(method, steps, lora=False):
-    """The first step with cheaper attention if the node is set to 0: the same point of the clip for every number of steps, or an earlier one with a LoRA and few steps."""
+def pace(steps, short=0):
+    """Where every step begins, from 1, pure noise, to 0, the finished clip, before the shift. short: so many steps at the start are as long as in a clip of 16 steps, because no LoRA helps
+    them. The others share the rest. With 16 steps or more, all are equal."""
+    if not 0 < short < steps < STEPS:
+        return [1 - i / steps for i in range(steps + 1)]
+    return [1 - i / STEPS for i in range(short)] + [(1 - short / STEPS) * (1 - i / (steps - short)) for i in range(steps - short + 1)]
+
+
+def first_step(method, steps, lora=False, short=0):
+    """The first step with cheaper attention if the node is set to 0: the same point of the clip for every number of steps, or an earlier one with a LoRA and few steps.
+    short: steps before a LoRA starts, see pace()."""
+    if 0 < short < steps < STEPS:                                    # the steps differ in length: the one that begins nearest to this point
+        even, at = pace(steps, short), 1 - BEST.get(method, BEST["spark"])["start"] / 16
+        return 1 + min(range(steps), key=lambda i: (round(abs(even[i] - at), 9), -i))
     best = BEST.get(method, BEST["spark"])
     most, at = best.get("lora", (0, 0))
     return min(at, steps) if lora and steps <= most else 1 + int(best["start"] * steps / 16 + .5)

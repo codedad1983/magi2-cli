@@ -17,6 +17,7 @@ from .settings import TEXT_FILE, TEXT_OWN, bits_per_pass, changed, not_tested, n
 from .small import choose, for_clips, say_untested
 from .steps import schedule
 from .text import LAYERS, WIDTH
+from .when import behind, for_passes, length_note, short_steps
 from .preview import Player
 
 log = logging.getLogger("MAGI-2 Home")
@@ -487,9 +488,11 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
     if own_way:
         texts = texts or list(guider.conds["positive"][0]["cross_attn"])
         sigmas, steps = [float(s) for s in sigmas], len(sigmas) - 1
-        levels, own = schedule(shift=shift, sound_shift=sound_shift, sigmas=sigmas), schedule(steps, shift, sound_shift)
-        if max(abs(x - y) for x, y in zip(sigmas, own[0])) < 1e-6:   # 'simple' in ComfyUI's rounding: take the exact numbers, so that KSampler gives the same clip as our own node
-            levels = own
+        levels = schedule(shift=shift, sound_shift=sound_shift, sigmas=sigmas)
+        for short in (0, short_steps(files["loras"])):
+            own = schedule(steps, shift, sound_shift, short=short)
+            if max(abs(x - y) for x, y in zip(sigmas, own[0])) < 1e-6:           # 'simple' in ComfyUI's rounding: take the exact numbers, so that KSampler gives the same clip as our own node
+                levels = own
         start, sound_start = levels[0][0], levels[1][0]
         clean = super(type(m), m).process_latent_in(latent[0])
         mix = lambda level, n, x: n if level == 1 else level * n + (1 - level) * x                               # a denoise below 1 starts from the given clip
@@ -578,7 +581,7 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
     bits = bits_per_pass(m.settings["bits"], sigmas[:-1].tolist(), now)
     if bits != m.settings["bits"] and guider.cfg != 1:
         not_tested("A plan of bits per step with cfg above 1 is not tested yet.")
-    session, settings = begin(steps=len(calls), audio_shift=sound_shift, levels=levels, bits=bits)
+    session, settings = begin(steps=len(calls), audio_shift=sound_shift, levels=levels, bits=bits, model=dict(files, loras=for_passes(files["loras"], sigmas.tolist(), now)))
 
     def report(step, clean, x, total):
         if step + 1 < total:
@@ -668,7 +671,7 @@ class MAGI2HomeKSampler:
             return
         fps = clip_fps(video[2], sound[2])
         session, settings = self.home._begin(model, ((video[2] - 1) * 4 + 1 + (fps == 25) - STILL) / fps, fps, steps, bits, video_shift, audio_shift, node_id,
-                                             levels=schedule(steps, video_shift, audio_shift), width=video[4] * 16, height=video[3] * 16, quality=quality, refs=latents(refs))
+                                             levels=schedule(steps, video_shift, audio_shift, short=short_steps(model.get("loras"))), width=video[4] * 16, height=video[3] * 16, quality=quality, refs=latents(refs))
         session.prepare(**settings, check=mm.throw_exception_if_processing_interrupted, clips=video[0], text_gb=TEXT_OWN if own_encoder(graph, node_id) else TEXT_FILE)
 
     def sample(self, model, seed, steps, sampler_name, scheduler, positive, latent_image, denoise, quality, ref_latents=None, node_id=None, graph=None):
@@ -690,6 +693,8 @@ class MAGI2HomeKSampler:
             cfg = 1.
         positive = text(positive)
         negative = positive if negative is None else text(negative)
+        short = short_steps(model.get("loras"))
+        model = dict(model, loras=behind(model.get("loras") or [], start))
         patcher = sampling_model(model, quality, bits, audio_shift, self.home, refs)
         if video_shift != SHIFT:
             patcher.model.model_sampling.set_parameters(shift=video_shift, audio_shift=audio_shift, timesteps=10080)
@@ -711,8 +716,10 @@ class MAGI2HomeKSampler:
         # the noise levels, cut as KSampler (Advanced) cuts them
         if sigmas is None:
             exact = scheduler == "simple" and denoise > .9999 and sampler_name not in comfy.samplers.KSampler.DISCARD_PENULTIMATE_SIGMA_SAMPLERS
-            sigmas = torch.tensor(schedule(steps, video_shift, audio_shift)[0], dtype=torch.float64) if exact else \
+            sigmas = torch.tensor(schedule(steps, video_shift, audio_shift, short=short)[0], dtype=torch.float64) if exact else \
                 comfy.samplers.KSampler(patcher, steps=steps, device=torch.device("cpu"), sampler=sampler_name, scheduler=scheduler, denoise=denoise).sigmas
+            if exact and length_note(steps, short):
+                note(length_note(steps, short))
         sigmas = sigmas.clone().cpu()
         if end < len(sigmas) - 1:
             sigmas = sigmas[:end + 1]
@@ -820,11 +827,11 @@ class MAGI2HomeLoadLoRAModel:
 
     VALIDATE_INPUTS = MAGI2HomeLoadLoRA.VALIDATE_INPUTS
 
-    def load(self, model, lora_name, strength_model, skip_layers=""):
+    def load(self, model, lora_name, strength_model, skip_layers="", first_step=1, last_step=10000):
         if not hasattr(model.model, "home"):
             _refuse("This MODEL is not MAGI-2 Home: connect 'MAGI-2 Home for KSampler'. For other models, use ComfyUI's own 'Load LoRA'.")
         model = model.clone()
-        model.model_options[LORAS] = _with_lora(model.model_options.get(LORAS, ()), lora_name, strength_model, skip_layers)
+        model.model_options[LORAS] = _with_lora(model.model_options.get(LORAS, ()), lora_name, strength_model, skip_layers, first_step, last_step)
         return (model,)
 
 

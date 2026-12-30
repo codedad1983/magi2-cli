@@ -13,7 +13,7 @@ import struct
 
 import torch
 
-from . import kernels as k
+from . import kernels as k, when
 from .experts import plain
 from .files import SafeFile
 from .layout import LAYERS
@@ -212,6 +212,17 @@ def _ranges(numbers):
     return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in zip(starts, ends))
 
 
+def stages(specs, trunk, device, log=lambda line: None):
+    """[(step, what load() gives for the LoRAs that work from this step on)], beginning with step 1. One entry if all work in all steps."""
+    made, told, out = {}, set(), []
+    for step, some in when.sets(specs):
+        if some not in made:
+            made[some] = load([specs[i] for i in some], trunk, device, log if set(some) - told else lambda line: None)
+            told |= set(some)
+        out.append((step, made[some]))
+    return out
+
+
 def load(specs, trunk, device, log=lambda line: None):
     """specs: [{"path", "strength", "skip": layers left out}, ...]. trunk: its SafeFile. Returns {layer number: {part: Lora}} on the card. Several LoRAs become one of a higher rank."""
     sums, routed = {}, {}
@@ -285,5 +296,6 @@ def check(path):
 
 def size_gb(specs, experts=False):
     """GB on the card for the LoRAs of the trunk, or in RAM for those of the experts, before anything is loaded."""
-    return sum(size for s in specs if s["strength"] for key, (_, _, _, size) in SafeFile(s["path"]).at.items()
+    held = {some for _, some in when.sets(specs)}                    # each set of LoRAs that work together holds its own copy
+    return sum(size * sum(i in some for some in held) for i, s in enumerate(specs) if s["strength"] for key, (_, _, _, size) in SafeFile(s["path"]).at.items()
                if (".moe_mlp.W_" in key) == experts and _number(key) not in s.get("skip", ())) / 1e9

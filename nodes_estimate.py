@@ -471,7 +471,7 @@ def _one(graph, at, wires, me):
     more["bits"] = None if text == "auto" else text
 
     # what lies between the files and the sampler
-    loras, seen, ways = [], set(), above + ([_source(graph, graph[model], "model")] if model else [])
+    loras, late, seen, ways = [], [], set(), above + ([_source(graph, graph[model], "model")] if model else [])
     while ways:
         here = ways.pop()
         if here is None or here in seen or graph[here]["class_type"] in (LOADER, MODEL):
@@ -482,6 +482,7 @@ def _one(graph, at, wires, me):
             strength = next((x for x in (_number(of(here, n)[0]) for n in given if n.startswith("strength")) if x is not None), 1.)
             if strength:
                 loras.append((next((v for v in given.values() if isinstance(v, str) and v.endswith(".safetensors")), None), strength))
+                late.append(dict(strength=strength, **{key: int(_number(of(here, name)[0]) or default) for key, name, default in (("first", "first_step", 1), ("last", "last_step", 10000)) if name in given}))
         if "attention" in kind and given.get("method") not in (None, "full"):
             more["attention"] = {k: v for k, v in given.items() if not _link(v)}
             also.append(f"{given['method']} attention")
@@ -494,7 +495,8 @@ def _one(graph, at, wires, me):
                 also.append(f"{few} small step{'s' if few > 1 else ''}")
         ways.append(_source(graph, graph[here], "model"))
     if loras:
-        more["loras"] = loras
+        from .engine.when import short_steps
+        more["loras"], more["short"] = loras, short_steps(late)
         also.append("1 LoRA" if len(loras) == 1 else f"{len(loras)} LoRAs")
     more["read_ahead"] = "auto" if node["class_type"] in OURS and not (_behind(graph, node, me) and wires["positive"]) else "off"       # it reads ahead only if the prompt can wait
     if loader:
