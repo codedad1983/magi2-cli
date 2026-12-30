@@ -76,3 +76,16 @@ class DownloadTests(unittest.TestCase):
                 patch("sys.argv", ["download.py"]):
             with self.assertRaisesRegex(SystemExit, "incomplete"):
                 download.main()
+
+    def test_help_highlights_ldlq258_and_sizes(self):
+        with patch("sys.argv", ["download.py", "--help"]), redirect_stdout(StringIO()) as out:
+            with self.assertRaises(SystemExit) as exc:
+                download.main()
+        self.assertEqual(exc.exception.code, 0)
+        text = out.getvalue()
+        self.assertIn("ldlq258", text)
+        self.assertIn("144.8 GiB", text)
+        self.assertIn("swiglu535", text)
+        self.assertIn("256.8 GiB", text)
+        self.assertIn("qtip282", text)
+        self.assertIn("177.2 GiB", text)

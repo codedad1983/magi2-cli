@@ -910,6 +910,165 @@ class Memory720p15sAndDownloadTests(unittest.TestCase):
                 self.assertLessEqual(p_clamped.experts_per_batch, 8)
                 self.assertLessEqual(p_clamped.token_chunk, 256)
 
+    def test_200gb_ram_32gb_vram_ldlq258_pinned_safety_and_100pct_caching(self):
+        """Verify 200 GB RAM + 32 GB VRAM caches 100% of LDLQ-258 (144.8 GiB) across
+        VRAM + Pinned RAM + Pageable RAM with 0 Disk heads and safe physical RAM under
+        PyTorch CachingHostAllocator's 1.7x power-of-2 shmem bloat."""
+        # Realistic 40-layer LDLQ-258 header layout: 4 dense layers + 36 MoE layers (16 heads each = 576 heads).
+        # Dense ~= 6.8 GiB total, MoE banks ~= 138.0 GiB total (Cluster A < B < C) -> 144.8 GiB total!
+        dense_per_layer = int(0.17 * _GIB)  # 40 * 0.17 = 6.80 GiB
+        # 12 layers each of Cluster A (~3.45 GiB), B (~3.85 GiB), C (~4.20 GiB) -> 12 * 11.5 = 138.0 GiB.
+        cluster_bank_bytes = {
+            "A": int(3.45 * _GIB),
+            "B": int(3.85 * _GIB),
+            "C": int(4.20 * _GIB),
+        }
+        moe_layers = list(range(4, 40))
+        num_heads = 16
+        fake_files = [Path(f"/fake/model-{i + 2:05d}-of-00041.safetensors") for i in range(40)]
+        offsets_by_path = {}
+        for idx, p in enumerate(fake_files):
+            entries = {f"block.layers.{idx}.attention.linear_qkv.weight": (0, dense_per_layer)}
+            if idx in moe_layers:
+                cl = ("A", "B", "C")[(idx - 4) % 3]
+                bank_b = cluster_bank_bytes[cl]
+                gu_b = (bank_b * 2) // 3
+                dn_b = bank_b - gu_b
+                entries[f"block.layers.{idx}.mlp.moe_mlp.W_gate_up.weight"] = (dense_per_layer, dense_per_layer + gu_b)
+                entries[f"block.layers.{idx}.mlp.moe_mlp.W_down.weight"] = (dense_per_layer + gu_b, dense_per_layer + bank_b)
+            offsets_by_path[str(p)] = entries
+
+        def fake_stat(self_path):
+            return SimpleNamespace(st_size=5 * _GIB, st_mtime_ns=1)
+
+        def fake_offsets(path_str, size, mtime_ns):
+            return offsets_by_path[path_str]
+
+        auto = memory.requested_limits()
+        # Test both 200 GB decimal (~176 GiB avail) and 200 GiB binary (~192 GiB avail),
+        # at 480p 25fps (51,221 tokens, VRAM cache active) and 720p 15s (361,165 tokens, VRAM cache = 0).
+        scenarios = [
+            ("200GB_480p_25fps", 176.0, 30.7, 51_221),
+            ("200GiB_480p_25fps", 192.0, 30.7, 51_221),
+            ("200GB_720p_15s", 176.0, 30.7, 361_165),
+            ("200GiB_720p_15s", 192.0, 30.7, 361_165),
+        ]
+        with (
+            patch("backend.memory._unified_memory", return_value=False),
+            patch("backend.weights._unified_memory", return_value=False),
+            patch("torch.cuda.is_available", return_value=True),
+        ):
+            with (
+                patch.object(Path, "stat", fake_stat),
+                patch("backend.weights._tensor_offsets", side_effect=fake_offsets),
+            ):
+                for label, avail_ram_gib, avail_vram_gib, tokens in scenarios:
+                    with self.subTest(scenario=label):
+                        headroom_bytes = int((avail_ram_gib - 8.0) * _GIB)
+                        with (
+                            patch("backend.weights._host_headroom", return_value=headroom_bytes),
+                            patch("backend.weights._cuda_headroom", return_value=int(avail_vram_gib * _GIB)),
+                        ):
+                            planned = memory.fit_limits(auto, tokens, avail_ram_gib, avail_vram_gib)
+                            cache = HostCache(planned.ram_cache_gb, planned.vram_cache_gb, "cuda")
+                            # Automatic pinned cap must stay <= 0.65x of RAM budget and preserve headroom.
+                            self.assertLessEqual(cache.pinned_remaining, int(cache.remaining * 0.65) + 1)
+
+                            tier_info = weights._checkpoint_tier_bytes(fake_files, moe_layers, num_heads)
+                            self.assertIsNotNone(tier_info)
+                            _, _, total_moe_b, dense_b = tier_info
+                            cache.recalibrate_pinned_for_model(total_moe_b + dense_b)
+                            plan = plan_striped_cache(
+                                fake_files, moe_layers, num_heads,
+                                cache.vram_remaining, cache.remaining, cache.pinned_remaining,
+                                dense_vram_reserved=cache.dense_reserved,
+                            )
+                            self.assertIsNotNone(plan)
+                            # 100% of LDLQ-258 cached across VRAM + Pinned RAM + Pageable RAM: ZERO Disk heads!
+                            self.assertEqual(plan.disk_heads, 0, f"{label}: {plan.summary()}")
+                            self.assertEqual(plan.vram_heads + plan.pinned_heads + plan.ram_heads, 576)
+                            self.assertGreater(plan.pinned_heads, 0)
+                            self.assertGreater(plan.ram_heads, 0)
+
+                            # Worst-case physical host RAM under 1.70x power-of-2 pinned bloat MUST stay within headroom!
+                            pinned_moe_b = sum(
+                                plan.layer_tiers[i].count("pinned") * plan.head_bytes[i] for i in moe_layers
+                            )
+                            pageable_moe_b = sum(
+                                plan.layer_tiers[i].count("ram") * plan.head_bytes[i] for i in moe_layers
+                            )
+                            dense_pinned_b = min(dense_b, cache.pinned_remaining)
+                            dense_pageable_b = dense_b - dense_pinned_b
+                            total_pinned_b = pinned_moe_b + dense_pinned_b
+                            total_pageable_b = pageable_moe_b + dense_pageable_b
+                            worst_phys_b = int(1.70 * total_pinned_b) + total_pageable_b
+                            self.assertLessEqual(
+                                worst_phys_b, headroom_bytes,
+                                f"{label}: physical RAM {worst_phys_b / _GIB:.2f} GiB > headroom {headroom_bytes / _GIB:.2f} GiB",
+                            )
+
+                # Also verify 87.5 GiB container (~85.5 GiB avail) & 64 GB desktop (~58.8 GiB avail)
+                # cap pinned RAM safely so the full planned RAM budget fits without premature freeze!
+                for label, avail_ram_gib in (("88GiB_container", 85.5), ("64GB_desktop", 58.8)):
+                    with self.subTest(scenario=label):
+                        headroom_bytes = int((avail_ram_gib - 8.0) * _GIB)
+                        with (
+                            patch("backend.weights._host_headroom", return_value=headroom_bytes),
+                            patch("backend.weights._cuda_headroom", return_value=int(30.7 * _GIB)),
+                        ):
+                            planned = memory.fit_limits(auto, 51_221, avail_ram_gib, 30.7)
+                            cache = HostCache(planned.ram_cache_gb, planned.vram_cache_gb, "cuda")
+                            worst_phys_b = int(1.70 * cache.pinned_remaining) + (cache.remaining - cache.pinned_remaining)
+                            self.assertGreater(cache.pinned_remaining, 0)
+                            self.assertLessEqual(cache.pinned_remaining, int(cache.remaining * 0.65) + 1)
+                            self.assertLessEqual(worst_phys_b, headroom_bytes)
+
+            # Live headroom pressure during HostCache.get_head spills cleanly to Pageable RAM (NEVER Disk!).
+            real_empty = torch.empty
+            avail_phys = [13 * 1024 * 1024]  # Simulated 13 MiB live headroom
+
+            def fake_empty_track(*args, **kwargs):
+                t = real_empty(*args, **kwargs)
+                if kwargs.get("pin_memory"):
+                    # Simulate worst-case power-of-2 physical shmem consumption!
+                    avail_phys[0] -= weights._pinned_alloc_bytes(t.nbytes)
+                else:
+                    avail_phys[0] -= t.nbytes
+                return t
+
+            with (
+                patch("backend.weights._MIN_CACHE_BYTES", 1024),
+                patch("backend.weights._host_headroom", side_effect=lambda: max(0, avail_phys[0])),
+                patch("torch.empty", side_effect=fake_empty_track),
+            ):
+                # 10 MiB RAM budget, 4 heads of 2.5 MiB each (each pinned rounds up to 4 MiB = 1.6x!).
+                # 4 pinned heads would take 16 MiB > 13 MiB -> would hit Disk/OOM without guard!
+                hc = HostCache(10 / 1024, vram_gb=0, device="cuda")
+                hc._stripe_ram_reserved = 10 * 1024 * 1024
+                raw = torch.zeros((4, 2560 * 1024), dtype=torch.uint8)  # 4 heads x 2.5 MiB
+                got_tiers = []
+                for h in range(4):
+                    _, tier = hc.get_head(raw, "w", h, (h, h + 1), "pinned")
+                    got_tiers.append(tier)
+                # ALL 4 heads cached in RAM (mix of pinned + pageable), ZERO spilled to Disk!
+                self.assertNotIn("disk", got_tiers)
+                self.assertIn("ram", got_tiers)
+                self.assertGreaterEqual(avail_phys[0], 0)
+
+            # Explicit MAGI2_PINNED_CACHE_GB / MAGI2_PINNED_CACHE=0 overrides remain honored.
+            with (
+                patch("backend.weights._host_headroom", return_value=100 * _GIB),
+                patch.dict(os.environ, {"MAGI2_PINNED_CACHE_GB": "40"}),
+            ):
+                c_exp = HostCache(50.0, device="cuda")
+                self.assertEqual(c_exp.pinned_remaining, 40 * _GIB)
+            with (
+                patch("backend.weights._host_headroom", return_value=100 * _GIB),
+                patch.dict(os.environ, {"MAGI2_PINNED_CACHE": "0"}),
+            ):
+                c_off = HostCache(50.0, device="cuda")
+                self.assertEqual(c_off.pinned_remaining, 0)
+
     def test_download_ldlq258_and_qtip282_dry_run(self):
         self.assertEqual(download.VARIANTS["ldlq258"], "MAGI-2-SN-QTIP-LDLQ-258")
         self.assertEqual(download.VARIANTS["qtip282"], "MAGI-2-SN-QTIP-282")

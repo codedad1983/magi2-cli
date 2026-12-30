@@ -99,4 +99,25 @@ class EncoderTests(unittest.TestCase):
         self.assertIn("fps", sampler.VALIDATE_INPUTS(640, 352, 24))
         self.assertIn("video_decoder", self.nodes.MAGI2Decode.VALIDATE_INPUTS("missing", "missing", 512))
         self.assertIn("multiple", self.nodes.MAGI2Decode.VALIDATE_INPUTS(tile_size=37))
-        self.assertIn("not found", self.nodes.MAGI2ModelLoader.VALIDATE_INPUTS("../../etc/passwd"))
+        missing_model = self.nodes.MAGI2ModelLoader.VALIDATE_INPUTS("../../etc/passwd")
+        self.assertIn("not found", missing_model)
+        self.assertIn("download.py --format ldlq258", missing_model)
+        missing_text = self.nodes.MAGI2TextEncode.VALIDATE_INPUTS("missing-encoder.gguf")
+        self.assertIn("not found", missing_text)
+        self.assertIn("download.py --text-only --text-encoder q4_k_m", missing_text)
+
+    def test_model_loader_discovers_sn_qtip_and_swiglu535_and_prefers_ldlq258(self):
+        names = (
+            "MAGI-2-NVFP4",
+            "MAGI-2-SwiGLU-535",
+            "MAGI-2-SN-QTIP-282",
+            "MAGI-2-SN-QTIP-LDLQ-258",
+        )
+        for name in names:
+            d = self.magi / name
+            d.mkdir()
+            (d / "model.safetensors.index.json").touch()
+            (d / "audio_latent_stats.safetensors").touch()
+        choices = self.nodes.MAGI2ModelLoader.INPUT_TYPES()["required"]["model"][0]
+        self.assertEqual(choices[0], "MAGI-2-SN-QTIP-LDLQ-258")
+        self.assertEqual(set(choices), set(names))

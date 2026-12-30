@@ -13,6 +13,19 @@ Total time covers prompt encoding, loading, denoising, both decoders and MP4 exp
 
 The rally benchmark overlaps part of a background NVFP4 download. The NVFP4 benchmarks start with both checkpoints on disk and use different scenes. This measures each machine as configured. It cannot isolate GPU or quantization speed.
 
+## SN-QTIP-LDLQ-258 and SwiGLU-535 at 25 fps (1× RTX 5090)
+
+End-to-end ComfyUI text-to-video renders on one **RTX 5090 (32 GB)** using **automatic Block Swap settings** (`0 / 0 / -1 / -1`, `O_DIRECT` aligned streaming, layer-striped VRAM/RAM caching, Head-0 prefetch, and INT8 Tensor Core kernels) with **5.0 s at 848 × 480, 25.0 fps** (126 frames, 5.04 s, **51,221 tokens** — ~1.87× the token count of the 12.5 fps runs above), 16 steps, and stereo audio.
+
+| GPU | Transformer | Size | FPS / Tokens | ComfyUI total | Denoising (16 st) | Step 1 (cold) | Steps 2–16 (avg / med) | Warm disk read / st | Cached (RAM / VRAM) | Peak VRAM |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| RTX 5090 | **SN-QTIP-LDLQ-258** | 144.8 GiB | 25 fps · 51,221 | **19m 30s** | 17m 57s | 152.1 s | **61.7 s** / 61.1 s | 83.67 GB | 51.29 / 15.24 GiB | 24.00 GiB |
+| RTX 5090 | **SwiGLU-535** | 256.8 GiB | 25 fps · 51,221 | **24m 32s** | 23m 35s | 137.2 s | **85.2 s** / 84.7 s | 228.46 GB | 28.62 / 15.24 GiB | 25.48 GiB |
+
+- **Workload & host details:** Same prompt and seed (`42`), `Qwen3.5-27B-Q8_0.gguf`, `tile_size=512`, `keep_cache=False`, PyTorch `2.9.1+cu128`, Triton `3.5.1`, ComfyUI `b123640`, wrapper `30f29c4`. Host NVMe measured `3.39 GB/s` (12-thread `O_DIRECT`, `1.23 GB/s` 1-thread) — roughly half the `6.48 GB/s` drive in the earlier 12.5 fps 5090 table above — with an `87.5 GiB` cgroup RAM limit (`~85.5 GiB` available for `LDLQ-258`, `~55 GiB` available for `SwiGLU-535`) and a 27.2-vCPU cgroup quota.
+- **Per-step streaming telemetry:** `LDLQ-258` ran `O_DIRECT | SN-QTIP-L12 INT8 TC` with `70 VRAM / 206 Pinned RAM / 300 Disk` striped across 576 MoE heads (`7.25–9.65 s` GPU wait per step; range `60.3–64.1 s/step`). `SwiGLU-535` ran `O_DIRECT | SwiGLU-535 fused INT8 TC` with `37 VRAM / 52 Pinned RAM / 487 Disk` (`19.73–26.26 s` GPU wait per step; range `83.0–90.5 s/step`).
+- **Pinned-allocator headroom note:** On the `30f29c4` `LDLQ-258` run, PyTorch’s power-of-2 pinned `CachingHostAllocator` overhead (`1.5×–1.7×` physical `shmem`) triggered the host headroom stop at `51.29 GiB` pinned (out of `59.5 GiB` planned). The updated wrapper caps automatic pinned cache size and spills excess host weights into pageable RAM, allowing hosts to utilize their full RAM budget (and caching 100% of `LDLQ-258` with 0 GB disk reads on `192–256 GB` RAM desktops).
+
 ## Reproduce the workload
 
 - Use [ComfyUI](https://github.com/Comfy-Org/ComfyUI/commit/f0c5e28f8d8e083bff003c144175964b94e40eaf) and [the tested wrapper revision](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/commit/7fc1c9d) with CUDA PyTorch. The runs used PyTorch 2.8.0.dev20250319+cu128.

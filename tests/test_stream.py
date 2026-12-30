@@ -39,9 +39,15 @@ class StreamTest(unittest.TestCase):
                 mix = mix / (mix.sum(-2, keepdim=True) + 1e-12)
                 mix = mix / (mix.sum(-1, keepdim=True) + 1e-12)
             expected = torch.einsum("tn,tnc->tc", pre.sigmoid().bfloat16().float(), part.float())
-            self.assertTrue(torch.equal(post[sl], (2 * gate.sigmoid()).bfloat16()))
-            self.assertTrue(torch.equal(res[sl], mix.bfloat16()))
-            self.assertTrue(torch.equal(x[sl], expected.bfloat16()))
+            if device == "cpu":
+                self.assertTrue(torch.equal(post[sl], (2 * gate.sigmoid()).bfloat16()))
+                self.assertTrue(torch.equal(res[sl], mix.bfloat16()))
+                self.assertTrue(torch.equal(x[sl], expected.bfloat16()))
+            else:
+                # Fused Triton fast_rms_norm on CUDA can differ by <=1 FP32 ULP in rsqrt before 20 Sinkhorn steps.
+                torch.testing.assert_close(post[sl], (2 * gate.sigmoid()).bfloat16(), rtol=1e-2, atol=2e-3)
+                torch.testing.assert_close(res[sl], mix.bfloat16(), rtol=1e-2, atol=2e-3)
+                torch.testing.assert_close(x[sl], expected.bfloat16(), rtol=1e-2, atol=2e-3)
         spread = torch.einsum("tn,tc->tnc", post.float(), x.float())
         expected = torch.einsum("tij,tjc->tic", res.float(), s.float()) + spread
         self.assertTrue(torch.equal(branch.post(s, x, post, res), expected.bfloat16()))

@@ -6,23 +6,23 @@
 
 ## Get started
 
-Use an NVIDIA Ampere or newer GPU, CUDA PyTorch 2.8+ and a recent ComfyUI with **Create Video** and **Save Video**. A single step can read over 200 GB, so use a local NVMe drive if you can.
+Use an NVIDIA Ampere or newer GPU, CUDA PyTorch 2.8+ and a recent ComfyUI with **Create Video** and **Save Video**. Streaming reads weights from storage on every step when the model exceeds RAM + VRAM, so use a local NVMe drive if you can.
 
-Budget **290 GB** for NVFP4, Qwen3.5-27B Q4_K_M and both decoders. NVFP4 works without native FP4 hardware. To save 27 GB, change `--format nvfp4` to `--format int4` and use the [INT4 workflows](#choose-a-workflow).
+**Recommended for consumer GPUs:** [SN-QTIP-LDLQ-258](https://huggingface.co/mesmertech/MAGI-2-SN-QTIP-LDLQ-258) (`144.8 GiB`, `2.31 bpp`) cuts storage footprint and streaming traffic nearly in half compared to 4-bit checkpoints — rendering a **5 s, 480p, 25 fps** clip with stereo audio in **19m 30s** on a single RTX 5090. Budget **~175 GB** (`~163 GiB`) total for `ldlq258`, Qwen3.5-27B Q4_K_M and both decoders. (For 4-bit / 5-bit alternatives such as `swiglu535`, `nvfp4` or `int4`, see the [table below](#choose-a-workflow).)
 
 Run these commands from the `ComfyUI` folder using ComfyUI’s Python. On Windows portable, replace `python` with `..\python_embeded\python.exe`.
 
 ```bash
 git clone https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper custom_nodes/ComfyUI-MAGI2Wrapper
 python -m pip install -r custom_nodes/ComfyUI-MAGI2Wrapper/requirements.txt
-python custom_nodes/ComfyUI-MAGI2Wrapper/download.py --format nvfp4 --text-encoder q4_k_m --dry-run
+python custom_nodes/ComfyUI-MAGI2Wrapper/download.py --format ldlq258 --text-encoder q4_k_m --dry-run
 ```
 
 The last command checks free space. **Run it again without `--dry-run` to download.** Add `--i2v` for a starting frame (+2.82 GB) or `--r2v` for both first frames and references (+4.98 GB with GGUF).
 
-1. Restart ComfyUI. Open **Workflow → Browse Workflow Templates** and pick **MAGI-2_NVFP4_480p_T2V**, or drag [the JSON file](examples/MAGI-2_NVFP4_480p_T2V.json) onto the canvas.
-2. Edit **Describe motion and sound**. Leave memory settings on automatic and queue the workflow.
-3. Find the MP4 in `ComfyUI/output/video/MAGI-2/`. The templates use 16 steps at 12.5 fps. A five-second request rounds up to 65 frames (5.2 seconds).
+1. Restart ComfyUI. Open **Workflow → Browse Workflow Templates** and pick any 480p or 720p template (for example **MAGI-2_NVFP4_480p_T2V**), or drag [the JSON file](examples/MAGI-2_NVFP4_480p_T2V.json) onto the canvas.
+2. In **MAGI-2 Load Model**, select `MAGI-2-SN-QTIP-LDLQ-258` (or whichever variant you downloaded). Edit **Describe motion and sound**, leave memory settings on automatic (`0 / 0 / -1 / -1`) and queue the workflow.
+3. Find the MP4 in `ComfyUI/output/video/MAGI-2/`. The templates use 16 steps at 12.5 fps (set `fps` to `25.0` for smoother 25 fps motion). A five-second request rounds up to 65 frames at 12.5 fps (5.2 s) or 126 frames at 25 fps (5.04 s).
 
 ## Multi-GPU (experimental)
 
@@ -46,15 +46,15 @@ Restart ComfyUI normally (no `torchrun` or manual environment variables required
 
 Pick one transformer. Sizes exclude the text encoder and decoders.
 
-| Transformer | Disk | `--format` | 848 × 480 | 1280 × 720 |
-| --- | ---: | --- | --- | --- |
-| [SN-QTIP-LDLQ-258](https://huggingface.co/mesmertech/MAGI-2-SN-QTIP-LDLQ-258) *(2.31 bpp, consumer-GPU champion)* | 144.8 GiB | `ldlq258` | Select `MAGI-2-SN-QTIP-LDLQ-258` in any 480p template | Select `MAGI-2-SN-QTIP-LDLQ-258` in any 720p template |
-| [SN-QTIP-282](https://huggingface.co/mesmertech/MAGI-2-SN-QTIP-282) *(2.61 bpp)* | 177.2 GiB | `qtip282` | Select `MAGI-2-SN-QTIP-282` in any 480p template | Select `MAGI-2-SN-QTIP-282` in any 720p template |
-| [INT4 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot) | 244.85 GB | `int4` | [T2V](examples/MAGI-2_INT4-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_INT4-ConvRot_480p_I2V.json) · [R2V](examples/MAGI-2_INT4-ConvRot_480p_R2V.json) | [T2V](examples/MAGI-2_INT4-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_INT4-ConvRot_720p_I2V.json) · [R2V](examples/MAGI-2_INT4-ConvRot_720p_R2V.json) |
-| [NVFP4](https://huggingface.co/mesmertech/MAGI-2-NVFP4) | 272.25 GB | `nvfp4` | [T2V](examples/MAGI-2_NVFP4_480p_T2V.json) · [I2V](examples/MAGI-2_NVFP4_480p_I2V.json) · [R2V](examples/MAGI-2_NVFP4_480p_R2V.json) | [T2V](examples/MAGI-2_NVFP4_720p_T2V.json) · [I2V](examples/MAGI-2_NVFP4_720p_I2V.json) · [R2V](examples/MAGI-2_NVFP4_720p_R2V.json) |
-| [W4A8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-W4A8-ConvRot) | 274.98 GB | `w4a8` | [T2V](examples/MAGI-2_W4A8-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_W4A8-ConvRot_480p_I2V.json) · [R2V](examples/MAGI-2_W4A8-ConvRot_480p_R2V.json) | [T2V](examples/MAGI-2_W4A8-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_W4A8-ConvRot_720p_I2V.json) · [R2V](examples/MAGI-2_W4A8-ConvRot_720p_R2V.json) |
-| [SwiGLU-535](https://huggingface.co/mesmertech/MAGI-2-SwiGLU-535) | 275.73 GB | `swiglu535` | Select `MAGI-2-SwiGLU-535` in any 480p template | Select `MAGI-2-SwiGLU-535` in any 720p template |
-| [INT8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT8-ConvRot) | 485.84 GB | `int8` | [T2V](examples/MAGI-2_INT8-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_INT8-ConvRot_480p_I2V.json) · [R2V](examples/MAGI-2_INT8-ConvRot_480p_R2V.json) | [T2V](examples/MAGI-2_INT8-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_INT8-ConvRot_720p_I2V.json) · [R2V](examples/MAGI-2_INT8-ConvRot_720p_R2V.json) |
+| Transformer | Disk | `--format` | 1× RTX 5090 (480p 5s 25fps) | 848 × 480 | 1280 × 720 |
+| --- | ---: | --- | ---: | --- | --- |
+| [SN-QTIP-LDLQ-258](https://huggingface.co/mesmertech/MAGI-2-SN-QTIP-LDLQ-258) *(2.31 bpp, **#1 recommended**)* | **144.8 GiB** *(155.5 GB)* | `ldlq258` | **19m 30s** *(61.7 s/st)* | Select `MAGI-2-SN-QTIP-LDLQ-258` in any 480p template | Select `MAGI-2-SN-QTIP-LDLQ-258` in any 720p template |
+| [SN-QTIP-282](https://huggingface.co/mesmertech/MAGI-2-SN-QTIP-282) *(2.61 bpp)* | 177.2 GiB *(190.3 GB)* | `qtip282` | — | Select `MAGI-2-SN-QTIP-282` in any 480p template | Select `MAGI-2-SN-QTIP-282` in any 720p template |
+| [INT4 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot) | 228.0 GiB *(244.85 GB)* | `int4` | — | [T2V](examples/MAGI-2_INT4-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_INT4-ConvRot_480p_I2V.json) · [R2V](examples/MAGI-2_INT4-ConvRot_480p_R2V.json) | [T2V](examples/MAGI-2_INT4-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_INT4-ConvRot_720p_I2V.json) · [R2V](examples/MAGI-2_INT4-ConvRot_720p_R2V.json) |
+| [NVFP4](https://huggingface.co/mesmertech/MAGI-2-NVFP4) | 253.6 GiB *(272.25 GB)* | `nvfp4` | — | [T2V](examples/MAGI-2_NVFP4_480p_T2V.json) · [I2V](examples/MAGI-2_NVFP4_480p_I2V.json) · [R2V](examples/MAGI-2_NVFP4_480p_R2V.json) | [T2V](examples/MAGI-2_NVFP4_720p_T2V.json) · [I2V](examples/MAGI-2_NVFP4_720p_I2V.json) · [R2V](examples/MAGI-2_NVFP4_720p_R2V.json) |
+| [W4A8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-W4A8-ConvRot) | 256.1 GiB *(274.98 GB)* | `w4a8` | — | [T2V](examples/MAGI-2_W4A8-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_W4A8-ConvRot_480p_I2V.json) · [R2V](examples/MAGI-2_W4A8-ConvRot_480p_R2V.json) | [T2V](examples/MAGI-2_W4A8-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_W4A8-ConvRot_720p_I2V.json) · [R2V](examples/MAGI-2_W4A8-ConvRot_720p_R2V.json) |
+| [SwiGLU-535](https://huggingface.co/mesmertech/MAGI-2-SwiGLU-535) *(5/3-bit INT8 TC)* | 256.8 GiB *(275.73 GB)* | `swiglu535` | **24m 32s** *(85.2 s/st)* | Select `MAGI-2-SwiGLU-535` in any 480p template | Select `MAGI-2-SwiGLU-535` in any 720p template |
+| [INT8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT8-ConvRot) | 452.5 GiB *(485.84 GB)* | `int8` | — | [T2V](examples/MAGI-2_INT8-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_INT8-ConvRot_480p_I2V.json) · [R2V](examples/MAGI-2_INT8-ConvRot_480p_R2V.json) | [T2V](examples/MAGI-2_INT8-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_INT8-ConvRot_720p_I2V.json) · [R2V](examples/MAGI-2_INT8-ConvRot_720p_R2V.json) |
 
 For I2V, upload a photo or copy [aviator.png](examples/media/aviator.png) into `ComfyUI/input/`. Keep **Encode First Frame** and **Sampler** at the same resolution, with both dimensions divisible by 16.
 
@@ -91,7 +91,7 @@ Keep all 41 shards, the index and the audio statistics together.
 
 ```text
 ComfyUI/models/magi2/
-  MAGI-2-NVFP4/
+  MAGI-2-SN-QTIP-LDLQ-258/            (or any other MAGI-2-* variant folder)
     model.safetensors.index.json
     model-00001-of-00041.safetensors … model-00041-of-00041.safetensors
     audio_latent_stats.safetensors
@@ -123,13 +123,26 @@ MAGI-2 needs [Qwen3.5-27B](https://huggingface.co/Qwen/Qwen3.5-27B). Smaller Qwe
 
 Already have Qwen? Use `--text-encoder skip`. **MAGI-2 Text Encode** looks in `models/magi2` and `models/text_encoders`. Select the encoder explicitly if you have several. For GGUF, keep the original filename, use a single unsplit file and run `download.py --tokenizer-only` or `download.py --r2v-only` before going offline.
 
-## Working with limited VRAM
+## Hardware, memory, and acceleration
 
-**MAGI-2 Block Swap** picks limits per clip. Look for `MAGI-2 planned` in the console. For automatic settings, set `experts_per_batch` and `token_chunk` to `0` and both cache sizes to `-1`. A cache size of `0` disables that cache.
+**MAGI-2 Block Swap** picks limits automatically per clip. Look for `MAGI-2 planned` and `MAGI-2 cache tiers` in the console. For automatic settings, leave `experts_per_batch` and `token_chunk` at `0` and both cache sizes at `-1`. A cache size of `0` disables that cache.
+
+### System RAM tiers
+
+- **32–64 GB RAM (typical desktop):** Streams cleanly from a local NVMe SSD using aligned `O_DIRECT` reads, layer-striped VRAM / Pinned RAM / Pageable RAM caching, and Attention-overlapped Head-0 prefetch. `MAGI-2-SN-QTIP-LDLQ-258` (`144.8 GiB`) cuts per-step disk reads by ~43% compared to 4-bit checkpoints.
+- **128–192 GB RAM:** Keeps most (or at 192 GB, all) of `MAGI-2-SN-QTIP-LDLQ-258` resident across VRAM + RAM.
+- **192–256 GB RAM:** Caches **100% of `MAGI-2-SN-QTIP-LDLQ-258` (`144.8 GiB`)** across VRAM + Pinned RAM + Pageable RAM with **0 GB per-step disk reads** after step 1. Automatic pinned-memory capping accounts for PyTorch’s power-of-2 pinned allocator overhead (`1.5×–1.7×` physical `shmem`) and spills the remainder cleanly into pageable RAM so high-RAM desktops avoid swap and host OOM.
+
+### Multi-seed batching & optional SageAttention 2/3
+
+- **Multi-seed batching:** Use **MAGI-2 Batch Sampler (Multi-Seed)** to generate 2–8 seed variations in one pass sharing a single MoE weight stream (**2–3× faster** per clip on consumer GPUs).
+- **Attention backend (zero setup required):** Works out of the box with PyTorch (`cuDNN` → `Flash` → `Efficient` → `Tiled`). If you optionally install [`sageattn3`](https://github.com/thu-ml/SageAttention) (Blackwell `sm_120+` FP4) or [`sageattention`](https://github.com/thu-ml/SageAttention) (SageAttention 2 FP8 on Ada/Hopper/Blackwell, FP16 on Ampere), `MAGI-2 Sampler` detects and uses it automatically with exact MAGI-2 sink correction and bounded KV-group chunking (safe through 720p 15 s on 32 GB VRAM). Override via `MAGI2_ATTN_BACKEND` (`auto`, `sage_fp4`, `sage_fp8`, `cudnn`, `flash`, `efficient`, `tiled`).
+
+### Working with limited VRAM
 
 - If sampling runs out of memory, try 8 experts and 256 tokens per chunk. Shorten the clip or try the 640 × 352 INT4 starters ([T2V](examples/t2v.json) · [I2V](examples/i2v.json)).
 - If decoding runs out of memory, set `tile_size` to `256` and leave `keep_cache` off. A tile size of `0` tries a full frame.
-- If GPU usage is low, check disk activity. On Linux, `ComfyUI read` shows how much each step read from storage.
+- If GPU usage is low, check disk activity. On Linux, `ComfyUI read` and `MAGI-2 stream` show per-step storage, pinned, and pageable traffic plus GPU wait time.
 
 ## Sample renders
 
@@ -141,7 +154,7 @@ Click a preview for the MP4 with sound. [Filter the gallery by GPU, quant, resol
 
 ### What has been tested
 
-We’ve rendered [16-step clips](examples/data/gallery.json) with all four quants on Linux. [Windows tests](.github/workflows/ci.yml) cover the CPU paths only. The [480p](tests/results/nvfp4-480p-memory.json) and [720p](tests/results/nvfp4-720p-memory.json) memory tests ran one step on a 96 GB GPU with a software cap. Full renders on 6 GB and 8 GB cards remain unverified.
+We’ve rendered full 16-step ComfyUI clips on Linux with `SN-QTIP-LDLQ-258` and `SwiGLU-535` (1× RTX 5090 at 25 fps; see [GPU benchmarks](BENCHMARKS.md)) as well as [16-step clips](examples/data/gallery.json) across `INT4`, `NVFP4`, `W4A8`, and `INT8`. [Windows tests](.github/workflows/ci.yml) cover the CPU paths only. The [480p](tests/results/nvfp4-480p-memory.json) and [720p](tests/results/nvfp4-720p-memory.json) memory tests ran one step on a 96 GB GPU with a software cap. Full renders on 6 GB and 8 GB cards remain unverified.
 
 ## Credits and terms
 

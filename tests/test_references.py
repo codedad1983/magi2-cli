@@ -947,7 +947,7 @@ class MemoryAndNodeInterfaceTests(unittest.TestCase):
         expected_nodes = {
             "MAGI2BlockSwap", "MAGI2ModelLoader", "MAGI2TextEncode", "MAGI2EncodeFrame",
             "MAGI2ReferenceImage", "MAGI2ReferenceVideo", "MAGI2ReferenceAudio",
-            "MAGI2EncodeReferences", "MAGI2Sampler", "MAGI2Decode",
+            "MAGI2EncodeReferences", "MAGI2Sampler", "MAGI2BatchSampler", "MAGI2Decode",
         }
         self.assertEqual(set(nodes.NODE_CLASS_MAPPINGS), expected_nodes)
         self.assertEqual(set(nodes.NODE_DISPLAY_NAME_MAPPINGS), expected_nodes)

@@ -34,6 +34,41 @@ _DIRECT_CHUNK_BYTES = 4 * 1024**2
 _DIRECT_SCRATCH_MAX_BYTES = 64 * 1024**2
 _BANK_BYTES = 128 * 1024**2  # Expert banks are larger than this, dense weights smaller.
 _PROGRESSIVE_EVICT_BYTES = 512 * 1024**2
+# PyTorch's CachingHostAllocator rounds pin_memory=True allocations up to powers
+# of 2 (~1.5x-1.7x physical shmem overhead). Bound automatic pinned caching so
+# power-of-2 bloat never triggers host OOM, swap, or premature cache freeze;
+# remaining host cache spills cleanly into pageable RAM (1.0x physical) instead of Disk.
+_PINNED_BUDGET_FRAC = 0.65
+_PINNED_PHYS_OVERHEAD = 0.70  # extra physical bytes per logical pinned byte (worst-case 1.70x)
+
+
+def _pinned_alloc_bytes(nbytes):
+    """Power-of-2 physical size reserved by PyTorch's CachingHostAllocator."""
+    n = int(nbytes)
+    if n <= 0:
+        return 0
+    return 1 << (n - 1).bit_length()
+
+
+def _auto_pinned_cap(ram_budget_bytes, *, target_host_bytes=None, headroom_bytes=None):
+    """Safe automatic page-locked RAM cap accounting for power-of-2 allocator bloat.
+
+    Ensures both:
+      1) logical pinned bytes <= 0.65x of the host RAM budget, and
+      2) worst-case physical RAM (`target_host + 0.70 * pinned`) stays within
+         available host headroom, leaving the remainder of the host cache in
+         pageable RAM (1.0x physical) rather than spilling to Disk or OOM.
+    """
+    budget = max(0, int(ram_budget_bytes))
+    if budget <= 0:
+        return 0
+    headroom = _host_headroom() if headroom_bytes is None else max(0, int(headroom_bytes))
+    target = budget if target_host_bytes is None else min(budget, max(0, int(target_host_bytes)))
+    margin = min(2 * _GIB, headroom // 16)
+    spare_for_bloat = max(0, headroom - margin - target)
+    phys_cap = int(spare_for_bloat / _PINNED_PHYS_OVERHEAD)
+    frac_cap = int(budget * _PINNED_BUDGET_FRAC)
+    return max(0, min(budget, frac_cap, phys_cap))
 
 
 def _o_direct_mode():
@@ -659,6 +694,41 @@ def _distribute_counts(total_items, capacities):
     return counts
 
 
+def _checkpoint_tier_bytes(layer_files, moe_layers, num_heads):
+    """Inspect safetensors headers only (zero payload I/O) for MoE head and dense sizes."""
+    moe_list = [i for i in moe_layers if 0 <= i < len(layer_files)]
+    if not moe_list or num_heads <= 1:
+        return None
+    moe_set = set(moe_list)
+    head_bytes = {}
+    dense_bytes = 0
+    for idx, path in enumerate(layer_files):
+        try:
+            st = Path(path).stat()
+            offsets = _tensor_offsets(str(path), st.st_size, st.st_mtime_ns)
+        except OSError:
+            offsets = None
+        if not offsets:
+            if idx in moe_set:
+                return None
+            continue
+        bank_sum = 0
+        for key, (a, b) in offsets.items():
+            nb = b - a
+            if nb <= 0:
+                continue
+            if idx in moe_set and _is_moe_bank_key(key) and not _is_bank_shared_aux_key(key):
+                bank_sum += nb
+            elif nb >= _MIN_CACHE_BYTES:
+                dense_bytes += nb
+        if idx in moe_set:
+            if bank_sum <= 0:
+                return None
+            head_bytes[idx] = max(1, bank_sum // num_heads)
+    total_moe_bytes = sum(head_bytes[i] * num_heads for i in moe_list)
+    return moe_list, head_bytes, total_moe_bytes, dense_bytes
+
+
 def plan_striped_cache(
     layer_files,
     moe_layers,
@@ -677,37 +747,13 @@ def plan_striped_cache(
     Disk heads at the lowest head indices (`0, 1, ...`) of every layer so Head 0
     overlaps with Attention on every single layer.
     """
-    moe_list = [i for i in moe_layers if 0 <= i < len(layer_files)]
-    if not moe_list or num_heads <= 1 or (vram_bytes <= 0 and ram_bytes <= 0):
+    if num_heads <= 1 or (vram_bytes <= 0 and ram_bytes <= 0):
         return None
+    info = _checkpoint_tier_bytes(layer_files, moe_layers, num_heads)
+    if info is None:
+        return None
+    moe_list, head_bytes, total_moe_bytes, dense_bytes = info
 
-    head_bytes = {}
-    dense_bytes = 0
-    for idx, path in enumerate(layer_files):
-        try:
-            st = Path(path).stat()
-            offsets = _tensor_offsets(str(path), st.st_size, st.st_mtime_ns)
-        except OSError:
-            offsets = None
-        if not offsets:
-            if idx in moe_list:
-                return None
-            continue
-        bank_sum = 0
-        for key, (a, b) in offsets.items():
-            nb = b - a
-            if nb <= 0:
-                continue
-            if idx in moe_list and _is_moe_bank_key(key) and not _is_bank_shared_aux_key(key):
-                bank_sum += nb
-            elif nb >= _MIN_CACHE_BYTES:
-                dense_bytes += nb
-        if idx in moe_list:
-            if bank_sum <= 0:
-                return None
-            head_bytes[idx] = max(1, bank_sum // num_heads)
-
-    total_moe_bytes = sum(head_bytes[i] * num_heads for i in moe_list)
     vram_for_moe = max(0, int(vram_bytes) - int(dense_vram_reserved))
     ram_avail = max(0, int(ram_bytes))
     # Reserve a bounded RAM slice for dense / Attention weights so Attention never
@@ -717,14 +763,18 @@ def plan_striped_cache(
     else:
         dense_ram_reserve = min(dense_bytes, int(ram_avail * dense_ram_reserve_frac))
     ram_for_moe = max(0, ram_avail - dense_ram_reserve)
-    pinned_for_moe = max(0, min(int(pinned_bytes), ram_for_moe))
+    dense_pin_reserve = min(dense_ram_reserve, max(0, int(pinned_bytes))) if dense_ram_reserve > 0 else 0
+    pinned_for_moe = max(0, min(max(0, int(pinned_bytes)) - dense_pin_reserve, ram_for_moe))
 
     # Determine average per-head size (layers can vary in size across Super-Neuron Clusters A/B/C).
     avg_hb = max(1, sum(head_bytes[i] for i in moe_list) // len(moe_list))
     m_layers = len(moe_list)
     total_slots = m_layers * num_heads
     max_vram_heads = min(total_slots, vram_for_moe // avg_hb)
-    max_ram_heads = min(total_slots - max_vram_heads, ram_for_moe // avg_hb)
+    if vram_for_moe + ram_for_moe >= total_moe_bytes:
+        max_total_heads = total_slots
+    else:
+        max_total_heads = min(total_slots, (vram_for_moe + ram_for_moe) // avg_hb)
 
     def _trim_balanced(counts, budget, *, tie_totals=None):
         """Trim counts to fit within `budget` while preserving balanced per-layer spread."""
@@ -752,7 +802,7 @@ def plan_striped_cache(
 
     # Distribute total cached heads (VRAM + RAM) evenly FIRST so Disk head counts
     # across all MoE layers NEVER differ by more than 1 (no constructive wave interference!).
-    total_cached = _distribute_counts(max_vram_heads + max_ram_heads, [num_heads] * m_layers)
+    total_cached = _distribute_counts(max_total_heads, [num_heads] * m_layers)
     vram_counts = _distribute_counts(max_vram_heads, total_cached)
     _trim_balanced(vram_counts, vram_for_moe)
 
@@ -1062,6 +1112,7 @@ class HostCache:
             headroom = _cuda_headroom(self.device) - 8 * _GIB
             self.vram_remaining = int(max(0, min(vram_gb * _GIB, headroom)))
         self.pinned_remaining = 0
+        self._pinned_explicit = False
         if (
             self.remaining > 0
             and self.device.type == "cuda"
@@ -1072,13 +1123,15 @@ class HostCache:
             env_pin = os.environ.get("MAGI2_PINNED_CACHE_GB", "").strip()
             if pinned_gb is not None:
                 cap = int(max(0.0, float(pinned_gb)) * _GIB)
+                self._pinned_explicit = True
             elif env_pin:
                 try:
                     cap = int(max(0.0, float(env_pin)) * _GIB)
+                    self._pinned_explicit = True
                 except ValueError:
-                    cap = self.remaining
+                    cap = _auto_pinned_cap(self.remaining)
             else:
-                cap = self.remaining
+                cap = _auto_pinned_cap(self.remaining)
             self.pinned_remaining = max(0, min(self.remaining, cap))
         self.tensors = {}
         self.head_tensors = {}
@@ -1086,9 +1139,33 @@ class HostCache:
         self._stripe_vram_reserved = 0
         self._stripe_ram_reserved = 0
         self._pin_warned = False
+        self._pin_spilled_logged = False
         self.frozen = False
         self.ram_used = self.vram_used = self.pinned_used = 0
         self.dense_reserved = 0
+
+    def recalibrate_pinned_for_model(self, total_model_bytes):
+        """Refine automatic pinned quota once the checkpoint's exact size is known.
+
+        When the checkpoint fits comfortably inside VRAM + RAM (e.g. 144.8 GiB
+        LDLQ-258 on a 200 GB RAM + 32 GB VRAM PC), host usage is smaller than
+        `self.remaining`, allowing more pinned heads while strictly bounding
+        power-of-2 physical shmem overhead within free RAM headroom.
+        """
+        if (
+            self._pinned_explicit
+            or self.frozen
+            or self.ram_used > 0
+            or self.remaining <= 0
+            or self.device.type != "cuda"
+            or not torch.cuda.is_available()
+            or _unified_memory(self.device)
+            or not _pinned_cache_enabled()
+        ):
+            return
+        total = max(0, int(total_model_bytes))
+        host_needed = max(0, total - min(self.vram_remaining, total))
+        self.pinned_remaining = _auto_pinned_cap(self.remaining, target_host_bytes=host_needed)
 
     def set_stripe_plan(self, plan):
         """Install a layer-striped per-head placement plan and reserve its budgets."""
@@ -1138,9 +1215,27 @@ class HostCache:
         pageable = max(0, self.ram_used - self.pinned_used)
         return self.vram_used / _GIB, self.pinned_used / _GIB, pageable / _GIB
 
-    def _alloc_host_buffer(self, shape, dtype, nbytes, *, prefer_pinned=True):
-        """Allocate a host buffer, preferring page-locked pinned RAM within quota."""
+    def _alloc_host_buffer(self, shape, dtype, nbytes, *, prefer_pinned=True,
+                           headroom=None, reserve_after=0):
+        """Allocate a host buffer, preferring page-locked pinned RAM within quota.
+
+        Checks live host headroom against PyTorch CachingHostAllocator's exact
+        power-of-2 physical allocation size plus `reserve_after` so pinned bloat
+        cleanly spills into pageable RAM instead of freezing the cache or OOMing.
+        """
         if prefer_pinned and nbytes <= self.pinned_remaining and self.device.type == "cuda":
+            pin_phys = _pinned_alloc_bytes(nbytes)
+            need_phys = pin_phys if self._pinned_explicit else (pin_phys + max(0, int(reserve_after)))
+            if headroom is not None and headroom < need_phys:
+                self.pinned_remaining = 0
+                if not self._pin_spilled_logged:
+                    self._pin_spilled_logged = True
+                    logging.getLogger(__name__).info(
+                        "MAGI-2 spilling remaining host cache to pageable RAM at %.2f GiB pinned "
+                        "to preserve free RAM (%.2f GiB host headroom left)",
+                        self.pinned_used / _GIB, headroom / _GIB,
+                    )
+                return torch.empty(shape, dtype=dtype, device="cpu"), False
             try:
                 return torch.empty(shape, dtype=dtype, device="cpu", pin_memory=True), True
             except (RuntimeError, MemoryError) as exc:
@@ -1203,7 +1298,8 @@ class HostCache:
         ram_avail = self.remaining - self._stripe_ram_reserved
         if value.nbytes > ram_avail:
             return value
-        if _host_headroom() < value.nbytes:
+        headroom = _host_headroom()
+        if headroom < value.nbytes:
             logging.getLogger(__name__).warning("Stopping MAGI-2 host cache growth to preserve free RAM")
             # A later, smaller tensor can still fit in the GPU cache.
             self.remaining = 0
@@ -1212,8 +1308,13 @@ class HostCache:
             self.frozen = self.vram_remaining < _MIN_CACHE_BYTES
             return value
         if isinstance(value, torch.Tensor) and value.device.type == "cpu":
+            reserve_after = (
+                self._stripe_ram_reserved if self.stripe_plan is not None
+                else max(0, self.remaining - value.nbytes)
+            )
             dst, is_pinned = self._alloc_host_buffer(
-                value.shape, value.dtype, value.nbytes, prefer_pinned=True
+                value.shape, value.dtype, value.nbytes, prefer_pinned=True,
+                headroom=headroom, reserve_after=reserve_after,
             )
             self._copy_host_tensor(value, dst)
             self.tensors[key] = dst
@@ -1266,14 +1367,16 @@ class HostCache:
             self._stripe_ram_reserved = max(0, self._stripe_ram_reserved - nb)
             if nb > self.remaining:
                 return view, "disk"
-            if _host_headroom() < nb:
+            headroom = _host_headroom()
+            if headroom < nb:
                 logging.getLogger(__name__).warning("Stopping MAGI-2 host cache growth to preserve free RAM")
                 self.remaining = 0
                 self.pinned_remaining = 0
                 self._stripe_ram_reserved = 0
                 return view, "disk"
             dst, is_pinned = self._alloc_host_buffer(
-                view.shape, view.dtype, nb, prefer_pinned=(tier == "pinned")
+                view.shape, view.dtype, nb, prefer_pinned=(tier == "pinned"),
+                headroom=headroom, reserve_after=self._stripe_ram_reserved,
             )
             loaded_direct = False
             if reader is not None and file_offset is not None:

@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 _DEFAULTS = {
-    "model": "MAGI-2-INT4-ConvRot",
+    "model": "MAGI-2-SN-QTIP-LDLQ-258",
     "text_encoder": "text_encoder",
     "video_decoder": "turbo_vae",
     "audio_decoder": "ear_vae.pyt",
@@ -67,14 +67,26 @@ def _models(kind):
     return result
 
 
-def _choices(kind):
+def _choices(kind, tooltip=None):
     preferred = _DEFAULTS[kind]
     options = sorted(_models(kind), key=lambda s: (s != preferred, s.casefold()))
     if kind == "text_encoder":
         # Old workflows used the literal folder name even on single-quant installs.
-        return (list(dict.fromkeys(["auto", *options, preferred])),)
-    # Keep examples openable even before the first download.
-    return (options or [preferred],)
+        choices = list(dict.fromkeys(["auto", *options, preferred]))
+    else:
+        # Keep examples openable even before the first download.
+        choices = options or [preferred]
+    return (choices, {"tooltip": tooltip}) if tooltip else (choices,)
+
+
+def _missing_hint(kind):
+    if kind == "model":
+        return "Run `python download.py --format ldlq258 --text-encoder q4_k_m` (or pick another --format)"
+    if kind == "text_encoder":
+        return "Select 'auto' or run `python download.py --text-only --text-encoder q4_k_m`"
+    if kind == "vae":
+        return "Run `python download.py --components-only --i2v` (or `--r2v-only`)"
+    return "Run `python download.py --components-only`"
 
 
 def _path(kind, name):
@@ -84,7 +96,7 @@ def _path(kind, name):
         from .backend.encoders import check_files
         if not options:
             raise FileNotFoundError("Install Qwen3.5-27B in models/magi2 or models/text_encoders. "
-                                    "For a smaller model run download.py --text-only --text-encoder q4_k_m.")
+                                    "For a smaller model run `python download.py --text-only --text-encoder q4_k_m`.")
         for candidate in sorted(options, key=lambda k: (k != "text_encoder", k.casefold())):
             try:
                 check_files(options[candidate])
@@ -93,9 +105,10 @@ def _path(kind, name):
             return options[candidate]
         check_files(next(iter(options.values())))
     if name not in options:
+        roots = _text_roots() if kind == "text_encoder" else _roots()
         raise FileNotFoundError(
-            f"MAGI-2 {kind} {name!r} was not found. Check the files under "
-            f"{', '.join(map(str, _roots()))} and refresh the model list."
+            f"MAGI-2 {kind} {name!r} was not found under "
+            f"{', '.join(map(str, roots))}. {_missing_hint(kind)} and refresh the model list."
         )
     return options[name]
 
@@ -151,7 +164,7 @@ class MAGI2BlockSwap:
     RETURN_TYPES = ("MAGI2_SWAP",)
     RETURN_NAMES = ("swap",)
     FUNCTION = "settings"
-    DESCRIPTION = "Automatically fit packed weights and expert batches to the available memory. Set smaller limits to leave more room for other tasks."
+    DESCRIPTION = "Automatically fit layer-striped weight caches and expert batches to available RAM and VRAM. Set smaller limits to leave room for other apps."
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -161,14 +174,14 @@ class MAGI2BlockSwap:
             "token_chunk": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 32,
                 "tooltip": "Zero selects a chunk size automatically. A positive value caps rows processed together."}),
             "prefetch": ("BOOLEAN", {"default": True,
-                "tooltip": "Read the next batch into pinned host memory during GPU work. Disable to save RAM."}),
+                "tooltip": "Overlap next-batch O_DIRECT/RAM reads and Head-0 prefetch into reusable pinned staging buffers during GPU work. Disable only to minimize RAM."}),
             "fast_grouped_mm": ("BOOLEAN", {"default": True,
-                "tooltip": "Use grouped expert multiplication when supported. Disable to force the PyTorch fallback."}),
+                "tooltip": "Use fused Triton & INT8 Tensor Core expert kernels (SN-QTIP-L12, SwiGLU-535, W4A8, INT8) when supported. Disable to force the PyTorch BF16 fallback."}),
         }, "optional": {
             "ram_cache_gb": ("INT", {"default": -1, "min": -1, "max": 512, "step": 1,
-                "tooltip": "−1 selects a RAM budget automatically. Zero uses only the OS file cache. Positive values set an upper bound in GiB."}),
+                "tooltip": "−1 selects a safe RAM cache budget automatically (layer-striped across Pinned + Pageable RAM). 0 disables host weight caching. Positive values cap cached weights in GiB."}),
             "vram_cache_gb": ("INT", {"default": -1, "min": -1, "max": 256, "step": 1,
-                "tooltip": "−1 selects a VRAM budget automatically and skips caching on small GPUs. Zero disables caching. Positive values are limits in GiB."}),
+                "tooltip": "−1 selects a safe VRAM cache budget automatically (layer-striped per-head; automatically 0 on ≤12 GB GPUs or long 720p clips). 0 disables VRAM caching. Positive values cap VRAM cache in GiB."}),
         }}
 
     def settings(self, experts_per_batch, token_chunk, prefetch, fast_grouped_mm, ram_cache_gb=0, vram_cache_gb=0):
@@ -183,12 +196,16 @@ class MAGI2ModelLoader:
     RETURN_TYPES = ("MAGI2_MODEL",)
     RETURN_NAMES = ("model",)
     FUNCTION = "load"
-    DESCRIPTION = "Check the selected MAGI-2 transformer shards. Weight data is read on demand by the sampler."
+    DESCRIPTION = "Validate and register a MAGI-2 transformer folder (SN-QTIP-LDLQ-258, SN-QTIP-282, SwiGLU-535, NVFP4, INT4, W4A8, INT8, BF16). Weight shards stream on demand in the sampler."
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"model": _choices("model")}, "optional": {
-            "swap": ("MAGI2_SWAP",),
+        return {"required": {
+            "model": _choices("model", "Installed MAGI-2 transformer folder under models/magi2. Recommended for consumer GPUs: MAGI-2-SN-QTIP-LDLQ-258 (144.8 GiB)."),
+        }, "optional": {
+            "swap": ("MAGI2_SWAP", {
+                "tooltip": "Optional memory and streaming limits from MAGI-2 Block Swap. Leave disconnected for automatic per-clip limits.",
+            }),
             "keep_cache": ("BOOLEAN", {"default": False,
                 "tooltip": "Retain the selected RAM and VRAM caches between clips. Only for dedicated machines with spare memory. Clear ComfyUI’s node cache to release them."}),
         }}
@@ -401,7 +418,7 @@ class MAGI2Sampler:
     RETURN_TYPES = ("MAGI2_SAMPLES",)
     RETURN_NAMES = ("samples",)
     FUNCTION = "run"
-    DESCRIPTION = "Generate video and audio latents together. Optional first frame and R2V reference latents condition the clip."
+    DESCRIPTION = "Generate video and stereo audio latents together. Attention automatically selects SageAttention 3/2 when installed, else PyTorch cuDNN/Flash/Tiled (override with MAGI2_ATTN_BACKEND). Optional first frame and R2V references condition the clip."
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -411,8 +428,10 @@ class MAGI2Sampler:
             **_dimensions(),
             "seconds": ("FLOAT", {"default": 5.0, "min": 0.1, "max": 30.0, "step": 0.1,
                 "tooltip": "Clip length rounds up to the nearest supported frame count."}),
-            "fps": ("FLOAT", {"default": 12.5, "min": 12.5, "max": 25.0, "step": 12.5, "round": 0.1}),
-            "steps": ("INT", {"default": 16, "min": 1, "max": 100}),
+            "fps": ("FLOAT", {"default": 12.5, "min": 12.5, "max": 25.0, "step": 12.5, "round": 0.1,
+                "tooltip": "12.5 fps (faster, default templates) or 25.0 fps (smoother motion; ~2x tokens)."}),
+            "steps": ("INT", {"default": 16, "min": 1, "max": 100,
+                "tooltip": "Euler denoising steps (16 is the standard MAGI-2 setting)."}),
             "seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True}),
         }, "optional": {
             "first_frame": ("MAGI2_FRAME",),
@@ -507,7 +526,7 @@ class MAGI2BatchSampler:
     RETURN_NAMES = ("samples",)
     OUTPUT_IS_LIST = (True,)
     FUNCTION = "run"
-    DESCRIPTION = "Generate multiple seed variations in one pass sharing a single MoE weight stream (2-3x faster multi-seed rendering on consumer GPUs)."
+    DESCRIPTION = "Generate multiple seed variations in one pass sharing a single MoE weight stream (2-3x faster multi-seed rendering on consumer GPUs). Attention auto-selects SageAttention 3/2 or PyTorch cuDNN/Flash/Tiled."
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -517,8 +536,10 @@ class MAGI2BatchSampler:
             **_dimensions(),
             "seconds": ("FLOAT", {"default": 5.0, "min": 0.1, "max": 30.0, "step": 0.1,
                 "tooltip": "Clip length rounds up to the nearest supported frame count."}),
-            "fps": ("FLOAT", {"default": 12.5, "min": 12.5, "max": 25.0, "step": 12.5, "round": 0.1}),
-            "steps": ("INT", {"default": 16, "min": 1, "max": 100}),
+            "fps": ("FLOAT", {"default": 12.5, "min": 12.5, "max": 25.0, "step": 12.5, "round": 0.1,
+                "tooltip": "12.5 fps (faster) or 25.0 fps (smoother motion; ~2x tokens)."}),
+            "steps": ("INT", {"default": 16, "min": 1, "max": 100,
+                "tooltip": "Euler denoising steps (16 is the standard MAGI-2 setting)."}),
             "seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True}),
             "batch_size": ("INT", {"default": 2, "min": 1, "max": 8,
                 "tooltip": "Number of seed variations (seed, seed+1, ...) generated together sharing one disk/RAM weight pass."}),

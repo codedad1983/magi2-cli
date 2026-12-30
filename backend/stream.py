@@ -57,6 +57,7 @@ from .weights import (
     Swap,
     _EVICT_RESERVE_BYTES,
     _GIB,
+    _checkpoint_tier_bytes,
     _probe_o_direct_file,
     _readahead_capacity,
     _stripe_cache_enabled,
@@ -1097,6 +1098,10 @@ class StreamingTransformer:
         moe_cfg = getattr(self.cfg, "moe_config", None)
         if moe_cfg is None or len(moe_cfg.moe_layers) < 2 or moe_cfg.num_heads <= 1:
             return
+        tier_info = _checkpoint_tier_bytes(layer_files, moe_cfg.moe_layers, moe_cfg.num_heads)
+        if tier_info is not None:
+            _, _, total_moe_bytes, dense_bytes = tier_info
+            self.cache.recalibrate_pinned_for_model(total_moe_bytes + dense_bytes)
         plan = plan_striped_cache(
             layer_files,
             moe_cfg.moe_layers,

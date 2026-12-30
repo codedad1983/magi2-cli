@@ -94,11 +94,12 @@ def _log_step_telemetry(model, step_idx, steps, elapsed, before, after):
         )
         disk_gb = stats.disk_bytes / 1e9
         pin_gb = stats.pinned_bytes / 1e9
+        pageable_gb = stats.pageable_bytes / 1e9
         eff_gbps = (stats.disk_bytes + stats.pinned_bytes + stats.pageable_bytes) / 1e9 / elapsed
         log.info(
-            "MAGI-2 stream [%s | %s]: disk %.2f GB, pinned %.2f GB, eff %.2f GB/s, "
+            "MAGI-2 stream [%s | %s]: disk %.2f GB, pinned %.2f GB, pageable %.2f GB, eff %.2f GB/s, "
             "GPU wait %.2f s, head0 prefetches %d",
-            io_mode, stats.moe_kernel or "default", disk_gb, pin_gb, eff_gbps,
+            io_mode, stats.moe_kernel or "default", disk_gb, pin_gb, pageable_gb, eff_gbps,
             stats.wait_seconds, stats.head0_prefetches,
         )
 

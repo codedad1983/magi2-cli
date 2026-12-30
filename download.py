@@ -33,6 +33,20 @@ VARIANTS = {
     "bf16": "MAGI-2",
 }
 
+FORMAT_HELP = """Transformer formats (sizes exclude text encoder and decoders):
+  ldlq258    144.8 GiB (2.31 bpp)  MAGI-2-SN-QTIP-LDLQ-258  [Recommended for consumer GPUs]
+  qtip282    177.2 GiB (2.61 bpp)  MAGI-2-SN-QTIP-282       (higher-bitrate QTIP-L12)
+  int4       228.0 GiB (244.9 GB)  MAGI-2-INT4-ConvRot      (CLI default for compatibility)
+  nvfp4      253.6 GiB (272.3 GB)  MAGI-2-NVFP4             (FP4 block-scaled)
+  w4a8       256.1 GiB (275.0 GB)  MAGI-2-W4A8-ConvRot      (W4A8 INT8 Tensor Core)
+  swiglu535  256.8 GiB (275.7 GB)  MAGI-2-SwiGLU-535        (5/3-bit SwiGLU INT8 Tensor Core)
+  int8       452.5 GiB (485.8 GB)  MAGI-2-INT8-ConvRot      (near-lossless 8-bit)
+  bf16       899.0 GiB (965.0 GB)  MAGI-2                   (original Sand AI BF16)
+
+Recommended consumer-GPU install (~175 GB total with Qwen Q4_K_M + decoders):
+  python download.py --format ldlq258 --text-encoder q4_k_m --dry-run
+"""
+
 
 def components(args):
     """Repository, target subdirectory, file patterns, optional single-file rename."""
@@ -67,8 +81,15 @@ def components(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--format", choices=VARIANTS, default="int4")
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog=FORMAT_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "--format", choices=VARIANTS, default="int4",
+        help="Transformer quantization (recommended for consumer GPUs: ldlq258 at 144.8 GiB; default: int4).",
+    )
     parser.add_argument("--i2v", action="store_true", help="Also download the Wan first-frame encoder")
     parser.add_argument("--r2v", action="store_true", help="Include the Wan and Qwen vision encoders for references")
     parser.add_argument("--models-dir", type=Path, default=Path(__file__).absolute().parents[2] / "models/magi2")
