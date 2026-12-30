@@ -31,6 +31,7 @@ _WARM_RESERVE_BYTES = 2 * _GIB
 _EVICT_RESERVE_BYTES = 4 * _GIB
 _DIRECT_BLOCK = 4096
 _DIRECT_CHUNK_BYTES = 4 * 1024**2
+_DIRECT_SCRATCH_MAX_BYTES = 64 * 1024**2
 _BANK_BYTES = 128 * 1024**2  # Expert banks are larger than this, dense weights smaller.
 _PROGRESSIVE_EVICT_BYTES = 512 * 1024**2
 
@@ -285,6 +286,10 @@ class DirectAlignedReader:
         self._external_pool = pool is not None
         self._pool = pool
         self._lock = threading.Lock()
+        self._scratch_lock = threading.Lock()
+        self._scratch_mm = None
+        self._scratch_cap = 0
+        self._scratch_ptr = 0
         self._fd = None
         self._file = None
         self.direct_active = False
@@ -341,6 +346,15 @@ class DirectAlignedReader:
         if not self._external_pool and self._pool is not None:
             self._pool.shutdown(wait=True, cancel_futures=True)
             self._pool = None
+        with self._scratch_lock:
+            if self._scratch_mm is not None:
+                try:
+                    self._scratch_mm.close()
+                except OSError:
+                    pass
+                self._scratch_mm = None
+                self._scratch_cap = 0
+                self._scratch_ptr = 0
         if self._fd is not None:
             try:
                 os.close(self._fd)
@@ -408,6 +422,46 @@ class DirectAlignedReader:
         _evict_fd_range(self._fd, aligned_off, -(-need // self.block_size) * self.block_size)
         self.bytes_read += nbytes
 
+    def _ensure_scratch_locked(self, want_bytes):
+        """Return (ptr, cap) for a persistent 4 KiB-aligned anonymous mmap buffer (bounded <= 64 MiB)."""
+        blk = self.block_size
+        aligned_want = -(-max(64 * 1024, int(want_bytes)) // blk) * blk
+        target = min(_DIRECT_SCRATCH_MAX_BYTES, aligned_want)
+        if self._scratch_mm is None or self._scratch_cap < target:
+            if self._scratch_mm is not None:
+                self._scratch_mm.close()
+                self._scratch_mm = None
+                self._scratch_cap = 0
+                self._scratch_ptr = 0
+            mm = mmap.mmap(-1, target)
+            self._scratch_mm = mm
+            self._scratch_cap = target
+            self._scratch_ptr = ctypes.addressof(ctypes.c_char.from_buffer(mm))
+        return self._scratch_ptr, self._scratch_cap
+
+    def _copy_ptr(self, dst_ptr, src_ptr, nbytes):
+        """Copy `nbytes` between host pointers using parallel C memcpy for multi-MiB transfers."""
+        if _LIBC_MEMCPY is None:
+            ctypes.memmove(dst_ptr, src_ptr, nbytes)
+            return
+        pool = self._get_pool() if nbytes >= _PARALLEL_COPY_MIN_BYTES else None
+        if pool is None:
+            _LIBC_MEMCPY(dst_ptr, src_ptr, nbytes)
+            return
+        nw = max(1, min(self.workers, _staging_copy_workers()))
+        if nw <= 1:
+            _LIBC_MEMCPY(dst_ptr, src_ptr, nbytes)
+            return
+        ch = ((nbytes + nw - 1) // nw + 4095) & ~4095
+        futs = []
+        o = 0
+        while o < nbytes:
+            sz = min(ch, nbytes - o)
+            futs.append(pool.submit(_LIBC_MEMCPY, dst_ptr + o, src_ptr + o, sz))
+            o += sz
+        for fut in futs:
+            fut.result()
+
     def read_into_ptr(self, offset, nbytes, dst_ptr):
         """Read exact `[offset, offset + nbytes)` into an arbitrary-alignment host memory pointer."""
         if nbytes <= 0:
@@ -428,34 +482,47 @@ class DirectAlignedReader:
             return
 
         blk = self.block_size
-        lead = offset % blk
-        aligned_off = offset - lead
-        need = lead + nbytes
-        aligned_len = -(-need // blk) * blk
-
+        done = 0
         if self.direct_active:
-            # Direct path into anonymous page-aligned mmap buffer, then exact slice copy.
-            mm = mmap.mmap(-1, aligned_len)
-            try:
-                mm_ptr = ctypes.addressof(ctypes.c_char.from_buffer(mm))
-                try:
-                    self._read_chunks_into_ptr(mm_ptr, need, aligned_off, direct=True)
-                except OSError as exc:
-                    if exc.errno not in (errno.EINVAL, errno.EOPNOTSUPP, errno.ENOSYS, errno.EPERM):
-                        raise
-                    self._downgrade_to_buffered()
-                else:
-                    if _LIBC_MEMCPY is not None:
-                        _LIBC_MEMCPY(dst_ptr, mm_ptr + lead, nbytes)
-                    else:
-                        ctypes.memmove(dst_ptr, mm_ptr + lead, nbytes)
-                    self.bytes_read += nbytes
-                    return
-            finally:
-                mm.close()
+            # Reuse a persistent 4 KiB-aligned scratch mmap (<= 64 MiB, zero per-read mmap/munmap
+            # TLB shootdowns or cgroup page-fault storms) and copy into dst_ptr.
+            with self._scratch_lock:
+                if self.direct_active:
+                    # Reserve worst-case lead (blk) so varying byte offsets for the same tensor
+                    # size never trigger a +4 KiB scratch re-mmap.
+                    first_need = -(-(nbytes + blk) // blk) * blk
+                    scratch_ptr, cap = self._ensure_scratch_locked(first_need)
+                    while done < nbytes:
+                        cur_off = offset + done
+                        cur_lead = cur_off % blk
+                        max_take = cap - cur_lead
+                        # Ensure aligned_len = ceil((cur_lead + cur_take) / blk) * blk <= cap.
+                        max_take = min(max_take, ((cap - cur_lead) // blk) * blk if (cap - cur_lead) >= blk else max_take)
+                        cur_take = min(nbytes - done, max_take)
+                        cur_need = cur_lead + cur_take
+                        if -(-cur_need // blk) * blk > cap:
+                            cur_take = cap - blk
+                            cur_need = cur_lead + cur_take
+                        try:
+                            self._read_chunks_into_ptr(scratch_ptr, cur_need, cur_off - cur_lead, direct=True)
+                        except OSError as exc:
+                            if exc.errno not in (errno.EINVAL, errno.EOPNOTSUPP, errno.ENOSYS, errno.EPERM):
+                                raise
+                            self._downgrade_to_buffered()
+                            break
+                        self._copy_ptr(dst_ptr + done, scratch_ptr + cur_lead, cur_take)
+                        done += cur_take
+                    if done == nbytes:
+                        self.bytes_read += nbytes
+                        return
 
-        # Buffered multi-threaded pread + DONTNEED eviction.
-        self._read_chunks_into_ptr(dst_ptr, nbytes, offset, direct=False)
+        # Buffered multi-threaded pread + DONTNEED eviction for any remaining bytes.
+        rem = nbytes - done
+        cur_off = offset + done
+        cur_lead = cur_off % blk
+        aligned_off = cur_off - cur_lead
+        aligned_len = -(-(cur_lead + rem) // blk) * blk
+        self._read_chunks_into_ptr(dst_ptr + done, rem, cur_off, direct=False)
         _evict_fd_range(self._fd, aligned_off, aligned_len)
         self.bytes_read += nbytes
 
@@ -2290,6 +2357,7 @@ class PinnedStaging:
         copy_pool = self._get_copy_pool() if (_LIBC_PREAD is not None or _LIBC_MEMCPY is not None) else None
         nw = self._copy_workers
         offset = 0
+        has_unaligned = False
         plan = []
         futs = []
         fallback_copies = []
@@ -2315,9 +2383,11 @@ class PinnedStaging:
                     fd = fds.get(spec[0]) if (spec is not None and fds is not None) else None
                     lead = spec[1] % _DIRECT_BLOCK if spec is not None else 0
                     if reader is not None and spec[2] == nb:
-                        # Require 4-byte alignment (in addition to element_size) so uint8 packed
-                        # banks (sn_qtip_l12, lm5_bp_convrot) stay valid for uint32 Triton views.
-                        if reader.direct_active and nb >= 65536 and lead % max(4, t.element_size()) == 0:
+                        # Zero-CPU-copy O_DIRECT straight into the pinned aligned window for ALL
+                        # large tensors, including odd-offset uint8 banks (sn_qtip_l12). When
+                        # lead % max(4, elem_size) != 0, DMA the unaligned pinned slice straight
+                        # into a 256-byte-aligned GPU slab offset (zero CPU memcpy, zero mmap!).
+                        if reader.direct_active and nb >= 65536:
                             window = -(-(slab_ptr + offset) // _DIRECT_BLOCK) * _DIRECT_BLOCK
                             offset = window - slab_ptr + lead
                             try:
@@ -2326,7 +2396,11 @@ class PinnedStaging:
                                     stats.disk_bytes += nb
                             except OSError:
                                 fallback_copies.append((offset, t))
-                            gplan.append(("slab", offset, nb, t.dtype, t.shape, None))
+                            if lead % max(4, t.element_size()) == 0:
+                                gplan.append(("slab", offset, nb, t.dtype, t.shape, None))
+                            else:
+                                gplan.append(("slab_unaligned", offset, nb, t.dtype, t.shape, None))
+                                has_unaligned = True
                             offset = window - slab_ptr + -(-(lead + nb) // _DIRECT_BLOCK) * _DIRECT_BLOCK
                             continue
                         try:
@@ -2338,8 +2412,7 @@ class PinnedStaging:
                         gplan.append(("slab", offset, nb, t.dtype, t.shape, None))
                         offset += nb
                         continue
-                    if (direct and fd is not None and spec[2] == nb and nb >= 65536
-                            and lead % max(4, t.element_size()) == 0):
+                    if direct and fd is not None and spec[2] == nb and nb >= 65536:
                         # Read whole blocks into a block-aligned window. The
                         # tensor starts `lead` bytes into it.
                         window = -(-(slab_ptr + offset) // _DIRECT_BLOCK) * _DIRECT_BLOCK
@@ -2358,7 +2431,11 @@ class PinnedStaging:
                                     break
                         if stats is not None:
                             stats.disk_bytes += nb
-                        gplan.append(("slab", offset, nb, t.dtype, t.shape, None))
+                        if lead % max(4, t.element_size()) == 0:
+                            gplan.append(("slab", offset, nb, t.dtype, t.shape, None))
+                        else:
+                            gplan.append(("slab_unaligned", offset, nb, t.dtype, t.shape, None))
+                            has_unaligned = True
                         offset = window - slab_ptr + -(-need // _DIRECT_BLOCK) * _DIRECT_BLOCK
                         continue
                     if fd is not None and not direct and _LIBC_PREAD is not None and spec[2] == nb:
@@ -2415,46 +2492,87 @@ class PinnedStaging:
                         failed_offsets.add(off)
                         fallback_copies.append((off, t))
         for off, t in fallback_copies:
-            slab[off:off + t.nbytes].view(t.dtype).view(t.shape).copy_(t)
+            slab[off:off + t.nbytes].copy_(t.contiguous().view(torch.uint8).reshape(-1))
         with torch.cuda.device(device), torch.cuda.stream(stream):
             if reuse_gpu_slabs:
-                gpu_off = offset
-                pinned_offsets = []
-                for gplan in plan:
-                    for kind, off, nb, dtype, shape, t in gplan:
-                        if kind == "pinned" and nb:
-                            gpu_off = (gpu_off + 255) & ~255
-                            pinned_offsets.append(gpu_off)
-                            gpu_off += nb
-                gpu_slab = self._gpu_slab(slot, gpu_off, device, stream) if gpu_off else None
-                if offset:
-                    gpu_slab[:offset].copy_(slab[:offset], non_blocking=True)
-                pin_iter = iter(pinned_offsets)
-                out_groups = []
-                for gplan in plan:
-                    g_out = []
-                    for kind, off, nb, dtype, shape, t in gplan:
-                        if kind == "slab":
-                            g_out.append(gpu_slab[off:off + nb].view(dtype).view(shape))
-                        elif kind == "pinned":
-                            if nb:
-                                poff = next(pin_iter)
-                                dst = gpu_slab[poff:poff + nb].view(dtype).view(shape)
-                                dst.copy_(t, non_blocking=True)
-                                g_out.append(dst)
+                if has_unaligned:
+                    # Re-pack every staged tensor onto 256-byte-aligned GPU slab offsets via direct
+                    # async H2D DMA from the pinned host slab (zero CPU copy, zero GPU-to-GPU copy!).
+                    gpu_off = 0
+                    item_offsets = []
+                    for gplan in plan:
+                        for kind, off, nb, dtype, shape, t in gplan:
+                            if kind in ("slab", "slab_unaligned", "pinned") and nb:
+                                gpu_off = (gpu_off + 255) & ~255
+                                item_offsets.append(gpu_off)
+                                gpu_off += nb
+                    gpu_slab = self._gpu_slab(slot, gpu_off, device, stream) if gpu_off else None
+                    off_iter = iter(item_offsets)
+                    out_groups = []
+                    for gplan in plan:
+                        g_out = []
+                        for kind, off, nb, dtype, shape, t in gplan:
+                            if kind in ("slab", "slab_unaligned"):
+                                goff = next(off_iter)
+                                dst_u8 = gpu_slab[goff:goff + nb]
+                                dst_u8.copy_(slab[off:off + nb], non_blocking=True)
+                                g_out.append(dst_u8.view(dtype).view(shape))
+                            elif kind == "pinned":
+                                if nb:
+                                    goff = next(off_iter)
+                                    dst = gpu_slab[goff:goff + nb].view(dtype).view(shape)
+                                    dst.copy_(t, non_blocking=True)
+                                    g_out.append(dst)
+                                else:
+                                    g_out.append(t.to(device, non_blocking=True))
+                            elif kind == "device":
+                                g_out.append(t)
                             else:
-                                g_out.append(t.to(device, non_blocking=True))
-                        elif kind == "device":
-                            g_out.append(t)
-                        else:
-                            g_out.append(t.to(device, non_blocking=False))
-                    out_groups.append(g_out)
-                out = tuple(out_groups)
+                                g_out.append(t.to(device, non_blocking=False))
+                        out_groups.append(g_out)
+                    out = tuple(out_groups)
+                else:
+                    gpu_off = offset
+                    pinned_offsets = []
+                    for gplan in plan:
+                        for kind, off, nb, dtype, shape, t in gplan:
+                            if kind == "pinned" and nb:
+                                gpu_off = (gpu_off + 255) & ~255
+                                pinned_offsets.append(gpu_off)
+                                gpu_off += nb
+                    gpu_slab = self._gpu_slab(slot, gpu_off, device, stream) if gpu_off else None
+                    if offset:
+                        gpu_slab[:offset].copy_(slab[:offset], non_blocking=True)
+                    pin_iter = iter(pinned_offsets)
+                    out_groups = []
+                    for gplan in plan:
+                        g_out = []
+                        for kind, off, nb, dtype, shape, t in gplan:
+                            if kind == "slab":
+                                g_out.append(gpu_slab[off:off + nb].view(dtype).view(shape))
+                            elif kind == "pinned":
+                                if nb:
+                                    poff = next(pin_iter)
+                                    dst = gpu_slab[poff:poff + nb].view(dtype).view(shape)
+                                    dst.copy_(t, non_blocking=True)
+                                    g_out.append(dst)
+                                else:
+                                    g_out.append(t.to(device, non_blocking=True))
+                            elif kind == "device":
+                                g_out.append(t)
+                            else:
+                                g_out.append(t.to(device, non_blocking=False))
+                        out_groups.append(g_out)
+                    out = tuple(out_groups)
             else:
-                gpu_slab = slab[:offset].to(device, non_blocking=True) if offset else None
+                gpu_slab = slab[:offset].to(device, non_blocking=True) if (offset and not has_unaligned) else None
                 out = tuple(
                     [
-                        gpu_slab[off:off + nb].view(dtype).view(shape) if kind == "slab"
+                        (
+                            gpu_slab[off:off + nb].view(dtype).view(shape)
+                            if (kind == "slab" and gpu_slab is not None)
+                            else slab[off:off + nb].to(device, non_blocking=True).view(dtype).view(shape)
+                        ) if kind in ("slab", "slab_unaligned")
                         else (
                             t.to(device, non_blocking=True) if kind == "pinned"
                             else (t if kind == "device" else t.to(device, non_blocking=False))

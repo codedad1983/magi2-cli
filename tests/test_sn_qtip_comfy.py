@@ -411,28 +411,51 @@ class SnQtipCudaKernelAndStreamingTests(unittest.TestCase):
             )
             layer_files = [root / f"weights-{i + 1}.safetensors" for i in range(cfg.num_layers)]
 
-            # 1. Verify BankReader 2-slot GPU slabs across A -> C -> B -> A stay <= 2 slabs and 4-byte aligned!
+            # 1. Verify BankReader 2-slot GPU slabs across A -> C -> B -> A stay <= 2 slabs,
+            #    4-byte aligned even on odd-offset O_DIRECT uint8 banks, AND do ZERO mmap churn!
             staging = PinnedStaging()
             slab_ptrs = set()
+            mmap_calls = [0]
+            real_mmap = weights.mmap.mmap
+
+            def spy_mmap(*a, **kw):
+                mmap_calls[0] += 1
+                return real_mmap(*a, **kw)
+
             try:
-                for lidx in cfg.moe_config.moe_layers:
-                    p = layer_files[lidx]
-                    with safe_open(p, framework="pt", device="cpu") as f:
-                        mg = Matrix(f, f"block.layers.{lidx}.mlp.moe_mlp.W_gate_up", (4, 4096, 512), source=p, num_heads=2, layer_idx=lidx)
-                        md = Matrix(f, f"block.layers.{lidx}.mlp.moe_mlp.W_down", (4, 512, 2048), source=p, num_heads=2, layer_idx=lidx)
-                        with BankReader(mg, md, dev, True, staging=staging) as reader:
-                            spans = [(0, 2), (2, 4)]
-                            for (a, b), (gs, ds) in zip(spans, reader.batches(spans)):
-                                self.assertEqual(gs[0].data_ptr() % 4, 0)
-                                self.assertEqual(ds[0].data_ptr() % 4, 0)
-                                slab_ptrs.add(gs[0].untyped_storage().data_ptr())
-                                # Bit-exact match against direct CPU read
-                                self.assertTrue(torch.equal(gs[0].cpu(), mg.read(a, b)[0]))
-                                self.assertTrue(torch.equal(ds[0].cpu(), md.read(a, b)[0]))
-                # After growth from A -> C (at most 2 initial + 2 grown = 4 unique ptrs max), steady state uses 2 slabs.
+                with patch.object(weights.mmap, "mmap", side_effect=spy_mmap):
+                    for lidx in cfg.moe_config.moe_layers:
+                        p = layer_files[lidx]
+                        with safe_open(p, framework="pt", device="cpu") as f:
+                            mg = Matrix(f, f"block.layers.{lidx}.mlp.moe_mlp.W_gate_up", (4, 4096, 512), source=p, num_heads=2, layer_idx=lidx)
+                            md = Matrix(f, f"block.layers.{lidx}.mlp.moe_mlp.W_down", (4, 512, 2048), source=p, num_heads=2, layer_idx=lidx)
+                            with BankReader(mg, md, dev, True, staging=staging) as reader:
+                                spans = [(0, 2), (2, 4)]
+                                for (a, b), (gs, ds) in zip(spans, reader.batches(spans)):
+                                    self.assertEqual(gs[0].data_ptr() % 4, 0)
+                                    self.assertEqual(ds[0].data_ptr() % 4, 0)
+                                    slab_ptrs.add(gs[0].untyped_storage().data_ptr())
+                                    # Bit-exact match against direct CPU read
+                                    self.assertTrue(torch.equal(gs[0].cpu(), mg.read(a, b)[0]))
+                                    self.assertTrue(torch.equal(ds[0].cpu(), md.read(a, b)[0]))
+                # Steady state uses <= 2 GPU slabs; large odd-offset banks read directly via pinned
+                # window without per-tensor mmap (at most 1 reusable scratch mmap per reader for tiny aux!).
                 self.assertEqual(len([s for s in staging._gpu_slabs if s is not None]), 2)
+                self.assertLessEqual(mmap_calls[0], len(cfg.moe_config.moe_layers))
             finally:
                 staging.clear()
+
+            # Verify DirectAlignedReader.read_into_ptr reuses a single persistent scratch mmap across many reads!
+            with DirectAlignedReader(layer_files[1], mode="auto", workers=2) as dr:
+                buf = torch.empty(128 * 1024 + 37, dtype=torch.uint8)
+                mmap_reads = [0]
+                def spy_mmap_r(*a, **kw):
+                    mmap_reads[0] += 1
+                    return real_mmap(*a, **kw)
+                with patch.object(weights.mmap, "mmap", side_effect=spy_mmap_r):
+                    for off in (1, 13, 4095, 4097, 8193, 12345):
+                        dr.read_into_ptr(off, buf.nbytes, buf.data_ptr())
+                self.assertLessEqual(mmap_reads[0], 1, "DirectAlignedReader allocated more than 1 scratch mmap!")
 
             # 2. Full StreamingTransformer parity on CUDA: INT8 TC (both 2-step & fused), B300 fallback, and multi-seed batch!
             n = 64
