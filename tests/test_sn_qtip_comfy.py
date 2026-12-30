@@ -702,7 +702,7 @@ class SageAttentionAndDispatchTests(unittest.TestCase):
                                          pv_accum_dtype="fp32+fp16", smooth_k=True, return_lse=True):
             assert tensor_layout == "NHD" and not is_causal and return_lse and smooth_k
             calls["fp8"].append((tuple(q.shape), tuple(k.shape), pv_accum_dtype))
-            if fail_fp16_accum_once and pv_accum_dtype != "fp32" and not triggered[0]:
+            if fail_fp16_accum_once and pv_accum_dtype == "fp32+fp16" and not triggered[0]:
                 triggered[0] = True
                 nan_v = torch.full_like(q, float("nan"))
                 nan_l = torch.full((q.shape[0], q.shape[2], q.shape[1]), float("nan"), device=q.device, dtype=torch.float32)
@@ -766,15 +766,19 @@ class SageAttentionAndDispatchTests(unittest.TestCase):
         torch.testing.assert_close(out_s3, expected, rtol=0.02, atol=0.02)
         self.assertEqual(torch.count_nonzero(out_s3[valid:]).item(), 0)
 
-        # 2. SageAttention 2 FP8 with forced g_chunk=1 + nonfinite fp32+fp16 -> automatic fp32 retry!
+        # 2. SageAttention 2 FP8 with forced g_chunk=1 + nonfinite fp32+fp16 -> automatic fp32+fp32 retry on sm_89!
         with (patch.object(attn_mod, "_get_sage_lib", return_value=fake_s2),
               patch.object(attn_mod, "_device_capability", return_value=(8, 9)),
               patch.object(attn_mod, "_SAGE_MAX_ELEMENTS", valid * (hq // hkv) * d),
               patch.dict(os.environ, {"MAGI2_ATTN_BACKEND": "sage_fp8"})):
             out_s2 = attn_mod.attention_with_sinks(q, k, v, sinks, valid, reuse_query=False)
         torch.testing.assert_close(out_s2, expected, rtol=0.02, atol=0.02)
-        # First group retried fp32+fp16 -> fp32; remaining 3 groups succeeded -> 5 total calls, KV heads never expanded!
+        # First group retried fp32+fp16 -> fp32+fp32 (never raw FP22 "fp32" on sm_89); remaining 3 groups succeeded!
         self.assertEqual(len(fake_s2.calls["fp8"]), 5)
+        self.assertEqual(
+            [accum for _, _, accum in fake_s2.calls["fp8"]],
+            ["fp32+fp16", "fp32+fp32", "fp32+fp16", "fp32+fp16", "fp32+fp16"],
+        )
         self.assertTrue(all(k_sh[2] == 1 for _, k_sh, _ in fake_s2.calls["fp8"]))
 
         # 3. Ampere (sm_86) uses sageattn_qk_int8_pv_fp16_cuda cleanly.
@@ -801,6 +805,82 @@ class SageAttentionAndDispatchTests(unittest.TestCase):
         with patch.dict(os.environ, {"MAGI2_ATTN_BACKEND": "not_a_real_backend"}):
             with self.assertRaises(ValueError):
                 attn_mod.attention_with_sinks(q, k, v, sinks, 9)
+
+    def test_sage2_fp8_sm89_uses_fp32_plus_fp32_never_raw_fp32(self):
+        """Verify sm_89/sm_90 (< sm_120) use pv_accum_dtype='fp32+fp32' (never raw FP22 'fp32')
+        at 720p (valid > 250_000) and on 480p nonfinite retry, while sm_120+ keeps exact 'fp32'."""
+        q720 = torch.zeros(250_001, 1, 64, dtype=torch.bfloat16)
+        k720 = torch.zeros(250_001, 1, 64, dtype=torch.bfloat16)
+        v720 = torch.zeros(250_001, 1, 64, dtype=torch.bfloat16)
+        s720 = torch.zeros(1, dtype=torch.float32)
+
+        for cc, expected_accum in (((8, 9), "fp32+fp32"), ((9, 0), "fp32+fp32"), ((12, 0), "fp32")):
+            calls = []
+
+            def fake_fp8(qg, kg, vg, **kw):
+                calls.append(kw["pv_accum_dtype"])
+                return torch.ones_like(qg), torch.zeros(1, 1, qg.shape[1], dtype=torch.float32)
+
+            dst = torch.empty_like(q720)
+            with (
+                patch.object(attn_mod, "_get_sage_lib", return_value=SimpleNamespace(sageattn_qk_int8_pv_fp8_cuda=fake_fp8)),
+                patch.object(attn_mod, "_device_capability", return_value=cc),
+                patch.object(attn_mod, "triton", None),
+                patch("torch.Tensor.is_cuda", new=True),
+                patch("torch.isfinite", wraps=torch.isfinite) as spy_finite,
+                patch.dict(os.environ, {"MAGI2_SAGE_CHECK_FP32": "0"}),
+            ):
+                ok = attn_mod._sage_fp8(q720, k720, v720, s720, dst)
+            self.assertTrue(ok)
+            self.assertEqual(calls, [expected_accum], f"Wrong 720p pv_accum_dtype for cc={cc}")
+            if cc < (12, 0):
+                self.assertNotIn("fp32", calls)
+            self.assertEqual(spy_finite.call_count, 0)
+
+        # Opt-in MAGI2_SAGE_CHECK_FP32=1 on sm_89 720p returns False on NaN without retrying raw 'fp32'.
+        calls_opt = []
+
+        def fake_fp8_nan(qg, kg, vg, **kw):
+            calls_opt.append(kw["pv_accum_dtype"])
+            return torch.full_like(qg, float("nan")), torch.zeros(1, 1, qg.shape[1], dtype=torch.float32)
+
+        with (
+            patch.object(attn_mod, "_get_sage_lib", return_value=SimpleNamespace(sageattn_qk_int8_pv_fp8_cuda=fake_fp8_nan)),
+            patch.object(attn_mod, "_device_capability", return_value=(8, 9)),
+            patch.object(attn_mod, "triton", None),
+            patch("torch.Tensor.is_cuda", new=True),
+            patch.dict(os.environ, {"MAGI2_SAGE_CHECK_FP32": "1"}),
+        ):
+            ok_nan = attn_mod._sage_fp8(q720, k720, v720, s720, torch.empty_like(q720))
+        self.assertFalse(ok_nan)
+        self.assertEqual(calls_opt, ["fp32+fp32"])
+
+        # 480p (valid <= 250_000) nonfinite retry: sm_89 -> fp32+fp32, sm_120 -> fp32.
+        q480 = torch.zeros(16, 1, 64, dtype=torch.bfloat16)
+        k480 = torch.zeros(16, 1, 64, dtype=torch.bfloat16)
+        v480 = torch.zeros(16, 1, 64, dtype=torch.bfloat16)
+        s480 = torch.zeros(1, dtype=torch.float32)
+
+        for cc, expected_retry in (((8, 9), "fp32+fp32"), ((12, 0), "fp32")):
+            calls_480 = []
+
+            def fake_fp8_retry(qg, kg, vg, **kw):
+                calls_480.append(kw["pv_accum_dtype"])
+                if kw["pv_accum_dtype"] == "fp32+fp16":
+                    return torch.full_like(qg, float("nan")), torch.zeros(1, 1, qg.shape[1], dtype=torch.float32)
+                return torch.ones_like(qg), torch.zeros(1, 1, qg.shape[1], dtype=torch.float32)
+
+            with (
+                patch.object(attn_mod, "_get_sage_lib", return_value=SimpleNamespace(sageattn_qk_int8_pv_fp8_cuda=fake_fp8_retry)),
+                patch.object(attn_mod, "_device_capability", return_value=cc),
+                patch.object(attn_mod, "triton", None),
+                patch("torch.Tensor.is_cuda", new=True),
+            ):
+                ok480 = attn_mod._sage_fp8(q480, k480, v480, s480, torch.empty_like(q480))
+            self.assertTrue(ok480)
+            self.assertEqual(calls_480, ["fp32+fp16", expected_retry])
+            if cc < (12, 0):
+                self.assertNotIn("fp32", calls_480)
 
 
 class Memory720p15sAndDownloadTests(unittest.TestCase):

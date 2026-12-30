@@ -318,6 +318,10 @@ def _sage_fp8(q, k, v, sinks, dst):
     g_chunk = max(1, min(groups, _SAGE_MAX_ELEMENTS // max(1, valid * per_kv * dim)))
     sm_scale = dim ** -0.5
     check_fp32 = os.environ.get("MAGI2_SAGE_CHECK_FP32", "0") == "1"
+    # On sm_89/sm_90 (< sm_120), FP8 MMA raw "fp32" accumulation has only 22 valid bits (FP22)
+    # and drifts on long sequences; "fp32+fp32" flushes periodically into a true FP32 buffer.
+    # On sm_120+ (Blackwell), FP8 MMA hardware accumulation is exact FP32.
+    fp32_accum = "fp32" if (major, minor) >= (12, 0) else "fp32+fp32"
 
     for g0 in range(0, groups, g_chunk):
         g1 = min(groups, g0 + g_chunk)
@@ -333,8 +337,8 @@ def _sage_fp8(q, k, v, sinks, dst):
             qg = q[q0:q1, h_slice].unsqueeze(0).contiguous()
             try:
                 if use_fp8:
-                    # On 720p+ (>250k tokens), FP16 inner P@V accum can overflow on sm_120; use fp32 directly.
-                    pv_accum = "fp32" if valid > 250_000 else "fp32+fp16"
+                    # On 720p+ (>250k tokens), FP16 inner P@V accum can overflow; use fp32_accum directly.
+                    pv_accum = fp32_accum if valid > 250_000 else "fp32+fp16"
                     values, lse = lib.sageattn_qk_int8_pv_fp8_cuda(
                         qg, kg, vg,
                         tensor_layout="NHD",
@@ -345,13 +349,13 @@ def _sage_fp8(q, k, v, sinks, dst):
                         smooth_k=True,
                         return_lse=True,
                     )
-                    if pv_accum != "fp32" or check_fp32:
+                    if pv_accum != fp32_accum or check_fp32:
                         if not (torch.isfinite(values).all() and torch.isfinite(lse).all()):
                             del values, lse
-                            if pv_accum != "fp32":
+                            if pv_accum != fp32_accum:
                                 log.warning(
-                                    "MAGI-2 sage_fp8 (%s) produced nonfinite output (valid=%d); retrying with fp32",
-                                    pv_accum, valid,
+                                    "MAGI-2 sage_fp8 (%s) produced nonfinite output (valid=%d); retrying with %s",
+                                    pv_accum, valid, fp32_accum,
                                 )
                                 values, lse = lib.sageattn_qk_int8_pv_fp8_cuda(
                                     qg, kg, vg,
@@ -359,15 +363,15 @@ def _sage_fp8(q, k, v, sinks, dst):
                                     is_causal=False,
                                     qk_quant_gran="per_thread",
                                     sm_scale=sm_scale,
-                                    pv_accum_dtype="fp32",
+                                    pv_accum_dtype=fp32_accum,
                                     smooth_k=True,
                                     return_lse=True,
                                 )
-                            if pv_accum == "fp32" or not (torch.isfinite(values).all() and torch.isfinite(lse).all()):
+                            if pv_accum == fp32_accum or not (torch.isfinite(values).all() and torch.isfinite(lse).all()):
                                 del qg, kg, vg
                                 if g0 == 0 and q0 == 0:
                                     return False
-                                raise RuntimeError("sage_fp8 (fp32) produced nonfinite output")
+                                raise RuntimeError(f"sage_fp8 ({fp32_accum}) produced nonfinite output")
                 else:
                     values, lse = lib.sageattn_qk_int8_pv_fp16_cuda(
                         qg, kg, vg,
