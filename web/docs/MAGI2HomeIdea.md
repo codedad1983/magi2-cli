@@ -1,6 +1,6 @@
 Writes a long, exact prompt from one sentence, on your PC. Nothing has to be downloaded: Qwen3.5-27B, which reads the prompts of MAGI-2, writes it too. Experimental.
 
-**Time:** about 1 minute on an RTX 5090 with Qwen3.5-27B. The next Run with the same idea takes none.
+**Time:** about 20 seconds on an RTX 5090 with Qwen3.5-27B. The next Run with the same idea takes none.
 
 Connect the output to `prompt` of *Text Encode*. Press *Write the prompt*, or Run for prompt and clip together.
 

@@ -98,7 +98,8 @@
         "5",
         0
       ],
-      "video": "all"
+      "video": "all",
+      "decoding": "auto"
     },
     "class_type": "MAGI2HomeDecode",
     "_meta": {

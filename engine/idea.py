@@ -34,9 +34,9 @@ kept = {}                                                                       
 
 
 FILM = """This is a film of {n} scenes, each {s:g} seconds long. Write {n} prompts, one for each scene, all in one code block, with a line of three dashes (---) between two scenes. This replaces the rules about several scenes.
-- MAGI-2 makes them one after the other and sees only one prompt at a time. So each one stands alone: name again, in the same words, every person with age, hair and clothes, the place, the light and the look. Never write "as before" or "Scene 2".
+- MAGI-2 makes them one after the other and sees only one prompt at a time. So each one stands alone: name again, in the same words, every person with age, hair and clothes, the place, the light and the look. Never write "as before". Begin with the style, without a title or label such as "Shot 1", "Scene 2" or "Style:".
 - Each scene goes on in the same shot, exactly where the last one ended: the people are where they were and hold what they held.
-- If a scene is somewhere else or begins a new shot, its first line is: cut: yes
+- If a scene is in another place, or closer or wider than the last one, it begins a new shot. Then its first line is: cut: yes
 - Together they tell one story: a beginning, something that changes, an end. Every scene brings something new."""
 
 
@@ -47,6 +47,7 @@ class IdeaError(RuntimeError):
 def request(idea, seconds, pictures=0, use=FIRST, scenes=1):
     rules = RULES.read_text("utf-8").partition(MARK)[0].strip()
     facts = [FILM.format(n=scenes, s=seconds) if scenes > 1 else f"The clip is {seconds:g} seconds long.", *([PICTURE[use] if use != REFERENCE or pictures < 2 else f"The pictures are references and are called {', '.join(f'ref_{i + 1}' for i in range(pictures))}, in this order."] if pictures else [])]
+    facts.append('Write running text without numbers and labels; only "Audio:" stays. If the idea names music, describe it and leave out "No music."')         # small writers forget it
     return "\n".join([rules, "", *facts, "", MARK, idea.strip()])
 
 
@@ -232,16 +233,36 @@ def ask(address, model, text, pictures, seed, temperature, most, stop=lambda: No
 
 TITLE = re.compile(r"""\s*(?:\#+\s*\**scene\ \d+\b[^\n]*(?:\n|$)                          # "### Scene 2 - Night"
                         |\*+\s*scene\ \d+\b[^\n*]{0,80}\*+[ \t]*:?[ \t]*(?:\n|$)               # "**Scene 1: The harbour**"
-                        |\*+\s*scene\ \d+\b[^\n\w]{0,4}\*+[ \t]*:?[ \t]*                        # "**Scene 1:** A man walks": the text stays
-                        |scene\ \d+[ \t]*(?::[ \t]*|[^\n\w]{0,3}(?:\n|$)))""", re.I | re.X)        # "Scene 1: A man walks", "Scene 1"
+                        |\*+\s*(?:scene|shot)\ \d+\b[^\n\w]{0,4}\*+[ \t]*:?[ \t]*                        # "**Scene 1:** A man walks": the text stays
+                        |(?:scene|shot)\ \d+[ \t]*(?:(?::|\.(?!\d))[ \t]*|[^\n\w]{0,3}(?:\n|$)))""", re.I | re.X)  # "Scene 1: A man walks", "Shot 1. A man walks", "Scene 1"
 CUT = re.compile(r"(?mi)^[ \t*`]*cut[ \t]*[:=][ \t]*yes[ \t*`]*(?:\n|\Z)")
+
+
+def untitled(text):
+    if TITLE.match(text) and not (re.match(r"(?i)[\s*]*shot", text) and len(re.findall(r"(?i)\bshot \d", text)) > 1):       # a scene of several shots keeps their numbers
+        text = TITLE.sub("", text, count=1)
+    return text.strip()
 
 
 def scene(text):
     """One scene of a film without its title. 'cut: yes' stands in front, where 'Scenes' looks for it."""
-    text = TITLE.sub("", text, count=1) if TITLE.match(text) else text
-    text, cuts = CUT.subn("", text)
+    text, cuts = CUT.subn("", untitled(text))
+    text = running(text)
     return ("cut: yes\n" if cuts and text.strip() else "") + text.strip()
+
+
+LABEL = re.compile(r"""(?m)(^|(?<=[.!?"\u201d]\ ))\**(?:Style\ and\ picture|Style|Scene|Actions(?:,\ one\ after\ the\ other)?|Speech(?:,\ at\ the\ moment\ when\ it\ is\ said)?|Camera)\**:\**[ \t]*(\S)""", re.X)
+
+
+def running(text):
+    """The list of our rules that some writers copy becomes running text: without its numbers and labels. 'Audio:' belongs to the prompt."""
+    lines = text.split("\n")
+    if sum(bool(re.match(r"\s*\d+[.)]\s", line)) for line in lines) >= 4:
+        text = "\n".join(re.sub(r"^\s*\d+[.)]\s+", "", line) for line in lines)
+    bare = "\n".join(re.sub(r"^\s*(?:\d+[.)]|[-*\u2022])\s+", "", line) for line in lines)       # a shorter list, or one with dashes: only with our labels
+    if len(LABEL.findall(bare)) >= 3:
+        text = re.sub(r"(?m)^\*+Audio\**:\**", "Audio:", LABEL.sub(lambda m: m[1] + m[2].upper(), bare))
+    return re.sub(r"""(?m)^["\u201c](Audio:|No music\.|Nobody speaks\.)["\u201d]""", r"\1", text)
 
 
 def finished(answer, scenes=1, seconds=5.):
@@ -256,7 +277,7 @@ def finished(answer, scenes=1, seconds=5.):
             log.warning("Idea: the writer made %d of %d scenes. Another seed gives another film.", len(parts), scenes)
         text = "\n\n---\n\n".join(f"seconds: {seconds:g}\n{p}" for p in parts)
     else:
-        text = prompt_node.from_answer(answer)
+        text = running(untitled(prompt_node.from_answer(answer)))
     if not text.strip():
         raise IdeaError("The writer gave no prompt. Try another seed or another writer.")
     return text

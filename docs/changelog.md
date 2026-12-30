@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.8.9
+
+**Better**
+
+- RTX 50: the last step, turning the finished clip into pictures, takes 3 s instead of 7 s from the second clip on (*Decode*, 5 seconds at 1280×720, RTX 5090). The picture is nearly the same. All examples use it; your saved workflows keep the old way until you press *Make it faster* in *Decode*
+- The notes and titles of the examples, the time line and the hints in empty boxes appear in your language
+- Shorter notes in the examples
+- *Several Prompts*: the example's note showed an outdated text
+- *Idea*: the scenes of a film no longer begin with a label such as "Shot 1", which MAGI-2 could take for part of the scene
+- *Idea*: small language models no longer leave numbers and headings such as "1. Style:" in the prompt
+- *Skin and detail from MiniMax H3*: faces change less, because the example now has `denoise` 0.2 instead of 0.3. 5 seconds take [2 min 7 s on an RTX 4090](workflows/last-pass.md)
+
 ## 2.8.8
 
 **Fixed**

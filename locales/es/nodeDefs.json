@@ -263,6 +263,9 @@
  "MAGI2HomeDecode": {
   "description": "Decodifica vídeo y sonido. Conecta las tres salidas a 'Create Video' (Crear video). Varios clips dan varios vídeos.",
   "inputs": {
+   "decoding": {
+    "tooltip": "auto: más rápido en RTX 50, con una imagen casi idéntica. fast: también en RTX 30 y 40. same as before: el método propio de ComfyUI."
+   },
    "drop_last_frames": {
     "tooltip": "El modelo hace unos fotogramas más de los pedidos, casi quietos. Activado: se quitan, con su sonido. Desactivado: se quedan."
    },

@@ -572,7 +572,10 @@
       },
       "widgets_values": [
        "all",
-       true
+       true,
+       0,
+       false,
+       "auto"
       ]
      },
      {

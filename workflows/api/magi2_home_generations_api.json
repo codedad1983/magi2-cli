@@ -173,7 +173,8 @@
         0
       ],
       "video": "all",
-      "drop_last_frames": true
+      "drop_last_frames": true,
+      "decoding": "auto"
     },
     "_meta": {
       "title": "MAGI-2 Home Decode"

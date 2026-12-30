@@ -20,7 +20,7 @@ def fails(what, words):
 
 # what is asked
 text = I.request(" a {cat} steals a sausage \n", 5.)
-assert text.endswith("The clip is 5 seconds long.\n\nMY IDEA:\na {cat} steals a sausage") and text.count("MY IDEA:") == 1 and "No music." in text and "picture of the clip. Name" not in text
+assert text.endswith("\n\nMY IDEA:\na {cat} steals a sausage") and "The clip is 5 seconds long.\n" in text and text.count("MY IDEA:") == 1 and "No music." in text and "picture of the clip. Name" not in text
 assert I.PICTURE[I.FIRST] in I.request("x", 5, 1) and "called ref_1, ref_2, in this order" in I.request("x", 5, 2, I.REFERENCE) and "called ref_1." in I.request("x", 5, 1, I.REFERENCE)
 
 # who writes
@@ -73,7 +73,8 @@ wanted = "seconds: 6\nA cat.\n\nNo music.\n\n---\n\nseconds: 6\ncut: yes\nA dog.
 for answer in ("```\nA cat.\n\nNo music.\n---\ncut: yes\nA dog.\n```", "```\nA cat.\n\nNo music.\n```\n\n```text\ncut: yes\nA dog.\n```", "**Scene 1:**\nA cat.\n\nNo music.\n\n---\n\nScene 2\ncut: yes\nA dog.\n---", "```\nA cat.\n\nNo music.\n---\ncut: yes\nA dog."):
     assert I.finished(answer, 2, 6.) == wanted, I.finished(answer, 2, 6.)
 fails(lambda: I.finished("```\n---\n```", 2), "another seed")
-for one, wanted_ in {"**Scene 1: The harbour**\ncut: yes\nA dog.": "cut: yes\nA dog.", "### Scene 2 \u2013 Night\n\ncut: yes\nA dog.": "cut: yes\nA dog.", "**Scene 1:** A man walks\nNo music.": "A man walks\nNo music.", "Scene 3: A man walks": "A man walks",
+for one, wanted_ in {"**Scene 1: The harbour**\ncut: yes\nA dog.": "cut: yes\nA dog.", "### Scene 2 \u2013 Night\n\ncut: yes\nA dog.": "cut: yes\nA dog.", "**Scene 1:** A man walks\nNo music.": "A man walks\nNo music.", "Scene 3: A man walks": "A man walks", "Shot 2. A man walks.": "A man walks.", "Shot 1: A man.\nShot 2: A dog.": "Shot 1: A man.\nShot 2: A dog.",
+                      "Scene 2: Night.\nShot 1: A man.\nShot 2: A dog.": "Night.\nShot 1: A man.\nShot 2: A dog.", "**Shot 2:** A man walks.": "A man walks.", "Shot 1.85:1 on film.": "Shot 1.85:1 on film.",
                      "**Scene 2**\n**cut: yes**\nA dog.": "cut: yes\nA dog.", "A dog.\ncut: yes": "cut: yes\nA dog.", "Scene 1\nA dog.": "A dog.", "A scene 2 metres wide.": "A scene 2 metres wide.", "Scene 2 metres wide.": "Scene 2 metres wide.", "cut: yes": "", "The cut: yes\nA dog.": "The cut: yes\nA dog."}.items():
     assert I.scene(one) == wanted_, (one, I.scene(one))
 source = Path(ROOT, "engine", "scenes.py").read_text("utf-8")
@@ -83,6 +84,22 @@ from dataclasses import dataclass, field, replace
 import re
 room = dict(re=re, dataclass=dataclass, field=field, replace=replace, SetupError=ValueError); exec(compile(ast.Module(keep, []), "scenes", "exec"), room)
 assert [(x.text, x.seconds, x.cut) for x in room["parse"](wanted, 5.)] == [("A cat.\n\nNo music.", 6., False), ("A dog.", 6., True)]             # as 'Scenes' reads it
+
+# our own list, copied: from Qwen3.5-9B
+listed = """1. Style and picture: realistic, soft light.
+2. Scene: a dim room, a man in a grey sweater.
+3. Actions, one after the other: the man nods, and rain starts.
+4. Speech, at the moment when it is said: The man says in a quiet voice: "It\u2019s over."
+5. Camera: The camera stays still.
+6. "Audio:" rain, and his voice.
+7. "No music.\""""
+plain = 'Realistic, soft light.\nA dim room, a man in a grey sweater.\nThe man nods, and rain starts.\nThe man says in a quiet voice: "It\u2019s over."\nThe camera stays still.\nAudio: rain, and his voice.\nNo music.'
+assert I.finished(listed) == plain, I.finished(listed)
+assert I.finished("Style and picture: realistic. Scene: a room. Speech: The man says: \"Yes.\" Camera: The camera stays still. Audio: rain. No music.") == "Realistic. A room. The man says: \"Yes.\" The camera stays still. Audio: rain. No music."
+for short in ("1. Style: soft light.\n2. Scene: a room.\n3. Camera: it stays still.\nAudio: rain.", "- **Style:** soft light.\n- **Scene:** a room.\n- **Camera:** it stays still.\n- **Audio:** rain."):
+    assert I.finished(short) == "Soft light.\nA room.\nIt stays still.\nAudio: rain.", I.finished(short)
+for same in ("A man with a sign: \"Camera: 5 dollars\". No music.", "Two rules.\n1. Run.\n2. Hide.", "Shot 1. A man.\nShot 2. A dog."): assert I.finished(same) == same
+assert I.finished("Shot 1. A man walks.") == "A man walks."
 
 # when it writes anew
 asked = []

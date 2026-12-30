@@ -40,7 +40,7 @@
 | `web/messages.js`, `web/what_now.js` | messages on the page; the line and buttons under a node that stopped |
 | `web/finished.js`, `engine/time_left.py` | the time left in the browser tab, tone and notification |
 | `web/discord.js` | *Copy for Discord* |
-| `web/continued.js`, `web/better_join.js` | *Continue Clip* and *Scenes* from an older workflow: the values of then, and one press for the better join |
+| `web/continued.js`, `web/better_join.js`, `web/faster_decode.js` | *Continue Clip*, *Scenes* and *Decode* from an older workflow: the values of then, and one press for the better ones |
 | `web/idea.js`, `web/scenes.js` | the written prompt in *Idea*; a box for each scene in *Idea* and *Scenes*, and how far each one is |
 | `web/shapes.js` | `shape` and `size` in *Empty Latent* |
 | `web/fold.js`, `web/templates.js`, `workflows/*.jpg` | *More settings* on every node; the order and the pictures of the example workflows |

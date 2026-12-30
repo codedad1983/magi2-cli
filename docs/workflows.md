@@ -59,7 +59,7 @@ All experimental: make several seeds and keep the best.
 | <img src="../workflows/magi2_home_references.jpg" width="120" alt=""> | **[Follow a movement](workflows/references.md)** | somebody else does what the person in your video does | [Download](../workflows/magi2_home_references.json) |
 | <img src="../workflows/magi2_home_references_small_steps.jpg" width="120" alt=""> | **[A person or object](workflows/references.md#a-person-at-1280720-8-steps)** | from your picture into a new scene, 1280×720, 8 steps | [Download](../workflows/magi2_home_references_small_steps.json) |
 | <img src="../workflows/magi2_home_voice.jpg" width="120" alt=""> | **[A given voice](workflows/references.md#a-voice)** | new words with the voice from your sound | [Download](../workflows/magi2_home_voice.json) |
-| <img src="../workflows/magi2_home_rough_scene.jpg" width="120" alt=""> | **[A rough 3D scene becomes a film](workflows/rough-scene.md)** | your cuts and camera, your people and place, 8 steps | [Download](../workflows/magi2_home_rough_scene.json) |
+| <img src="../workflows/magi2_home_rough_scene.jpg" width="120" alt=""> | **[A rough 3D scene becomes a film](workflows/rough-scene.md)** | your cuts and camera, your people and place, 8 steps. Experimental | [Download](../workflows/magi2_home_rough_scene.json) |
 | <img src="../workflows/magi2_home_references_lora_prompts.jpg" width="120" alt=""> | **[Several pictures, several clips](workflows/references.md#several-pictures-several-prompts-8-steps)** | up to 8 pictures, one clip per prompt, 8 steps | [Download](../workflows/magi2_home_references_lora_prompts.json) |
 
 ## Several clips in one run

@@ -922,7 +922,8 @@ class MAGI2HomeDecode:
                 "optional": {"video": (["all", *map(str, range(1, 101))], {"default": "all", "advanced": True, "tooltip": "If the sampler made several videos: which one to decode. all: every one, each as its own video."}),
                              "drop_last_frames": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "The model makes a few more frames than you asked for, which nearly stand still. On: they are removed, with their sound. Off: they stay."}),
                              "treble_db": ("FLOAT", {"default": 0.0, "min": 0.0, "max": MAX_TREBLE_DB, "step": 0.5, "tooltip": "Try 3 dB for a dull voice. 0 leaves the treble unchanged."}),
-                             "even_loudness": ("BOOLEAN", {"default": False, "tooltip": "Gently lifts quiet sounds and lowers loud ones."})}}
+                             "even_loudness": ("BOOLEAN", {"default": False, "tooltip": "Gently lifts quiet sounds and lowers loud ones."}),
+                             "decoding": (["auto", "fast", "same as before"], {"default": "auto", "advanced": True, "tooltip": "auto: faster on RTX 50, with nearly the same picture. fast: also on RTX 30 and 40. same as before: ComfyUI's own way."})}}
 
     @classmethod
     def VALIDATE_INPUTS(cls):
@@ -932,7 +933,7 @@ class MAGI2HomeDecode:
             return str(e)
         return True
 
-    def decode(self, samples, vae, video=("all",), drop_last_frames=(True,), treble_db=(0.0,), even_loudness=(False,)):
+    def decode(self, samples, vae, video=("all",), drop_last_frames=(True,), treble_db=(0.0,), even_loudness=(False,), decoding=("same as before",)):
         from .engine.settings import changed
         clip, clips = 0 if video[0] == "all" else int(video[0]), [c for s in samples for c in _samples(s)]
         if clip > len(clips):
@@ -944,7 +945,9 @@ class MAGI2HomeDecode:
             changed(f"treble_db: {treble:g} instead of {wish:g}. It goes from 0 to {MAX_TREBLE_DB:g} dB.")
         output = []
         for one in clips if clip == 0 else [clips[clip - 1]]:
-            images, audio, fps = self._decode(one, vae[0], trim)
+            from .engine.fast_vae import way
+            with way(decoding[0]):
+                images, audio, fps = self._decode(one, vae[0], trim)
             if treble or even:
                 from .engine.sound_finish import finish
                 rate = audio["sample_rate"]

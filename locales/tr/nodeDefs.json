@@ -263,6 +263,9 @@
  "MAGI2HomeDecode": {
   "description": "Videonun ve sesin kodunu çözer. Üç çıkışın hepsini 'Create Video' (Video Oluştur) düğümüne bağlayın. Birkaç klip birkaç video olur.",
   "inputs": {
+   "decoding": {
+    "tooltip": "auto: RTX 50'de daha hızlı, görüntü neredeyse aynı. fast: RTX 30 ve 40'ta da. same as before: ComfyUI'nin kendi yöntemi."
+   },
    "drop_last_frames": {
     "tooltip": "Model istediğinizden birkaç kare fazla yapar, bunlar neredeyse hareketsizdir. Açık: sesleriyle birlikte çıkarılırlar. Kapalı: kalırlar."
    },

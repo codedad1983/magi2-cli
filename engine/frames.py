@@ -9,6 +9,7 @@ import torch
 log = logging.getLogger("MAGI-2 Home")
 OVERLAP, LEAST = 8, 16                                    # latent pixels, 16 of the picture each: what two tiles share, and the smallest tile
 WORK = 8000 * 256                                         # bytes per latent pixel and byte of a number, as in comfy/sd.py
+FAST = 4500 * 256                                         # the same with fast_vae.py
 
 
 class DecodeError(RuntimeError):
@@ -78,6 +79,7 @@ def _free_ram():
 def decode(vae, z, check=lambda: None, progress=lambda done, total: None, say=log.info):
     """latent [1, 48, T, h, w] -> (pictures [frames, H, W, 3] from 0 to 1, what was done, or None if it was the usual way)."""
     from comfy import model_management as mm
+    from . import fast_vae
     if not fits_here(vae, z):
         images = vae.decode(z)
         return images.reshape(-1, *images.shape[-3:]), None
@@ -88,11 +90,18 @@ def decode(vae, z, check=lambda: None, progress=lambda done, total: None, say=lo
     half = lambda: notes.append(f"frames kept with 16 bits per colour, {size(torch.float16) / 1e9:.1f} instead of {size(torch.float32) / 1e9:.1f} GB of RAM") or torch.float16
     if dtype == torch.float32 and size(dtype) > .8 * _free_ram():
         dtype = half()
-    way = layouts(h, w)
-    needs = lambda layout: WORK * area(h, w, layout) * mm.dtype_size(vae.vae_dtype)
-    with mm.cuda_device_context(vae.device):
-        mm.load_models_gpu([vae.patcher], memory_required=min(needs(way[0]), .8 * mm.get_total_memory(vae.device)), force_full_load=vae.disable_offload)
-        free = vae.patcher.get_free_memory(vae.device)
+    way, fast = layouts(h, w), fast_vae.of(vae)
+    needs = lambda layout: (FAST if fast else WORK) * area(h, w, layout) * mm.dtype_size(vae.vae_dtype)
+
+    def room():
+        most = min(needs(way[0]), .8 * mm.get_total_memory(vae.device))
+        if fast:                                                  # it brings its own weights
+            mm.free_memory(most + fast_vae.WEIGHTS, vae.device)
+            return mm.get_free_memory(vae.device) - fast_vae.WEIGHTS
+        mm.load_models_gpu([vae.patcher], memory_required=most, force_full_load=vae.disable_offload)
+        return vae.patcher.get_free_memory(vae.device)
+    with mm.cuda_device_context(vae.device), fast_vae.used():
+        free = room()
         at = next((i for i, layout in enumerate(way) if .8 * needs(layout) <= free), len(way) - 1)       # .8: the estimate is a high one. If it is too low, the next one follows
         try:
             out = torch.empty(shape, dtype=dtype)
@@ -102,15 +111,24 @@ def decode(vae, z, check=lambda: None, progress=lambda done, total: None, say=lo
             out = torch.empty(shape, dtype=half())
         while True:
             try:
-                _tiles(vae, z, out, way[at], check, progress)
+                _tiles(vae, z, out, way[at], check, progress, fast)
                 break
             except Exception as e:
-                mm.raise_non_oom(e)
-                if at + 1 == len(way):
+                broken = fast and not isinstance(e, (torch.cuda.OutOfMemoryError, mm.InterruptProcessingException))
+                if broken:
+                    fast_vae.failed(e)
+                else:
+                    mm.raise_non_oom(e)
+                if at + 1 == len(way) and not broken:
                     raise DecodeError("The card has too little free memory even for decoding in the smallest pieces. Close other programs that use the card and press Run again: the clip itself is still there, "
                                       "only the decoding is repeated.") from None
             gc.collect()                                          # outside of `except`: the error held the tensors
             mm.soft_empty_cache()
+            if broken:
+                fast = False
+                free = room()
+                at = next((i for i, layout in enumerate(way) if .8 * needs(layout) <= free), len(way) - 1)
+                continue
             at = next((i for i in range(at + 1, len(way)) if area(h, w, way[i]) <= .75 * area(h, w, way[at])), len(way) - 1)
             say(f"The card is too full for this decoding: again in {way[at][0] * way[at][1]} pieces")
     if way[at] != (1, 1):
@@ -118,19 +136,25 @@ def decode(vae, z, check=lambda: None, progress=lambda done, total: None, say=lo
     return out, "; ".join(notes)
 
 
-def _tiles(vae, z, out, layout, check, progress):
+def _tiles(vae, z, out, layout, check, progress, fast=False):
     model, (h, w) = vae.first_stage_model, z.shape[3:]
     rows, columns = spans(h, layout[0]), spans(w, layout[1])
     tiles, one = [(i, j) for i in range(len(rows)) for j in range(len(columns))], layout == (1, 1)
-    finish = lambda x: vae.process_output(x)                      # from -1 .. 1 to 0 .. 1, in place
+    finish = (lambda x: x) if fast else lambda x: vae.process_output(x)                      # from -1 .. 1 to 0 .. 1, in place
+    if fast:
+        from .fast_vae import Decoder
+        whole = Decoder(model, vae.device)
+        pieces = lambda z: whole.stream(z, torch.float32 if out.dtype == torch.float32 else torch.float16)
+    else:
+        pieces = lambda z: (x[0].permute(1, 2, 3, 0) for x in stream(model, z.to(vae.device, vae.vae_dtype)))
     if not one:
         out.zero_()
     for k, (i, j) in enumerate(tiles):
         (a, b), (c, d), at = rows[i], columns[j], 0
         weight = None if one else (ramp(rows, i, 16)[:, None] * ramp(columns, j, 16))[None, :, :, None]
-        for n, piece in enumerate(stream(model, z[:, :, :, a:b, c:d].to(vae.device, vae.vae_dtype))):
+        for n, piece in enumerate(pieces(z[:, :, :, a:b, c:d])):
             check()
-            piece = piece[0].to(out.device, out.dtype, copy=True).permute(1, 2, 3, 0)
+            piece = piece.to(out.device, out.dtype, copy=True)
             here = out[at:at + len(piece), a * 16:b * 16, c * 16:d * 16]
             here.copy_(finish(piece)) if one else here.add_(piece * weight.to(out.dtype))
             at += len(piece)
@@ -139,3 +163,31 @@ def _tiles(vae, z, out, layout, check, progress):
     if not one:
         for part in out.split(16):
             finish(part)
+
+
+def encode(vae, pictures, check=lambda: None):
+    """What vae.encode(pictures) gives, [1, 48, t, h, w], for pictures [frames, H, W, 3] from 0 to 1."""
+    from comfy import model_management as mm
+    from . import fast_vae
+    t, h, w = pictures.shape[:3]
+    if t < 5 or t % 4 != 1 or h % 16 or w % 16 or not fast_vae.of(vae):
+        return vae.encode(pictures)
+    try:
+        with torch.inference_mode(), mm.cuda_device_context(vae.device):
+            mm.free_memory(min(fast_vae.WEIGHTS + fast_vae.READ * h * w, .8 * mm.get_total_memory(vae.device)), vae.device)
+            one = fast_vae.Encoder(vae.first_stage_model, vae.device)
+            out = []
+            for some in (pictures[:1], *pictures[1:].split(4)):
+                check()
+                out.append(one(some[..., :3]))
+            return torch.cat(out, 1)[None].cpu()
+    except mm.InterruptProcessingException:
+        raise
+    except torch.cuda.OutOfMemoryError:
+        pass
+    except Exception as e:
+        fast_vae.failed(e)
+    finally:
+        one = out = some = None
+        fast_vae.rest()
+    return vae.encode(pictures)

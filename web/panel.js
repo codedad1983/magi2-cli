@@ -141,6 +141,7 @@ const PC = [
 ];
 const FROM = { read: say("read now"), measured: say("measured"), typed: say("typed"), guessed: say("assumed"), learned: say("from your clips") };
 const PARTS = { load: say("Loading"), text: say("Prompt"), check: say("First-time test"), decode: say("Decoding and saving") };
+const partName = p => p.label ? say.heard(p.label) : PARTS[p.key] ?? say.heard(p.name);          // "8 steps"
 const STATE = { ready: say("installed"), alternative: say("installed alternative available"), missing: say("missing"), incomplete: say("incomplete"), unverified: say("unverified") };
 
 function fileRow({ role, state, optional, name, note, gb, url }) {
@@ -266,7 +267,7 @@ export class Panel {
     line(this.reads, s.read_gb == null ? "" : `${pass} · ${s.expert_gb == null ? "" : `${say`${round(s.expert_gb)} GB of experts.`} `}${say`${round(s.read_gb)} GB read from SSD in about ${round(s.read_s)} s. Reads overlap computation.`}`);
     const left = p.card_gb != null && free != null ? free - p.card_gb : null;
     const fit = left != null && left < 0 ? say("Card memory may be tight.") : say("Should fit in memory.");
-    line(this.fitline, r.fits ? fit + (left != null && left >= 0 ? ` ${say`About ${round(left)} GB to spare on the card.`}` : "") : r.why);
+    line(this.fitline, r.fits ? fit + (left != null && left >= 0 ? ` ${say`About ${round(left)} GB to spare on the card.`}` : "") : say.heard(r.why));
     // The planner starts with a sentence about tokens. Leave any warnings that follow in view.
     const detail = p.why?.match(/^The (?:whole )?clip is computed [^.]*\btokens\b[^.]*\./)?.[0];
     const more = p.why?.slice(detail?.length ?? 0).trim(), again = r.sentence?.includes("read from the SSD again") && more?.match(/\d+ of \d+ layers are read from the SSD [^.]*\./)?.[0];
@@ -309,7 +310,7 @@ export class Panel {
     this.picker.hidden = this.show.hidden = !choice;
     if (choice) { this.picker.replaceChildren(...samplers.map(s => el("option", { value: s.id, textContent: `${s.name} (#${s.id})` }))); this.picker.value = a.sampler; }
     else if (samplers.length) { this.name.value = samplers[0].id; this.name.textContent = samplers[0].name; }
-    this.note.textContent = a.note ?? "";
+    this.note.textContent = say.heard(a.note ?? "");
     this.note.hidden = !a.note;
     this.whatif.hidden = !a.tries?.length;
     this.iftext.textContent = a.tries?.length ? say`What if: ${a.tries.join(", ")}` : "";
@@ -330,9 +331,9 @@ export class Panel {
     this.bar.hidden = this.parts.hidden = !fits;
     const after = fits ? r.parts.reduce((s, p) => s + (p.key === "decode" || p.key === "save" ? p.s : 0), 0) : 0;
     const parts = fits ? [...r.parts.filter(p => p.key !== "decode" && p.key !== "save"), { key: "decode", s: after }].filter(p => p.s >= .5) : [];
-    this.bar.replaceChildren(...parts.map(p => { const i = el("i", { className: p.key, title: `${p.label ?? PARTS[p.key] ?? p.name}: ${time(p.s)}` }); i.style.flex = `${p.s} 1 0`; return i; }));
-    this.parts.replaceChildren(...parts.map(p => el("li", {}, el("i", { className: p.key }), `${p.label ?? PARTS[p.key] ?? p.name} `, el("span", { className: "soft", textContent: rough ? coarse(p.s) : time(p.s) }))));
-    this.why.textContent = fits ? r.sentence ?? "" : "";
+    this.bar.replaceChildren(...parts.map(p => { const i = el("i", { className: p.key, title: `${partName(p)}: ${time(p.s)}` }); i.style.flex = `${p.s} 1 0`; return i; }));
+    this.parts.replaceChildren(...parts.map(p => el("li", {}, el("i", { className: p.key }), `${partName(p)} `, el("span", { className: "soft", textContent: rough ? coarse(p.s) : time(p.s) }))));
+    this.why.textContent = fits ? say.heard(r.sentence ?? "") : "";
     this.why.hidden = !this.why.textContent;
     this.fit.hidden = fits || !r.largest;
     if (!this.fit.hidden) { this.fit.textContent = say`Try ${said(r.largest.clip)}`; this.fit.onclick = () => this.on.change("clip", null, r.largest.clip); }
@@ -385,7 +386,7 @@ export class Panel {
     const wide = fits && rough && r.high_s > 2 * r.low_s;             // more than two to one: say why
     const because = pc.card?.calculated && !["measured", "learned"].includes(pc.card_speed?.from) ? say("The range is wide because this card has not been measured yet.") : several.length ? say("The range is wide because different generations in one run have not been measured yet.")
         : newDisk ? say("The range is wide because the speed of your SSD is not known yet.") : pc.card_speed?.from === "measured" ? say("The range is wide because this PC has not made a clip yet.") : "";
-    this.hinttext.textContent = wide && because ? because : newCard ? say("This card has not been measured yet, so this is a rough guess.") : newDisk ? say("How fast your SSD reads is not known yet.") : (r.note ?? "").replace(/ Measure this PC.*$/, "");
+    this.hinttext.textContent = wide && because ? because : newCard ? say("This card has not been measured yet, so this is a rough guess.") : newDisk ? say("How fast your SSD reads is not known yet.") : say.heard((r.note ?? "").replace(/ Measure this PC.*$/, ""));
     this.hint.hidden = !fits || !this.hinttext.textContent;
     this.sectionPC.hidden = !a.cards && !a.sampler;
     this.first.hidden = this.sectionPC.hidden || (!newCard && !newDisk);

@@ -263,6 +263,9 @@
  "MAGI2HomeDecode": {
   "description": "비디오와 소리를 디코딩합니다. 출력 세 개를 모두 'Create Video' (비디오 생성)에 연결하세요. 클립이 여러 개면 비디오도 여러 개가 됩니다.",
   "inputs": {
+   "decoding": {
+    "tooltip": "auto: RTX 50에서 더 빠르고 화면은 거의 같습니다. fast: RTX 30과 40에서도 사용합니다. same as before: ComfyUI의 원래 방식입니다."
+   },
    "drop_last_frames": {
     "tooltip": "모델은 요청보다 몇 프레임을 더 만들며, 이 프레임들은 거의 멈춰 있습니다. 켜기: 소리와 함께 제거합니다. 끄기: 남겨 둡니다."
    },

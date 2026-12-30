@@ -2,7 +2,7 @@
 
 MAGI-2 wants long, exact prompts. *MAGI-2 Home Idea* writes one from your sentence, on your PC. Nothing has to be downloaded: Qwen3.5-27B, which reads the prompts of MAGI-2, writes it too. Experimental.
 
-**Time:** about 1 minute on an RTX 5090 with Qwen3.5-27B. The next Run with the same idea takes none.
+**Time:** about 20 seconds on an RTX 5090 with Qwen3.5-27B. The next Run with the same idea takes none.
 
 **In *Templates*:** *MAGI-2 The prompt from one sentence*, or the file `magi2_home_idea.json`
 

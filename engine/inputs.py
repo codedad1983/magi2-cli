@@ -21,7 +21,8 @@ STATS = HERE / "engine" / "audio_latent_stats.safetensors"
 def wan(vae, frames):
     """Frames [T, H, W, 3] from 0 to 1 -> normalised latent [48, t, H / 16, W / 16]."""
     from comfy.latent_formats import Wan22
-    latent = vae.encode(frames)
+    from .frames import encode
+    latent = encode(vae, frames)
     if latent.ndim != 5 or latent.shape[1] != 48:
         raise ValueError(WRONG_VAE)
     return Wan22().process_in(latent.float().cpu())[0]

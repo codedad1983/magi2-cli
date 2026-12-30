@@ -19,6 +19,15 @@ export function say(text, ...values) {
   return values.length ? found.replace(/\{(\d+)\}/g, (all, i) => i in values ? values[i] : all) : found;
 }
 
+/** A text that Python wrote. Its numbers are the values, and it is looked up sentence by sentence: HEARD in locales/words.py. All of it, or it stays English. */
+say.heard = text => {
+  const all = String(text ?? "").split(/(?<=\.) (?=[A-Z])/).map(sentence => {
+    const values = [], key = sentence.replace(/\d+(?:\.\d+)*/g, v => `{${values.push(v) - 1}}`);
+    return Object.hasOwn(words, key) && words[key] ? words[key].replace(/\{(\d+)\}/g, (as, i) => values[i] ?? as) : null;
+  });
+  return all.includes(null) ? text : all.reduce((a, b) => a + (/[。？！]$/.test(a) ? "" : " ") + b);
+};
+
 /** The language of ComfyUI's own page. */
 function chosen() {
   try {
@@ -28,14 +37,17 @@ function chosen() {
   return document.documentElement.lang || navigator.language;
 }
 
-if (typeof document !== "undefined") {
+/** The chosen language, if we have it. Nothing for English. */
+export const language = typeof document === "undefined" ? undefined : nearest(chosen());
+
+/** A file of words/, or nothing: then the texts stay English. */
+export async function read(file) {
   try {
-    const language = nearest(chosen());
-    if (language) {
-      const answer = await fetch(new URL(`./words/${language}.json`, import.meta.url), { cache: "no-cache", signal: AbortSignal.timeout(5000) });
-      if (answer.ok) use(await answer.json());
-    }
+    const answer = await fetch(new URL(`./words/${file}`, import.meta.url), { cache: "no-cache", signal: AbortSignal.timeout(5000) });
+    if (answer.ok) return await answer.json();
   } catch (e) {
     console.warn("MAGI-2 Home: the page's texts stay English.", e);
   }
 }
+
+if (language) use(await read(`${language}.json`));

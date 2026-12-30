@@ -1,6 +1,6 @@
 # A rough 3D scene becomes a film
 
-Your 3D video of grey figures gives the camera, the cuts and the movements. Your pictures give the people, their clothes and the place. **Experimental:** make several seeds and keep the best.
+**Experimental:** your 3D video of grey figures is meant to give the camera, the cuts and the movements. Your pictures give the people, their clothes and the place. Make several seeds and keep the best.
 
 **In *Templates*:** *MAGI-2 A rough 3D scene becomes a film*, or the file `magi2_home_rough_scene.json`
 

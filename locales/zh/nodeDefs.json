@@ -263,6 +263,9 @@
  "MAGI2HomeDecode": {
   "description": "解码视频和声音。把三个输出都接到 'Create Video'（创建视频）。多个片段会成为多个视频。",
   "inputs": {
+   "decoding": {
+    "tooltip": "auto：在 RTX 50 上更快，画面几乎相同。fast：在 RTX 30 和 40 上也使用。same as before：ComfyUI 自己的方式。"
+   },
    "drop_last_frames": {
     "tooltip": "模型会比要求的多生成几帧，它们几乎静止。开启：把它们连同声音一起去掉。关闭：保留。"
    },

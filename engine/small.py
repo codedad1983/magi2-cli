@@ -89,7 +89,8 @@ def _decode(vae, latent, check):
 
 def _encode(vae, pictures):
     from comfy.latent_formats import Wan22
-    return Wan22().process_in(vae.encode(pictures).float())[0]
+    from .frames import encode
+    return Wan22().process_in(encode(vae, pictures).float())[0]
 
 
 def factor(clean, H, W):
@@ -124,7 +125,8 @@ def _on_card(vae, clean, H, W, check, net=None):
     None if this is another VAE, or if the card has no room for both halves of it at once."""
     from comfy import model_management as mm
     from comfy.latent_formats import Wan22
-    from .frames import WORK, fits_here, stream
+    from . import fast_vae
+    from .frames import FAST, WORK, fits_here, stream
     z = Wan22().process_out(clean.float()[None])
     if not fits_here(vae, z):
         return None
@@ -132,6 +134,26 @@ def _on_card(vae, clean, H, W, check, net=None):
     h, w = z.shape[-2:]
     vae.throw_exception_if_invalid()
     kind = mm.dtype_size(vae.vae_dtype)
+    if fast_vae.of(vae):
+        need = max(FAST * h * w * 2 + BEHIND[1] * H * W * 2, fast_vae.READ * 256 * H * W + BEHIND[0] * h * w * 2) + 1.5 * fast_vae.WEIGHTS
+        try:
+            with mm.cuda_device_context(vae.device):
+                mm.free_memory(min(need, .8 * mm.get_total_memory(vae.device)), vae.device)
+                if mm.get_free_memory(vae.device) >= .9 * need:
+                    decoder, encoder, grow = fast_vae.Decoder(vae.first_stage_model, vae.device), fast_vae.Encoder(vae.first_stage_model, vae.device), _grower(clean, H, W, net)
+                    out = []
+                    for piece, after in _with_next(x.permute(0, 3, 1, 2) for x in decoder.stream(z)):
+                        check()
+                        out.append(encoder(grow(piece, after).permute(0, 2, 3, 1)))
+                    return Wan22().process_in(torch.cat(out, 1)[None].cpu())[0]
+        except mm.InterruptProcessingException:
+            raise
+        except Exception as e:
+            if not isinstance(e, torch.cuda.OutOfMemoryError):
+                fast_vae.failed(e)
+        finally:
+            decoder = encoder = grow = out = piece = after = None
+            fast_vae.rest()
     need = max(WORK * h * w * kind + BEHIND[1] * H * W * kind, 3300 * 256 * H * W * kind + BEHIND[0] * h * w * kind)
     try:
         with mm.cuda_device_context(vae.device):

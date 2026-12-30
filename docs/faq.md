@@ -116,6 +116,10 @@ Yes. [This check](your-pc.md#windows) tests your PC before you download the weig
 
 In Chinese, Japanese, Korean, French, Spanish, Portuguese, Russian, Italian and Turkish, besides English. They follow the language chosen in the settings of ComfyUI; reload the page after changing it. *Idea* takes [your idea in any language](workflows/idea.md).
 
+The notes of the examples too; a workflow you save keeps them in English, so you can share it with anyone. Reports and errors stay in English.
+
+A wrong or odd translation? [Open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with the text and a better one.
+
 ## Waiting for a clip
 
 ### How do I know that a clip is finished?

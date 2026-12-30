@@ -263,6 +263,9 @@
  "MAGI2HomeDecode": {
   "description": "映像と音声をデコードします。3 つの出力をすべて 'Create Video'（動画を作成） につないでください。複数のクリップは複数の動画になります。",
   "inputs": {
+   "decoding": {
+    "tooltip": "auto：RTX 50 で速くなり、画はほぼ同じです。fast：RTX 30 と 40 でも使います。same as before：ComfyUI 本来の方法です。"
+   },
    "drop_last_frames": {
     "tooltip": "モデルは指定より数フレーム多く作り、それらはほぼ静止しています。オン：音声と一緒に取り除きます。オフ：残します。"
    },

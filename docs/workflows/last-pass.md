@@ -1,6 +1,8 @@
 # Skin and detail from MiniMax H3
 
-Experimental: we haven't made a real clip with it yet. Your finished MAGI-2 clip goes through another video model once more, with little noise, meant for finer skin, hair and cloth. It comes out at 1344×768 and 25 fps, with the sound of your clip. Needs 42 GB of further files.
+Experimental. Your finished MAGI-2 clip goes through another video model once more, with little noise, meant for finer skin, hair and cloth. It comes out at 1344×768 and 25 fps, with the sound of your clip. Needs 42 GB of further files.
+
+On an RTX 4090, 5 seconds took 2 min 7 s from Run to the finished MP4, and used nearly all of its 24 GB and about 34 GB of RAM.
 
 **In *Templates*:** *MAGI-2 Skin and detail from MiniMax H3*, or the file `magi2_home_last_pass_h3.json`. All nodes but *Compare Clips* are ComfyUI's own.
 
@@ -28,7 +30,7 @@ Up to nine pictures: `<Picture 2>` is the next one that you connect.
 
 | Setting | What to do |
 |---|---|
-| `denoise` | 0.3 in the example. Lower changes less of your clip, higher more |
+| `denoise` | 0.2 in the example. 0.3 brings more detail, but it can change expressions: eyes close, a mouth looks different |
 | `steps` | 4, with the LoRA. Without it (Ctrl+B): 8 |
 | *Upscale Image* and *Reference to Video* | the same `width` and `height` in both, multiples of 32. Tall clips: 768×1344 |
 | *Run Frame Interpolation Model* | makes 25 fps out of 12.5. For a clip that has 25, turn it off (Ctrl+B) |

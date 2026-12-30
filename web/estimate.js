@@ -467,7 +467,7 @@ function summarize(item, a, id) {
   const seconds = many ? now.total_s : now.per_clip_s;
   if (now.wrong || now.fits !== true || !Number.isFinite(seconds)) {
     const why = (now.why || say("No time estimate.")).replace(/^Probably does not fit\. /, ""), size = now.largest?.clip;
-    return caption(item, why, !!now.wrong, size ? { text: say`Set ${said(size)}`, title: say("The largest that fits. Ctrl+Z undoes it."), run: () => useClip(node, size) } : null, now.why || why);
+    return caption(item, say.heard(why), !!now.wrong, size ? { text: say`Set ${said(size)}`, title: say("The largest that fits. Ctrl+Z undoes it."), run: () => useClip(node, size) } : null, say.heard(now.why || why));
   }
   const assumed = !!a.latent || ["width", "height", "seconds", "fps"].some(k => clip?.[k]?.from === "assumed");
   const time = spoken(now, many ? now.total_s / now.per_clip_s : 1), takes = many ? say`${time} for all clips` : time, Takes = takes[0].toUpperCase() + takes.slice(1);

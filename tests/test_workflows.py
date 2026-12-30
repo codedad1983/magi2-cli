@@ -89,15 +89,27 @@ def twins(flow, api):
     return wrong
 
 
-LATER = {"magi2_home_attention": "2.8.7", "magi2_home_main": "2.8.6", "magi2_home_first_frame": "2.8.4", "magi2_home_first_frame_guide_audio": "2.8.4"}                                 # an example whose note speaks of buttons that came later than its nodes: name -> version
+LATER = {}                                                            # an example whose note speaks of buttons that came later than its nodes: name -> version
+SAVED = {"MAGI2HomeContinue": 14, "MAGI2HomeScenes": 17, "MAGI2HomeDecode": 5}          # values of the nodes in web/continued.js when they are saved today
+
+
+def old_ways():
+    """Examples and blueprints with a node that was saved without its newest settings. web/continued.js gives it the old ones, so who starts from it would never get the new way."""
+    for path in sorted((*(ROOT / "workflows").glob("*.json"), *(ROOT / "subgraphs").glob("*.json"))):
+        flow = json.loads(path.read_text("utf-8"))
+        for x in (x for graph in (flow, *flow.get("definitions", {}).get("subgraphs", [])) for x in graph["nodes"]):
+            if len(x.get("widgets_values") or ()) < SAVED.get(x["type"], 0):
+                yield f"{path.name}: {x['type']} has {len(x['widgets_values'])} of {SAVED[x['type']]} values and gets the old way"
 
 
 def check(real=None):
-    since, wrong = read_list(), []
+    since, wrong = read_list(), [*old_ways()]
     for node, names in (real or {}).items():
         new = [x for x in names if x not in since.get(node, {})]
         wrong += [f"{node}: {', '.join(new)} not in tests/inputs.json. Run this test with ComfyUI's folder and the number of the next version"] if new else []
     for name, _, flow, api in flows():
+        if any("widgets_values_named" in x for x in flow["nodes"]):
+            wrong.append(f"{name}: has widgets_values_named, a second copy of the values that ComfyUI believes first and nobody keeps up to date")
         notes = [str(x["widgets_values"][0]) for x in flow["nodes"] if x["type"] == "MarkdownNote"]
         says, (version, why) = [v for text in notes for v in NOTE.findall(text)], needed(api, since)
         ours = lambda some: sorted((str(i), kind) for i, kind in some if kind.startswith(OURS))

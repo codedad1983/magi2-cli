@@ -7,9 +7,9 @@ import { say } from "./words.js";
 const BETTER = { memory_until: .5, match_detail: 1 };
 
 /** The settings that this saved node doesn't know yet, as [widget, better value]. */
-export function missing(node, saved) {
+export function missing(node, saved, better = BETTER) {
   const kept = (node.widgets ?? []).filter(w => w.serialize !== false);
-  return Array.isArray(saved?.widgets_values) ? kept.flatMap((w, at) => w.name in BETTER && saved.widgets_values.length <= at ? [[w, BETTER[w.name]]] : []) : [];
+  return Array.isArray(saved?.widgets_values) ? kept.flatMap((w, at) => w.name in better && saved.widgets_values.length <= at ? [[w, better[w.name]]] : []) : [];
 }
 
 app.registerExtension({
@@ -25,7 +25,7 @@ app.registerExtension({
         const old = pairs.filter(([w, value]) => w.value !== value);
         row ??= new Row(this, "better_join");
         if (!old.length) return row.say("");
-        row.say(say("Older workflow: the join stays as it was."), [say("Take the better join"), () => { change(this, ...old); row.say(""); }, say("Sets memory_until to 0.5 and match_detail to 1. Ctrl+Z undoes it.")]);
+        row.say(say("Older workflow: the change from clip to clip stays as it was."), [say("Make the change smoother"), () => { change(this, ...old); row.say(""); }, say("Sets memory_until to 0.5 and match_detail to 1. Ctrl+Z undoes it.")]);
       });
       return result;
     };

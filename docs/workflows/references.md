@@ -37,7 +37,7 @@ To show the person too, switch on *The person* with Ctrl+B and describe it in th
 
 ## A rough 3D scene
 
-Your video of grey figures gives the camera, the cuts and the movements, your pictures give the people and the place: [A rough 3D scene becomes a film](rough-scene.md).
+Experimental: your video of grey figures is meant to give the camera, the cuts and the movements, your pictures the people and the place. [A rough 3D scene becomes a film](rough-scene.md)
 
 ## A person at 1280×720, 8 steps
 

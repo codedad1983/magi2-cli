@@ -111,6 +111,7 @@
  "MAGI2HomeDecode": {
   "description": "Decodes video and sound. Connect all three outputs to 'Create Video'. Several clips become several videos.",
   "inputs": {
+   "decoding": "auto: faster on RTX 50, with nearly the same picture. fast: also on RTX 30 and 40. same as before: ComfyUI's own way.",
    "drop_last_frames": "The model makes a few more frames than you asked for, which nearly stand still. On: they are removed, with their sound. Off: they stay.",
    "even_loudness": "Gently lifts quiet sounds and lowers loud ones.",
    "samples": "Video and sound from the sampler. Either of its outputs fits.",

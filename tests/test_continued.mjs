@@ -20,4 +20,8 @@ for (const kind of ["MAGI2HomeScenes", "MAGI2HomeContinue"]) {
   assert.deepEqual(load(kind, [.08, .7, 9, .5]), [.08, .7, 9, .5]);
 }
 assert.deepEqual(load("MAGI2HomeKSampler", [.08]), [.08, .5, 10, 1]);
+const decode = { comfyClass: "MAGI2HomeDecode", widgets: [["video", "all"], ["drop_last_frames", true], ["treble_db", 0], ["even_loudness", false], ["decoding", "auto"]].map(([name, value]) => ({ name, value })) };
+extension.nodeCreated(decode);
+decode.onConfigure({ widgets_values: ["all", true, 0, false, "fast"] }); assert.equal(decode.widgets[4].value, "auto");       // saved with it: ComfyUI's own onConfigure sets it, not ours
+decode.onConfigure({ widgets_values: ["all", true] }); assert.equal(decode.widgets[4].value, "same as before");
 console.log("old workflows make the same clip as before");

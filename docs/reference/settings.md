@@ -591,6 +591,7 @@ Turns the result into pictures and sound. Connect `images`, `audio` and `fps` to
 | `drop_last_frames` ᴬ | on | on, off | Every clip gets two more frames, which nearly stand still; they are removed here with their sound. With `last_frame` it is four, and without a `first_frame` also the beginning that it needs. *VAE Decode* keeps them |
 | `treble_db` | 0 | 0 to 6, steps of 0.5 | More treble for a dull sound. Try 3. Also changes your own sound from `guide_audio`; in a continued clip, only the new part |
 | `even_loudness` | off | on, off | Lifts quiet words and lowers loud passages, in each clip |
+| `decoding` ᴬ | auto | auto, fast, same as before | auto: faster on RTX 50, with nearly the same picture. fast: also on RTX 30 and 40. same as before: ComfyUI's own way |
 
 If decoding fails, the clip is saved in `output/latents`; *Load Latent* reads it.
 

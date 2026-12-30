@@ -125,7 +125,8 @@
       "vae": [
         "6",
         0
-      ]
+      ],
+      "decoding": "auto"
     },
     "class_type": "MAGI2HomeDecode",
     "_meta": {

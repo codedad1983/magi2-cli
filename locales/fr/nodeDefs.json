@@ -263,6 +263,9 @@
  "MAGI2HomeDecode": {
   "description": "Décode la vidéo et le son. Reliez les trois sorties à 'Create Video' (Créer une vidéo). Plusieurs clips donnent plusieurs vidéos.",
   "inputs": {
+   "decoding": {
+    "tooltip": "auto : plus rapide sur RTX 50, avec une image presque identique. fast : aussi sur RTX 30 et 40. same as before : la méthode de ComfyUI."
+   },
    "drop_last_frames": {
     "tooltip": "Le modèle fait quelques images de plus que demandé, presque immobiles. Activé : elles sont retirées, avec leur son. Désactivé : elles restent."
    },

@@ -196,7 +196,7 @@
       "cfg": 1.0,
       "sampler_name": "res_multistep",
       "scheduler": "simple",
-      "denoise": 0.3,
+      "denoise": 0.2,
       "model": [
         "9",
         0
