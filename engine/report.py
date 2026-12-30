@@ -4,7 +4,7 @@ import os
 import re
 import time
 
-VERSION = "2.8.2"                                # as in pyproject.toml
+VERSION = "2.8.3"                                # as in pyproject.toml
 parts = dict(text_seconds=None, file=None)       # what the text encoder took since the last clip; where the last clip's timings went, None if keep_timings is off
 
 
@@ -24,7 +24,7 @@ def keep(r, file, **more):
     """Adds one line of JSON to the file. No prompt, no seed, no file names."""
     os.makedirs(os.path.dirname(file), exist_ok=True)
     short = lambda x: round(x, 3) if isinstance(x, float) else [short(y) for y in x] if isinstance(x, (list, tuple)) else x
-    line = {"version": 1, "nodes": VERSION, "time": time.strftime("%Y-%m-%d %H:%M:%S"), **more, **{k: short(v) for k, v in r.items() if k not in ("seed", "notes", "which", "plan", "lora_strengths")}}
+    line = {"version": 1, "nodes": VERSION, "time": time.strftime("%Y-%m-%d %H:%M:%S"), **more, **{k: short(v) for k, v in r.items() if k not in ("seed", "notes", "which", "numbers", "plan", "lora_strengths")}}
     with open(file, "a", encoding="utf-8") as f:
         f.write(json.dumps(line) + "\n")
 
@@ -68,7 +68,7 @@ def text(r):
     more = f" ({r['ref_tokens']} of them from the references)" if r.get("ref_tokens") else ""
     lines = [f"ComfyUI-MAGI2-Mamad {VERSION}", *(f"CHANGED: {note}" for note in r["notes"] if isinstance(note, Changed)),
              hardware(r), f"{r['which']}{small_first(r)}{r['width']} x {r['height']}, {r['frames']} frames computed, at {r['fps']:g} per second, {r['tokens']} tokens{more}, {seeds}",
-             *([f"Clip {int(r['which'].split()[1]) + i}: seed {seed}, {total / n:.0f} s of the {total:.0f} s that the steps took" for i, seed in enumerate(r["seed"])] if n > 1 else []), "",
+             *([f"Clip {number}: seed {seed}, {total / n:.0f} s of the {total:.0f} s that the steps took" for number, seed in zip(r.get("numbers", range(1, n + 1)), r["seed"])] if n > 1 else []), "",
              "step   bits   read      time     card waited for the SSD"]
     for i, (bits, read, seconds, waited) in enumerate(r["rows"]):
         lines.append(f"{i + 1:>4}   {bits:.2f}   {read:>5.1f} GB   {seconds:>5.1f} s   {waited:>5.1f} s")

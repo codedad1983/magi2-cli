@@ -39,14 +39,14 @@ START, takes = [640, 368, 12.5, ""], []
 
 def made(scenes, n, before, seed=1):
     s = scenes[n - 1]
-    takes.append(dict(id=f"t{len(takes)}", scene=n, take=1 + sum(t["scene"] == n for t in takes), text=s.text, seconds=s.seconds, seed=seed, asked=s.seed, after=before[-1]["id"] if before and not s.cut else "", start=START))
+    takes.append(dict(id=f"t{len(takes)}", scene=s.first, last=s.last, take=1 + sum(t["scene"] == s.first for t in takes), text=s.text, seconds=s.seconds, seed=seed, asked=s.seed, after=before[-1]["id"] if before and not s.cut else "", start=START))
 
 
-def go(text, run=S.NEXT, scene=0, start=START):
-    scenes = S.parse(text)
+def go(text, run=S.NEXT, scene=0, start=START, together=0):
+    scenes = S.parse(text, together=together, takes=takes, start=start)
     n, before = S.choose(scenes, takes, start, run, scene)
     if n:
-        made(scenes, n, before, S.seed_of(scenes[n - 1], n, takes, 42, before[-1]["id"] if before else ""))
+        made(scenes, n, before, S.seed_of(scenes[n - 1], takes, 42, before[-1]["id"] if before else ""))
     return n, [t["id"] for t in before], takes[-1]["seed"]
 
 
@@ -61,7 +61,32 @@ assert S.choose(S.parse(old), takes, START) == (None, [takes[i] for i in (0, 1, 
 assert S.choose(S.parse(T.replace("Two.", " Two. ")), takes, START)[0] is None and S.choose(S.parse(T.replace("Two.", "Two!")), takes, START)[0] == 2 and S.choose(S.parse(T.replace("Two.", "seed: 9\nTwo.")), takes, START)[0] == 2
 assert S.choose(S.parse(T), takes, [896, 512, 12.5, ""])[0] == 1 and S.choose(S.parse(T + "\n---\nFour."), takes, START)[0] == 4 and S.choose(S.parse("One.\n---\nTwo."), takes, START)[0] is None
 refused(lambda: S.choose(S.parse(T), takes, START, S.AGAIN, 4), "only 3 scenes"), refused(lambda: S.choose(S.parse(T + "\n---\nFour.\n---\nFive."), takes, START, S.AGAIN, 5), "scene 4 is not there"), refused(lambda: S.chosen(S.parse("take: 9\nOne."), takes, START), "no take 9")
-assert S.choose(S.parse(T), [], START, S.AGAIN)[0] == 1 and S.seed_of(S.parse("seed: 9\nTwo.")[0], 2, takes, 42, "t0") == 9
+assert S.choose(S.parse(T), [], START, S.AGAIN)[0] == 1 and S.seed_of(S.parse("One.\n---\nseed: 9\nTwo.")[1], takes, 42, "t0") == 9
+# together: one pass for neighbours, as shots or as one shot. The rest goes on with a join
+five = "seconds: 3\nOne.\n---\nseconds: 3\nTwo.\n---\nseconds: 4\ncut: yes\nThree.\n---\nseconds: 3\nFour.\n---\nseed: 5\nFive."
+some = S.parse(five, 2, "Rain.", 10)
+assert [(x.first, x.last, x.seconds, x.seed) for x in some] == [(1, 3, 10., None), (4, 4, 3., None), (5, 5, 2., 5)] and some[1].text == "Rain.\n\nFour." and some[0].name == "Scenes 1 to 3"
+assert some[0].text.count("Rain.") == 1 and "2 shots" in some[0].text and [some[0].text.index(x) for x in ("Rain.", "Shot 1, from 0 to 3", "One.", "from 3 to 6", "Two.", "Shot 2, from 6 to 10", "Three.")] == sorted(some[0].text.index(x) for x in ("Rain.", "Shot 1, from 0 to 3", "One.", "from 3 to 6", "Two.", "Shot 2, from 6 to 10", "Three."))
+assert "without a cut" in S.parse(T, 3, "", 9)[0].text and S.parse(T, 3, "", 5.9) == S.parse(T, 3) and [x.cut for x in S.parse(five, 2, "", 7)] == [False, True, False]
+before = list(takes)
+takes = []
+assert go(five, together=10)[:2] == (1, []) and go(five, together=10)[0::2] == (2, 45) and go(five, S.AGAIN, 2, together=10)[0::2] == (1, 1042) and go(five, together=10)[0] == 2
+refused(lambda: S.choose(S.parse(five, together=10), takes, START, S.AGAIN, 6), "only 5 scenes")
+# what is there stays as it was made. A project of 2.8.2 with two finished takes and a third scene to come, then two more: only the new ones are made, together
+takes = []
+two = "One.\n---\nTwo."
+assert [go(two)[0], go(two)[0]] == [1, 2] and all(t.pop("last") for t in takes)                       # 2.8.2 knows no last
+new = S.parse(T, together=100, takes=takes, start=START)
+assert [(x.first, x.last) for x in new] == [(1, 1), (2, 2), (3, 3)] and S.choose(new, takes, START) == (3, takes[:2]) and go(two, together=100)[0] is None
+new = S.parse(T + "\n---\nFour.", together=100, takes=takes, start=START)
+assert [(x.first, x.last) for x in new] == [(1, 1), (2, 2), (3, 4)] and go(T + "\n---\nFour.", together=100)[:2] == (3, ["t0", "t1"]) and takes[-1]["last"] == 4
+assert go(T + "\n---\nFour.")[0] is None and go(T + "\n---\nFour.", S.AGAIN, 1, together=100)[:2] == (1, []) and takes[-1]["last"] == 1         # made together stays together with 0 too, made alone stays alone
+assert [(x.first, x.last) for x in S.parse(T.replace("Two.", "take: 1\nTwo."), together=100, takes=takes, start=START)] == [(1, 1), (2, 2), (3, 3)]
+takes = []
+apart = "One.\n---\nTwo.\n---\ncut: yes\nThree."
+made(S.parse(apart), 3, [])                                           # after a cut, a scene stands by itself: its take stays though those before it are missing
+assert [(x.first, x.last) for x in S.parse(apart, together=100, takes=[dict(t, start=[*START[:3], ""]) for t in takes], start=START)] == [(1, 2), (3, 3)]
+takes = before
 cut = S.parse("One.\n---\ncut: yes\nTwo.\n---\nThree.")
 takes = []
 for n in (1, 2, 3):
@@ -155,6 +180,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert kept["ui"]["images"] == third[3]["ui"]["images"]          # the first clip is back
     assert Scenes.make("Else.", "../../x/y", S.NEXT, 0, 192, 128, 1., Vae)[3]["project"] == "_.._x_y"
     assert run("seconds: 2\nOne.\n---\ncut: yes\nseconds: 1\nNight.")[:3] == (2, 43, 0)
+
+    both = run("seconds: 1\nOne.\n---\nseconds: 1\nTwo.\n---\nseconds: 1\nThree.", together=2.)
+    assert both[:3] == (1, 42, 0) and any(f.startswith("scene_01_to_02_take_") for f in os.listdir(base)) and run("seconds: 1\nOne.\n---\nseconds: 1\nTwo.\n---\nseconds: 1\nThree.", together=2.)[:3] == (2, 44, 25)
 
     # twice the frames per second, as the Refiner makes them: also the next scenes, in the size and at the rate of the first
     def twice(text, number):

@@ -9,7 +9,11 @@ MAGI-2 films what the prompt says, and learned from long, detailed descriptions.
 5. **Sounds:** "Audio: rain on umbrellas, many footsteps."
 6. **Music:** "No music", or what it sounds like.
 
-The node *MAGI-2 Home Prompt* has a field for each of these. Connect it to `prompt` of *Text Encode*.
+The node *MAGI-2 Home Prompt* has a field for each of these, and menus for shot, camera, light, look and sound. *Examples* in it fills in one of twelve scenes for you to change. Connect it to `prompt` of *Text Encode*.
+
+## From one sentence
+
+*MAGI-2 Home Idea* writes the long prompt from your sentence, on your PC: [A prompt from one sentence](workflows/idea.md).
 
 ## Speech
 

@@ -1,5 +1,5 @@
 """'Prompt': every combination of empty fields, speech with quotation marks and line breaks, and the answers of assistants. python tests/test_prompt.py, without ComfyUI and without torch"""
-import importlib.util, itertools, json, logging, os
+import importlib.util, itertools, json, logging, os, re
 spec = importlib.util.spec_from_file_location("prompt_node", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "prompt_node.py"))
 P = importlib.util.module_from_spec(spec); spec.loader.exec_module(P)
 said = []
@@ -103,4 +103,32 @@ for answer, wanted in {"Sure!\n```text\nA fox.  \n\nNo music.\n```\nEnjoy": "A f
 said.clear()
 assert write(from_assistant=plain[:200]) == P._text(plain[:200]) and "not complete" in said[0]
 assert write(scene="A wood", from_assistant="A fox.") == "A fox." and "other fields" in said[-1]
+said.clear()
+
+# the menus: 'as written' changes nothing, and every choice puts its words in once
+C, MENUS = P.MAGI2HomePrompt, dict(shot=P.SHOT, camera_moves=P.CAMERA_MOVES, light=P.LIGHT, look=P.LOOK, sound=P.SOUND)
+inputs = C.INPUT_TYPES(); given = {name: typed for name, (typed, _) in FULL.items()}
+assert list(inputs["optional"]) == ["layout", *MENUS], "new inputs belong at the end, or old workflows load wrongly"
+for layout in (P.SENTENCES, P.HEADINGS):
+    plain = write(**given, music=P.NONE, layout=layout)
+    assert write(**given, music=P.NONE, layout=layout, **dict.fromkeys(MENUS, P.AS_WRITTEN)) == plain
+    for name, words in MENUS.items():
+        assert inputs["optional"][name][0] == [P.AS_WRITTEN, *words] and inputs["optional"][name][1]["default"] == P.AS_WRITTEN
+        for choice, text in words.items():
+            for more in ({}, given):
+                made = write(**more, music=P.NONE, layout=layout, **{name: choice})
+                assert made.count(text) == 1 and ".." not in made and len(re.findall(r"\bno music", made.lower())) == (choice not in P.PLAYED), made
+assert write(scene="A wood", sounds="Audio: steps", music=P.NONE, shot="wide shot", light="moonlight", look="cinema", camera_moves="rises", sound="forest", camera="at eye level", style="quiet") == \
+    f"{P.LOOK['cinema']} Quiet. {P.SHOT['wide shot']} {P.LIGHT['moonlight']} A wood. {P.CAMERA_MOVES['rises']} Camera: at eye level. Audio: {P.SOUND['forest']} Steps. No music."
+assert write(shot="Seen from a balloon") == "Seen from a balloon"                                         # over a wire
+assert write(from_assistant="A fox.", light="neon") == "A fox." and "other fields" in said[-1]
+
+# the examples: every field and choice exists, short, and each with other menus
+examples = json.load(open(os.path.join(os.path.dirname(P.__file__), "web", "prompt_examples.json"), encoding="utf-8"))
+known = {**inputs["required"], **inputs["optional"]}
+for one in examples:
+    assert set(one) - {"title"} <= set(known) and all(one[name] in kind[0] for name, kind in known.items() if name in one and isinstance(kind[0], list)), one["title"]
+    text = write(**{**dict(music=P.NONE), **{k: v for k, v in one.items() if k != "title"}})
+    assert 60 < len(text.split()) < 130 and sum(len(words.split()) for _, _, words in P.speech(one.get("speech", ""))) <= 14, (one["title"], len(text.split()))
+assert len(examples) == 12 == len({one["title"] for one in examples}) == len({tuple(one.get(name) for name in MENUS) for one in examples})
 print("ok")

@@ -142,6 +142,58 @@ before = sorted(home.rglob("*")); code, said = run("--dry-run"); assert code == 
 with patch("builtins.input", return_value="n"): assert run()[0] == 0 and not calls and not target.exists()
 answers[:] = [(200, two, 0)]; code, said = run("--yes", "--weights", "qtip"); assert code == 0 and target.exists() and len(calls) == 2, said
 assert calls[0][2:] == ["-m", "pip", "install", "av"] and calls[1][-3:] == ["--weights", "qtip", "--yes"] and calls[1][2] == str(target / "download.py")
+
+# ---- a rented machine: ComfyUI too
+fresh = home / "fresh"; fresh.mkdir(); there = fresh / "ComfyUI"
+whole = zipped({"main.py": "", "folder_paths.py": "", "requirements.txt": "torch"}); answers[:] = [(200, whole, 0)]
+with patch.object(I, "fetch", lambda u, f: f.write(whole)), patch.object(I.shutil, "which", lambda n: "uv" if n == "uv" else None), patch.object(I, "probe", return_value={**had, "chip": [8, 9]}), patch.object(I.subprocess, "run", program), \
+        contextlib.redirect_stdout(io.StringIO()):
+    calls.clear(); assert I.new_comfy(there) == there / ".venv/bin/python" and [c[1] for c in calls] == ["venv", "pip"] and I.is_comfy(there)
+    calls.clear(); assert I.new_comfy(there, here=True) == Path(sys.executable) and calls[0][1:4] == ["-m", "pip", "install"]            # its PyTorch fits
+    with patch.object(I, "probe", return_value={**had, "cuda": "12.6"}): calls.clear(); assert I.new_comfy(there, here=True) == there / ".venv/bin/python"
+(fresh / "other").mkdir(); (fresh / "other/x").touch(); fails(lambda: I.new_comfy(fresh / "other"), "Rename it")
+place = Path.cwd()
+def new(*a, folder=fresh, **m):
+    os.chdir(folder)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()) as out, patch.object(I, "machine", return_value={**dict(card="RTX 4090", gb=24, driver="590.1", ram=60, free=400), **m}), patch.object(I, "probe", return_value=had), \
+                patch.object(I, "new_comfy", side_effect=lambda h, here: calls.append(("new", h, here)) or (h.mkdir(exist_ok=True), (h / "main.py").touch(), (h / "folder_paths.py").touch(), Path(sys.executable))[-1]), \
+                patch.object(I, "install", lambda *a: None), patch.object(I, "start", side_effect=lambda *a: calls.append(("start", *a[2:])) or 0), patch.object(I, "search", side_effect=AssertionError("--new looks only here")), patch.object(I.subprocess, "run", program):
+            calls.clear(); return I.run(*I.options(a)), out.getvalue()
+    finally: os.chdir(place)
+inside = own / "rented"; inside.mkdir()                                                                                # below another ComfyUI, which stays alone
+code, said = new("--new", "--dry-run", folder=inside); assert code == 0 and not calls and "Install ComfyUI with PyTorch" in said and "Note" not in said
+code, said = new("--new", "--dry-run", folder=inside, card="Tesla T4", driver="550.1", free=100); assert "take another machine" in said and "do not load on Tesla T4" in said and "142 GB" in said
+code, said = new("--new", "--yes", "--start=--cpu --lowvram", "--listen", "--port", "9000", "--lora", folder=inside); assert code == 0 and calls[0] == ("new", inside / "ComfyUI", False) and calls[-1] == ("start", 9000, True, ["--cpu", "--lowvram"]), calls
+assert calls[-2][-2:] == ["--lora", "--yes"]                                                                          # the weights before the start
+code, said = new("--new", "--yes", "--no-weights", folder=inside); assert not any(c[0] in ("new", "start") for c in calls)      # again: it goes on with what is there
+for card, right in (("NVIDIA L4", 1), ("NVIDIA GeForce RTX 5090", 1), ("NVIDIA RTX PRO 6000 Blackwell Server Edition", 1), ("NVIDIA A40", 1), ("NVIDIA A100-SXM4-80GB", 0), ("Tesla T4", 0), ("NVIDIA H100 PCIe", 0)): assert bool(I.wrong_card(card, I.chip_of(card))) != bool(right), card
+assert "580" in I.old_driver("575.57") and not I.old_driver("580.65.06") and not I.old_driver(None) and "do not load" in I.advice(dict(card="A100", cuda="12.8", chip=[8, 0])) and not I.advice(dict(card="L4", cuda="12.8", chip=[8, 9]))
+with patch.dict(os.environ, RUNPOD_POD_ID="abc"): assert "https://abc-8188.proxy.runpod.net" in I.address(8188, True) and "ssh -L 8188" in I.address(8188, False)
+with patch.dict(os.environ, VAST_TCP_PORT_8188="4711", PUBLIC_IPADDR="host.example"): os.environ.pop("RUNPOD_POD_ID", None); assert I.address(8188, True) == "http://host.example:4711"
+
+# a ComfyUI that starts, one that is there already, one that breaks off
+real = importlib.util.module_from_spec(spec); spec.loader.exec_module(real); real.Problem = I.Problem; toy = home / "toy"; toy.mkdir()
+free = __import__("socket").socket(); free.bind(("127.0.0.1", 0)); port = free.getsockname()[1]; free.close()
+(toy / "main.py").write_text("import http.server, sys\nif '--break' in sys.argv: sys.exit('no such option')\nclass H(http.server.BaseHTTPRequestHandler):\n def do_GET(s): s.send_response(200); s.end_headers()\nhttp.server.HTTPServer(('127.0.0.1', int(sys.argv[2])), H).serve_forever()")
+with contextlib.redirect_stdout(io.StringIO()) as out:
+    fails(lambda: real.start(real.Comfy(toy), sys.executable, port, False, ["--break"]), "did not start", "no such option")
+    assert real.start(real.Comfy(toy), sys.executable, port, False, []) == 0; pid = int(out.getvalue().rsplit("kill ", 1)[1].split()[0])
+    try: assert real.start(real.Comfy(toy), sys.executable, port, False, []) == 0 and "runs already" in out.getvalue()
+    finally: os.kill(pid, 15)
+
+# the sizes that --check names are those of engine/download.py
+pack = types.ModuleType("magi2_pack"); pack.__path__ = [str(ROOT)]; sys.modules["magi2_pack"] = pack; D = __import__("importlib").import_module("magi2_pack.engine.download")
+assert I.WHOLE == {key: round(sum(D.FILES[f].size for f in (*D.WEIGHTS[key][0], *D.ALWAYS)) / 1e9) for key in I.WHOLE} and list(I.WHOLE) == [key for key, w in D.WEIGHTS.items() if w[2]], I.WHOLE
+
+# ---- the notebook for Colab: three cells, right Python, options that the installer knows
+book = json.loads((ROOT / "notebooks/magi2_colab.ipynb").read_text("utf-8")); cells = ["".join(c["source"]) for c in book["cells"] if c["cell_type"] == "code"]
+assert len(cells) == 3 and all(c.startswith("#@title") for c in cells) and not any(c.get("outputs") for c in book["cells"])
+known = {o for a in __import__("re").findall(r'add_argument\("(--[a-z0-9-]+)"', (ROOT / "installer.py").read_text("utf-8") + (ROOT / "download.py").read_text("utf-8")) for o in [a]}
+for c in cells:
+    compile("\n".join(line[:len(line) - len(line.lstrip())] + "pass" if line.lstrip().startswith("!") else line for line in c.splitlines()), "cell", "exec")
+    for line in c.splitlines():
+        if "installer.py" in line and line.startswith("!"): assert set(__import__("re").findall(r"(?<!\S)\"?(--[a-z0-9-]+)", line)) <= known, line
 assert "install.py" not in {p.name for p in ROOT.iterdir()}                                                           # ComfyUI Manager would start it by itself
 for bat in ROOT.glob("*.bat"): bat.read_bytes().decode("ascii")
 shutil.rmtree(home)

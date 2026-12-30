@@ -21,12 +21,17 @@ if __package__:                                     # ComfyUI imports a package;
     except Exception as e:                          # needs a ComfyUI with inputs that grow
         logging.getLogger("MAGI-2 Home").warning("The nodes with growing inputs are not available: %r", e)
 
-    try:
-        from . import refiner_node
-        NODE_CLASS_MAPPINGS = {**NODE_CLASS_MAPPINGS, **refiner_node.NODE_CLASS_MAPPINGS}
-        NODE_DISPLAY_NAME_MAPPINGS = {**NODE_DISPLAY_NAME_MAPPINGS, **refiner_node.NODE_DISPLAY_NAME_MAPPINGS}
-    except Exception as e:                          # clips are made without it
-        logging.getLogger("MAGI-2 Home").warning("The Refiner is not available: %r", e)
+    from importlib import import_module
+    from pathlib import Path
+    for _file in sorted(Path(__file__).absolute().parent.glob("*_node.py")):        # every other node has a file of its own: whoever adds one changes nothing here
+        if _file.stem in ("attention_node", "prompt_node", "small_node"):
+            continue
+        try:
+            _part = import_module("." + _file.stem, __package__)
+            NODE_CLASS_MAPPINGS = {**NODE_CLASS_MAPPINGS, **_part.NODE_CLASS_MAPPINGS}
+            NODE_DISPLAY_NAME_MAPPINGS = {**NODE_DISPLAY_NAME_MAPPINGS, **_part.NODE_DISPLAY_NAME_MAPPINGS}
+        except Exception as e:                      # clips are made without it
+            logging.getLogger("MAGI-2 Home").warning("%s is not available: %r", _file.stem.removesuffix("_node").replace("_", " ").capitalize(), e)
 
     try:
         from . import nodes_estimate

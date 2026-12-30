@@ -1,0 +1,603 @@
+{
+ "revision": 0,
+ "last_node_id": 1,
+ "last_link_id": 0,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "5b5c0712-a584-59aa-b41d-cee6875bb28f",
+   "pos": [
+    100,
+    100
+   ],
+   "size": [
+    460,
+    260
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "clip",
+     "type": "VIDEO",
+     "link": null
+    },
+    {
+     "name": "prompt",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "prompt"
+     }
+    },
+    {
+     "name": "size",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "size"
+     }
+    },
+    {
+     "name": "seed",
+     "type": "INT",
+     "link": null,
+     "widget": {
+      "name": "seed"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "VIDEO",
+     "links": []
+    }
+   ],
+   "properties": {
+    "previewExposures": []
+   },
+   "widgets_values": [
+    "",
+    "about 2.1 times",
+    42
+   ],
+   "title": "MAGI-2 Refine"
+  }
+ ],
+ "links": [],
+ "version": 0.4,
+ "definitions": {
+  "subgraphs": [
+   {
+    "id": "5b5c0712-a584-59aa-b41d-cee6875bb28f",
+    "version": 1,
+    "state": {
+     "lastGroupId": 0,
+     "lastNodeId": 13,
+     "lastLinkId": 13,
+     "lastRerouteId": 0
+    },
+    "revision": 0,
+    "config": {},
+    "name": "MAGI-2 Refine",
+    "inputNode": {
+     "id": -10,
+     "bounding": [
+      -160,
+      110,
+      120,
+      120
+     ]
+    },
+    "outputNode": {
+     "id": -20,
+     "bounding": [
+      1700,
+      110,
+      120,
+      60
+     ]
+    },
+    "inputs": [
+     {
+      "id": "3771bc8e-b740-53bd-9b31-ca800c45cf49",
+      "name": "clip",
+      "type": "VIDEO",
+      "linkIds": [
+       9
+      ],
+      "pos": [
+       -60,
+       130
+      ]
+     },
+     {
+      "id": "a80492ec-321e-5a30-8b44-4ee2b4d2fdfb",
+      "name": "prompt",
+      "type": "STRING",
+      "linkIds": [
+       10
+      ],
+      "pos": [
+       -60,
+       150
+      ]
+     },
+     {
+      "id": "a495f1fb-59de-58b2-bcce-156c17e90f63",
+      "name": "size",
+      "type": "COMBO",
+      "linkIds": [
+       11
+      ],
+      "pos": [
+       -60,
+       170
+      ]
+     },
+     {
+      "id": "582547fa-43d6-51e5-97ec-4c948dec1675",
+      "name": "seed",
+      "type": "INT",
+      "linkIds": [
+       12
+      ],
+      "pos": [
+       -60,
+       190
+      ]
+     }
+    ],
+    "outputs": [
+     {
+      "id": "33766201-8fd2-5b62-9c96-256676bd6a3e",
+      "name": "video",
+      "type": "VIDEO",
+      "linkIds": [
+       13
+      ],
+      "pos": [
+       1720,
+       130
+      ]
+     }
+    ],
+    "widgets": [],
+    "nodes": [
+     {
+      "id": 2,
+      "type": "MAGI2HomeTextEncode",
+      "pos": [
+       60,
+       110
+      ],
+      "size": [
+       460,
+       260
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "references",
+        "type": "MAGI2_REFERENCES,MAGI2_REF_SPEC",
+        "link": null
+       },
+       {
+        "name": "prompt",
+        "type": "STRING",
+        "widget": {
+         "name": "prompt"
+        },
+        "link": 10
+       }
+      ],
+      "outputs": [
+       {
+        "name": "text",
+        "type": "CONDITIONING,MAGI2_COND,MAGI2_TEXT",
+        "links": [
+         5
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeTextEncode",
+       "models": [
+        {
+         "name": "qwen3.5_27b_w4a8_int.safetensors",
+         "url": "https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/56b78a60c4d55a9777d7a5eaa51a47ff7e3136d6/qwen3.5_27b_w4a8_int.safetensors",
+         "directory": "text_encoders"
+        }
+       ]
+      },
+      "widgets_values": [
+       "qwen3.5_27b_w4a8_int.safetensors",
+       ""
+      ]
+     },
+     {
+      "id": 4,
+      "type": "VAELoader",
+      "pos": [
+       60,
+       610
+      ],
+      "size": [
+       300,
+       60
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+       {
+        "name": "VAE",
+        "type": "VAE",
+        "links": [
+         1,
+         7
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "VAELoader",
+       "models": [
+        {
+         "name": "wan2.2_vae.safetensors",
+         "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae/wan2.2_vae.safetensors",
+         "directory": "vae"
+        }
+       ]
+      },
+      "widgets_values": [
+       "wan2.2_vae.safetensors"
+      ]
+     },
+     {
+      "id": 12,
+      "type": "MAGI2HomeRefiner",
+      "pos": [
+       580,
+       110
+      ],
+      "size": [
+       360,
+       150
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "samples",
+        "type": "MAGI2_SAMPLES,LATENT",
+        "link": 8
+       },
+       {
+        "name": "positive",
+        "type": "CONDITIONING,MAGI2_COND,MAGI2_TEXT",
+        "link": 5
+       },
+       {
+        "name": "size",
+        "type": "COMBO",
+        "widget": {
+         "name": "size"
+        },
+        "link": 11
+       },
+       {
+        "name": "seed",
+        "type": "INT",
+        "widget": {
+         "name": "seed"
+        },
+        "link": 12
+       }
+      ],
+      "outputs": [
+       {
+        "name": "samples",
+        "type": "MAGI2_SAMPLES",
+        "links": [
+         6
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeRefiner"
+      },
+      "widgets_values": [
+       "auto",
+       "about 2.1 times",
+       42,
+       "fixed",
+       220,
+       "plain prompt",
+       0.0
+      ]
+     },
+     {
+      "id": 8,
+      "type": "MAGI2HomeDecode",
+      "pos": [
+       1020,
+       110
+      ],
+      "size": [
+       260,
+       100
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "samples",
+        "type": "MAGI2_SAMPLES,LATENT",
+        "link": 6
+       },
+       {
+        "name": "vae",
+        "type": "VAE",
+        "link": 1
+       }
+      ],
+      "outputs": [
+       {
+        "name": "images",
+        "type": "IMAGE",
+        "links": [
+         2
+        ]
+       },
+       {
+        "name": "audio",
+        "type": "AUDIO",
+        "links": [
+         4
+        ]
+       },
+       {
+        "name": "fps",
+        "type": "FLOAT",
+        "links": [
+         3
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeDecode"
+      },
+      "widgets_values": [
+       "all",
+       true
+      ]
+     },
+     {
+      "id": 9,
+      "type": "CreateVideo",
+      "pos": [
+       1360,
+       110
+      ],
+      "size": [
+       260,
+       190
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "images",
+        "type": "IMAGE",
+        "link": 2
+       },
+       {
+        "name": "fps",
+        "type": "FLOAT",
+        "link": 3,
+        "widget": {
+         "name": "fps"
+        }
+       },
+       {
+        "name": "audio",
+        "type": "AUDIO",
+        "link": 4
+       }
+      ],
+      "outputs": [
+       {
+        "name": "VIDEO",
+        "type": "VIDEO",
+        "links": [
+         13
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "CreateVideo"
+      },
+      "widgets_values": [
+       25.0,
+       "auto",
+       "sRGB",
+       "auto",
+       "none"
+      ]
+     },
+     {
+      "id": 13,
+      "type": "MAGI2HomeEncodeClip",
+      "pos": [
+       60,
+       440
+      ],
+      "size": [
+       400,
+       100
+      ],
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "video",
+        "type": "VIDEO",
+        "link": 9
+       },
+       {
+        "name": "vae",
+        "type": "VAE",
+        "link": 7
+       }
+      ],
+      "outputs": [
+       {
+        "name": "samples",
+        "type": "MAGI2_SAMPLES",
+        "links": [
+         8
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeEncodeClip"
+      },
+      "widgets_values": [
+       12.5,
+       0,
+       0
+      ],
+      "flags": {},
+      "order": 5
+     }
+    ],
+    "groups": [],
+    "links": [
+     {
+      "id": 1,
+      "origin_id": 4,
+      "origin_slot": 0,
+      "target_id": 8,
+      "target_slot": 1,
+      "type": "VAE"
+     },
+     {
+      "id": 2,
+      "origin_id": 8,
+      "origin_slot": 0,
+      "target_id": 9,
+      "target_slot": 0,
+      "type": "IMAGE"
+     },
+     {
+      "id": 3,
+      "origin_id": 8,
+      "origin_slot": 2,
+      "target_id": 9,
+      "target_slot": 1,
+      "type": "FLOAT"
+     },
+     {
+      "id": 4,
+      "origin_id": 8,
+      "origin_slot": 1,
+      "target_id": 9,
+      "target_slot": 2,
+      "type": "AUDIO"
+     },
+     {
+      "id": 5,
+      "origin_id": 2,
+      "origin_slot": 0,
+      "target_id": 12,
+      "target_slot": 1,
+      "type": "CONDITIONING,MAGI2_COND,MAGI2_TEXT"
+     },
+     {
+      "id": 6,
+      "origin_id": 12,
+      "origin_slot": 0,
+      "target_id": 8,
+      "target_slot": 0,
+      "type": "MAGI2_SAMPLES"
+     },
+     {
+      "id": 7,
+      "origin_id": 4,
+      "origin_slot": 0,
+      "target_id": 13,
+      "target_slot": 1,
+      "type": "VAE"
+     },
+     {
+      "id": 8,
+      "origin_id": 13,
+      "origin_slot": 0,
+      "target_id": 12,
+      "target_slot": 0,
+      "type": "MAGI2_SAMPLES"
+     },
+     {
+      "id": 9,
+      "origin_id": -10,
+      "origin_slot": 0,
+      "target_id": 13,
+      "target_slot": 0,
+      "type": "VIDEO"
+     },
+     {
+      "id": 10,
+      "origin_id": -10,
+      "origin_slot": 1,
+      "target_id": 2,
+      "target_slot": 1,
+      "type": "STRING"
+     },
+     {
+      "id": 11,
+      "origin_id": -10,
+      "origin_slot": 2,
+      "target_id": 12,
+      "target_slot": 2,
+      "type": "COMBO"
+     },
+     {
+      "id": 12,
+      "origin_id": -10,
+      "origin_slot": 3,
+      "target_id": 12,
+      "target_slot": 3,
+      "type": "INT"
+     },
+     {
+      "id": 13,
+      "origin_id": 9,
+      "origin_slot": 0,
+      "target_id": -20,
+      "target_slot": 0,
+      "type": "VIDEO"
+     }
+    ],
+    "extra": {},
+    "category": "MAGI-2 Home",
+    "description": "Makes a finished video about twice as large, with twice the frames: 896 x 512 at 12.5 fps becomes 1920 x 1088 at 25 fps. Its sound stays."
+   }
+  ]
+ },
+ "extra": {
+  "BlueprintDescription": "Makes a finished video about twice as large, with twice the frames: 896 x 512 at 12.5 fps becomes 1920 x 1088 at 25 fps. Its sound stays.",
+  "BlueprintSearchAliases": [
+   "upscale",
+   "refiner",
+   "enlarge",
+   "25 fps"
+  ]
+ }
+}

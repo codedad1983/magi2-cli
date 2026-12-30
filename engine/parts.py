@@ -589,15 +589,14 @@ class Parts:
 
     def embed(self, model, c, pieces, video, audio, tv, ta):
         """Model.embed_state, piece by piece."""
-        if c.sparse:
-            c.sparse.begin(tv)
         times = torch.zeros(c.T, device=self.device)
         times[:c.V], times[c.S:c.S + c.A] = tv, ta
-        if getattr(c, "soft", 0.):
-            times[c.S - c.past:c.S] = c.soft
+        forgot = getattr(c, "forgot", False)
+        if forgot or getattr(c, "soft", 0.):
+            times[c.S - c.past:c.S] = 1. if forgot else c.soft
         def make(p):
             s = torch.empty((p.n, STREAMS * WIDTH), device=self.device, dtype=torch.bfloat16)
-            for name, rows, more, first in (("video", tokens(video), c.refs[0], 0), ("audio", audio, c.refs[1], c.S)):
+            for name, rows, more, first in (("video", tokens(video), c.blank if forgot else c.refs[0], 0), ("audio", audio, c.refs[1], c.S)):
                 count = len(rows) + (0 if more is None else len(more))
                 a, b = max(p.a - first, 0), min(p.b - first, count)
                 if a < b:

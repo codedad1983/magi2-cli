@@ -90,7 +90,7 @@ fails(lambda: R._model("magi2_refiner/" + bf16.name), bf16.name, "Press Download
 assert offer("refiner", "auto", bf16.name) == [place(bf16), place(lora)]
 mine = put(models / "magi2/loras" / lora.sub / lora.name, lora); assert offer("refiner", "auto") == [] and R._lora() == str(mine) and R.MAGI2HomeRefiner.VALIDATE_INPUTS("auto") is True
 best = put(models / bf16.kind / bf16.sub / bf16.name, bf16); assert R._model("auto") == str(best) and offer("refiner", "auto", "magi2_refiner\\" + bf16.name) == []
-net, lbh, first = D.UPSCALER["ours"], D.UPSCALER["lbh"], [S.OWN, "pixels"]
+net, lbh, first = D.UPSCALER["upscaler_ours"], D.UPSCALER["upscaler_lbh"], [S.OWN, "pixels"]
 assert S._upscalers() == [*first, net.name, lbh.name] and offer("upscaler") == offer("upscaler", *first, "", "x.safetensors") == [] and offer("upscaler", "pixels", net.name) == [place(net)] and offer("upscaler", lbh.name, net.name) == [place(net), place(lbh)]
 assert S._file("pixels") is None is S._file(None) and S.MAGI2HomeSmallSteps.VALIDATE_INPUTS(upscaler=net.name) is True; fails(lambda: S._file("x.safetensors"), "Choose another")
 for one in (net, lbh):

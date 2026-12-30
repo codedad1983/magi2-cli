@@ -67,9 +67,9 @@ REFINER = {                                                          # for 'MAGI
     "refiner_lora": _file("adapters.pt", "loras", 1175556185, "9ae700190bd8655c24c66ffc08b13ad44cd4dda4303c74493d131570d0d63e5b", _REFINER, "the refiner in one step", "loras/refiner_w1t7_1step_r128/adapters.pt", "refiner_w1t7_1step_r128"),
 }
 UPSCALER = {                                                         # for 'MAGI-2 Home Small Steps': its list shows them in this order. One more needs only its line here
-    "ours": _file("wan2.2_latent_upscaler_v1_mamad8.safetensors", "latent_upscale_models", 59622288, "810303a9159c5db57260d40a30e6bfea2adf41825d1fe9220c41cd17119f3882", ("Mamad8/Wan2.2-Latent-Upscaler", "ac3fbb555cff89b1295449986b9150e3cd97f369"),
+    "upscaler_ours": _file("wan2.2_latent_upscaler_v1_mamad8.safetensors", "latent_upscale_models", 59622288, "810303a9159c5db57260d40a30e6bfea2adf41825d1fe9220c41cd17119f3882", ("Mamad8/Wan2.2-Latent-Upscaler", "ac3fbb555cff89b1295449986b9150e3cd97f369"),
                   "enlarges the clip after the small steps"),
-    "lbh": _file("wan2.2_latent_resizer_fp16.safetensors", "latent_upscale_models", 102338840, "396dfdae0f5f004d88430aad220725f18d68e62f5b63080e9fd4f03d20f7a0df", ("LBH-123-AI/Wan-latent-Resizer", "668d5d6c9fda3f5606c11a690e3a19912cda3d21"),
+    "upscaler_lbh": _file("wan2.2_latent_resizer_fp16.safetensors", "latent_upscale_models", 102338840, "396dfdae0f5f004d88430aad220725f18d68e62f5b63080e9fd4f03d20f7a0df", ("LBH-123-AI/Wan-latent-Resizer", "668d5d6c9fda3f5606c11a690e3a19912cda3d21"),
                       "enlarges the clip after the small steps"),
 }
 # The files of single nodes, offered only there: name -> (files, what the page says about those to choose from)

@@ -1,0 +1,235 @@
+{
+  "1": {
+    "class_type": "MAGI2HomeLoadModel",
+    "inputs": {
+      "experts": "auto",
+      "trunk": "auto",
+      "ram_gb": 0,
+      "trunk_layers": -1,
+      "card_gb": -1.0,
+      "ssd_gb_s": 0.0,
+      "read_ahead": "auto",
+      "retries": 3,
+      "unload_models": true,
+      "self_test": true,
+      "keep_timings": true,
+      "keep_free_gb": 1.0,
+      "min_bits": "auto",
+      "piece_tokens": 0,
+      "waiting_tokens": -1,
+      "trunk_from_ssd": "auto"
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Load Model"
+    }
+  },
+  "2": {
+    "class_type": "MAGI2HomeTextEncode",
+    "inputs": {
+      "text_encoder": "qwen3.5_27b_w4a8_int.safetensors",
+      "prompt": "Absurd Neighbours Multi-Contest (High-Energy Rapid-Fire Edition)\nDuration: 30 seconds\nAspect ratio: 16:9 Horizontal\nOverall style: Realistic cinematic sports-broadcast texture mixed with slight comedy exaggeration, bright even stadium lighting (5600K), sharp detail on faces and bodies, subtle film grain; fast cutting with smooth handheld tracking and occasional low-angle hero shots; no subtitles, watermarks, or UI.\n\nSUBJECT / Character Binding:\n[Bruno]: a stout man of about fifty-five, bald, with a big grey moustache and red cheeks, in a red tracksuit, consistent throughout.\n[Olga]: a tall woman of about seventy with short white curls and round glasses, in a purple tracksuit, consistent throughout.\n[Kofi]: a tall, thin Black man of about thirty with short hair and a gap between his front teeth, in a yellow tracksuit, consistent throughout.\n[Mei]: a small Chinese woman of about forty with a long black ponytail and a completely serious face, in a green tracksuit, consistent throughout.\nEach one keeps the same face, body shape and tracksuit colour in all three contests.\n\nENVIRONMENT:\nBright indoor arena with a raised contest stage, a long spaghetti table on one side, open floor space in the center, and a simple plain sports backdrop. Crowd blurred in the background.\n\nAUDIO:\nNo dialogue. Upbeat high-energy electronic sports music with strong drums and bass. Clear slurping and chewing sounds during the spaghetti round, rattling chair wheels and squeaking shoes in the race, and a loud rubber squeak at the catch in the final round. Music swells on the final catch.\n\n--------------------------------------------------------------------------------\n\nSHOT 1 (0.0s–8.0s) | Spaghetti Eating Contest\nAll four sit side by side at a long table piled with plates of spaghetti.\n0.0s Rapid side-tracking shot past the four of them already mid-bite.\n2.0s Quick cuts: Bruno stuffing spaghetti into his mouth with both hands, sauce on his moustache; Olga calmly winding one perfect forkful; Kofi sucking in a single endless noodle; Mei eating fast without blinking.\n5.5s Low-angle push-in as empty plates pile up; Mei clearly has the tallest stack, Bruno stares at it with full cheeks.\nCamera: Fast 35mm handheld tracking + hard cuts between close-ups of faces and hands.\n\nSHOT 2 (8.0s–18.0s) | Office Chair Race\nThe four sit on office chairs with wheels in a line on the open floor.\n8.0s Wide shot of all four pushing off backward with their feet at the same moment.\n9.5s Individual hero shots:\n- Bruno kicking hard, his chair spinning around itself.\n- Olga gliding past with her legs stretched out and her arms crossed.\n- Kofi paddling with a broom like in a canoe.\n- Mei leaning low over her chair like a motorcycle racer.\n14.0s Group shot: all four roll through the red finish ribbon together and bump softly into a wall of big foam blocks, which tumbles over them.\nCamera: Low 24mm hero angles close to the wheels + quick cuts, following at the speed of the chairs.\n\nSHOT 3 (18.0s–30.0s) | Giant Duck Catch Contest\nA yellow rubber duck as big as an armchair is launched into the air.\n18.0s The duck arcs high; all four look up and start moving.\n20.5s Tracking shot as they run and jump to catch it.\n23.0s Olga leaps highest and catches the duck cleanly in the air with both arms.\n25.5s She lands, holds the duck up triumphantly over her head while the others slow down and look at her.\n27.5s Final wide shot: Olga in the center with the duck, Bruno pointing and laughing, Kofi clapping, Mei giving one small nod. Freeze on the group.\nCamera: Dynamic 35mm tracking + one slow-motion mid-air catch moment, then normal speed for the landing and final pose.\n\n--------------------------------------------------------------------------------\n\nNEGATIVE CONSTRAINTS:\nNo subtitles, logos, watermarks, face-swapping between the four, body morphing, extra limbs, or clothing changes mid-shot. Faces, body shapes and tracksuit colours must stay the same in all shots. No speech or dialogue."
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Text Encode"
+    }
+  },
+  "3": {
+    "class_type": "MAGI2HomeEmptyLatent",
+    "inputs": {
+      "width": 720,
+      "height": 512,
+      "seconds": 30.0,
+      "fps": 12.5,
+      "frame_fit": "crop",
+      "batch_size": 1
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Empty Latent"
+    }
+  },
+  "4": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "wan2.2_vae.safetensors"
+    },
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "5": {
+    "class_type": "MAGI2HomeLoadLoRA",
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "lora_name": "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
+      "strength_model": 0.8,
+      "skip_layers": "0,1,38,39"
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Load LoRA"
+    }
+  },
+  "6": {
+    "class_type": "MAGI2HomeKSamplerAdvanced",
+    "inputs": {
+      "model": [
+        "14",
+        0
+      ],
+      "add_noise": "enable",
+      "noise_seed": 42,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "positive": [
+        "2",
+        0
+      ],
+      "latent_image": [
+        "3",
+        0
+      ],
+      "start_at_step": 0,
+      "end_at_step": 10000,
+      "return_with_leftover_noise": "disable",
+      "quality": "balanced",
+      "bits": "2.25*8",
+      "video_shift": 7.0,
+      "audio_shift": 3.0
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Sampler (Advanced)"
+    }
+  },
+  "7": {
+    "class_type": "PreviewAny",
+    "inputs": {
+      "source": [
+        "6",
+        2
+      ]
+    },
+    "_meta": {
+      "title": "Preview as Text"
+    }
+  },
+  "8": {
+    "class_type": "MAGI2HomeDecode",
+    "inputs": {
+      "samples": [
+        "6",
+        0
+      ],
+      "vae": [
+        "4",
+        0
+      ],
+      "video": "all",
+      "drop_last_frames": true
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Decode"
+    }
+  },
+  "9": {
+    "class_type": "CreateVideo",
+    "inputs": {
+      "images": [
+        "8",
+        0
+      ],
+      "fps": [
+        "8",
+        2
+      ],
+      "audio": [
+        "8",
+        1
+      ],
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none"
+    },
+    "_meta": {
+      "title": "Create Video"
+    }
+  },
+  "10": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "video": [
+        "9",
+        0
+      ],
+      "filename_prefix": "video/MAGI-2",
+      "format": "mp4",
+      "codec": "auto",
+      "format.codec": "auto"
+    },
+    "_meta": {
+      "title": "Save Video"
+    }
+  },
+  "12": {
+    "inputs": {
+      "method": "mamad",
+      "tau": 0.0,
+      "tau_noise": -1.0,
+      "keep": 0.0,
+      "extra_tokens": "auto",
+      "first_step": 5,
+      "last_step": 10000,
+      "full_layers": "auto",
+      "model": [
+        "5",
+        0
+      ]
+    },
+    "class_type": "MAGI2HomeAttention",
+    "_meta": {
+      "title": "MAGI-2 Home Attention"
+    }
+  },
+  "13": {
+    "class_type": "MAGI2HomeSmallSteps",
+    "inputs": {
+      "model": [
+        "12",
+        0
+      ],
+      "vae": [
+        "4",
+        0
+      ],
+      "small_steps": 1,
+      "scale": 0.5,
+      "upscaler": "wan2.2_latent_upscaler_v1_mamad8.safetensors"
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Small Steps"
+    }
+  },
+  "14": {
+    "class_type": "MAGI2HomeSmallSteps",
+    "inputs": {
+      "model": [
+        "13",
+        0
+      ],
+      "vae": [
+        "4",
+        0
+      ],
+      "small_steps": 6,
+      "scale": 0.75,
+      "upscaler": "wan2.2_latent_upscaler_v1_mamad8.safetensors"
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Small Steps"
+    }
+  }
+}

@@ -1,5 +1,47 @@
 # Changelog
 
+## 2.8.3
+
+**Start here**
+
+- [*The main workflow*](workflows/main.md): up to 30 seconds in one go, 8 steps, with up to four pictures of your people
+
+**New: edit and finish clips, also from other programs**
+
+- [*Change Seconds*](workflows/change-seconds.md): make a part of a clip again with other words; the rest stays. Experimental
+- [*Improve Clip*](workflows/improve.md): cleaner detail, a larger size, or only a painted area changed. Experimental
+- [*Bridge*](workflows/bridge.md): the seconds between two clips, or a loop. Experimental
+- [*Compare Clips*](workflows/compare.md): several clips in one video, with their names
+- [*New Sound*](workflows/new-sound.md): speech and noises for any video. Experimental
+- [*Save Clip*](workflows/save.md): H.264, H.265 or ProRes in the quality you choose, or the best that fits Discord
+- *Decode*: more treble for a [dull sound](faq.md#the-sound-is-dull-what-can-i-do), and even loudness
+- *Encode Clip*: the [refiner](workflows/refiner.md) for a video from any program
+
+**New: easier to begin**
+
+- [*Choose Quality*](workflows/text-to-video.md#fast-good-or-best): Fast, Good or Best, with the time on your PC behind each
+- [*Idea*](workflows/idea.md): one sentence becomes a long prompt, on your own PC. Experimental
+- [*Prompt*](prompts.md): menus for shot, camera, light, look and sound, and twelve examples
+- MAGI-2 as [one block](workflows/text-to-video.md#as-one-block): Text to Video, Picture to Video and Refine, for your own workflows. *Nodes* > *Comfy Blueprints* > *MAGI-2 Home*
+- [Without a card of your own](without-a-card.md): a notebook for Google Colab, one line for rented machines
+- [A rough 3D scene becomes a film](workflows/rough-scene.md): your cuts and camera, your people. Experimental
+
+**Better**
+
+- A list of prompts overnight: [from the command line](workflows/make-clip.md)
+- *Scenes*: [`together`](workflows/scenes.md) makes neighbouring scenes in one pass, without a join. Experimental
+- [Several prompts](workflows/several-clips.md): *Add prompt* makes a new box. Paste a whole list, or drop a text file, and every prompt gets a box of its own
+- Stop [one clip of several](workflows/several-clips.md); the others go on
+- The browser tab shows the time left. A tone or a notification, if you like: [FAQ](faq.md#can-i-do-something-else-while-it-runs)
+- The same prompt is not encoded again after a restart
+- Help texts on the nodes in Chinese, Japanese, Korean, French, Spanish, Portuguese, Russian, Italian and Turkish, and clearer ones in English
+
+**Fixed**
+
+- *Continue Clip* and *Scenes*: the join is much harder to see. The moving pattern after it is weaker, and fine detail stays nearly the same. In a workflow from an older version, set `memory_until` to 0.5 and `match_detail` to 1
+- *Continue Clip*: `memory_seconds` 0 is really without memory
+- *Continue Clip*, *Bridge* and *Scenes*: a LoRA or *Attention* that starts at a later step starts at the right one
+
 ## 2.8.2
 
 **New**

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import torch
 
-from . import ear_vae, references as R
+from . import ear_vae, references as R, seam
 from .alisson import OWN, Own, Samples
 from .inputs import FADE, INPUTS, NOTES, RATES, STATS, _resample, fitted, wan
 from .report import Changed
@@ -37,6 +37,7 @@ class Before(Own):
     sound: object = None                                             # R.Sound of the whole old clip, or None
     fit: str = "crop"
     match: bool = True
+    detail: float = 0.                                               # how much of the old clip's fine detail the new part takes over, see seam.py
 
 
 class End:
@@ -173,26 +174,25 @@ def with_past(refs, latent):
     out = R.Latents([*old.audios, *past.audios], old.images, [*old.videos, *past.videos], [*old.audio_parents, *(len(old.videos) for _ in past.audios)], [*(old.video_fps or [12.5] * len(old.videos)), *past.video_fps],
                     [*old.keep, *(None for _ in past.videos)] if getattr(old, "keep", None) else None)
     out.audio_normalized, out.before, out.soft = getattr(old, "audio_normalized", True), past.before, past.soft
+    out.until = past.until
     return out
 
 
-def small_beginning(small, choices, frames, check):
-    """Small Steps: the given beginning is made smaller as the video that it is, not picture by picture. small: a Small and those before it. frames: {number: latent frame [48, 1, H, W]}."""
+def small_beginning(small, choices, frames, check, clip=None):
+    """Small Steps: given parts of a clip are made smaller as the video that they are, not picture by picture. small: a Small and those before it. frames: {number: latent frame [48, 1, H, W]}.
+    clip: the whole latent [48, T, H, W], for parts that don't begin at the clip's start."""
     from .small import leave_card, shrink
     vae = next(c.vae for c in choices if c.vae is not None)
-    video = torch.cat([frames[i] for i in range(len(frames))], 1)
+    video = torch.cat([frames[i] for i in range(len(frames))], 1) if max(frames) < len(frames) else clip
     for one in small.chain():
         tiny = shrink(vae, video, *one.grid[1:], False, check)
-        one.frames = {**one.frames, **{i: tiny[:, i:i + 1] for i in range(len(frames))}}
+        one.frames = {**one.frames, **{i: tiny[:, i:i + 1] for i in frames}}
     leave_card(vae)
 
 
 def beginning(frames):
-    """Those of the given latent frames that are a video from the clip's start on. A first picture alone is none."""
-    n = 0
-    while n in frames:
-        n += 1
-    return {i: frames[i] for i in range(n)} if n > 1 else {}
+    """Those of the given latent frames that are a video, two or more in a row. A picture alone is none."""
+    return {i: x for i, x in frames.items() if i - 1 in frames or i + 1 in frames}
 
 
 def match(old, new):
@@ -240,6 +240,9 @@ def join(own, images, audio, fps):
             curve = match(out[n - 1] if i < GROUP * k else new[i - 1], new[i])
             bent(new[i:i + 1] if i < GROUP * k else new[i:], curve)
         log.info("Decode: the new part gets the tones of the old one. Black, grey and white change by %s of 255.", ", ".join(f"{255 * (curve[k].mean().item() - k / (LEVELS - 1)):+.0f}" for k in (0, LEVELS // 2, LEVELS - 1)))
+    if own.detail and len(new):
+        seam.blend(out[max(0, n - 2):n], new, fps, strength=own.detail)
+        seam.even(out[max(0, n - GROUP * k):n], new, fps, GROUP * k, strength=own.detail, device=seam.place(H, W, GROUP * k))
     for i, j in enumerate(at):
         out[n + i] = new[j]
     rate, wave, seconds = audio["sample_rate"], audio["waveform"][0], n / own.fps
@@ -258,13 +261,20 @@ def join(own, images, audio, fps):
 
 class MAGI2HomeDecode(nodes.MAGI2HomeDecode):
     """Knows a continued clip."""
+    def _sound_start(self, samples, rate, drop_last_frames):
+        own = getattr(samples, "own", None)
+        if drop_last_frames and isinstance(own, Before):
+            return round(own.count / own.fps * rate)
+        return 0
+
     def _decode_one(self, samples, vae, drop_last_frames):
         own = getattr(samples, "own", None)
-        if not isinstance(own, Before):
+        finish = getattr(own, "finish", None)                        # of an Own that puts old pictures or sounds back: finish(images, audio, fps) -> the same three
+        if not isinstance(own, Before) and finish is None:
             return super()._decode_one(samples, vae, drop_last_frames)
         video, sound, fps, stats = samples
-        made = super()._decode_one(Samples.of(video, sound, fps, stats, still=samples.still, own=own if own.latent is not None and len(own.latent) else None), vae, drop_last_frames)
-        return join(own, *made) if drop_last_frames else made
+        made = super()._decode_one(Samples.of(video, sound, fps, stats, still=samples.still, lead=samples.lead if finish else 0, own=own if own.latent is not None and len(own.latent) else None), vae, drop_last_frames)
+        return made if not drop_last_frames else finish(*made) if finish else join(own, *made)
 
 
 class MAGI2HomeContinue:
@@ -287,18 +297,20 @@ class MAGI2HomeContinue:
             "width": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "0: as the clip, at most 1280 x 720 in area. The old part gets this size too."}),
             "height": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "0: as the clip."}),
             "model_fps": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1000.0, "step": 0.5, "round": 0.001, "advanced": True, "tooltip": "Frames per second that the model makes. 0: 12.5 or 25, whichever is nearer to the clip's own. The finished clip keeps its own."}),
-            "frame_fit": (fit[0], {**fit[1], "advanced": True, "tooltip": "If the new size has another shape."}),
+            "frame_fit": (fit[0], {**fit[1], "advanced": True, "tooltip": "What happens to the old part if the new size has another shape."}),
             "batch_size": ("INT", {"default": 1, "min": 1, "max": 4096, "advanced": True, "tooltip": "Several continuations to choose from."}),
             "match_colors": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Give the new part the brightness, contrast and colours of the old one, so that nothing jumps where they meet."}),
             "memory_seconds": ("FLOAT", {"default": 5.0, "min": 0.0, "max": 3600.0, "step": 0.5, "advanced": True, "tooltip": "How much of the clip the model sees at a smaller size, picture and sound: so movement, voice, light and sharpness go on. More takes longer."}),
-            "memory_scale": ("FLOAT", {"default": 0.5, "min": 0.05, "max": 1.0, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "The size at which it sees them. 0.5: half the width and height."}),
+            "memory_scale": ("FLOAT", {"default": 0.5, "min": 0.05, "max": 1.0, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "For memory_seconds: the size at which the model sees that part of the clip. 0.5: half the width and height."}),
         }, "optional": {
             "audio": ("AUDIO", {"tooltip": "The sound of a clip that comes as frames. Beside a video, it replaces the video's own."}),
             "fps": ("FLOAT", {"default": 12.5, "min": 1.0, "max": 240.0, "step": 0.01, "advanced": True, "tooltip": "Only for a clip that comes as frames."}),
             "memory_noise": ("FLOAT", {"default": 0.08, "min": 0.0, "max": 1.0, "step": 0.01, "round": 0.0001, "advanced": True, "tooltip": "A little noise on what the model sees of the old clip, so that brightness and contrast don't climb in the new part. 0: none. Needs memory_seconds."}),
+            "memory_until": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05, "round": 0.0001, "advanced": True, "tooltip": "For memory_seconds: the part of the steps in which the model sees that part of the clip. 0.5: the first half, which decides movement and light. In all steps (1.0) it copies texture from the small pictures, and patterns appear."}),
+            "match_detail": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "Keeps the fine detail of the new part as strong as in the old one, so that no pattern appears where they meet. 0: off."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
 
-    def make(self, video, vae, seconds, seen_seconds=0., width=0, height=0, model_fps=0., frame_fit="crop", batch_size=1, match_colors=True, memory_seconds=5., memory_scale=.5, audio=None, fps=12.5, memory_noise=.08, node_id=None):
+    def make(self, video, vae, seconds, seen_seconds=0., width=0, height=0, model_fps=0., frame_fit="crop", batch_size=1, match_colors=True, memory_seconds=5., memory_scale=.5, audio=None, fps=12.5, memory_noise=.08, memory_until=1., match_detail=0., node_id=None):    # without the last two: a workflow from before 2.8.3, which gives the same clip as then
         from comfy.latent_formats import Wan22
         from comfy.nested_tensor import NestedTensor
         from . import official
@@ -322,7 +334,7 @@ class MAGI2HomeContinue:
             tail, sound = exact[:, max(0, exact.shape[-1] - round(given / rate * sound.sample_rate)):], R.Sound(exact, sound.sample_rate)
             seconds_given = tail.shape[-1] / sound.sample_rate
             heard = hear(sound, seconds_given) if seconds_given * R.SOUND_HZ >= 1024 else torch.zeros(0, 64)
-        own = Before(tail, sound.sample_rate if sound else 0, 0., heard, clip, count, own_fps, given, new, rate, sound, frame_fit, match_colors)
+        own = Before(tail, sound.sample_rate if sound else 0, 0., heard, clip, count, own_fps, given, new, rate, sound, frame_fit, match_colors, match_detail)
 
         video, voice = torch.zeros(1, 48, T, H // 16, W // 16), torch.zeros(1, 64, official._sound(T, rate))
         masks = [torch.ones_like(x[:, :1]) for x in (video, voice)]
@@ -335,9 +347,9 @@ class MAGI2HomeContinue:
         line = f"Continues a clip of {count / own_fps:.2f} s: the model sees {' and the '.join(sees)}{'' if sound else ', without sound,'} and adds {new / rate:.2f} s at {rate:g} frames per second.{change}"
         known = {AFTER: hashlib.sha256(seen[-1].float().mul(255).round().byte().cpu().contiguous().numpy().tobytes()).hexdigest()}
         if past is not None:
-            past.soft = memory_noise
+            past.soft, past.until = memory_noise, memory_until
             known[PAST] = past
-            _past[:] = [(video[:, :, :1].clone(), past), *_past[:7]]
+        _past[:] = [(video[:, :, :1].clone(), past), *_past[:7]]     # without a memory too: else found() gives this clip the memory of an earlier run from the same picture
         say(line)
         notes.append(Changed(line) if change and not width and not height else line)
         if rate not in (12.5, 25.):                                  # as 'Empty Latent' does it

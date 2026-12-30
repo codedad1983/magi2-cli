@@ -33,6 +33,10 @@ A person speaks your words with the voice from your sound.
 
 To show the person too, switch on *The person* with Ctrl+B and describe it in the prompt as `ref_2`.
 
+## A rough 3D scene
+
+Your video of grey figures gives the camera, the cuts and the movements, your pictures give the people and the place: [A rough 3D scene becomes a film](rough-scene.md).
+
 ## A person at 1280×720, 8 steps
 
 **File:** `magi2_home_references_small_steps.json`
@@ -55,6 +59,7 @@ Up to 8 pictures for several clips in one run, with [Alissonerdx's LoRA](lora-8-
 
 | Setting | Node | What to do |
 |---|---|---|
+| `take` | *References* | *choose*: a menu for each reference, such as *person*, *movement* or *camera and cuts*. It writes the line for the prompt |
 | `video_scale` | *Encode References* | 0.5, as in the workflow: a quarter of the computing of full size |
 | `image_scale` | *Encode References* | 1 for one picture. With several, 0.5 |
 | `detail` | *References*, *Encode References* | *leave out what looks alike*: smooth areas, black borders and what a video repeats are not computed. Shorter steps |

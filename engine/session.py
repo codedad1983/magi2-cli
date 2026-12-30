@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import torch
 
 from . import estimate, give_back, kernels, lora, plan as whole_plan, precision, references as R, resume, settings as S, when
+from . import cancel as C
 from .clips import share_out
 from .layout import FPS, LAYERS, first_step, lengths, token_count
 from .loader import THREADS, Loader, make_plan
@@ -29,6 +30,7 @@ from .small import sizes_of
 from .sparse import give
 from .steps import sample, schedule
 from .system import names_the_test
+from . import time_left
 from .trunk import Trunk, can_read_each_step
 
 log = logging.getLogger("MAGI-2 Home")
@@ -178,6 +180,7 @@ class Session:
                 w, h = next((w, h) for until, w, h in sizes if i < until)
                 own = video * (w // 16) * (h // 16)
                 times.append(((w, h), max(read, c.together * estimate.one_step(way, i, c.tokens - 1000 - whole + own, own, whole, card, c.plan, estimate.link_now(), loras, c.slow))))
+            time_left.tell([s for _, s in times], -(-c.clips // c.together))
             each = [(size, [s for at, s in times if at == size]) for size in dict.fromkeys(at for at, _ in times)]
             log.info("About %.0f s for the %d steps%s.", sum(s for _, s in times), steps, "" if len(each) < 2 else ": " + ", ".join(f"{len(some)} at {w} x {h} with {sum(some) / len(some):.0f} s" for (w, h), some in each))
         except Exception as e:
@@ -327,7 +330,7 @@ class Session:
             say(slow_ssd)
         self.setup = SimpleNamespace(wish=wish, file=file, index=index, key=key, device=device, ram_gb=ram_gb, stay=stay, ring=ring, card_gb=card,
                                      auto=card_gb is None and trunk_layers is None, ram_asked=asked, away=away, away_gb=away_gb, from_ssd=from_ssd, plan=p, piece=p.piece if p else 0, waiting=p.waiting if p else 0, clip=clip, pc=pc, pictures=pictures, tokens=size + 1000, ref_tokens=more, ref_pictures=0 if refs is None else len(refs.images), together=together,
-                                     budget=budget, least=least, chosen=chosen, disk=disk, disk_day=day, levels=levels, fps=fps, options=options, notes=notes, loras=list(loras), tight=tight, reading=reading, slow=slow,
+                                     budget=budget, least=least, chosen=chosen, disk=disk, disk_day=day, levels=levels, fps=fps, options=options, notes=notes, loras=list(loras), tight=tight, reading=reading, slow=slow, clips=clips,
                                      asked=dict(attention=options["attention"].method if _cheaper(options) else None, quality=quality, asked_bits="file" if "bits" in index else bits if bits in (None, "rise") else "own", auto_ram=asked is None, auto_card=card_gb is None, auto_layers=trunk_layers is None, auto_disk=ssd_gb_s is None))
         _holder = weakref.ref(self)
         if not ahead:
@@ -431,10 +434,10 @@ class Session:
     @_working
     def run(self, text, experts, trunk, width, height, seconds, seed, ram_gb, card_gb=None, ssd_gb_s=None, bits=None, quality="balanced", trunk_layers=None,
             fps=FPS, levels=None, frames=None, sound=None, noise=None, refs=None, drive=None, device=None, say=lambda text: None, check=lambda: None, progress=lambda done, total, clean: None, options=None,
-            loras=(), min_bits=None, small=None):
+            loras=(), min_bits=None, small=None, cancel=None):
         """Video and sound latents on the CPU. ram_gb, card_gb, ssd_gb_s and bits: None chooses them. levels: from
         steps.schedule(), None is the model's own. frames: given latent frames, {number: normalised Wan 2.2 latent [48, 1, h, w]}, -1 is the
-        last one. sound: the given beginning of the sound, normalised [n, 64]; what is longer than the clip is not used.
+        last one. sound: the given sound from the clip's start on, normalised [n, 64], NaN where the model shall make it; what is longer than the clip is not used.
         noise: video [48, T, h, w] and sound [A, 64] to start from, None makes them from the seed. refs: latents of
         references.py. `check` may raise to stop the run.
         With lists of texts, seeds and noise (or None), one of each per clip, it returns a list of such pairs. They share frames, sound and refs.
@@ -452,7 +455,7 @@ class Session:
         if self.failed:
             failed, self.failed, self.setup = self.failed, None, None
             raise failed
-        clips, self.reports = len(texts) if several else 1, []
+        clips, self.reports, self.numbers = len(texts) if several else 1, [], None          # numbers: of the clips that come out, if the user stopped some
         if not _current(self.setup, device) or self.setup.wish != (str(experts), str(trunk), width, height, seconds, ram_gb, card_gb, ssd_gb_s, bits, quality, trunk_layers, fps, levels, R.count(refs), str(device),
                                                      {**OPTIONS, **(options or {})}, clips, _named(loras), min_bits):
             self.prepare(experts, trunk, width, height, seconds, ram_gb, card_gb, ssd_gb_s, bits, quality, trunk_layers, fps, levels, refs, device, say, ahead=False, check=check, options=options, clips=clips,
@@ -460,7 +463,7 @@ class Session:
         c = self.setup
         c.small = small
         self._say_the_time(c, small, width, height, seconds)
-        with torch.inference_mode(False), torch.no_grad(), torch.cuda.device(device):    # the loader's threads must write into these tensors
+        with torch.inference_mode(False), torch.no_grad(), torch.cuda.device(device), C.use(cancel, len(texts), drive):    # the loader's threads must write into these tensors
             own = {id(t): t.detach().float().clone() for t in texts}                     # clips with the same text share it
             texts, made = [own[id(t)] for t in texts], []
             put = lambda x: x.detach().to(device, torch.float32, copy=True)
@@ -471,7 +474,7 @@ class Session:
                     s.frames = {i: put(x) for i, x in s.frames.items()}
             tries, broke, self.saved, finished = 0, 0, None, False                        # saved: what a clip needs to go on after its last finished step
             self.keeper = None if drive else resume.open_for(c.options["resume"], experts=experts, trunk=trunk, loras=c.loras, small=small, size=(width, height, seconds, fps), levels=c.levels, bits=bits, quality=quality,
-                                                             min_bits=min_bits, attention=c.options["attention"], texts=texts, seeds=seeds, noise=noise, frames=frames, sound=sound, refs=refs, **({"soft": refs.soft} if getattr(refs, "soft", 0.) else {}))
+                                                             min_bits=min_bits, attention=c.options["attention"], texts=texts, seeds=seeds, noise=noise, frames=frames, sound=sound, refs=refs, **({"soft": refs.soft} if getattr(refs, "soft", 0.) else {}), **({"until": refs.until} if getattr(refs, "until", 1.) < 1 else {}))
             if self.keeper:
                 self.saved, some = self.keeper.find(c, lambda a, b: make_plan(c.index, c.budget[a:b], c.least[a:b]))
                 made += some
@@ -490,6 +493,12 @@ class Session:
                     if S.free_ram_gb() < 2 * c.pictures:
                         log.info("The finished pictures need up to %.1f GB of RAM, so the model's share of it is given back. The next clip loads it again.", 2 * c.pictures)
                         self.close()
+                    if drive is None and any(x is None for x in result):         # clips that the user stopped
+                        numbers = [i for i, x in enumerate(result) if x is not None]
+                        result = [result[i] for i in numbers] or C.stop()
+                        self.numbers = numbers
+                        c.notes.append(C.stayed(numbers))
+                        say(c.notes[-1])
                     complete = True
                     finished = True
                     return result if several or drive else result[0]
@@ -611,11 +620,11 @@ class Session:
             return self._group(c, model, clips(wanted), size, fps, [seed for _, seed, _ in wanted[:1]], 0, 1, start, say, check, progress, drive)
         while len(made) < count:
             left = count - len(made)
-            at = slice(len(made), len(made) + (len(self.saved.states) if self.saved else -(-left // -(-left // c.together))))      # groups of nearly the same size
+            at = slice(len(made), len(made) + ((getattr(self.saved, "size", 0) or len(self.saved.states)) if self.saved else -(-left // -(-left // c.together))))      # groups of nearly the same size
             made += self._group(c, model, clips(wanted[at], len(made)), size, fps, [seed for _, seed, _ in wanted[at]], len(made), count, start, say, check, progress, made=made)
             if len(made) < count:
                 self.loader.stop(keep=True)
-                if self.keeper:
+                if self.keeper and all(made):
                     self.keeper.keep(c, None, made)
             start = time.time()
         return made
@@ -637,9 +646,13 @@ class Session:
         if old:                                                                    # the time that was lost counts for the step that is repeated
             start, t0, clock, earlier, self.saved = old.start, old.t0, old.clock, old.earlier, old
         total, some = LAYERS * steps * count, len(clips)                            # a layer counts once for every clip
+        group = C.Group(C.active_cancel(), before, clips, seeds, count, old, c.notes, say) if drive is None else None
         spare = S.Spare(c.device, c.options["keep_free_gb"], 2 * c.piece or clips[0].T)           # looks after every clip's part, so one clip's growth is enough
         model.look = spare if some > 1 or c.piece else lambda layer: None           # one clip at once: tick() looks
-        which = "" if count == 1 else f"Clip {before + 1}: " if some == 1 else f"Clips {before + 1} to {before + some}: "
+        names = "" if count == 1 else f"Clip {before + 1}: " if some == 1 else f"Clips {before + 1} to {before + some}: "
+
+        def which():
+            return names if group is None or not group.pos else C.clips(group.indices()) + ": "
 
         def tick():
             nonlocal done
@@ -659,13 +672,15 @@ class Session:
                     c.notes.append(line)
                     log.info(line)
             note = f", {waited / (i + 1):.1f} s of it the card waited for the SSD" if waited > .1 * passed else ""
-            say(f"{which}{'Pass' if drive else 'Step'} {i + 1} of {max(steps, i + 1)}, {passed / (i + 1):.1f} s per {'pass' if drive else 'step'}{note}. SSD {c.disk:.1f} GB/s, {(earlier[0] + plan.means)[i]:.3g} bits, {c.card_gb:g} GB on the card")
+            say(f"{which()}{'Pass' if drive else 'Step'} {i + 1} of {max(steps, i + 1)}, {passed / (i + 1):.1f} s per {'pass' if drive else 'step'}{note}. SSD {c.disk:.1f} GB/s, {(earlier[0] + plan.means)[i]:.3g} bits, {c.card_gb:g} GB on the card")
 
         def keep(i, states):
             self.saved = SimpleNamespace(step=i, states=[[x.to("cpu", copy=True) for x in state] for state in states], plan=plan, start=start, t0=t0, clock=list(clock),
                                          earlier=((earlier[0] + plan.means)[:i], (earlier[1] + list(loader.per_step))[:i], clock[-1][1]))
             self.saved.plan_step = i - origin
-            if self.keeper:
+            if group and group.pos is not None:
+                self.saved.active_pos, self.saved.size = list(group.pos), group.size
+            elif self.keeper and all(made):                                         # after a stopped clip, the file stays at the step before: the next run makes all of them
                 self.keeper.keep(c, self.saved, made, next(k for k in ends if i < k or k == steps))
 
         def cut(clip):
@@ -726,15 +741,19 @@ class Session:
                     ideas[:] = clean
                     after(i, clean)
 
-                states = sample(model, view, plan, [sizes_of(one)[0] for one in clips], (s.levels[:s.steps + 1], c.levels[1][:s.steps + 1]), tick, seen, begun, keep)
+                states = sample(model, view, plan, [sizes_of(one)[0] for one in clips], (s.levels[:s.steps + 1], c.levels[1][:s.steps + 1]), tick, seen, begun, keep, group.use(ideas))
+                if not states:
+                    return group.finish(states, loader, self)
                 ideas, sounds, states = [x.cpu() for x in ideas], [x[1].cpu() for x in states], None
-                begun = change(lambda: [s.begin(x, y, following[s.steps], before + j) for j, (x, y) in enumerate(zip(ideas, sounds))], s.steps, s, sizes_of(clips[0])[1])
+                begun = change(lambda: [s.begin(x, y, following[s.steps], group.index(j)) for j, (x, y) in enumerate(zip(ideas, sounds))], s.steps, s, sizes_of(clips[0])[1])
                 begun = s.steps, [[x.to(c.device) for x in state] for state in begun]
                 keep(*begun)
                 for one in clips:
                     sizes_of(one)[1].small = None
-            result = [tuple(x.cpu() for x in state) for state in sample(model, view, plan, clips, c.levels, tick, after, begun, keep)]
+            result = group.finish(sample(model, view, plan, clips, c.levels, tick, after, begun, keep, group.use()), loader, self)
             self.saved = None
+            if not clips:
+                return result
         else:
             passes, left = 0, end
 
@@ -774,14 +793,14 @@ class Session:
                                read_gb=[round(x / 1e9, 1) for x in read], card_used_gb=torch.cuda.max_memory_allocated() / 1e9,
                                card_taken_gb=torch.cuda.max_memory_reserved() / 1e9, card_least_free_gb=spare.least / 1e9, keep_free_gb=c.options["keep_free_gb"], emptied=spare.times,
                                emptied_seconds=spare.seconds, ram_gb=rss, torch_pinned_gb=pinned,
-                               pinned_gb=(loader.host_bytes + (self.trunk.size if self.trunk else 0)) / 1e9, layers_in_ram=len(c.away) - len(c.from_ssd), layers_from_ssd=len(c.from_ssd), piece=c.piece, waiting_gb=model.parts.ram_bytes / 1e9 if model.parts else 0., copy_seconds=model.parts.copy_seconds if model.parts else 0., repeated=model.parts.repeated if model.parts else 0, plan=c.plan.why if c.plan else "The whole clip is computed at once" + (", because card and RAM have room for it." if not c.tight else ". By our calculation it does not fit."), layers=LAYERS, clips=some, which=which,
+                               pinned_gb=(loader.host_bytes + (self.trunk.size if self.trunk else 0)) / 1e9, layers_in_ram=len(c.away) - len(c.from_ssd), layers_from_ssd=len(c.from_ssd), piece=c.piece, waiting_gb=model.parts.ram_bytes / 1e9 if model.parts else 0., copy_seconds=model.parts.copy_seconds if model.parts else 0., repeated=model.parts.repeated if model.parts else 0, plan=c.plan.why if c.plan else "The whole clip is computed at once" + (", because card and RAM have room for it." if not c.tight else ". By our calculation it does not fit."), layers=LAYERS, clips=len(clips), which=which(), numbers=[i + 1 for i in (range(before, before + some) if group is None else group.indices())],
                                width=size[0], height=size[1], frames=(clips[0].grid[0] - 1) * 4 + 1, fps=fps, seed=seeds, tokens=c.tokens - 1000, ref_tokens=c.ref_tokens, ref_pictures=c.ref_pictures, chosen=c.chosen, stay=c.stay, ring=c.ring,
                                side=S.L.HEADS * c.index["side_bytes"] / 1e9, away_gb=c.away_gb, threads=THREADS, reader=S.L.library().name, torch_threads=(torch.get_num_threads(), torch.get_num_threads() == S.L.processor_limit()), direct=loader.direct, budget=c.budget, read_ahead=c.read_ahead, tries=c.tries, notes=c.notes,
                                kernels=kernels.cards(), ram_whole=S.whole_ram_gb(), rows=[(b, n / 1e9, z[0] - a[0], z[1] - a[1]) for b, n, a, z in zip(means, read, clock, clock[1:])], **c.asked,
                                **({"small": [dict(steps=s.steps, width=s.width, height=s.height, tokens=clips[0].T - clips[0].V + s.grid[0] * s.grid[1] * s.grid[2], change_seconds=s.seconds, stayed=s.stayed) for s in chain]} if small else {}))
         r["lora_strengths"] = [l.get("kinds") or float(l["strength"]) for l in c.loras if l["strength"]]
         self.reports.append(r)
-        log.info(which + ("Done: " if count > 1 else "Clip done: ") + "%.0f s to load, %.1f s per step (%.1f s of it the card waited for the SSD). Read per step: %s GB. Card: PyTorch took %.1f GB, at least %.1f GB "
+        log.info(which() + ("Done: " if count > 1 else "Clip done: ") + "%.0f s to load, %.1f s per step (%.1f s of it the card waited for the SSD). Read per step: %s GB. Card: PyTorch took %.1f GB, at least %.1f GB "
                  "stayed free; its pool was emptied %d times, %.1f s in all. RAM of this process: %.1f GB, of which this pack %.1f GB; %.2f GB more pinned by PyTorch. Kernels for %s.", r["load_seconds"], r["step_seconds"],
                  waited / passes, r["read_gb"], r["card_taken_gb"], r["card_least_free_gb"], spare.times, spare.seconds, rss, r["pinned_gb"], pinned, r["kernels"])
         return result

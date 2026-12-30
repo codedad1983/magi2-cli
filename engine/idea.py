@@ -1,0 +1,203 @@
+"""Writes a prompt for MAGI-2 from one sentence, for 'MAGI-2 Home Idea'. The file that reads the prompts, Qwen3.5-27B, can write too: ComfyUI runs it, so nothing has to be downloaded.
+Or a smaller file, or a program with OpenAI's address scheme on the user's network: Ollama, LM Studio."""
+import base64
+import hashlib
+import ipaddress
+import json
+import logging
+import os
+import re
+import socket
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+log = logging.getLogger("MAGI-2 Home")
+RULES = Path(__file__).absolute().parent.parent / "docs" / "prompt-assistant.txt"      # the same text that people give to an assistant
+MARK = "MY IDEA:"
+FIRST, REFERENCE, LOOK = "first picture", "ref_1", "only for the idea"
+PICTURE = {
+    FIRST: "The picture is the first picture of the clip. Name the people and things in it by what one sees, then describe what happens from there on.",
+    REFERENCE: "The picture is a reference and is called ref_1.",
+    LOOK: "MAGI-2 doesn't see the picture. Describe in the prompt what one has to know from it.",
+}
+WRITERS = re.compile(r"qwen_?3[._]?[568]|gemma_?-?4|muse_glimmer", re.I)                # files that ComfyUI can write with
+LARGE = 22e9                                                                            # bytes of a card on which Qwen3.5-27B fits as a whole
+LONGEST = 1024                                                                          # pixels of the longer side: enough to see what is in a picture
+PORTS = ("http://127.0.0.1:11434", "http://127.0.0.1:1234")                             # Ollama, LM Studio
+kept = {}                                                                               # key -> prompt, as long as ComfyUI runs
+
+
+class IdeaError(RuntimeError):
+    pass
+
+
+def request(idea, seconds, pictures=0, use=FIRST):
+    rules = RULES.read_text("utf-8").partition(MARK)[0].strip()
+    facts = [f"The clip is {seconds:g} seconds long.", *([PICTURE[use] if use != REFERENCE or pictures < 2 else f"The pictures are references and are called {', '.join(f'ref_{i + 1}' for i in range(pictures))}, in this order."] if pictures else [])]
+    return "\n".join([rules, "", *facts, "", MARK, idea.strip()])
+
+
+def key(*parts, pictures=()):
+    """The same for the same idea and settings, also on another PC."""
+    h = hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode())
+    for picture in pictures:
+        h.update(picture.mul(255).round().byte().cpu().contiguous().numpy().tobytes())
+    return h.hexdigest()[:24]
+
+
+def in_workflow(png, key):
+    """The prompt that an earlier run left in the workflow, for example in one that comes out of an MP4."""
+    flow = (png or {}).get("workflow") or {}
+    for graph in (flow, *((flow.get("definitions") or {}).get("subgraphs") or ())):
+        for node in graph.get("nodes") or ():
+            note = (node.get("properties") or {}).get("magi2_idea")
+            if isinstance(note, dict) and note.get("key") == key and isinstance(note.get("text"), str) and note["text"].strip():
+                return note["text"]
+
+
+def smaller(image):
+    """[1, H, W, 3] -> [1, h, w, 3] with at most LONGEST pixels on a side"""
+    import torch.nn.functional as F
+    image, (h, w) = image[..., :3], image.shape[1:3]
+    if max(h, w) <= LONGEST:
+        return image
+    f = LONGEST / max(h, w)
+    return F.interpolate(image.movedim(-1, 1), size=(max(1, round(h * f)), max(1, round(w * f))), mode="bicubic", antialias=True).movedim(1, -1).clamp(0, 1)
+
+
+# ---- a file that ComfyUI runs
+
+def leaf(name):
+    return name.replace("\\", "/").split("/")[-1]
+
+
+def choose(names, sizes, card, ours):
+    """What auto takes. names: files that can write. card: its memory in bytes. ours: the text encoder of 'Text Encode'. The large one writes best but has to fit; else the largest that fits; else the smallest."""
+    if ours in names and card >= LARGE:
+        return ours
+    fits = [n for n in names if sizes[n] + 2e9 <= card]
+    return max(fits, key=lambda n: (sizes[n], n)) if fits else min(names, key=lambda n: (sizes[n], n)) if names else None
+
+
+def write(path, text, pictures, seed, temperature, most):
+    import comfy.model_management as mm
+    import comfy.sd
+    import folder_paths
+    from . import give_back
+    size = os.path.getsize(path)
+    if mm.get_free_memory(mm.torch.device("cpu")) < size + 3e9:                          # what we keep for the next clip
+        give_back.give_back()
+    clip = comfy.sd.load_clip(ckpt_paths=[path], embedding_directory=folder_paths.get_folder_paths("embeddings"))
+    try:
+        if not callable(getattr(clip.cond_stage_model, "generate", None)):
+            raise IdeaError(f"{leaf(path)} can read but not write. Choose another writer, or auto.")
+        tokens = clip.tokenize(text, images=pictures, min_length=1, thinking=False)
+        return clip.decode(clip.generate(tokens, do_sample=temperature > 0, max_length=most, temperature=temperature or 1., top_k=20, top_p=.8, seed=seed))
+    finally:                                                                             # the clip needs all of the card
+        mm.unload_model_and_clones(clip.patcher)
+        del clip
+        mm.cleanup_models_gc()
+        mm.cleanup_models()
+        mm.soft_empty_cache()
+
+
+# ---- Ollama, LM Studio
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):                                                   # no program at home sends one elsewhere
+        return None
+
+
+_open = urllib.request.build_opener(urllib.request.ProxyHandler({}), _Stay).open
+
+
+def home(address):
+    """The address without /v1. Only one of this PC or its network: a workflow from the internet must not send your ideas elsewhere."""
+    address = address.strip().rstrip("/")
+    address = re.sub(r"/v1(/.*)?$", "", address if "://" in address else "http://" + address)
+    parts = urllib.parse.urlsplit(address)
+    try:
+        found = {ipaddress.ip_address(a[4][0].split("%")[0]) for a in socket.getaddrinfo(parts.hostname, parts.port or 80)} if parts.scheme in ("http", "https") and parts.hostname else set()
+    except (OSError, ValueError):
+        raise IdeaError(f"{address} was not found. Is the program running there?") from None
+    if not found or not all(ip.is_loopback or ip.is_private for ip in found):
+        raise IdeaError(f"{address} is not in your own network. Use Ollama or LM Studio on this PC or at home.")
+    return address
+
+
+def _call(url, body=None, wait=5):
+    with _open(urllib.request.Request(url, None if body is None else json.dumps(body).encode(), {"Content-Type": "application/json"}), timeout=wait) as answer:
+        return json.loads(answer.read() or b"null")
+
+
+def _apart(work, stop):
+    """Runs work in a thread, so that × ends the waiting."""
+    result = {}
+
+    def run():
+        try:
+            result["is"] = work()
+        except Exception as e:
+            result["error"] = e
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    while thread.is_alive():
+        thread.join(.2)
+        stop()
+    if "error" in result:
+        raise result["error"]
+    return result["is"]
+
+
+def _jpeg(picture):
+    import io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.fromarray(picture[0].mul(255).round().byte().cpu().numpy()).save(out, "JPEG", quality=90)
+    return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
+
+
+def ask(address, model, text, pictures, seed, temperature, most, stop=lambda: None):
+    """The answer of Ollama or LM Studio. Afterwards the model goes off the card."""
+    base, names = None, []
+    for one in [home(address)] if address.strip() else PORTS:
+        try:
+            names = [m["id"] for m in _call(one + "/v1/models").get("data") or ()]
+            base = one
+            break
+        except (OSError, ValueError, AttributeError, KeyError, TypeError):
+            continue
+    if base is None:
+        raise IdeaError(f"Nothing answers at {address.strip() or ' or '.join(PORTS)}. Start Ollama, or the server in LM Studio.")
+    model = model.strip() or next((n for n in names if "embed" not in n.lower()), "")
+    if not model:
+        raise IdeaError(f"{base} has no model yet. Load one there.")
+    content = [{"type": "text", "text": text}, *({"type": "image_url", "image_url": {"url": _jpeg(p)}} for p in pictures)] if pictures else text
+    body = dict(model=model, messages=[dict(role="user", content=content)], seed=seed % 2 ** 31, temperature=temperature, max_tokens=max(most, 8192), stream=False)
+    try:
+        answer = _apart(lambda: _call(base + "/v1/chat/completions", body, 1800), stop)
+        words = answer["choices"][0]["message"]["content"] or ""
+    except urllib.error.HTTPError as e:
+        raise IdeaError(f"{model} at {base} answered with error {e.code}: {e.read().decode(errors='replace')[:300]}") from None
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+        raise IdeaError(f"{model} at {base} gave no answer: {e!r}") from None
+    finally:
+        for path, what in (("/api/generate", dict(model=model, keep_alive=0)), ("/api/v1/models/unload", dict(instance_id=model))):      # Ollama's way, LM Studio's way
+            try:
+                _call(base + path, what)
+                break
+            except (OSError, ValueError):
+                pass
+    return words
+
+
+def finished(answer):
+    """The prompt out of the answer: without what the model thought and without what stands around it."""
+    from .. import prompt_node
+    text = prompt_node.from_answer(re.sub(r"^.*</think>", "", answer, flags=re.S).strip())
+    if not text.strip():
+        raise IdeaError("The writer gave no prompt. Try another seed or another writer.")
+    return text

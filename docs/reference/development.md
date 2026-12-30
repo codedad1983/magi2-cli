@@ -7,7 +7,7 @@
 | `nodes.py` | *Load Model*, *Load LoRA*, *Text Encode*, *Decode*, the sampler of version 1 |
 | `nodes_estimate.py`, `web/estimate.js`, `web/panel.js` | *Time Estimate* |
 | `engine/official.py` | the samplers, *for KSampler*, *Empty Latent* |
-| `engine/texts.py` | several prompts |
+| `engine/texts.py`, `engine/kept_texts.py` | several prompts; encoded prompts kept for the next start |
 | `prompt_node.py` | *Prompt* |
 | `engine/inputs.py`, `engine/references.py`, `engine/many_references.py` | first and last picture, own sound, references |
 | `attention_node.py`, `web/fold.js`, `engine/sparse.py`, `engine/mamad.py`, `engine/mamad_any.py`, `engine/mamad_check.py` | *Attention*: Spark, Sol and Mamad-Attn |
@@ -33,6 +33,7 @@
 | `engine/download.py`, `web/download.js`, `download.py`, `download_windows.bat` | the list of all files with links and SHA-256, and their download |
 | `engine/updates.py`, `web/updates.js` | says when a new version is out and installs it. `MAGI2_HOME_CHANGELOG` makes it read another changelog: a file or an address, for a look |
 | `web/messages.js` | messages on the page |
+| `web/finished.js`, `engine/time_left.py` | the time left in the browser tab, tone and notification |
 | `web/discord.js` | *Copy for Discord* |
 | `web/fold.js`, `web/templates.js`, `workflows/*.jpg` | *More settings* on every node; the order and the pictures of the example workflows |
 | `web/docs/` | the help pages of the nodes |
@@ -53,6 +54,8 @@ Run them in the folder of the pack, with ComfyUI's Python. `test_sound.py` needs
 | `python tests/test_qtip_mix.py` | |
 | `python tests/test_workflows.py` | |
 | `node tests/test_discord.mjs` | Node.js instead of Python |
+| `node tests/test_finished.mjs` | Node.js instead of Python |
+| `python tests/test_time_left.py` | |
 | `python tests/test_workflows.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_lora.py` | |
 | `python tests/test_attention.py` | |
@@ -75,6 +78,7 @@ Run them in the folder of the pack, with ComfyUI's Python. `test_sound.py` needs
 | `python tests/test_give_back.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_refiner.py COMFYUI` | ComfyUI's folder; also runs without it, then without the node |
 | `python tests/test_limits.py COMFYUI` | ComfyUI's folder |
+| `python tests/test_kept_texts.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_references.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_alike.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_sound.py COMFYUI ear_vae.pyt` | ComfyUI's folder and the sound decoder |

@@ -76,6 +76,7 @@ session.keep_ram = True
 
 # keep_ram
 class Run(S.Session):
+    numbers = None
     fails = False
 
     def run(self, text, noise=None, drive=None, levels=None, **k):

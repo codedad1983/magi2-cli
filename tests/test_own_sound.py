@@ -47,6 +47,7 @@ F.decode = lambda vae, latent, check, progress: (torch.zeros(4 * latent.shape[2]
 
 
 class Session:
+    numbers = None
     def run(self, text, noise=None, drive=None, frames=None, sound=None, **k):
         if drive is not None:
             return drive(lambda which, video, heard, a, b: (video * .1, heard * .1))

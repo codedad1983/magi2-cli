@@ -97,7 +97,7 @@ class MAGI2HomeSmallSteps:
             "small_steps": ("INT", {"default": 4, "min": 0, "max": 10000, "tooltip": "How many steps, from the first on, are small. More is faster and a little softer. 0: none."}),
             "scale": ("FLOAT", {"default": 0.75, "min": 0.01, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "Size of the small steps: 0.75 is three quarters of the width and height. Smaller is faster, but below 0.75 fine details suffer."}),
         }, "optional": {
-            "upscaler": (_upscalers(), {"default": OWN, "tooltip": f"How the clip grows. {OWN}: the sharpest, about 7 s for 5 s of video at 1280 x 720. pixels: the same way with a plain filter. The two files take 0.1 s, "
+            "upscaler": (_upscalers(), {"default": OWN, "tooltip": f"How the clip grows. {OWN}: about 7 s for 5 s of video at 1280 x 720. pixels: the same way with a plain filter. The two files take 0.1 s, "
                                                                    "but people who move get less clean edges: choose one, then press Download. wan2.2_latent_upscaler_v1_mamad8 is LBH's network trained further, with cleaner edges, and runs only in our nodes. "
                                                                    "wan2.2_latent_resizer_fp16 is LBH's own."}),
         }}

@@ -3,24 +3,32 @@
 import { api } from "../../scripts/api.js";
 
 const NAMES = {                                                     // file name without magi2_home_ -> what ComfyUI shows, which also becomes the name of the open workflow
-  t2v: "Text to video (start here)",
+  main: "Main workflow (start here)",
+  t2v: "Text to video, 16 steps",
+  quality: "Fast, Good or Best",
   first_frame: "Start with your picture",
   guide_audio: "Video for your sound",
   first_frame_guide_audio: "Your picture speaks your sound",
   continue_lora_8_steps: "Continue a clip",
+  change_seconds: "Change some seconds of a clip",
+  improve: "Improve a clip, or an area of it",
+  bridge: "Join two clips, or make a loop",
   scenes: "Several scenes in a row",
   several_seeds: "Four clips to choose from",
   several_prompts: "Several prompts in one run",
   still_picture: "One still picture",
   lora_8_steps: "Faster, 8 steps",
+  idea: "The prompt from one sentence",
   small_steps: "1280x720, 8 steps",
   refiner: "1920x1088 at 25 fps",
+  compare: "Compare clips side by side",
   first_frame_small_steps: "1280x720, start with your picture",
   references_small_steps: "1280x720, person from your picture",
   tall_small_steps: "720x1280, tall for phones",
   "25_fps": "25 fps, smoother movement",
   "30_seconds": "30 seconds at 1280x720",
   references: "Follow the movement in a video",
+  rough_scene: "A rough 3D scene becomes a film",
   voice: "Speak with the voice from your sound",
   references_lora_prompts: "Several pictures in several clips",
   first_last_frame_lora_8_steps: "Start and end with your pictures",
@@ -41,7 +49,7 @@ if (ask && url) {
     const packs = await ask.apply(this, arguments);
     try {
       for (const [pack, names] of Object.entries(packs))
-        if (names.includes(FILES[0])) packs[ours = pack] = [...names].sort((a, b) => place(a) - place(b)).map(shown);
+        if (names.includes("magi2_home_t2v")) packs[ours = pack] = [...names].sort((a, b) => place(a) - place(b)).map(shown);
     } catch (e) {
       console.warn("MAGI-2 Home: the example workflows stay in ComfyUI's order.", e);
     }

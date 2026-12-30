@@ -82,6 +82,7 @@ MADE = 1000.                                                         # what the 
 
 
 class Session:
+    numbers = None
     refs = None
 
     def run(self, text, noise=None, frames=None, sound=None, drive=None, **k):
@@ -195,6 +196,8 @@ assert len(check("three prompts", old, tone(5.04), 12.5, n=3)) == 3 == len(check
 # ComfyUI's KSampler gets only the latent itself: it finds the clip before by its first picture
 video = Continue().make(old, Vae, 5.)[0]["samples"].unbind()[0]
 assert K.found(None, video).before == 4.8 and K.found(None, video + 1) is None and K.found(None, video[:, :, :1, :2]) is None
+video = Continue().make(old, Vae, 5., memory_seconds=0.)[0]["samples"].unbind()[0]
+assert K.found(None, video) is None                               # without a memory now: not the one of the run before, from the same picture
 
 # a file is read in pieces, exactly as ComfyUI reads it
 import tempfile
@@ -283,12 +286,44 @@ for soft in (0., .25):
     c = clips[0]
     assert (c.refs[0][:4] == 1).all() and (c.refs[0][-4:] == 1).all() == (not soft) and torch.equal(c.refs[0], clips[1].refs[0]) and c.past == (4 if soft else 0)
     class Look:
-        def step(self, some, states, tv, ta, *rest):
-            found.append((states[0][0][:, 0].clone(), tv.clone()))
+        def step(self, some, states, tv, ta, *rest, schedule_level=None):
+            found.append((states[0][0][:, 0].clone(), tv.clone(), schedule_level))
             return [[torch.zeros_like(x) for x in state] for state in states]
     done = Steps.sample(Look(), None, None, clips, ((1., .5, 0.), (1., .5, 0.)))
-    seen, level = found[-1]
+    seen, level, schedule_level = found[-1]
+    assert schedule_level == (.5 if soft else None)
     assert (level[:8] == soft).all() and (level[8:] == .5).all() and (seen == 1).all() == (not soft) and torch.equal(found[-2][0], seen)
     assert all((video[:, 0] == 1).all() for video, _ in done)       # the finished clip has the given frame without noise
+
+# in the later steps the memory is pure noise. The level of the step decides, whatever the schedule. Seen in all steps, nothing changes
+Parts, When = (importlib.import_module(O.__package__ + "." + name) for name in ("parts", "when"))
+torch.manual_seed(1)
+fake = M.Model.__new__(M.Model)
+fake.device, fake.project, fake.embed = torch.device("cpu"), lambda text: text, {name: (torch.randn(M.STREAMS * M.WIDTH, n), torch.randn(M.STREAMS * M.WIDTH)) for name, n in (("video", 48), ("audio", 64))}
+def steps_of(until, soft, levels):
+    """What the model sees in every step, whole and in pieces with a cut through the memory."""
+    past.soft, past.until = soft, until
+    c = M.Clip(fake, torch.zeros(3, M.STREAMS * M.WIDTH), 64, 32, 1., 1, 12.5, refs=I.R.ready(K.with_past(I.R.Latents(images=[torch.ones(48, 1, 2, 2)]), {K.PAST: past}), None, "cpu"), frames={0: torch.ones(48, 1, 2, 4)})
+    out = []
+    class Embed:
+        def step(self, model, clips, states, tv, ta, *rest):
+            whole, some = M.Model.embed_state(model, clips[0], *states[0], tv, ta), []
+            Parts.Parts.embed(SimpleNamespace(device=fake.device, safe=lambda make, p: make(), store=lambda p, s: some.append(s)), model, clips[0], [SimpleNamespace(a=a, b=b, n=b - a) for a, b in ((0, c.S - 2), (c.S - 2, c.T))], *states[0], tv, ta)
+            assert torch.equal(torch.cat(some), whole), (until, soft, tv)
+            out.append(whole)
+            return [[torch.zeros_like(x) for x in state] for state in states]
+    fake.parts = Embed()
+    Steps.sample(fake, None, None, [c], levels)
+    return c, out
+for soft, levels, wanted in ((.08, Steps.schedule(8), {0.: 0, .5: 4, .85: 7}), (0., Steps.schedule(4), {.5: 2}), (1., Steps.schedule(16), {.5: 8}),
+                             (.08, Steps.schedule(8, 3.), {.5: 3}), (.08, Steps.schedule(sigmas=(.99, .9, .8755, .87, .3, 0.)), {.5: 2})):
+    _, every = steps_of(1., soft, levels)
+    for until, seen in wanted.items():
+        c, some = steps_of(until, soft, levels)
+        for i, (a, b) in enumerate(zip(every, some)):
+            other = (a != b).any(1).nonzero().flatten().tolist()
+            assert other == ([] if i < seen else list(range(c.S - c.past, c.S))), (until, soft, i, other)
+assert Continue.INPUT_TYPES()["optional"]["memory_until"][1]["default"] == .5 and Continue().make(clip(63, 128, 192), Vae, 5., memory_until=.25)[0][K.PAST].until == .25
+assert Continue().make(clip(63, 128, 192), Vae, 5.)[0][K.PAST].until == 1      # a saved run without it stays as it was
 
 print("a continued clip has every frame once, and the old part is unchanged")

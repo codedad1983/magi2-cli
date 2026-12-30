@@ -1,6 +1,7 @@
 """The steps of a clip: the model's own Euler schedule."""
 import torch
 
+from . import cancel as C
 from .layout import SHIFT, SOUND_SHIFT, STEPS, pace
 
 
@@ -19,24 +20,30 @@ def schedule(steps=STEPS, shift=SHIFT, sound_shift=SOUND_SHIFT, sigmas=None, sho
     return tuple(video), tuple(sound_shift * t / (1 + (sound_shift - 1) * t) for t in even)
 
 
-def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda step, clean: None, begin=None, keep=lambda step, states: None):
+def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda step, clean: None, begin=None, keep=lambda step, states: None, cancel=None):
     """Clips of one size. Returns the finished video [48, T, H, W] and sound [A, 64] of each. The frames and the sound that a clip was given stay clean,
-    at time 0, in every step; all clips have been given the same. `tick` runs after every layer, `after` after every step with the model's current idea
+    at time 0, in every step; all clips have been given the same. Sound that is NaN was not given. `tick` runs after every layer, `after` after every step with the model's current idea
     of the clips. Clean estimates D = x - t v are kept, not velocities. begin: (step, states) to go on from; keep gets the same before every step but the first."""
     x, grid, frames, sound = [[clip.video, clip.audio] for clip in clips], clips[0].grid, clips[0].frames, clips[0].sound
     n, soft = 0 if sound is None else len(sound), getattr(clips[0], "soft", 0.)
-    rough = [clip.rough if soft else frames for clip in clips]       # what the model sees of the given frames: with a little noise if a clip is continued
+    ctl = C.active_cancel() if cancel is None else cancel
+    active, start = None, begin[0] if begin else 0
+    heard = None if sound is None else sound.isfinite().all(1)
+    own_schedule = frames and (soft or len(frames) == grid[0])       # fixed noise on given frames can hide the generation's noise level
 
     def hold(states, given):
         for (video, audio), frames in zip(states, given):
             for i, frame in frames.items():
                 video[:, i:i + 1] = frame
             if n:
-                audio[:n] = sound
+                audio[:n][heard] = sound[heard]
 
     if begin:
         x = [[a.to(b.device, copy=True) for a, b in zip(state, own)] for state, own in zip(begin[1], x)]
-    for i in range(begin[0] if begin else 0, len(levels[0]) - 1):
+    if start < len(levels[0]) - 1 and ctl and (ctl.requested or ctl.cancelled):
+        clips, x, active = C.drop(ctl, clips, x, active, start)
+    rough = [clip.rough if soft else frames for clip in clips]       # what the model sees of the given frames: with a little noise if a clip is continued
+    for i in range(start, len(levels[0]) - 1) if clips else ():
         t = [level[i] for level in levels]
         times = list(t)
         hold(x, rough)
@@ -46,8 +53,9 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
             times[0] = times[0].repeat_interleave(grid[1] * grid[2])
         if n:
             times[1] = torch.full((len(x[0][1]),), t[1], device=x[0][1].device)
-            times[1][:n] = 0
-        v = model.step(clips, x, *times, plan, loader, tick)
+            times[1][:n][heard] = 0
+        timing = {"schedule_level": t[0]} if own_schedule else {}
+        v = model.step(clips, x, *times, plan, loader, tick, **timing)
         clean = [[a - b * c for a, b, c in zip(*pair, t)] for pair in zip(x, v)]
         hold(clean, [frames] * len(clips))                                                  # so they also stay in the update below
         if not all((torch.isfinite(d[0]).all() & torch.isfinite(d[1]).all()).item() for d in clean):
@@ -57,6 +65,11 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
             for state, d in zip(x, clean):
                 state[j] = state[j] * r + d[j] * (1 - r)
         after(i, [d[0] for d in clean])
+        if ctl and ctl.requested:
+            clips, x, active = C.drop(ctl, clips, x, active, i + 1)
+            if not clips:
+                break
+            rough = [clip.rough if soft else frames for clip in clips]
         if i + 2 < len(levels[0]):
             keep(i + 1, x)
     return x

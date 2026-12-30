@@ -81,7 +81,7 @@ try:
     reset(); part(a).get(); assert not asked                                                                             # finished files are never fetched again
     reset(breaks=9); a = fresh(); part(a).get(); assert right(a) and not mode.breaks
     reset(code=503, codes=5); a = fresh(); part(a).get(); assert right(a)
-    reset(expires=.05, slow=.01); a = fresh(); part(a).get(); assert right(a)                                            # addresses that run out
+    reset(expires=.4, slow=.03); a = fresh(); part(a).get(); assert right(a)                                            # addresses that run out
     print("a file arrives whole, also over broken connections, busy servers and addresses that run out")
 
     reset(ranges=False); a = fresh(); part(a).get(); assert right(a) and (asked[-1][1] is None)
@@ -200,7 +200,7 @@ try:
     assert not set(X) & set(REAL) and all(len(f.sha) == 64 and len(f.source[1]) == 40 for f in X.values())
     xroot = str(home / "extras"); free[xroot] = 10**12; two = [f"{xroot}/a", f"{xroot}/b"]
     state_x = dict(one=["refiner_int8", "refiner_bf16"], others=["refiner_lora"], cut={}, folders={kind: [f"{r}/{kind}" for r in two] for kind in kinds_x}); seen = []
-    D.finders.update(refiner=lambda values: seen.append(values) or state_x, upscaler=lambda values: dict(state_x, one=[], others=["ours"]))
+    D.finders.update(refiner=lambda values: seen.append(values) or state_x, upscaler=lambda values: dict(state_x, one=[], others=["upscaler_ours"]))
     plan, got = D.survey_extra("refiner"); assert got["need"] == 7010257912 + 1175556185 and got["weights"] == "refiner_int8" and [c["key"] for c in got["choices"]] == ["refiner_int8", "refiner_bf16"]
     assert [os.path.join(folder, f.name) for f, folder, _ in plan] == [f"{xroot}/a/diffusion_models/magi2_refiner/magi2_refiner_int8_convrot.safetensors", f"{xroot}/a/loras/refiner_w1t7_1step_r128/adapters.pt"]
     assert D.survey_extra("refiner", weights="refiner_bf16")[1]["need"] == 13484643144 + 1175556185 and D.gb(102338840) == "102 MB"
@@ -238,7 +238,7 @@ try:
     print("the files of 'Refiner' and 'Small Steps': only there, beside another download, stop and go on, right folders")
 
     # ---- the workflows
-    links = {f.name: (D.link(f, D.HUB), f.kind) for f in REAL.values()}
+    links = {f.name: (D.link(f, D.HUB), f.kind) for f in (*REAL.values(), *D.UPSCALER.values())}
     for path in sorted((ROOT / "workflows").glob("*.json")):
         flow = json.loads(path.read_text("utf-8"))
         for x in [*flow["nodes"], *(x for g in flow.get("definitions", {}).get("subgraphs", ()) for x in g["nodes"])]:

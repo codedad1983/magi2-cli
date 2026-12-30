@@ -11,7 +11,7 @@ import os
 import re
 import uuid
 import wave
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
 import torch
@@ -29,6 +29,7 @@ NAMES = {"memory_seconds": "memory", "seen_seconds": "overlap"}
 RETAKE = 1000                                                        # how much the seed grows from take to take: the scenes themselves are 1 apart
 SPARE = 1.                                                           # seconds more than asked for that lie ready for the next scene
 TAIL = .24                                                           # seconds made in addition and cut off: at the end of a clip, the model lets the sound die away and the movement stop
+TOGETHER = 0.                                                        # default of together: up to how many seconds of scenes are made in one pass. The help pages name it too
 SOFT = .004                                                          # seconds over which a step in the sound at a join fades
 
 
@@ -41,10 +42,39 @@ class Scene:
     memory: object = None
     overlap: object = None
     cut: bool = False
+    first: int = field(default=1, compare=False)                     # its number in the text field, and that of the last one if several are made together
+    last: int = field(default=1, compare=False)
+
+    @property
+    def name(self):
+        return f"Scene {self.first}" if self.first == self.last else f"Scenes {self.first} to {self.last}"
 
 
-def parse(text, seconds=5., always=""):
-    """The text field -> [Scene]. A line of three or more dashes lies between two scenes. A scene can begin with lines such as 'seconds: 5' or 'seconds: 5, seed: 7'."""
+def together_as(parts, always=""):
+    """Several scenes as one prompt for one pass. parts: [Scene]. Those with 'cut: yes' begin a new shot, the others go on in the same one."""
+    if len(parts) == 1:
+        return f"{always}\n\n{parts[0].text}" if always else parts[0].text
+    shots, at, lines = [], 0., []
+    for i, one in enumerate(parts):
+        if not i or one.cut:
+            shots.append([])
+        shots[-1].append((at, at + one.seconds, one.text))
+        at += one.seconds
+    lines.append(f"One continuous shot of {at:g} seconds, without a cut." if len(shots) == 1 else f"A clip of {at:g} seconds. {len(shots)} shots, joined by hard cuts.")
+    if always:
+        lines.append(always)
+    for i, shot in enumerate(shots, 1):
+        for k, (a, b, text) in enumerate(shot):
+            when = f"from {a:g} to {b:g} seconds"
+            word = "First" if not k else "At the end" if k == len(shot) - 1 else "Then"
+            lines.append(f"{f'Shot {i}, ' if len(shots) > 1 and not k else f'{word}, '}{when}: {text}")
+    return "\n\n".join(lines)
+
+
+def parse(text, seconds=5., always="", together=0., takes=(), start=None):
+    """The text field -> [Scene]. A line of three or more dashes lies between two scenes. A scene can begin with lines such as 'seconds: 5' or 'seconds: 5, seed: 7'.
+    together: neighbours that last no longer than this in all become one Scene, made in one pass. One with a seed or a take of its own begins anew.
+    takes, start: what is there already, as for chosen(). It stays as it was made, alone or together, whatever together says now."""
     scenes = []
     for number, part in enumerate((p for p in re.split(r"(?m)^[ \t]*-{3,}[ \t]*$", text.replace("\r\n", "\n")) if p.strip()), 1):
         lines, known = part.strip().split("\n"), {}
@@ -67,10 +97,39 @@ def parse(text, seconds=5., always=""):
         prompt = "\n".join(lines).strip()
         if not prompt:
             raise SetupError(f"Scene {number} has no prompt.")
-        scenes.append(Scene(f"{always.strip()}\n\n{prompt}" if always.strip() else prompt, known.pop("seconds", float(seconds)), **known))
+        scenes.append(Scene(prompt, known.pop("seconds", float(seconds)), **known, first=number, last=number))
     if not scenes:
         raise SetupError("Write at least one scene. A line --- begins the next one.")
-    return scenes
+    return grouped(scenes, always.strip(), together, takes, start)
+
+
+def grouped(scenes, always, together, takes, start):
+    """[Scene] one by one -> [Scene] as they are made: first those that are there, as their takes were made, then the others, as many together as fit."""
+    out, ways, last = [], {}, None                                   # last: the id of the take before. None: it is not there yet
+    for i, one in enumerate(scenes):                                 # every scene alone, and with those after it
+        n = next((j for j in range(i + 1, len(scenes)) if scenes[j].seed is not None or scenes[j].take is not None), len(scenes))
+        ways[i] = [replace(one, text=together_as(scenes[i:j], always), seconds=sum(x.seconds for x in scenes[i:j]), last=scenes[j - 1].last) for j in range(i + 1, n + 1)] if takes else []
+
+    def there(i, before):
+        """(how the scene was made, its take), as chosen() takes it"""
+        if scenes[i].take:
+            return next(((w, t) for t in takes for w in ways[i] if (t["scene"], t.get("last", t["scene"]), t["take"]) == (w.first, w.last, w.take)), None)
+        return next(((w, t) for t in reversed(takes) for w in ways[i] if fits(t, w, before, start if not i else [*start[:3], ""])), None)
+
+    i = 0
+    while i < len(scenes):
+        before = "" if not i or scenes[i].cut else last
+        found = there(i, before) if before is not None else None
+        if found:
+            out.append(found[0])
+            last = found[1]["id"]
+        else:
+            j, long, last = i + 1, scenes[i].seconds, None
+            while j < len(scenes) and scenes[j].seed is None and scenes[j].take is None and long + scenes[j].seconds <= together + 1e-6 and not (scenes[j].cut and there(j, "")):
+                long, j = long + scenes[j].seconds, j + 1
+            out.append(replace(scenes[i], text=together_as(scenes[i:j], always), seconds=sum(x.seconds for x in scenes[i:j]), last=scenes[j - 1].last))
+        i = out[-1].last
+    return out
 
 
 def fits(take, scene, before, start):
@@ -84,9 +143,9 @@ def chosen(scenes, takes, start):
     for i, scene in enumerate(scenes):
         before = found[-1]["id"] if i and not scene.cut else ""
         if scene.take:
-            one = next((t for t in takes if (t["scene"], t["take"]) == (i + 1, scene.take)), None)
+            one = next((t for t in takes if (t["scene"], t.get("last", t["scene"]), t["take"]) == (scene.first, scene.last, scene.take)), None)
             if one is None:
-                raise SetupError(f"Scene {i + 1} has no take {scene.take}.")
+                raise SetupError(f"{scene.name}: there is no take {scene.take}.")
         else:
             one = next((t for t in reversed(takes) if fits(t, scene, before, start if not i else [*start[:3], ""])), None)
         if one is None:
@@ -97,26 +156,26 @@ def chosen(scenes, takes, start):
 
 def outdated(scenes, takes, found):
     """Numbers of the scenes that were made once, but not for the scenes as they are now."""
-    return [i + 1 for i in range(len(found), len(scenes)) if any(t["scene"] == i + 1 for t in takes)]
+    return [s.first for s in scenes[len(found):] if any(t["scene"] == s.first for t in takes)]
 
 
 def choose(scenes, takes, start, run=NEXT, scene=0):
-    """(number of the scene to make, the takes before it). None: all are there."""
+    """(place of the scene to make, from 1 on, the takes before it). None: all are there. scene: its number in the text field; those made together are made again together."""
     found = chosen(scenes, takes, start)
     if run != AGAIN or not found and not scene:
         return (len(found) + 1 if len(found) < len(scenes) else None), found
-    n = scene or len(found)
-    if n > len(scenes):
-        raise SetupError(f"There are only {len(scenes)} scenes. Set 'scene' to a number from 1 to {len(scenes)}.")
+    if scene > scenes[-1].last:
+        raise SetupError(f"There are only {scenes[-1].last} scenes. Set 'scene' to a number from 1 to {scenes[-1].last}.")
+    n = next(i for i, s in enumerate(scenes, 1) if s.last >= scene) if scene else len(found)
     if n > len(found) + 1:
-        raise SetupError(f"Scene {n} goes on where scene {n - 1} ends, and scene {len(found) + 1} is not there yet. Set 'run' to '{NEXT}'.")
+        raise SetupError(f"Scene {scene} goes on where the one before ends, and scene {scenes[len(found)].first} is not there yet. Set 'run' to '{NEXT}'.")
     return n, found[:n - 1]
 
 
-def seed_of(scene, number, takes, first_seed, before=""):
+def seed_of(scene, takes, first_seed, before=""):
     """The first take gets first_seed, plus 1 for every scene before it. Every further one of the same scene after the same take gets a seed that it has not had."""
     same = lambda text: " ".join(text.split())
-    base, had = (first_seed + number - 1 if scene.seed is None else scene.seed), {t["seed"] for t in takes if (t["scene"], t["after"], t["seconds"], same(t["text"])) == (number, before, scene.seconds, same(scene.text))}
+    base, had = (first_seed + scene.first - 1 if scene.seed is None else scene.seed), {t["seed"] for t in takes if (t["scene"], t["after"], t["seconds"], same(t["text"])) == (scene.first, before, scene.seconds, same(scene.text))}
     return next(s for s in ((base + RETAKE * i) % 2 ** 64 for i in range(len(had) + 1)) if s not in had)
 
 
@@ -341,7 +400,7 @@ class MAGI2HomeScenes:
         return {"required": {
             "scenes": ("STRING", {"multiline": True, "default": "", "tooltip": "A line --- begins the next scene. Say who does what, and name people as they look. A scene can begin with lines such as seconds: 8, seed: 7, take: 1 or cut: yes."}),
             "name": ("STRING", {"default": "scenes", "tooltip": "The folder in output/magi2_scenes. Another name begins a new clip."}),
-            "run": (list(RUNS), {"tooltip": "next scene: the first one that is missing or outdated. scene again: a new take with another seed, the scenes after it are made again. all scenes: all that are missing, without stopping."}),
+            "run": (list(RUNS), {"tooltip": "What the next Run makes. next scene: the first scene that isn't made yet, or whose text, length or seed changed. scene again: one scene once more with another seed; the scenes after it then have to be made again too. all scenes: all that 'next scene' would make, one after the other."}),
             "scene": ("INT", {"default": 0, "min": 0, "max": 10000, "tooltip": "For 'scene again': which one. 0: the last one made."}),
             "width": sizes["width"], "height": sizes["height"],
             "seconds": ("FLOAT", {"default": 5.0, "min": 0.1, "max": 3600.0, "step": 0.1, "tooltip": "Length of a scene that has no 'seconds:' of its own."}),
@@ -352,32 +411,35 @@ class MAGI2HomeScenes:
             "memory_seconds": more["memory_seconds"], "memory_scale": more["memory_scale"], "seen_seconds": more["seen_seconds"],
         }, "optional": {
             "first_frame": INPUTS["first_frame"],
-            "memory_noise": MAGI2HomeContinue.INPUT_TYPES()["optional"]["memory_noise"],
+            **{k: MAGI2HomeContinue.INPUT_TYPES()["optional"][k] for k in ("memory_noise", "memory_until")},
+            "together": ("FLOAT", {"default": TOGETHER, "min": 0.0, "max": 3600.0, "step": 1.0, "round": 0.1, "tooltip": "Scenes that last no longer than this in all are made in one pass, without a join between them. 'scene again' makes all of them again. 0: every scene by itself."}),
+            "match_detail": MAGI2HomeContinue.INPUT_TYPES()["optional"]["match_detail"],
         }, "hidden": {"node_id": "UNIQUE_ID", "graph": "PROMPT", "extra": "EXTRA_PNGINFO"}}
 
     @classmethod
     def IS_CHANGED(cls, name=None, **others):
         return Project(name).state() if name is not None else float("nan")
 
-    def make(self, scenes, name, run, scene, width, height, seconds, vae, every_scene="", first_seed=42, fps=12.5, memory_seconds=5., memory_scale=.5, seen_seconds=0., first_frame=None, memory_noise=.08, node_id=None, graph=None, extra=None):
+    def make(self, scenes, name, run, scene, width, height, seconds, vae, every_scene="", first_seed=42, fps=12.5, memory_seconds=5., memory_scale=.5, seen_seconds=0., first_frame=None, memory_noise=.08, memory_until=1., together=0., match_detail=0., node_id=None, graph=None, extra=None):    # without the last three: a workflow from before 2.8.3
         from .continued import MAGI2HomeContinue
         from .official import MAGI2HomeEmptyLatent
-        say, project, scenes, fps = _say(node_id), Project(name), parse(scenes, seconds, every_scene), float(fps)
+        say, project, fps = _say(node_id), Project(name), float(fps)
         start = [width // 16 * 16, height // 16 * 16, fps, picture(first_frame)]
+        scenes = parse(scenes, seconds, every_scene, together, project.takes, start)
         n, before = choose(scenes, project.takes, start, run, scene)
         if n is None:
             from comfy_execution.graph import ExecutionBlocker
             film = project.movie(before, _metadata(graph, extra))
-            say(f"All {len(scenes)} scenes are there: {project.sub}/{film}. For another take of one, set 'run' to '{AGAIN}'.")
+            say(f"All {scenes[-1].last} scenes are there: {project.sub}/{film}. For another take of one, set 'run' to '{AGAIN}'.")
             return {"ui": shown(project, film), "result": tuple(ExecutionBlocker(None) for _ in self.RETURN_TYPES)}
         one, last = scenes[n - 1], before[-1] if before and not scenes[n - 1].cut else None
-        seed = seed_of(one, n, project.takes, first_seed, last["id"] if last else "")
+        seed = seed_of(one, project.takes, first_seed, last["id"] if last else "")
         W, H, rate = before[0]["made"] if before else start[:3]                      # all scenes of a clip have one size
         memory, overlap = memory_seconds if one.memory is None else one.memory, seen_seconds if one.overlap is None else one.overlap
-        late = [i for i in outdated(scenes, project.takes, before) if i > n]
-        say(f"Scene {n} of {len(scenes)}, {one.seconds:g} s, seed {seed}" + (f", goes on after take {last['take']} of scene {n - 1}" if last else "") + (f". Outdated: {', '.join(map(str, late))}" if late else ""))
+        late = [i for i in outdated(scenes, project.takes, before) if i > one.last]
+        say(f"{one.name} of {scenes[-1].last}, {one.seconds:g} s, seed {seed}" + (f", goes on after take {last['take']} of scene {scenes[n - 2].last}" if last else "") + (f". Outdated: {', '.join(map(str, late))}" if late else ""))
         if last:
-            latent, = MAGI2HomeContinue().make(read_end(project.path(last, ".end.mkv"), last["fps"]), vae, one.seconds + TAIL, seen_seconds=overlap, width=W, height=H, model_fps=rate, memory_seconds=memory, memory_scale=memory_scale, memory_noise=memory_noise, node_id=None)
+            latent, = MAGI2HomeContinue().make(read_end(project.path(last, ".end.mkv"), last["fps"]), vae, one.seconds + TAIL, seen_seconds=overlap, width=W, height=H, model_fps=rate, memory_seconds=memory, memory_scale=memory_scale, memory_noise=memory_noise, memory_until=memory_until, match_detail=match_detail, node_id=None)
         else:
             latent, = MAGI2HomeEmptyLatent().make(W, H, one.seconds + TAIL, rate, node_id=None, **({"first_frame": first_frame, "vae": vae} if first_frame is not None and n == 1 else {}))
         job = dict(project=project.name, scenes=scenes, start=start, number=n, seed=seed, after=last["id"] if last else "", before=[t["id"] for t in before], old=last["end"] if last else 0,
@@ -437,12 +499,13 @@ class MAGI2HomeSaveScene:
         images = images[:job["old"] + max(1, math.ceil(one.seconds * fps - 1e-6))]                   # without the TAIL
         new = images[job["old"]:]
         heard = torch.nn.functional.pad(heard, (0, max(0, round(len(images) / fps * rate) - heard.shape[-1])))
-        number = 1 + max((t["take"] for t in project.takes if t["scene"] == n), default=0)
+        number = 1 + max((t["take"] for t in project.takes if t["scene"] == one.first), default=0)
         os.makedirs(os.path.join(project.folder, "scenes"), exist_ok=True)
-        while os.path.exists(os.path.join(project.folder, "scenes", f"scene_{n:02}_take_{number}.wav")):              # of a take whose clip was deleted
+        file = lambda: f"scene_{one.first:02}{f'_to_{one.last:02}' if one.last > one.first else ''}_take_{number}"
+        while os.path.exists(os.path.join(project.folder, "scenes", file() + ".wav")):                                 # of a take whose clip was deleted
             number += 1
         end = min(len(images), round(job["keep"] * fps) + 1)
-        take = dict(id=uuid.uuid4().hex[:12], scene=n, take=number, file=f"scene_{n:02}_take_{number}", text=one.text, seconds=one.seconds, seed=job["seed"], asked=one.seed, after=job["after"],
+        take = dict(id=uuid.uuid4().hex[:12], scene=one.first, last=one.last, take=number, file=file(), text=one.text, seconds=one.seconds, seed=job["seed"], asked=one.seed, after=job["after"],
                     start=job["start"] if n == 1 else [*job["start"][:3], ""], frames=len(new), fps=fps, made=job["made"], width=images.shape[2], height=images.shape[1], end=end)
         write_wave(project.path(take, ".wav"), heard[:, round(job["old"] / fps * rate):round(len(images) / fps * rate)], rate)
         write_end(project.path(take, ".end.mkv"), images[-end:], heard[:, round((len(images) - end) / fps * rate):round(len(images) / fps * rate)], rate, fps)
@@ -458,7 +521,7 @@ class MAGI2HomeSaveScene:
             film = project.movie([take], _metadata(graph, extra))
         left = len(job["scenes"]) - len(chosen(job["scenes"], project.takes, job["start"]))
         going = left and job["all"] and go_on()
-        say(f"Scene {n}, take {number}: {len(new) / fps:.2f} s, seed {job['seed']}. " + (f"The next one follows, {left} to go." if going else f"{left} to go: press Run, or set 'run' to '{AGAIN}' for another take." if left else "All scenes are there.") + f" {project.sub}/{film}")
+        say(f"{one.name}, take {number}: {len(new) / fps:.2f} s, seed {job['seed']}. " + (f"The next one follows, {left} to go." if going else f"{left} to go: press Run, or set 'run' to '{AGAIN}' for another take." if left else "All scenes are there.") + f" {project.sub}/{film}")
         return {"ui": shown(project, film), "result": (InputImpl.VideoFromFile(os.path.join(project.folder, film)),)}
 
 

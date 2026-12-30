@@ -6,26 +6,11 @@
 
 **Needs an NVIDIA card. Non-commercial use only.**
 
-| My card | My RAM | 5 seconds at | Steps | Take |
-|---|---|---|---|---|
-| 8 GB ¹ | 32 GB | 640×368 | 8 | **1 min 54 s** |
-| 12 GB ¹ | 32 GB | 640×368 | 8 | **1 min 46 s** |
-| 16 GB ¹ | 32 GB | 640×368 | 8 | **1 min 43 s** |
-| RTX 4000 Ada | 71 GB | 896×512 | 16 | **9 min 26 s** |
-| RTX PRO 4000 | 24 GB | 896×512 | 16 | **5 min 54 s** |
-| RTX 4090 | 61 GB | 896×512 | 16 | **3 min 45 s** |
-| RTX 5090 | 60 GB | 896×512 | 16 | **2 min 4 s** |
-| RTX 5090 | 60 GB | 896×512 | 8 | **1 min 24 s** |
-
-SSD at 6.4 to 10.3 GB/s; a slower one takes longer. 16 steps give the best quality, 8 need [Alissonerdx's LoRA](docs/workflows/lora-8-steps.md). [Your PC](docs/your-pc.md), [all times](docs/results.md)
-
-¹ RTX 5090 limited to this memory. A slower card takes longer.
-
 *Click the picture for the sound. The clip was made with MAGI-2 (AI) on an RTX 4090. [More clips, with prompts](samples/README.md). These pages are also a [website with a search](https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/).*
 
 ## What you need
 
-- An RTX 30, 40 or 50, or a workstation card of these generations, [with 8 GB or more](docs/your-pc.md)
+- An RTX 30, 40 or 50, or a workstation card of these generations, [with 8 GB or more](docs/your-pc.md). Or [a rented one](docs/without-a-card.md)
 - 32 GB of RAM, [or less](docs/your-pc.md#less-than-32-gb-of-ram)
 - An NVMe SSD with 340 GB free, or 135 GB with [Alissonerdx's smallest file](docs/weights.md)
 - NVIDIA driver 580 or newer
@@ -49,44 +34,74 @@ Or by hand, in the ComfyUI folder:
 git clone https://github.com/mamad8c/ComfyUI-MAGI2-Mamad custom_nodes/ComfyUI-MAGI2-Mamad
 ```
 
-**2. Open the first workflow.** Restart ComfyUI. Under *Templates*, choose *ComfyUI-MAGI2-Mamad* and *Text to video (start here)*. It already holds a prompt.
+**2. Open the main workflow.** Restart ComfyUI. Under *Templates*, choose *ComfyUI-MAGI2-Mamad* and *Main workflow (start here)*. It already holds a prompt.
 
-**3. Download the files,** if the installer hasn't. In *Load Model*, press *Download*. It proposes the best weights that fit your SSD: 133 to 338 GB with everything else. You can stop it or close the page: *Continue* goes on from there. [Which weights?](docs/weights.md)
+**3. Press *Download*** in *Load Model*. It fetches all files of the workflow and proposes the best weights that fit your SSD: 133 to 338 GB with everything else. You can stop it or close the page: *Continue* goes on from there.
 
-**4. Press Run.** If you prefer a simple form to the nodes, change from *Graph* to *App* at the top left.
+**4. Set `seconds` in *Empty Latent* to 5** for a first try, and press Run.
 
 **What you should see.** The sampler [plays the unfinished clip](docs/workflows/text-to-video.md#the-preview) after every step. The finished video appears in *Save Video* and in ComfyUI's folder `output/video`.
 
-Next, write [your own prompt](docs/prompts.md). If a message stops you, look it up in [Troubleshooting](docs/troubleshooting.md).
+Then write [your own prompt](docs/prompts.md) and choose the seconds: [the main workflow](docs/workflows/main.md) makes up to 30 in one go, also with pictures of your people. If a message stops you, look it up in [Troubleshooting](docs/troubleshooting.md).
 
-## I want to …
+## Time
+
+| My card | My RAM | 5 seconds at | Steps | Take |
+|---|---|---|---|---|
+| 8 GB ¹ | 32 GB | 640×368 | 8 | **1 min 54 s** |
+| 12 GB ¹ | 32 GB | 640×368 | 8 | **1 min 46 s** |
+| 16 GB ¹ | 32 GB | 640×368 | 8 | **1 min 43 s** |
+| RTX 4000 Ada | 71 GB | 896×512 | 16 | **9 min 26 s** |
+| RTX PRO 4000 | 24 GB | 896×512 | 16 | **5 min 54 s** |
+| RTX 4090 | 61 GB | 896×512 | 16 | **3 min 45 s** |
+| RTX 5090 | 60 GB | 896×512 | 16 | **2 min 4 s** |
+| RTX 5090 | 60 GB | 896×512 | 8 | **1 min 24 s** |
+
+SSD at 6.4 to 10.3 GB/s; a slower one takes longer. 16 steps give the best quality, 8 need [Alissonerdx's LoRA](docs/workflows/lora-8-steps.md). [Your PC](docs/your-pc.md), [all times](docs/results.md)
+
+¹ RTX 5090 limited to this memory. A slower card takes longer.
+
+## More
 
 Not sure? [Just tell me what to use](docs/workflows.md#just-tell-me-what-to-use). [All workflows](docs/workflows.md) shows every example with a picture.
 
 | Make a clip | |
 |---|---|
-| from a text | [Text to video](docs/workflows/text-to-video.md), [write a prompt](docs/prompts.md) |
+| up to 30 seconds long, with my people | [The main workflow](docs/workflows/main.md) |
+| in 16 steps, the best quality | [Text to video](docs/workflows/text-to-video.md) |
+| from one sentence | [The prompt is written for you](docs/workflows/idea.md) |
 | that starts or ends with my picture | [Start or end with your picture](docs/workflows/first-picture.md) |
-| that goes on where another one ends | [Continue a clip](docs/workflows/continue.md) |
 | of several scenes, one after the other | [Several scenes](docs/workflows/scenes.md) |
 | in which my picture speaks or sings my sound | [With your picture](docs/workflows/your-sound.md#with-your-picture) |
 | with a person, object, place, movement or voice that I show | [References](docs/workflows/references.md) |
+| from a rough 3D scene | [A rough 3D scene becomes a film](docs/workflows/rough-scene.md) |
 | for my own sound | [A video for your sound](docs/workflows/your-sound.md) |
 | in several versions, or from several prompts | [Several clips in one run](docs/workflows/several-clips.md) |
 | of another size, length or number of steps, in the same run | [Clips with different settings](docs/workflows/different-clips.md) |
+
+| Edit a finished clip | |
+|---|---|
+| let it go on | [Continue a clip](docs/workflows/continue.md) |
+| make some seconds again | [Change some seconds](docs/workflows/change-seconds.md) |
+| cleaner detail, or one area changed | [Improve a clip](docs/workflows/improve.md) |
+| join two clips, or make a loop | [Bridge](docs/workflows/bridge.md) |
+| 1920×1088 at 25 fps | [The refiner](docs/workflows/refiner.md) |
+| give it new sound | [New Sound](docs/workflows/new-sound.md) |
+| save it for Discord or for editing | [Save Clip](docs/workflows/save.md) |
+| see several side by side | [Compare clips](docs/workflows/compare.md) |
 
 | Faster or larger | |
 |---|---|
 | half the steps | [8 steps with Alissonerdx's LoRA](docs/workflows/lora-8-steps.md) |
 | more detail | [1280×720](docs/workflows/720p.md) |
-| 1920×1088 at 25 fps, from a finished clip | [The refiner](docs/workflows/refiner.md) |
-| longer | [30 seconds at 1280×720](docs/workflows/30-seconds.md), [the longest clip for your card](docs/your-pc.md#the-longest-clip) |
+| 30 seconds at 1280×720 | [The main workflow, larger](docs/workflows/30-seconds.md), [the longest clip for your card](docs/your-pc.md#the-longest-clip) |
 | less computing for large clips | [Cheaper attention](docs/workflows/attention.md) |
 | the time before I start | [Time estimate](docs/workflows/time-estimate.md) |
 
 | With other nodes | |
 |---|---|
 | *KSampler*, *SamplerCustomAdvanced* | [ComfyUI's own samplers](docs/workflows/comfyui-samplers.md) |
+| no nodes, a list of prompts overnight | [From the command line](docs/workflows/make-clip.md) |
 | the nodes of Alissonerdx or mesmerlord | [With other MAGI-2 nodes](docs/workflows/other-packs.md) |
 
 ## Look it up

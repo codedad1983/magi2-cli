@@ -49,6 +49,7 @@ class Group:
     video_fps: float = None
     audio: Sound = None                                    # also the sound of a video
     leave_out: float = 0.                                  # the share of its tokens that may stay out, because they look like others
+    take: str = ""                                         # what the clip takes from it, one of take.CHOICES
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,7 @@ class Latents(dict):
     keep = property(lambda self: self.get("ref_keep"))     # of every picture, then of every video: the numbers of the tokens that stay, or None for all. alike.py
     audio_normalized = True
     soft = 0.                                              # with before: the noise level of what a continued clip sees of the old one, continued.py
+    until = 1.                                             # with before: the part of the steps in which the model sees that video, when.forgets()
     before = None                                          # seconds from the start of the last video to the start of the clip, if that video is what came before it: see layout.rope()
 
 
@@ -394,5 +396,5 @@ def ready(refs, stats, device):
         s = load_file(stats)
         audios = [(a - s["mean"].float().view(1, 64).to(device)) / s["std"].float().view(1, 64).to(device) for a in audios]
     out = Latents(audios, [put(x) for x in refs.images], [put(x) for x in refs.videos], list(refs.audio_parents), fps, keep)
-    out.before, out.soft = getattr(refs, "before", None), getattr(refs, "soft", 0.)
+    out.before, out.soft, out.until = getattr(refs, "before", None), getattr(refs, "soft", 0.), getattr(refs, "until", 1.)
     return out

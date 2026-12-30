@@ -39,7 +39,8 @@ const gb = bytes => bytes < .95e9 ? Math.round(bytes / 1e6) + " MB" : (bytes >= 
 const time = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min left` : s >= 90 ? `${Math.round(s / 60)} min left` : `${Math.round(s)} s left`;
 const nodes = graph => (graph?.nodes ?? []).flatMap(n => [n, ...(n.subgraph ? nodes(n.subgraph) : [])]);
 
-const usesLora = name => nodes(app.rootGraph ?? app.graph).some(n => LORAS.includes(n.comfyClass) && n.widgets?.some(w => String(w.value).replaceAll("\\", "/").split("/").at(-1) === name));
+const needsLora = n => LORAS.includes(n.comfyClass) || n.comfyClass === "MAGI2HomeQuality" && n.widgets?.find(w => w.name === "quality")?.value !== "Best";
+const usesLora = name => nodes(app.rootGraph ?? app.graph).some(n => needsLora(n) && n.widgets?.some(w => String(w.value).replaceAll("\\", "/").split("/").at(-1) === name));
 const LORA = "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors";          // as in engine/download.py, test_download.py compares them
 
 /** The missing files of one kind of node, and their download. name: one of EXTRAS in engine/download.py, "" for 'Load Model'. widget: the input that chooses the file. own: every node shows only the file that it chose. */
@@ -69,7 +70,10 @@ class Files {
     return files?.some(f => f.name === file) || !!job && !!job.files?.includes(file);
   }
 
-  value(node) { return String(node.widgets?.find(w => w.name === this.widget)?.value ?? ""); }
+  value(node) {
+    if (node.subgraph) node = nodes(node.subgraph).find(n => n.comfyClass === this.type) ?? node;                    // a block: onBlock()
+    return String(node.widgets?.find(w => w.name === this.widget)?.value ?? "");
+  }
 
   wish() {
     if (!this.name) return { ...this.choice, lora: this.choice.lora ?? usesLora(LORA) };
@@ -113,7 +117,13 @@ class Files {
     this.look();
   }
 
+  /** 'Load Model' also fetches what the other nodes of the workflow miss: one press for everything. */
+  along() {
+    return this.name ? [] : all.filter(f => f.name && f.panels.size && f.answer?.missing && !f.answer.lack && !f.answer.starting && f.answer.job?.state !== "running");
+  }
+
   begin = async () => {
+    for (const other of this.along()) other.begin();
     this.answer = { ...this.answer, error: null, starting: true };
     this.draw();
     this.take(await this.call("download", this.wish()));
@@ -135,7 +145,7 @@ class Files {
         el("p", { className: "soft", textContent: "You can close this page: it goes on." }),
       ];
     }
-    const wants = a.missing || a.error;
+    const wants = a.missing || a.error, along = a.missing ? this.along() : [], need = along.reduce((n, f) => n + f.answer.need, a.need), files = [...(a.files ?? []), ...along.flatMap(f => f.answer.files)];
     if (!wants && !choice.weights && job?.state === "done") return [el("b", { textContent: this.name ? "✓ Downloaded. Press Run." : "✓ All files are there. Press Run." }), el("button", { textContent: "Close", onclick: this.close })];
     const begun = (a.files ?? []).reduce((n, f) => n + f.begun, 0), other = !a.missing || !this.name && a.have.includes("weights") && a.weights;
     const weights = a.weights && a.choices.length || !this.name && this.open ? el("select", { title: "Which weights", onchange: e => this.set("weights", e.target.value || null) },
@@ -153,9 +163,9 @@ class Files {
       job?.state === "failed" && job.error !== a.error ? el("p", { className: "bad", textContent: job.error }) : null,
       a.error ? el("p", { className: "bad", textContent: a.error }) : null,
       a.lack ? el("button", { textContent: "Check again", onclick: this.look })
-        : el("button", { className: "main", disabled: !a.missing || !!a.starting, onclick: this.begin, textContent: a.starting ? "Starting" : !a.missing ? "Download" : begun ? `Continue: ${gb(a.need)} left` : `Download ${gb(a.need)}` }),
-      a.files?.length ? el("details", { open: this.details, ontoggle: e => { this.details = e.target.open; this.fit(); } }, el("summary", { textContent: `${a.files.length} ${a.files.length > 1 ? "files" : "file"}` }),
-        el("table", {}, ...a.files.map(f => el("tr", { title: f.folder }, el("td", {}, f.name, el("div", { className: "soft", textContent: `${f.does}, in ${f.folder.split(/[\\/]/).slice(-2).join("/")}` })), el("td", { textContent: gb(f.size) }))))) : null,
+        : el("button", { className: "main", disabled: !a.missing || !!a.starting, onclick: this.begin, textContent: a.starting ? "Starting" : !a.missing ? "Download" : begun ? `Continue: ${gb(need)} left` : `Download ${gb(need)}` }),
+      files.length ? el("details", { open: this.details, ontoggle: e => { this.details = e.target.open; this.fit(); } }, el("summary", { textContent: `${files.length} ${files.length > 1 ? "files" : "file"}` }),
+        el("table", {}, ...files.map(f => el("tr", { title: f.folder }, el("td", {}, f.name, el("div", { className: "soft", textContent: `${f.does}, in ${f.folder.split(/[\\/]/).slice(-2).join("/")}` })), el("td", { textContent: gb(f.size) }))))) : null,
       ...(a.left ?? []).map(f => el("p", { className: "soft", textContent: `${f.name} in ${f.folder} holds ${gb(f.size)} of another download. Delete it if you don't need it.` })),
       !a.missing || other ? el("button", { textContent: "Close", onclick: this.close }) : null,
     ];
@@ -173,6 +183,7 @@ class Files {
   draw() {
     const a = this.answer;
     if (!a) return;
+    if (this.name && all[0].answer?.missing) all[0].draw();          // its list names these files too
     if (a.job?.state === "running") this.shut = false;
     if (this.shut && a.job && a.job.state !== "running") a.job = null;
     const show = a.missing || a.error || this.open || a.job?.state === "running";
@@ -229,9 +240,12 @@ export class Panel {
       this.widget ??= this.node.addDOMWidget(this.name, "magi2_home_files", this.box, { getMinHeight: high, getMaxHeight: high, hideOnZoom: false, margin: 4, serialize: false });
       this.widget.serialize = false;
     } else {
-      this.widget.onRemove?.();
+      if (this.node.subgraph) this.node.removeWidget(this.widget);   // the list of a block is made anew each time
+      else {
+        this.widget.onRemove?.();
+        this.node.widgets.splice(this.node.widgets.indexOf(this.widget), 1);
+      }
       this.box.remove();
-      this.node.widgets.splice(this.node.widgets.indexOf(this.widget), 1);
       this.widget = null;
     }
     this.fit();
@@ -241,7 +255,8 @@ export class Panel {
   fit() {
     this.high.before ??= [this.node.size[1], this.high.least ?? this.node.computeSize()[1]];
     cancelAnimationFrame(this.high.frame);
-    this.high.frame = requestAnimationFrame(() => {
+    const measure = tries => this.high.frame = requestAnimationFrame(() => {
+      if (tries && this.widget && this.root.offsetWidth < this.node.size[0] / 2) return measure(tries - 1);         // ComfyUI has not given it its width yet: its text would stand in a narrow, high column
       const [high, least] = this.high.before;
       this.high.before = null;
       if (this.node.flags?.collapsed) return;
@@ -249,6 +264,7 @@ export class Panel {
       if (this.high.least !== least || high !== this.node.size[1]) this.node.setSize([this.node.size[0], Math.max(this.high.least, high + this.high.least - least)]);
       this.node.setDirtyCanvas?.(true, true);
     });
+    measure(30);
   }
 }
 
@@ -257,7 +273,22 @@ const all = [
   new Files("MAGI2HomeRefiner", "refiner", "refiner"),
   new Files("MAGI2HomeSmallSteps", "upscaler", "upscaler", true),
 ];
-const look = () => all.forEach(files => files.look());
+export const look = () => all.forEach(files => files.look());
+
+/** Shows on a block (subgraph) what the nodes inside it show: blocks.js. */
+export function onBlock(block) {
+  for (const files of all) {
+    if (!nodes(block.subgraph).some(n => n.comfyClass === files.type)) offBlock(block, files);
+    else if (!files.panels.has(block)) files.panels.set(block, new Panel(block, "magi2_files" + files.name));
+  }
+  look();
+}
+export function offBlock(block, ...some) {
+  for (const files of some.length ? some : all) {
+    files.panels.get(block)?.show(null);
+    files.panels.delete(block);
+  }
+}
 
 app.registerExtension({
   name: "MAGI2Home.Download",

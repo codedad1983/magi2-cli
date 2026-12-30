@@ -153,17 +153,17 @@ def put_in(latent, seconds, node_id=None, first_frame=None, last_frame=None, fra
 
 
 def kept(mask, video=None, sound=None):
-    """What the noise masks of video and sound keep in the first clip of a batch: ({number: latent frame}, the beginning of the sound [n, 64] or None).
-    None if they ask for something else, such as a part of a picture: then ComfyUI's sampler has to lead."""
+    """What the noise masks of video and sound keep in the first clip of a batch: ({number: latent frame}, the sound [n, 64] up to its last given token, or None).
+    Tokens in between that the model shall make are NaN. None if they ask for something else, such as a part of a picture: then ComfyUI's sampler has to lead."""
     rows = mask[0][0].movedim(1, 0).flatten(1)
     keep, new = ((rows == v).all(1) for v in (0, 1))
     still, free = ((mask[1][0] == v).all(0) for v in (0, 1))
-    n = int(still.sum())
-    if not bool((keep | new).all() and still[:n].all() and free[n:].all()):
+    if not bool((keep | new).all() and (still | free).all()):
         return None
+    n = int(still.nonzero().max()) + 1 if still.any() else 0
     if video is None:
         return True
-    return {i: video[0, :, i:i + 1] for i in keep.nonzero().flatten().tolist()}, sound[0, :, :n].T.contiguous() if n else None
+    return {i: video[0, :, i:i + 1] for i in keep.nonzero().flatten().tolist()}, torch.where(still, sound[0], torch.nan)[:, :n].T.contiguous() if n else None
 
 
 class MAGI2HomeReference:
@@ -205,12 +205,12 @@ class MAGI2HomeEncodeReferences:
         return {"required": {
             "references": ("MAGI2_REFERENCES,MAGI2_REF_SPEC",),
             "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE: wan2.2_vae.safetensors."}),
-            "video_scale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.05, "round": 0.001, "tooltip": "1: the size the model was made for, at most 896 x 512 pixels in area. 0.5 has a quarter of the tokens: faster steps, less detail. Above 1 is larger, and not tested yet."}),
-            "image_scale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.05, "round": 0.001, "tooltip": "The same for pictures. 1: about 1 megapixel, 4,096 tokens each."}),
+            "video_scale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.05, "round": 0.001, "tooltip": "Size of the reference videos. 1: the size the model was made for, at most 896 x 512 pixels in area. 0.5 has a quarter of the tokens: faster steps, less detail. Above 1 is larger."}),
+            "image_scale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.05, "round": 0.001, "tooltip": "Size of the reference pictures. 1: about 1 megapixel, 4,096 tokens each. 0.5 has a quarter of the tokens: faster steps, less detail."}),
             "longest_side": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "The most pixels on the long side of a video or picture. 0: no limit."}),
             "video_fps": ("FLOAT", {"default": 12.5, "min": 0.01, "max": 1000.0, "step": 0.5, "round": 0.001, "advanced": True, "tooltip": "Frames taken from every second of a reference video. 12.5 is what the model was made for. Fewer are faster to compute, but quick movements get lost. Other values work only with 'MAGI-2 Home Sampler'."}),
             "image_fit": (["pad", "crop", "stretch"], {"default": "pad", "advanced": True, "tooltip": "How a picture gets one of the model's 14 shapes. pad: black around it, as Sand.ai's own code does."}),
-            "loudest": ("FLOAT", {"default": -31.0, "min": -200.0, "max": 0.0, "step": 1.0, "advanced": True, "tooltip": "Louder reference sounds are turned down to this mean, in dB. -31 is Sand.ai's own value. 0: never."}),
+            "loudest": ("FLOAT", {"default": -31.0, "min": -200.0, "max": 0.0, "step": 1.0, "advanced": True, "tooltip": "How loud a reference sound may be on average, in dB. Louder ones are turned down to it. -31 is Sand.ai's own value. 0: none is turned down."}),
         }, "optional": {
             "detail": (list(R.DETAIL), {"default": R.DETAIL[0], "tooltip": "all: every token of the pictures and videos. leave out what looks alike: smooth areas, black borders and what a video repeats. Shorter steps; the clip and the sounds keep every token."}),
             "leave_out": ("FLOAT", {"default": R.LEAVE_OUT, "min": 0.0, "max": 0.95, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "For 'leave out what looks alike': the most that goes, as a share of each picture and video. 0.5 is half of the tokens. Where less looks alike, less goes."}),

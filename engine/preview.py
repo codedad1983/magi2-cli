@@ -6,6 +6,7 @@ import numpy as np
 import torch
 from PIL import Image
 from safetensors.torch import load_file
+from . import cancel as C
 
 log = logging.getLogger("MAGI-2 Home")
 TINY = "lighttaew2_2"                                                # the tiny decoder for Wan 2.2, by the name that ComfyUI knows
@@ -42,6 +43,8 @@ class Player:
     def __init__(self, node_id, own=True, many=1):
         self.films, self.many, self.mode, self.file, self.model, self.previewer, self.map, self.drawn = {}, many, None, None, None, None, None, ([], {})
         self.over, self.thread, self.steps, self.seconds = threading.Event(), None, 0, 0.
+        self.server, self.node_id, self.registry = None, node_id, None
+        self.cancel = C.ClipCancel(many if many > 1 else 0, on_change=lambda: C.emit(self))
         try:
             self._choose(node_id, own)
         except Exception as e:
@@ -72,10 +75,12 @@ class Player:
         self.mode = "own"
 
     def __enter__(self):
+        C.toggle(self, True)
         return self
 
     def __exit__(self, *_):
         """Nothing is sent any more after this."""
+        C.toggle(self, False)
         self.over.set()
         if self.thread is not None:
             self.thread.join()
@@ -102,7 +107,7 @@ class Player:
                         self.mode = "own"
                 if self.mode == "own" or len(clips) > 1:
                     n = max(self.many, len(clips))
-                    self.films[place] = [self._film(x, fps, self._cell(n)) for x in clips]
+                    C.place(self, place, [self._film(x, fps, self._cell(n)) for x in clips], n)
                     if self.thread is None:
                         self.thread = threading.Thread(target=self._play, name="MAGI-2 Home preview", daemon=True)
                         self.thread.start()

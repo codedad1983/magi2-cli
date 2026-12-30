@@ -67,5 +67,11 @@ export function installActual(app, api) {
     const expected = estimates.get(node);
     if (valid(expected) && expected > 0 && valid(steps_s)) line += ` · Steps ${duration(steps_s)} vs ${duration(expected)} est.`;
     display(node, line);
+    let block = graph;                                                // the same line below the block that holds the sampler
+    for (const part of String(detail.node).split(":").slice(0, -1)) {
+      const host = block?.getNodeById?.(part);
+      if (host) display(host, line);
+      block = host?.subgraph;
+    }
   });
 }

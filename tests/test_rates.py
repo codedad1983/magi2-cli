@@ -32,6 +32,7 @@ for fps in (12.5, 25., 25):
 
 
 class Session:
+    numbers = None
     reports = ()
 
     def run(self, text, noise=None, drive=None, levels=None, **k):

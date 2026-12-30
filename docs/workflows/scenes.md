@@ -27,6 +27,7 @@ All in *Scenes*.
 | `seconds` | The length of a scene that has none of its own |
 | `every_scene`, advanced | Stands before every scene, for example how the people look |
 | `first_frame` | The first scene starts with this picture |
+| `together` | 0 makes every scene by itself. 10 makes neighbours of up to 10 seconds in all in one pass: no join between them, but *scene again* makes all of them again. Finished scenes stay as they are |
 
 ## For one scene
 
@@ -37,7 +38,7 @@ Write these above its text, each on its own line:
 | `seconds: 8` | Its length |
 | `seed: 7` | Its seed |
 | `take: 1` | Uses this earlier take. Its number is in the file name |
-| `cut: yes` | A new place: nothing goes on from the scene before |
+| `cut: yes` | A new place: nothing goes on from the scene before. With `together`: a new shot in the same clip |
 | `memory: 8` | How many seconds of the clip before the model sees at half size |
 | `overlap: 1` | How many it sees at full size |
 

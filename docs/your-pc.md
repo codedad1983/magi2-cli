@@ -84,6 +84,8 @@ The [report](reference/report.md) says what was chosen. To choose yourself, use 
 
 ## A rented machine or a container
 
+[From an empty machine to the open page](without-a-card.md): one command. `python3 installer.py --check` measures card, driver, RAM and drive in 30 seconds and installs nothing.
+
 Check these before you download 318 GB:
 
 - **SSD:** ask for a local NVMe SSD.

@@ -58,7 +58,7 @@ def clip(tokens):
     video = (tokens - 428) // 920 * 920
     sizes = [video, 300, 128]
     empty = lambda *shape, dtype=torch.float32: torch.empty(shape, dtype=dtype, device=META)
-    return NS(T=sum(sizes), V=video, A=300, S=video, sizes=sizes, grid=(video // 920, 23, 40), refs=[None, None], text=empty(128, STREAMS * WIDTH, dtype=torch.bfloat16), rope=empty(sum(sizes), 96), sparse=None,
+    return NS(T=sum(sizes), V=video, A=300, S=video, sizes=sizes, grid=(video // 920, 23, 40), refs=[None, None], text=empty(128, STREAMS * WIDTH, dtype=torch.bfloat16), rope=empty(sum(sizes), 96), sparse=None, soft=0.,
               video=empty(48, video // 920, 23, 40), audio=empty(300, 64))
 
 

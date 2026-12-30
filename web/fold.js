@@ -37,6 +37,7 @@ function fold(node) {
   button.serialize = false;                                          // takes no place among the saved values
   node.showAdvanced ??= false;                                       // saved with the workflow. One without it was saved before there was this button
 
+  const text = node.widgets.some(w => w.type === "customtext" || w.options?.multiline);   // a box to write in takes the height that is left, so the node keeps the saved one
   const high = () => node.computeSize()[1];
   let least = high();
   const show = (loaded) => {
@@ -56,9 +57,9 @@ function fold(node) {
     button.label = node.showAdvanced ? "▴ Fewer settings" : `▾ More settings (${folded})`;
     const before = least;
     least = high();
-    const height = loaded ? 0 : node.size[1] + least - before;       // whoever made the node higher keeps that
+    const height = loaded && !text ? 0 : node.size[1] + least - before;       // whoever made the node higher keeps that
     if (LiteGraph.vueNodesMode ? loaded || method && before !== least : loaded || before !== least)
-      node.setSize([node.size[0], LiteGraph.vueNodesMode ? LOW : Math.max(least, height)]);
+      node.setSize([node.size[0], LiteGraph.vueNodesMode && !text ? LOW : Math.max(least, height)]);
     node.graph?.setDirtyCanvas(true, true);
   };
 

@@ -3,12 +3,15 @@
     python3 installer.py                       finds ComfyUI and asks before it changes anything
     python3 installer.py --dry-run             shows what it would do
     python3 installer.py --comfyui FOLDER      this ComfyUI
+    python3 installer.py --check               looks at card, driver, RAM and drive, and says what fits. Installs nothing
+    python3 installer.py --new --start         on a rented machine: installs ComfyUI too, and starts it
 
 On Windows, double-click install_windows.bat. Any Python from 3.8 will do. Files come from GitHub, PyPI and Hugging Face only."""
 import argparse
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import ssl
 import string
@@ -23,16 +26,19 @@ from pathlib import Path
 NAME, WINDOWS = "ComfyUI-MAGI2-Mamad", os.name == "nt"
 REPO = "https://github.com/mamad8c/" + NAME
 ZIP = REPO + "/archive/refs/heads/main.zip"
+COMFY = "https://github.com/comfyanonymous/ComfyUI"
+WHOLE = {"ours": 338, "qtip": 158, "mix": 133}                       # GB on the drive with all other files. The best first, as in engine/download.py
+PACKAGES = 9                                                         # GB of ComfyUI with PyTorch
 NOTE = ".installed.json"                                             # what we unpacked: path -> SHA-256
 NEEDS = {**{name: name for name in ("numpy", "safetensors", "einops", "scipy", "psutil", "aiohttp", "av")}, "PIL": "Pillow"}      # module -> package. PyTorch belongs to ComfyUI
 PROBE = """import importlib.util as u, json, sys
-r = dict(python=sys.version.split()[0], missing=[m for m in %r if not u.find_spec(m)], torch=None, cuda=None, card=None, gb=0)
+r = dict(python=sys.version.split()[0], missing=[m for m in %r if not u.find_spec(m)], torch=None, cuda=None, card=None, gb=0, chip=None)
 try:
     import torch
     r.update(torch=torch.__version__, cuda=torch.version.cuda)
     if torch.cuda.is_available():
         p = torch.cuda.get_device_properties(0)
-        r.update(card=p.name, gb=round(p.total_memory / 2**30))
+        r.update(card=p.name, gb=round(p.total_memory / 2**30), chip=[p.major, p.minor])
 except Exception as e:
     r["error"] = repr(e)
 print("MAGI2" + json.dumps(r))""" % (list(NEEDS),)
@@ -159,9 +165,15 @@ def answer(question, otherwise):
         raise Problem(otherwise) from None
 
 
-def choose(found, silent):
+def choose(found, silent, new=None):
+    """new: the folder for a ComfyUI of our own, if there is none. Then the answer can be None: install it there."""
     if len(found) == 1:
         return found[0]
+    if not found and new and silent:
+        return None
+    if not found and new:
+        folder = answer(f"ComfyUI was not found. Its folder, or Enter to install it into {new}: ", "ComfyUI was not found. Add --new to install it, or --comfyui FOLDER.")
+        return named(folder) if folder else None
     if not found:
         if silent:
             raise Problem("ComfyUI was not found. Add --comfyui FOLDER.")
@@ -320,6 +332,24 @@ def clear(folder):
         shutil.rmtree(folder, onerror=writable)
 
 
+def extract(url, folder):
+    """A ZIP from GitHub into a new folder, without the first folder in it, NAME-main."""
+    clear(folder)
+    with tempfile.TemporaryFile() as f:
+        fetch(url, f)
+        with zipfile.ZipFile(f) as z:
+            for item in z.infolist():
+                parts = item.filename.split("/")[1:]
+                if item.is_dir() or not parts:
+                    continue
+                if any(p in ("", "..") or "\\" in p or ":" in p for p in parts):
+                    raise Problem(f"Unexpected name in the ZIP: {item.filename}")
+                path = folder.joinpath(*parts)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(item) as a, open(path, "wb") as b:
+                    shutil.copyfileobj(a, b)
+
+
 def unpack(target, url=ZIP):
     """Puts the new nodes beside the old ones, then changes the names. Returns the folder with the old ones if the user changed something in it."""
     new, old = beside(target, "new"), beside(target, "old")
@@ -327,20 +357,7 @@ def unpack(target, url=ZIP):
     while old.exists():                                              # kept earlier
         n += 1
         old = beside(target, f"old{n}")
-    clear(new)
-    with tempfile.TemporaryFile() as f:
-        fetch(url, f)
-        with zipfile.ZipFile(f) as z:
-            for item in z.infolist():
-                parts = item.filename.split("/")[1:]                 # without the first folder, NAME-main
-                if item.is_dir() or not parts:
-                    continue
-                if any(p in ("", "..") or "\\" in p or ":" in p for p in parts):
-                    raise Problem(f"Unexpected name in the ZIP: {item.filename}")
-                path = new.joinpath(*parts)
-                path.parent.mkdir(parents=True, exist_ok=True)
-                with z.open(item) as a, open(path, "wb") as b:
-                    shutil.copyfileobj(a, b)
+    extract(url, new)
     if not is_file(new / "nodes.py"):
         raise Problem("The ZIP from GitHub does not hold the nodes. Try again later.")
     files = {p.relative_to(new).as_posix(): sha(p) for p in sorted(new.rglob("*")) if p.is_file()}
@@ -384,6 +401,188 @@ def install(what, target):
             print(f"Changed files of the nodes are kept in {old}")
 
 
+# ---- a new ComfyUI, for a rented machine
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except (OSError, ValueError):
+        return ""
+
+
+def machine(folder):
+    """Card and driver as the driver names them, RAM that this container may use, free space: before anything is installed."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader,nounits"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60).stdout.decode()
+        name, gb, driver = (x.strip() for x in out.splitlines()[0].rsplit(",", 2))
+        card = dict(card=name, gb=round(float(gb) / 1024), driver=driver)
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        card = dict(card=None, gb=0, driver=None)
+    ram = [int(line.split()[1]) * 1024 for line in read("/proc/meminfo").splitlines() if line.startswith("MemTotal")]
+    ram += [int(x) for x in (read("/sys/fs/cgroup/memory.max").strip(), read("/sys/fs/cgroup/memory/memory.limit_in_bytes").strip()) if x.isdigit()]
+    while not folder.is_dir():
+        folder = folder.parent
+    return {**card, "ram": round(min(ram) / 2**30) if ram else None, "free": shutil.disk_usage(folder).free / 1e9}
+
+
+def drive_speed(folder, size=2 << 30, piece=16 << 20):
+    """GB/s that the drive reads without the system's cache, eight reads at once. None: not to be measured here."""
+    if not hasattr(os, "O_DIRECT") or shutil.disk_usage(folder).free < 3 * size:
+        return None
+    import mmap
+    from concurrent.futures import ThreadPoolExecutor
+    f, path = tempfile.mkstemp(dir=folder, prefix="magi2_speed_")
+    try:
+        with open(f, "wb") as f:
+            block = os.urandom(piece)
+            for _ in range(size // piece):
+                f.write(block)
+            f.flush()
+            os.fsync(f.fileno())
+        file = os.open(path, os.O_RDONLY | os.O_DIRECT)
+        try:
+            def one(i):
+                with mmap.mmap(-1, piece) as room:
+                    return os.preadv(file, [room], i * piece)
+            start = time.monotonic()
+            with ThreadPoolExecutor(8) as pool:
+                done = sum(pool.map(one, range(size // piece)))
+            return done / 1e9 / (time.monotonic() - start)
+        finally:
+            os.close(file)
+    except OSError:
+        return None
+    finally:
+        os.remove(path)
+
+
+def check(folder):
+    """What a machine is good for, before one pays for hours of it."""
+    m = machine(folder)
+    print(f"Card      {m['card'] or 'none'}" + (f", {m['gb']} GB, driver {m['driver']}" if m["card"] else ""))
+    print(f"RAM       {m['ram'] or '?'} GB\nDrive     {m['free']:.0f} GB free in {folder}", end="", flush=True)
+    speed = drive_speed(folder)
+    print(f", reads {speed:.1f} GB/s" if speed else "")
+    notes = [n for n in (old_driver(m["driver"]), wrong_card(m["card"], chip_of(m["card"]))) if n]
+    if not m["card"]:
+        notes.append("No NVIDIA card here.")
+    has = next((key for key, gb in WHOLE.items() if gb + PACKAGES <= m["free"]), None)
+    if has:
+        print(f"Weights   {has} fit, {WHOLE[has]} GB with everything else")
+    else:
+        notes.append(f"The smallest weights need {WHOLE['mix'] + PACKAGES} GB with everything else.")
+    if speed and speed < 2 and (m["ram"] or 0) + m["gb"] < 150:
+        notes.append("The drive is slow for this. More RAM or a local NVMe SSD makes clips much faster.")
+    print("\n" + ("\n".join(notes) if notes else "This machine is right for MAGI-2."))
+    return 1 if notes else 0
+
+
+def old_driver(driver):
+    try:
+        return f"The driver is {driver}. The nodes need 580 or newer, and it cannot be changed from inside a container: take another machine." if driver and int(driver.split(".")[0]) < 580 else ""
+    except ValueError:
+        return ""
+
+
+def chip_of(card):
+    """The chip of cards that can be rented but are not made for these kernels, by name. None: ask PyTorch."""
+    words = (card or "").upper().replace("-", " ").split()
+    return next((chip for name, chip in (("T4", (7, 5)), ("V100", (7, 0)), ("P100", (6, 0)), ("A100", (8, 0)), ("A30", (8, 0)), ("H100", (9, 0)), ("H200", (9, 0)), ("GH200", (9, 0)), ("B200", (10, 0))) if name in words), None)
+
+
+def wrong_card(card, chip):
+    return f"The kernels are made for RTX 30, 40 and 50 and their workstation cards (A40, L4, L40S, RTX PRO). They do not load on {card}." if chip and tuple(chip) not in ((8, 6), (8, 9)) and chip[0] != 12 else ""
+
+
+def command(*words, **more):
+    if subprocess.run([str(w) for w in words], env={**environment(), **more, "PIP_ROOT_USER_ACTION": "ignore", "PIP_BREAK_SYSTEM_PACKAGES": "1", "PIP_DISABLE_PIP_VERSION_CHECK": "1"}).returncode:
+        raise Problem("The packages could not be installed. The message is above. Start this again to go on.")
+
+
+def fitting(has):
+    return bool(has and has["torch"] and has["cuda"] and not advice({**has, "chip": None}))
+
+
+def new_comfy(home, here=False):
+    """ComfyUI with its packages. here: into the Python that runs this script, if its PyTorch fits. Otherwise into ComfyUI/.venv. What is there stays, so it goes on after a stop."""
+    if not is_comfy(home):
+        half = home.with_name(home.name + ".new")
+        if home.exists() and any(home.iterdir()):
+            raise Problem(f"{home} is there, but does not hold ComfyUI. Rename it, then start this again.")
+        clear(half)
+        if shutil.which("git"):
+            git("clone", "--depth", "1", COMFY, str(half))
+        else:
+            extract(COMFY + "/archive/refs/heads/master.zip", half)
+        if home.exists():
+            home.rmdir()
+        move(half, home)
+    if here and fitting(probe(sys.executable)):
+        print("Packages for ComfyUI, about 1 minute ...", flush=True)
+        command(sys.executable, "-m", "pip", "install", "-q", "-r", home / "requirements.txt")
+        return Path(sys.executable)
+    python = home / ".venv" / "bin" / "python"
+    print("PyTorch and ComfyUI's packages, 2 to 10 minutes ...", flush=True)
+    uv, tool = shutil.which("uv"), home / ".uv"                      # loads side by side, and needs no python3-venv
+    if not uv and not is_file(tool / "bin" / "uv"):
+        if subprocess.run([sys.executable, "-m", "pip", "--version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+            raise Problem("This Python has no pip. Install it with: apt update && apt install -y python3-pip")
+        command(sys.executable, "-m", "pip", "install", "-q", "--target", tool, "uv")
+    uv = uv or tool / "bin" / "uv"
+    if not is_file(python):
+        command(uv, "venv", "-q", "--seed", "--python", sys.executable if sys.version_info >= (3, 10) else "3.12", home / ".venv")
+    cache = home / ".uv-cache"                                       # stays after a stop, so the next start goes on. Afterwards it would only take 7 GB
+    command(uv, "pip", "install", "--python", python, "-r", home / "requirements.txt", UV_CACHE_DIR=str(cache))
+    shutil.rmtree(cache, ignore_errors=True)
+    return python
+
+
+# ---- starting ComfyUI
+
+def answers(port):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/system_stats", timeout=5) as got:
+            return got.status == 200
+    except (OSError, ValueError):
+        return False
+
+
+def address(port, listen):
+    """How the user reaches ComfyUI from their own PC."""
+    e, here = os.environ, f"http://127.0.0.1:{port}"
+    if listen and e.get("RUNPOD_POD_ID"):
+        return f"https://{e['RUNPOD_POD_ID']}-{port}.proxy.runpod.net  (the pod must expose HTTP port {port})"
+    if listen and e.get(f"VAST_TCP_PORT_{port}") and e.get("PUBLIC_IPADDR"):
+        return f"http://{e['PUBLIC_IPADDR']}:{e[f'VAST_TCP_PORT_{port}']}"
+    if listen:
+        return f"port {port} of this machine"
+    if e.get("SSH_CONNECTION") or e.get("RUNPOD_POD_ID") or e.get("PUBLIC_IPADDR"):
+        return f"{here}  after you connected from your PC with: ssh -L {port}:127.0.0.1:{port} ... (the rest as in the SSH command of your provider)"
+    return here
+
+
+def start(comfy, python, port, listen, more, patience=600):
+    """Starts ComfyUI so that it goes on when this window is closed."""
+    if answers(port):
+        print(f"ComfyUI runs already: {address(port, listen)}\nAfter an update, restart it.")
+        return 0
+    path = comfy.base / "magi2_comfyui.log"
+    words = [str(python), "main.py", "--port", str(port), *(["--listen"] if listen else []), *comfy.arguments, *more]
+    with open(path, "wb") as log:
+        program = subprocess.Popen(words, cwd=str(comfy.home), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env={**environment(), "PYTHONUNBUFFERED": "1"})
+    print("Starting ComfyUI ...", flush=True)
+    end = time.monotonic() + patience
+    while not answers(port):
+        if program.poll() is not None or time.monotonic() > end:
+            raise Problem("ComfyUI did not start. The end of its log:\n" + "\n".join(path.read_text("utf-8", "replace").splitlines()[-15:]))
+        time.sleep(1)
+    print(f"\nOpen      {address(port, listen)}\nLog       {path}\nStop      kill {program.pid}")
+    if listen:
+        print("Whoever knows the address can use this ComfyUI.")
+    return 0
+
+
 # ---- all of it
 
 def advice(has):
@@ -392,7 +591,7 @@ def advice(has):
         return "PyTorch finds no NVIDIA card. Install driver 580 or newer" + ("" if has["cuda"] else ", and PyTorch for CUDA 12.8 or newer") + "."
     if has["cuda"] and tuple(map(int, has["cuda"].split(".")[:2])) < (12, 8):
         return f"PyTorch is made for CUDA {has['cuda']}. The nodes need 12.8 or newer: update ComfyUI with its dependencies."
-    return ""
+    return wrong_card(has["card"], has.get("chip"))
 
 
 def options(arguments=None):
@@ -402,13 +601,43 @@ def options(arguments=None):
     p.add_argument("--dry-run", action="store_true", help="only show what would happen")
     p.add_argument("--no-weights", action="store_true", help="only the nodes")
     p.add_argument("--yes", action="store_true", help="don't ask")
+    p.add_argument("--check", action="store_true", help="only look at card, driver, RAM and drive")
+    p.add_argument("--new", action="store_true", help="install ComfyUI into the folder where you are, if it has none (Linux)")
+    p.add_argument("--this-python", action="store_true", help="with --new: use this Python if its PyTorch fits, instead of a new environment")
+    p.add_argument("--start", nargs="?", const="", metavar="OPTIONS", help='start ComfyUI at the end, also with options of its own: --start="--lowvram"')
+    p.add_argument("--listen", action="store_true", help="with --start: reachable from outside. Whoever knows the address can use it")
+    p.add_argument("--port", type=int, default=8188, help="with --start (default: 8188)")
     return p.parse_known_args(arguments)
 
 
 def run(given, rest):
+    if given.check:
+        return check(Path.cwd())
     print("Looking for ComfyUI ...", flush=True)
-    comfy = named(given.comfyui) if given.comfyui else choose(search(*places()), given.yes or given.dry_run)
-    python, has = python_of(comfy, given.python)
+    home, new = Path.cwd() / "ComfyUI", given.new
+    if given.new and WINDOWS:
+        raise Problem("Install ComfyUI first: https://www.comfy.org/download")
+    found = [Comfy(p) for p in (Path.cwd(), home) if is_comfy(p)][:1] if new else [] if given.comfyui else search(*places())         # new: here, even if there is another one elsewhere
+    comfy = named(given.comfyui) if given.comfyui else choose(found, given.yes or given.dry_run or new, None if WINDOWS or (given.yes or given.dry_run) and not new else home)
+    if comfy and new and same(comfy.home, home) and not given.python and not any(has and has["torch"] for has in map(probe, comfy.pythons())):
+        comfy = None                                                 # an earlier start was interrupted
+    python = given.python
+    if not comfy:
+        m = machine(home)
+        print(f"Card      {m['card'] or 'none'}" + (f", {m['gb']} GB, driver {m['driver']}" if m["card"] else "") + f"\nRAM       {m['ram'] or '?'} GB\nDrive     {m['free']:.0f} GB free")
+        notes = [n for n in (old_driver(m["driver"]), wrong_card(m["card"], chip_of(m["card"])), "" if m["free"] > WHOLE["mix"] + PACKAGES or given.no_weights else f"The smallest weights need {WHOLE['mix'] + PACKAGES} GB with everything else.") if n]
+        print("".join(f"Note      {n}\n" for n in notes) + f"\n- Install ComfyUI with PyTorch into {home}, {PACKAGES} GB")
+        if given.dry_run:
+            print("\nNothing was changed.")
+            return 0
+        if not given.yes and answer("\nGo on? [Y/n] ", "Nobody answers here. Add --yes.").lower() not in ("", "y", "yes"):
+            return 0
+        try:
+            python = new_comfy(home, given.this_python)
+        except OSError as e:
+            raise Problem(f"{home} cannot be written: {e}") from None
+        comfy = Comfy(home)
+    python, has = python_of(comfy, python)
     print(f"ComfyUI   {comfy.base}\nPython    {python} ({has['python']}, PyTorch {has['torch']})\nCard      {has['card'] or 'none'}" + (f", {has['gb']} GB" if has["card"] else ""))
     if advice(has):
         print("Note      " + advice(has))
@@ -434,11 +663,13 @@ def run(given, rest):
             raise Problem(f"{comfy.nodes} cannot be written: {e}") from None
     if missing and subprocess.run([str(python), "-s", "-m", "pip", "install", *missing], env=environment()).returncode:
         raise Problem("pip failed. Its message is above.")
-    print("The nodes are installed." + (" Restart ComfyUI." if what != "keep" else ""), flush=True)
-    if given.no_weights:
-        return 0
-    print(flush=True)
-    return subprocess.run([*weights, *(["--yes"] if given.yes else [])], env=environment()).returncode
+    print("The nodes are installed." + (" Restart ComfyUI." if what != "keep" and given.start is None else ""), flush=True)
+    if not given.no_weights:
+        print(flush=True)
+        code = subprocess.run([*weights, *(["--yes"] if given.yes else [])], env=environment()).returncode
+        if code:
+            return code
+    return 0 if given.start is None else start(comfy, python, given.port, given.listen, shlex.split(given.start))
 
 
 def main():

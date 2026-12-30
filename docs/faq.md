@@ -26,6 +26,10 @@ Spark, Sol and our own Mamad-Attn, yes: with the *Attention* node. They save tim
 
 Our own attention. Each part of the clip is compared exactly only with the parts that matter most to it, which saves time in large and long clips. [Mamad-Attn](workflows/attention.md#mamad-attn)
 
+### Can I do something else while it runs?
+
+Yes. The browser tab shows the time left, then "Finished". For a soft tone or a notification, open ComfyUI's settings and look under *MAGI-2 Home*.
+
 ## Quality
 
 ### 12.5 or 25 frames per second?
@@ -42,7 +46,7 @@ At 1.58 bits on average, the default, the error in the picture is the same as wi
 
 ### The sound is dull. What can I do?
 
-More bits or steps don't help: the dull treble comes from the model or its sound decoder. Describe a [close microphone](prompts.md#speech) in the prompt. With a LoRA, also compare the same seed with `sound_strength` 0 in *Load LoRA*.
+Set `treble_db` in *Decode* to 3: with the same seed, this takes seconds. If quiet words get lost, switch on `even_loudness` there too. For the next clip, describe a [close microphone](prompts.md#speech) in the prompt. With a LoRA, also compare the same seed with `sound_strength` 0 in *Load LoRA*.
 
 ### Can I give the last steps more bits?
 
@@ -56,7 +60,7 @@ The average bits per expert weight in that step. The first step takes 1, because
 
 ### Does it run on my card?
 
-On NVIDIA cards of the RTX 30, 40 and 50 generation, [from 8 GB](your-pc.md#your-card). AMD, Intel and Apple do not work.
+On NVIDIA cards of the RTX 30, 40 and 50 generation, [from 8 GB](your-pc.md#your-card). AMD, Intel and Apple do not work. For AMD there is a [fork of Alissonerdx's nodes](https://github.com/patientx/MAGI-2-ComfyUI).
 
 ### Does the model have to fit in VRAM or RAM?
 
@@ -81,6 +85,16 @@ Close other programs that use the card, or make the clip smaller or shorter. [Tr
 ### Does it run on Windows?
 
 Yes. [This check](your-pc.md#windows) tests your PC before you download the weights.
+
+## Waiting for a clip
+
+### How do I know that a clip is finished?
+
+The browser tab shows the time left, then *Finished* or *Stopped* until you look at the page again. In ComfyUI's settings, under *MAGI-2 Home*, you can add a soft tone and a notification from your system, for every run or for the last one of the queue.
+
+### Why does my browser show no notification?
+
+Browsers allow notifications if you open ComfyUI at `localhost` or over https, and allow them for the page. The tone works at every address.
 
 ## Updates
 

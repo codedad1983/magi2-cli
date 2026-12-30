@@ -416,6 +416,8 @@ def find(graph, asked=None, me=None):
     comes from the sampler it feeds, or else from the one that uses the same model, prompt and latent, or else from any."""
     graph = {str(k): {"class_type": str(n.get("class_type")), "inputs": n.get("inputs") or {}, "title": n.get("title") or (n.get("_meta") or {}).get("title")}
              for k, n in graph.items() if isinstance(n, dict)}
+    from .preset_node import plain
+    graph = plain(graph)
     me = str(me) if str(me) in graph else None
     wires = {name: _source(graph, graph[me], name) for name in PASS} if me else dict.fromkeys(PASS)
     ids = _fed(graph, me) if me else []

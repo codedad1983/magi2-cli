@@ -174,7 +174,7 @@ def read_side(index, out, reads, memory):
         for p, rest, step in want:
             if step and any(parts[p].at[_name(layer, rest)][2] % PAGE for layer in range(2, 38)):
                 raise ValueError(f"{index['files'][p]} was written again by another program. Download the original file.")
-        layers = len(out) // 16
+        layers, logs = len(out) // 16, [torch.empty(256, ROWS[m]) for m in range(2)]
         ask(0)
         for i in range(layers):
             if i + 1 < layers:
@@ -184,13 +184,15 @@ def read_side(index, out, reads, memory):
             line, factor = torch.zeros(16, 4), torch.zeros(16, 2, 3, 256)
             for m, w in enumerate(("W_gate_up", "W_down")):
                 scale, a = got[0, f"{w}.scale_1bit"], LOG + 2 * 256 * ROWS[0] * m
-                log = scale.log()                                                 # the card wants 16 bits per row: a place on a logarithmic scale
-                least = log.amin(-1, keepdim=True)
-                log -= least
-                step = log.amax((1, 2), keepdim=True).clamp_min(1e-9) / 65535
+                log, least, step = logs[m], torch.empty(16, 256, 1), torch.empty(16, 1, 1)
+                for h in range(16):                                               # one head after the other stays in the processor's cache: four times as fast as a whole layer
+                    torch.log(scale[h], out=log)                                  # the card wants 16 bits per row: a place on a logarithmic scale
+                    torch.amin(log, -1, keepdim=True, out=least[h])
+                    log -= least[h]
+                    step[h] = log.amax().clamp_min(1e-9) / 65535
+                    side[h, a:a + 2 * 256 * ROWS[m]].view(torch.uint16).copy_(log.div_(step[h]).round_().view(-1))
                 if not bool(torch.isfinite(step).all() & torch.isfinite(least).all()):
                     raise ValueError(f"{index['files'][0]}: a scale in layer {i + 2} is not a positive number. Download the file again.")
-                side[:, a:a + 2 * 256 * ROWS[m]] = (log / step).round_().to(torch.uint16).view(16, -1).view(torch.uint8)
                 line[:, 2 * m + 1] = step[:, 0, 0]
                 factor[:, m, 0] = least[..., 0].exp()
                 for p in (1, 2):

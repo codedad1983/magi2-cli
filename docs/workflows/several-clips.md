@@ -6,8 +6,12 @@ Clips from several prompts or seeds, computed together. They share the reading f
 
 ## Steps
 
-1. In *MAGI-2 Home Text Encode (Several Prompts)*, choose the number of `prompts` and fill every box.
+1. In *MAGI-2 Home Text Encode (Several Prompts)*, write one prompt per box. *Add prompt* makes another box, the × removes one.
 2. Press Run. Every prompt becomes its own video.
+
+**You have a list already?** Paste it into a box, for example an assistant's answer, or drop a text file on the node. Every prompt gets a box of its own. If it isn't clear where one ends, the node asks.
+
+To stop a clip that you don't like, press its button in the node, such as *Stop clip 2 ×*. The others go on.
 
 **Prompts from other nodes:** connect one *Text Encode* per prompt to *MAGI-2 Home Join Texts*.
 

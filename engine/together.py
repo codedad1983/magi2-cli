@@ -16,12 +16,14 @@ from types import SimpleNamespace
 import torch
 
 from . import lora, precision, references as R, settings as S, when
+from . import cancel as C
 from .layout import LAYERS, token_count
 from .loader import UNIT, Plan, make_plan
 from .model import HEADS, Clip, Model
 from .preview import Place
 from .small import sizes_of
 from .steps import sample
+from . import time_left
 
 log = logging.getLogger("MAGI-2 Home")
 FURTHER = 93e3                                      # bytes on the card per token of every clip but the largest, see settings.work_gb
@@ -233,9 +235,9 @@ class Seat:
     def _show(self, clean):
         self.progress(*self.bar, clean)
 
-    def step(self, clips, states, video_level, sound_level, *rest):
+    def step(self, clips, states, video_level, sound_level, *rest, schedule_level=None):
         """In the place of Model.step."""
-        out, self.bar = self.worker.ask("call", (clips[0], states[0], video_level, sound_level))
+        out, self.bar = self.worker.ask("call", (clips[0], states[0], video_level, sound_level, schedule_level))
         return [out]
 
 
@@ -500,9 +502,12 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
     return c
 
 
-def run(home, jobs, exact=True, at_once=0, node_id=None, check=lambda: None, progress=lambda done, total: None, player=None):
+def run(home, jobs, exact=True, at_once=0, node_id=None, check=lambda: None, progress=lambda done, total: None, player=None, cancel=None):
     """jobs: (number, make, about) per generation: make(home) runs its sampler, about holds seconds, steps and sampler for the report.
     Returns the results of those that did not fail, in their order, and the report."""
+    if cancel is not None:
+        with C.use(cancel, len(jobs)):
+            return run(home, jobs, exact, at_once, node_id, check, progress, player)
     from . import session as sessions
     home.session = session = home.session or sessions.Session()
     other = sessions._holder()
@@ -546,6 +551,7 @@ def _batches(home, session, jobs, exact, at_once, node_id, check, progress, play
 def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, extra, player):
     from comfy import model_management as mm
     start, device = time.time(), mm.get_torch_device()
+    cancel = C.active_cancel() or getattr(player, "cancel", None)
 
     def say(line):
         log.info(line)
@@ -559,6 +565,7 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
     for number, make, about in jobs:
         g = Generation(number, make, about, home, device, Place(player, len(crew)) if player else None)
         g.seat.many = len(jobs)
+        g.index, g.cancelled_after = len(crew), None
         crew.append(g)
         kind, what = g.worker.resume()
         if kind == "failed":
@@ -583,6 +590,7 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
     c = _setup(session, requests, exact, at_once, extra, say, check, device)
     order = f"{len(requests)} generations, " + ("all at once" if c.together >= len(requests) else f"{c.together} at once; when one is finished, the next one starts")
     say(f"{order}. About {c.total:.0f} s for {len(c.rounds)} rounds; one after the other, about {sum(c.alone):.0f} s. Both calculated.")
+    time_left.tell([c.total])
     with torch.inference_mode(False), torch.no_grad(), contextlib.nullcontext() if c.tight else S.CardLimit(device, c.options["keep_free_gb"]):       # the loader's threads must write into the plans
         for g, b in zip(requests, c.budgets):
             g.plan = make_plan(c.index, b, g.request.least, OwnPlan)
@@ -650,6 +658,8 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
                 g.error = said
                 log.error("%s The others go on.", g.failed(said), exc_info=said)
                 traceback.clear_frames(said.__traceback__)           # they hold its tensors on the card
+            if cancel and cancel.total:
+                cancel.mark_done([g.index])
             return early
 
         def collect():
@@ -658,7 +668,11 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
             loader.stop(keep=True)
         try:
             while any(g.left for g in requests):
+                if cancel and (cancel.requested or cancel.cancelled):
+                    C.drop_jobs(cancel, requests, crew, t0, say)
                 alive = [g for g in requests if g.left]
+                if not alive:
+                    break
                 left, begun, sizes, m = [g.left for g in alive], [i for i, g in enumerate(alive) if g.done], [g.request.tokens + 1000 for g in alive], c.together
                 while m > 1 and bytes_for(timetable(left, m, begun), sizes) > c.work:       # one ended early, and larger clips would meet than the card has room for
                     m -= 1
@@ -674,7 +688,7 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
                     plan.here, plan.now = [g for g in some if g.call], r
                     if len(plan.here) < len(some):                       # one failed before its first round
                         break
-                    clips, states, video, sound = map(list, zip(*(g.call for g in plan.here)))
+                    clips, states, video, sound, schedule_levels = map(list, zip(*(g.call for g in plan.here)))
                     count = 0
 
                     def tick():
@@ -683,7 +697,7 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
                         check()
                         spare(count - 1)
                         progress(LAYERS * done + count * len(plan.here), LAYERS * total)
-                    out = model.step(clips, states, video, sound, plan, view, tick)
+                    out = model.step(clips, states, video, sound, plan, view, tick, schedule_levels)
                     n, c.passed, done = r + 1, c.passed + 1, done + len(plan.here)
                     total = max(total, done)
                     del clips, states
@@ -694,8 +708,13 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
                     for g, v, w in zip(plan.here, out, work):
                         g.done, g.left, g.share = g.done + 1, g.left - 1, g.share + (clock[-1] - clock[-2]) * w / sum(work)
                         g.rounds.append(c.passed)
-                        changed |= answer(g, (v, (LAYERS * done, LAYERS * total)))
+                        if cancel and cancel.requested and C.drop_jobs(cancel, [g], crew, t0, say):
+                            changed = True
+                        else:
+                            changed |= answer(g, (v, (LAYERS * done, LAYERS * total)))
                     del out
+                    if cancel and cancel.requested:
+                        changed |= C.drop_jobs(cancel, requests, crew, t0, say)
                     say(f"Round {c.passed} of {c.passed + len(table) - n}, generations {', '.join(str(g.number) for g in some)}. {clock[-1] / c.passed:.1f} s per round, SSD {c.disk:.1f} GB/s, {plan.means[r]:.3g} bits read")
                     if changed or resized:
                         break
@@ -707,12 +726,14 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
             log.error("%s", e, exc_info=e)
             traceback.clear_frames(e.__traceback__)
             for g in requests:
-                if g.result is None and g.error is None:
+                if g.result is None and g.error is None and g.cancelled_after is None:
                     g.error, g.left, g.seconds = S.SetupError("The card ran out of memory.") if isinstance(e, torch.cuda.OutOfMemoryError) else e, 0, time.time() - t0
             collect()
-    ok = [g for g in crew if g.error is None]
+    ok = [g for g in crew if g.error is None and g.cancelled_after is None]
     if not ok:
-        raise S.SetupError(" ".join(g.failed(g.error) for g in crew))
+        if any(g.error for g in crew):
+            raise S.SetupError(" ".join(g.failed(g.error) for g in crew if g.error))
+        C.stop()
     log.info("Generations finished: %d of %d, %.0f s. At least %.1f GB of the card stayed free.", len(ok), len(crew), time.time() - start, spare.least / 1e9)
     return [g.result for g in ok], _report(c, requests, order, ready, clock, read, bits, waited, bumped, spare)
 
@@ -723,8 +744,13 @@ def _report(c, requests, order, ready, clock, read, bits, waited, bumped, spare)
     more = S.told()
     lines = [*(f"CHANGED: {line}" for line in [line for changed, line in said if changed] + [line for line in more if isinstance(line, Changed)]), order + ".", f"{ready:.0f} s to load, {clock[-1]:.0f} s for {len(clock) - 1} rounds. One after the other, the steps would take about {sum(c.alone):.0f} s (calculated).", ""]
     for g, alone in zip(requests, c.alone):
-        lines.append(f"Generation {g.number}: {g.request.size}, {g.about['seconds']}, {g.about['steps']}, {g.about['sampler']}, "
-                     + (f"FAILED: {str(g.error).strip() or type(g.error).__name__}" if g.error else f"{precision.text(g.plan.budget[:g.done])} bits. {g.share:.0f} s of the rounds, alone about {alone:.0f} s. Ready after {g.seconds:.0f} s."))
+        if g.cancelled_after is not None:
+            status = f"STOPPED after step {g.cancelled_after}."
+        elif g.error:
+            status = f"FAILED: {str(g.error).strip() or type(g.error).__name__}"
+        else:
+            status = f"{precision.text(g.plan.budget[:g.done])} bits. {g.share:.0f} s of the rounds, alone about {alone:.0f} s. Ready after {g.seconds:.0f} s."
+        lines.append(f"Generation {g.number}: {g.request.size}, {g.about['seconds']}, {g.about['steps']}, {g.about['sampler']}, " + status)
     bits_note = ("The clips shared one choice of bits: each differs a little from the clip alone. For exact clips, set precision to 'as alone'." if not c.exact else
                  "bits is 'rise': it follows the room that the clips have together, so a clip alone can get other bits, and then differs a little." if any(g.request.bits == "rise" for g in requests) else
                  "Every clip got the bits that it would get alone." if not bumped else
@@ -735,4 +761,5 @@ def _report(c, requests, order, ready, clock, read, bits, waited, bumped, spare)
               *([c.doubt] if c.doubt else []), "", "Round: generations | bits read per weight | GB read | seconds"]
     for r, (b, n) in enumerate(zip(bits, read)):
         lines.append(f"{r + 1}: {', '.join(str(g.number) for g in requests if r + 1 in g.rounds)} | {b:.2f} | {n / 1e9:.1f} | {clock[r + 1] - clock[r]:.1f}")
-    return "\n".join(lines + [f"Note: {line}" for line in [line for changed, line in said if not changed] + [line for line in more if not isinstance(line, Changed)]])
+    notes = [line for changed, line in said if not changed] + [line for line in more if not isinstance(line, Changed)]
+    return "\n".join(lines + [f"Note: {line}" for line in notes])

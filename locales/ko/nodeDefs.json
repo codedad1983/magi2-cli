@@ -1,0 +1,1819 @@
+{
+ "MAGI2HomeAttention": {
+  "description": "실험적. 길거나 큰 클립을 더 빠르게 만듭니다. 모델은 클립의 모든 부분을 서로 비교하는데, 이 노드는 영향이 가장 적은 비교를 생략합니다. 화면이 조금 바뀌고 동작이 달라질 수도 있습니다. 매 스텝마다 SSD를 기다리는 PC에서는 빨라지지 않습니다. 이 노드가 없거나 'full'이면 아무것도 생략하지 않습니다.",
+  "inputs": {
+   "extra_tokens": {
+    "tooltip": "추가로 남기는 개별 토큰. 많을수록 이 노드가 없는 클립에 가깝고 조금 느려집니다."
+   },
+   "first_step": {
+    "tooltip": "이 스텝부터 방식을 씁니다. 그 전 스텝에서는 아무것도 생략하지 않습니다. 낮을수록 빠르지만 동작이 달라질 수 있습니다. 0: 자동."
+   },
+   "full_layers": {
+    "tooltip": "아무것도 생략하지 않는 레이어, 0에서 39까지. 예: 0-3,36-39. 많을수록 이 노드가 없는 클립에 가깝고 느려집니다. 비워 두면 없음."
+   },
+   "keep": {
+    "tooltip": "남기는 비교의 비율. 0.3은 30%입니다. 낮을수록 빠르고, 이 노드가 없는 클립과 더 달라집니다. 0: 자동."
+   },
+   "last_step": {
+    "tooltip": "방식을 쓰는 마지막 스텝. 그 후 스텝에서는 아무것도 생략하지 않습니다. 낮을수록 이 노드가 없는 클립에 가깝고 느려집니다. 10000: 끝까지."
+   },
+   "method": {
+    "tooltip": "방식을 고르면 나머지는 노드가 설정합니다. 사용한 값은 리포트에 나옵니다.\nfull: 아무것도 생략하지 않습니다. 이 노드가 없을 때와 같습니다.\nmamad: Mamad-Attn. 이 모델을 위해 만들었으며, RTX 30 이상에서 큰 클립을 만들 때 가장 좋습니다. 더 오래된 카드에서는 full보다 느립니다. 얼룩이나 어두운 점이 보이면 full을 쓰세요.\nsol: 가장 중요한 비교를 남깁니다.\nspark: 일정한 비율의 비교를 남깁니다. 비율은 keep으로 설정합니다.\nspark adaptive: spark와 비슷하며, 비율은 클립이 정합니다."
+   },
+   "tau": {
+    "tooltip": "생략하는 비교의 양. 높을수록 빠르고, 이 노드가 없는 클립과 더 달라집니다. 0: 자동."
+   },
+   "tau_noise": {
+    "tooltip": "클립 시작 부분의 tau. 끝으로 갈수록 tau 값까지 올라갑니다. 낮을수록 시작 부분이 이 노드가 없는 클립에 가깝고 느려집니다. 0: 모든 스텝에서 tau. -1: 자동."
+   }
+  }
+ },
+ "MAGI2HomeBridge": {
+  "description": "실험적. 두 클립 사이의 몇 초를 양쪽의 움직임, 빛, 소리를 이어 만듭니다. next_video가 없으면 클립이 반복 영상이 됩니다. 그 사이에 무슨 일이 일어나는지 프롬프트에 쓰세요.",
+  "inputs": {
+   "audio": {
+    "tooltip": "video를 프레임으로 넣을 때의 소리. 비디오와 함께 연결하면 비디오의 소리를 대신합니다."
+   },
+   "batch_size": {
+    "tooltip": "새 부분을 여러 개 만들어 고를 수 있습니다."
+   },
+   "fps": {
+    "tooltip": "프레임으로 넣은 첫 클립용."
+   },
+   "frame_fit": {
+    "tooltip": "클립의 화면비가 다를 때 어떻게 할지."
+   },
+   "height": {
+    "tooltip": "0: 첫 클립과 같음."
+   },
+   "match_colors": {
+    "tooltip": "새 부분이 첫 클립의 밝기, 대비, 색으로 시작해 다음 클립의 것으로 끝납니다."
+   },
+   "memory_noise": {
+    "tooltip": "모델이 보는 두 클립에 넣는 약간의 노이즈. 0: 없음."
+   },
+   "memory_scale": {
+    "tooltip": "모델이 그 부분을 볼 때의 크기. 0.5: 너비와 높이의 절반."
+   },
+   "memory_seconds": {
+    "tooltip": "모델이 작은 크기로 보는 첫 클립 끝부분의 길이(화면과 소리)."
+   },
+   "model_fps": {
+    "tooltip": "모델이 만드는 초당 프레임 수. 0: 12.5와 25 중 첫 클립에 더 가까운 쪽. 완성된 클립은 첫 클립의 값을 유지합니다."
+   },
+   "next_audio": {
+    "tooltip": "next_video에도 같은 설정."
+   },
+   "next_fps": {
+    "tooltip": "프레임으로 넣은 다음 클립용."
+   },
+   "next_seconds": {
+    "tooltip": "모델이 보는 다음 클립 시작 부분의 길이(화면과 소리). 새 부분이 그 움직임으로 끝나게 됩니다."
+   },
+   "next_video": {
+    "tooltip": "뒤에 오는 클립. 비워 두면 새 부분이 첫 클립의 시작으로 돌아가 반복 영상이 됩니다."
+   },
+   "result": {
+    "tooltip": "'MAGI-2 Home Decode'가 내보내는 것."
+   },
+   "seconds": {
+    "tooltip": "새 부분의 길이."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "앞의 클립. 'Load Video' (비디오 불러오기) 또는 'MAGI-2 Home Decode'에서 옵니다."
+   },
+   "width": {
+    "tooltip": "0: 첫 클립과 같고, 면적은 최대 1280 x 720. 두 클립 모두 이 크기가 됩니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "샘플러의 latent_image에 연결합니다. 그러면 'MAGI-2 Home Decode'가 완성된 클립을 내보냅니다."
+   }
+  }
+ },
+ "MAGI2HomeChangeSeconds": {
+  "description": "완성된 클립의 일부를 다시 만듭니다. 그 앞뒤는 그대로 남습니다. 클립이 어떤 모습이어야 하는지 프롬프트에 쓰세요.",
+  "inputs": {
+   "audio": {
+    "tooltip": "프레임으로 넣은 클립의 소리. 비디오와 함께 연결하면 비디오의 소리를 대신합니다."
+   },
+   "batch_size": {
+    "tooltip": "여러 버전을 만들어 고를 수 있습니다."
+   },
+   "change": {
+    "tooltip": "이 부분에서 다시 만드는 것. 다른 쪽은 그대로 남습니다."
+   },
+   "end": {
+    "tooltip": "끝나는 시점(초). 0: 클립의 끝."
+   },
+   "fps": {
+    "tooltip": "프레임으로 넣은 클립에만 씁니다."
+   },
+   "height": {
+    "tooltip": "0: 클립과 같음."
+   },
+   "match_colors": {
+    "tooltip": "새 부분의 밝기, 대비, 색을 주변 클립에 맞춥니다."
+   },
+   "model_fps": {
+    "tooltip": "모델이 만드는 초당 프레임 수. 0: 클립과 같고, 32보다 크면 그 절반. 다른 값: 클립의 값을 나누어떨어지게 하는 가장 가까운 값. 완성된 클립은 원래 값을 유지합니다."
+   },
+   "seen_seconds": {
+    "tooltip": "모델이 보는, 새 부분 앞뒤 클립의 길이. 길수록 오래 걸립니다."
+   },
+   "start": {
+    "tooltip": "새 부분이 시작되는 시점(초)."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "클립. 'Load Video' (비디오 불러오기) 또는 'MAGI-2 Home Decode'에서 옵니다."
+   },
+   "width": {
+    "tooltip": "새 부분을 만드는 크기. 0: 클립과 같고, 면적은 최대 1280 x 720. 완성된 클립은 원래 크기를 유지합니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "샘플러의 latent_image에 연결합니다. 그러면 'MAGI-2 Home Decode'가 새 부분이 들어간 전체 클립을 내보냅니다."
+   }
+  }
+ },
+ "MAGI2HomeCompareClips": {
+  "description": "여러 클립을 각각의 이름과 함께 한 비디오에 담습니다. 'Save Video' (비디오 저장)에 연결하세요.",
+  "inputs": {
+   "audio": {
+    "tooltip": "이미지로 넣은 클립의 소리. 비디오만 있으면 비디오의 소리를 대신합니다."
+   },
+   "clips": {
+    "tooltip": "비디오 또는 이미지. 마지막 입력을 연결하면 새 입력이 나타납니다. 한 'MAGI-2 Home Decode'에서 온 여러 클립은 입력 하나면 됩니다. 크기, 길이, 프레임 속도는 달라도 됩니다."
+   },
+   "difference_strength": {
+    "tooltip": "'difference'용: 차이를 얼마나 더 밝게 보여 줄지."
+   },
+   "fps": {
+    "tooltip": "이미지로 넣은 클립에만 씁니다. 'MAGI-2 Home Decode'의 'fps'를 연결하세요."
+   },
+   "layout": {
+    "tooltip": "auto: PC와 휴대폰에서 되도록 크게. moving line: 클립을 겹쳐 놓고 그 사이로 선이 움직입니다. difference: 각 클립이 첫 클립과 다른 점."
+   },
+   "line_seconds": {
+    "tooltip": "'moving line'용: 선이 양쪽으로 갔다가 돌아오는 데 걸리는 시간. 0: 가운데에 머뭅니다."
+   },
+   "name_size": {
+    "tooltip": "이름의 크기. 0: 없음."
+   },
+   "names": {
+    "tooltip": "클립마다 한 줄, 예: 그 설정. 공백만 있는 줄: 이름 없음."
+   },
+   "sound_from": {
+    "tooltip": "어느 클립의 소리를 들을지. 0: 소리 없음. 'one after the other'는 각 클립을 자기 소리와 함께 차례로 재생합니다."
+   },
+   "width": {
+    "tooltip": "전체 비디오의 크기. 0: 클립은 원래 크기를 유지하며, 모두 합쳐 최대 3840."
+   },
+   "zoom": {
+    "tooltip": "모든 클립의 같은 부분을 확대합니다. 1: 끔."
+   },
+   "zoom_shows": {
+    "tooltip": "확대한 부분 옆에 전체 화면도 남길지."
+   },
+   "zoom_x": {
+    "tooltip": "그 부분의 가운데. 0: 왼쪽 끝, 1: 오른쪽 끝."
+   },
+   "zoom_y": {
+    "tooltip": "그 부분의 가운데. 0: 위, 1: 아래."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'Save Video' (비디오 저장)에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeContinue": {
+  "description": "실험적. 움직임, 빛, 목소리를 유지하며 클립을 이어 갑니다. 다음에 무슨 일이 일어나는지 프롬프트에 쓰세요.",
+  "inputs": {
+   "audio": {
+    "tooltip": "프레임으로 넣은 클립의 소리. 비디오와 함께 연결하면 비디오의 소리를 대신합니다."
+   },
+   "batch_size": {
+    "tooltip": "이어지는 부분을 여러 개 만들어 고를 수 있습니다."
+   },
+   "fps": {
+    "tooltip": "프레임으로 넣은 클립에만 씁니다."
+   },
+   "frame_fit": {
+    "tooltip": "새 크기의 화면비가 다를 때 이전 부분을 어떻게 할지."
+   },
+   "height": {
+    "tooltip": "0: 클립과 같음."
+   },
+   "match_colors": {
+    "tooltip": "새 부분의 밝기, 대비, 색을 이전 부분에 맞춰, 이어지는 곳에서 튀지 않게 합니다."
+   },
+   "match_detail": {
+    "tooltip": "새 부분의 디테일을 이전 부분과 같은 세기로 유지해, 이어지는 곳에 무늬가 생기지 않게 합니다. 0: 끄기."
+   },
+   "memory_noise": {
+    "tooltip": "모델이 보는 이전 클립에 노이즈를 조금 넣어, 새 부분에서 밝기와 대비가 점점 올라가지 않게 합니다. 0: 없음. memory_seconds가 필요합니다."
+   },
+   "memory_scale": {
+    "tooltip": "memory_seconds용: 모델이 그 부분을 볼 때의 크기. 0.5: 너비와 높이의 절반."
+   },
+   "memory_seconds": {
+    "tooltip": "모델이 작은 크기로 보는 클립의 길이(화면과 소리). 움직임, 목소리, 빛, 선명도가 이어집니다. 길수록 오래 걸립니다."
+   },
+   "model_fps": {
+    "tooltip": "모델이 만드는 초당 프레임 수. 0: 12.5와 25 중 클립에 더 가까운 쪽. 완성된 클립은 원래 값을 유지합니다."
+   },
+   "seconds": {
+    "tooltip": "추가할 길이."
+   },
+   "seen_seconds": {
+    "tooltip": "모델이 원래 크기로 보는 클립 끝부분의 길이. 0: 마지막 한 장만. 길면 새 부분의 대비가 올라가기 쉽습니다."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "이어 갈 클립. 'Load Video' (비디오 불러오기) 또는 'MAGI-2 Home Decode'에서 옵니다."
+   },
+   "width": {
+    "tooltip": "0: 클립과 같고, 면적은 최대 1280 x 720. 이전 부분도 이 크기가 됩니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "샘플러의 latent_image에 연결합니다. 그러면 'MAGI-2 Home Decode'가 이전 부분과 새 부분을 한 클립으로 내보냅니다."
+   }
+  }
+ },
+ "MAGI2HomeDecode": {
+  "description": "비디오와 소리를 디코딩합니다. 출력 세 개를 모두 'Create Video' (비디오 생성)에 연결하세요. 클립이 여러 개면 비디오도 여러 개가 됩니다.",
+  "inputs": {
+   "drop_last_frames": {
+    "tooltip": "모델은 요청보다 몇 프레임을 더 만들며, 이 프레임들은 거의 멈춰 있습니다. 켜기: 소리와 함께 제거합니다. 끄기: 남겨 둡니다."
+   },
+   "even_loudness": {
+    "tooltip": "작은 소리는 살짝 키우고 큰 소리는 낮춥니다."
+   },
+   "samples": {
+    "tooltip": "샘플러에서 온 비디오와 소리. 두 출력 중 어느 것이든 연결할 수 있습니다."
+   },
+   "treble_db": {
+    "tooltip": "목소리가 답답하면 3 dB를 써 보세요. 0은 고음을 바꾸지 않습니다."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "샘플러가 비디오를 여러 개 만들었을 때 디코딩할 것. all: 전부, 각각 별도의 비디오로."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "프레임."
+   },
+   "1": {
+    "tooltip": "프레임과 길이가 같은 소리. 소리 옵션이 꺼져 있으면 guide_audio에 넣은 내 소리는 그대로 나옵니다."
+   },
+   "2": {
+    "tooltip": "초당 프레임 수."
+   }
+  }
+ },
+ "MAGI2HomeEmptyLatent": {
+  "description": "소리가 있는 빈 클립. 모든 샘플러에 쓸 수 있습니다. 첫 이미지, 마지막 이미지, 내 소리를 넣을 수 있습니다.",
+  "inputs": {
+   "batch_size": {
+    "tooltip": "클립 수. 프롬프트 하나를 seed, seed + 1 등으로 쓰거나, 클립마다 프롬프트 하나를 씁니다. PC가 SSD를 기다리는 경우, 여러 개를 함께 만들면 클립당 시간이 줄어듭니다. euler가 아닌 샘플러나 1보다 큰 cfg에서는 하나씩 만듭니다. 이미지와 소리는 모든 클립에 같습니다."
+   },
+   "first_frame": {
+    "tooltip": "실험적. 클립이 이 이미지에서 시작합니다."
+   },
+   "fps": {
+    "tooltip": "초당 프레임 수. 모델은 12.5와 25에 맞춰 만들어졌습니다. 25는 움직임이 더 부드럽고 더 오래 걸립니다."
+   },
+   "frame_fit": {
+    "tooltip": "첫 이미지의 화면비가 클립과 다를 때 어떻게 할지."
+   },
+   "guide_audio": {
+    "tooltip": "실험적: 모델이 이 용도로 만들어지지 않았습니다. 이것이 클립의 소리가 됩니다. 'MAGI-2 Home Decode'가 그대로 내보내고, 모델은 여기에 맞는 비디오를 만듭니다. 클립보다 짧으면 그다음은 모델이 이어 갑니다. 목소리를 흉내 내려면 'MAGI-2 Home Reference'를 쓰세요."
+   },
+   "last_frame": {
+    "tooltip": "실험적: 모델이 이 용도로 만들어지지 않았습니다. 클립이 이 이미지 바로 앞에서 끝나므로, 다음 클립을 이 이미지에서 시작할 수 있습니다. first_frame과 함께 쓰면 더 잘됩니다."
+   },
+   "seconds": {
+    "tooltip": "클립의 길이. 모델이 만들 수 있는 길이로 올림합니다. 길수록 오래 걸리고 메모리가 더 필요합니다. 0: 소리 없는 정지 이미지 한 장."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE. first_frame 또는 last_frame이 이미지일 때 필요합니다."
+   },
+   "width": {
+    "tooltip": "픽셀 단위, 16씩. 896 x 512로 시작하는 것이 좋습니다. 클수록 디테일이 많고, 오래 걸리며, 메모리가 더 필요합니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "비디오와 소리. 샘플러 뒤에서 'Separate AV Latent' (AV Latent 분리)로 나눌 수 있습니다."
+   }
+  }
+ },
+ "MAGI2HomeEncodeClip": {
+  "description": "어떤 모델이나 카메라의 완성된 비디오든 'MAGI-2 Home Refiner'용 samples로 바꿉니다. 소리는 'MAGI-2 Home Decode'에서 그대로 나옵니다.",
+  "inputs": {
+   "fps": {
+    "tooltip": "클립을 이 프레임 속도로 바꿉니다. refiner는 이것을 두 배로 늘리며, 12.5에서 시작하도록 학습했습니다."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "클립, 예: 'Load Video' (비디오 불러오기) 또는 'Create Video' (비디오 생성)에서."
+   },
+   "width": {
+    "tooltip": "0: 클립과 같고, 면적은 최대 1280 x 720."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "비디오와 소리, 'MAGI-2 Home Refiner' 또는 'MAGI-2 Home Decode'에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeEncodeReferences": {
+  "description": "샘플러에 쓸 레퍼런스를 인코딩합니다.",
+  "inputs": {
+   "detail": {
+    "tooltip": "all: 이미지와 비디오의 모든 토큰. leave out what looks alike: 매끈한 영역, 검은 테두리, 비디오에서 반복되는 부분을 생략합니다. 스텝이 짧아집니다. 클립과 소리는 모든 토큰을 유지합니다."
+   },
+   "image_fit": {
+    "tooltip": "이미지를 모델의 14가지 형태에 맞추는 방법. pad: 주위를 검게 채웁니다. Sand.ai의 코드와 같습니다."
+   },
+   "image_scale": {
+    "tooltip": "레퍼런스 이미지의 크기. 1: 약 1메가픽셀, 장당 4,096 토큰. 0.5는 토큰이 4분의 1이라 스텝이 빠르고 디테일이 적습니다."
+   },
+   "leave_out": {
+    "tooltip": "'leave out what looks alike'용: 각 이미지와 비디오에서 생략하는 최대 비율. 0.5는 토큰의 절반. 비슷한 부분이 적으면 생략도 적어집니다."
+   },
+   "longest_side": {
+    "tooltip": "비디오나 이미지의 긴 변의 최대 픽셀 수. 0: 제한 없음."
+   },
+   "loudest": {
+    "tooltip": "레퍼런스 소리의 평균 음량 상한(dB). 더 큰 소리는 이 값까지 낮춥니다. -31은 Sand.ai의 값입니다. 0: 낮추지 않음."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video_fps": {
+    "tooltip": "레퍼런스 비디오 1초에서 가져오는 프레임 수. 모델은 12.5에 맞춰 만들어졌습니다. 적을수록 계산은 빠르지만 빠른 움직임이 사라집니다. 다른 값은 'MAGI-2 Home Sampler'에서만 됩니다."
+   },
+   "video_scale": {
+    "tooltip": "레퍼런스 비디오의 크기. 1: 모델이 만들어진 크기, 면적 최대 896 x 512픽셀. 0.5는 토큰이 4분의 1이라 스텝이 빠르고 디테일이 적습니다. 1보다 크면 더 커집니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Sampler'에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeForKSampler": {
+  "description": "'MAGI-2 Home Sampler' 대신 ComfyUI 기본 노드에서 MAGI-2를 씁니다.",
+  "inputs": {
+   "audio_shift": {
+    "tooltip": "소리용. 높을수록 무엇이 언제 들리는지에 더 많은 스텝을 쓰고, 세밀한 부분에는 덜 씁니다. 시간은 늘지 않습니다."
+   },
+   "bits": {
+    "tooltip": "quality 대신 직접 정하는 정밀도: 1에서 4까지의 숫자, 또는 1*1+2.25*15 같은 전체 스텝 계획. 높을수록 깨끗하고 느립니다. auto: quality를 따릅니다. rise: SSD가 충분히 빠르면 quality보다 높입니다. 이때 같은 시드라도 다른 PC에서는 다른 클립이 나옵니다."
+   },
+   "quality": {
+    "tooltip": "모델을 읽는 정밀도(가중치당 비트 수). 정밀할수록 디테일이 깨끗하고 느립니다. fast: 1.4. balanced: 1.58. best: 2.25, SSD에서 40% 더 읽습니다. QTIP처럼 비트 수가 고정된 가중치에는 영향이 없습니다."
+   },
+   "ref_latents": {
+    "tooltip": "'MAGI-2 Home Encode References'에서 옵니다. 'MAGI-2 Home Text Encode'에도 같은 레퍼런스를 연결하세요. 배치의 모든 클립이 함께 씁니다."
+   },
+   "text_encoder": {
+    "tooltip": "Qwen3.5-27B, models/text_encoders에서."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'KSampler'와 ComfyUI의 다른 샘플러에 연결합니다. MAGI-2의 기본 설정: 16스텝, cfg 1, euler, simple."
+   },
+   "1": {
+    "tooltip": "'CLIP Text Encode' (CLIP 텍스트 인코딩 (프롬프트))에 연결합니다."
+   },
+   "2": {
+    "tooltip": "'VAE Decode Audio' (오디오 VAE 디코드)에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeGeneration": {
+  "description": "'MAGI-2 Home Run Together'에 쓸 클립 하나. 입력은 KSampler와 같습니다. 스스로는 계산하지 않습니다.",
+  "inputs": {
+   "denoise": {
+    "tooltip": "1은 새 클립을 만듭니다. 낮을수록 latent_image의 클립을 더 많이 남깁니다."
+   },
+   "latent_image": {
+    "tooltip": "'MAGI-2 Home Empty Latent'에서 온 것, 또는 1보다 작은 denoise로 바꿀 클립."
+   },
+   "positive": {
+    "tooltip": "인코딩된 프롬프트."
+   },
+   "quality": {
+    "tooltip": "모델을 읽는 정밀도(가중치당 비트 수). 정밀할수록 디테일이 깨끗하고 느립니다. fast: 1.4. balanced: 1.58. best: 2.25, SSD에서 40% 더 읽습니다. QTIP처럼 비트 수가 고정된 가중치에는 영향이 없습니다."
+   },
+   "ref_latents": {
+    "tooltip": "'MAGI-2 Home Encode References'에서 옵니다. 'MAGI-2 Home Text Encode'에도 같은 레퍼런스를 연결하세요. 배치의 모든 클립이 함께 씁니다."
+   },
+   "sampler_name": {
+    "tooltip": "각 스텝을 계산하는 방법. euler가 모델의 기본입니다. heun 같은 일부는 두 배 걸립니다."
+   },
+   "scheduler": {
+    "tooltip": "노이즈를 스텝에 나누는 방법. simple이 모델의 기본입니다. 시간은 늘지 않습니다."
+   },
+   "seed": {
+    "tooltip": "숫자를 바꾸면 다른 클립이 나옵니다. 같은 숫자와 설정이면, 같은 카드와 같은 버전의 노드에서 같은 클립이 다시 나옵니다."
+   },
+   "steps": {
+    "tooltip": "스텝이 많을수록 화면과 움직임이 깨끗하고, 시간은 비례해서 늘어납니다. 모델은 16에 맞춰 만들어졌습니다. 적은 스텝용 LoRA에서는 8."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Run Together'에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeGenerationAdvanced": {
+  "description": "'MAGI-2 Home Run Together'에 쓸 클립 하나. 입력은 KSampler (Advanced)와 같습니다. 스스로는 계산하지 않습니다.",
+  "inputs": {
+   "add_noise": {
+    "tooltip": "새 클립은 enable. disable: latent_image가 중간에 멈춘 샘플러에서 와서 이미 노이즈가 들어 있을 때."
+   },
+   "audio_shift": {
+    "tooltip": "소리용. 높을수록 무엇이 언제 들리는지에 더 많은 스텝을 쓰고, 세밀한 부분에는 덜 씁니다. 시간은 늘지 않습니다."
+   },
+   "bits": {
+    "tooltip": "quality 대신 직접 정하는 정밀도: 1에서 4까지의 숫자, 또는 1*1+2.25*15 같은 전체 스텝 계획. 높을수록 깨끗하고 느립니다. auto: quality를 따릅니다. rise: SSD가 충분히 빠르면 quality보다 높입니다. 이때 같은 시드라도 다른 PC에서는 다른 클립이 나옵니다."
+   },
+   "cfg": {
+    "tooltip": "MAGI-2는 1에 맞춰 만들어졌습니다. 높이면 프롬프트를 더 엄격히 따르고 네거티브 프롬프트를 쓰며, 두 배 걸립니다."
+   },
+   "latent_image": {
+    "tooltip": "'MAGI-2 Home Empty Latent'에서 온 것, 또는 1보다 작은 denoise로 바꿀 클립."
+   },
+   "negative": {
+    "tooltip": "cfg가 1이 아닐 때만 씁니다."
+   },
+   "noise": {
+    "tooltip": "내 노이즈. noise_seed를 대신합니다."
+   },
+   "noise_seed": {
+    "tooltip": "숫자를 바꾸면 다른 클립이 나옵니다. 같은 숫자와 설정이면, 같은 카드와 같은 버전의 노드에서 같은 클립이 다시 나옵니다."
+   },
+   "positive": {
+    "tooltip": "인코딩된 프롬프트."
+   },
+   "quality": {
+    "tooltip": "모델을 읽는 정밀도(가중치당 비트 수). 정밀할수록 디테일이 깨끗하고 느립니다. fast: 1.4. balanced: 1.58. best: 2.25, SSD에서 40% 더 읽습니다. QTIP처럼 비트 수가 고정된 가중치에는 영향이 없습니다."
+   },
+   "ref_latents": {
+    "tooltip": "'MAGI-2 Home Encode References'에서 옵니다. 'MAGI-2 Home Text Encode'에도 같은 레퍼런스를 연결하세요. 배치의 모든 클립이 함께 씁니다."
+   },
+   "return_with_leftover_noise": {
+    "tooltip": "enable: end_at_step에서 멈추고, 다음 샘플러를 위해 노이즈를 남깁니다."
+   },
+   "sampler": {
+    "tooltip": "내 샘플러. sampler_name을 대신합니다."
+   },
+   "sampler_name": {
+    "tooltip": "각 스텝을 계산하는 방법. euler가 모델의 기본입니다. heun 같은 일부는 두 배 걸립니다."
+   },
+   "scheduler": {
+    "tooltip": "노이즈를 스텝에 나누는 방법. simple이 모델의 기본입니다. 시간은 늘지 않습니다."
+   },
+   "sigmas": {
+    "tooltip": "내 노이즈 레벨, 1에서 0까지. steps와 scheduler를 대신합니다. 소리의 노이즈 레벨은 여기에 맞춰 정해지므로, 화면과 소리가 함께 완성됩니다."
+   },
+   "steps": {
+    "tooltip": "스텝이 많을수록 화면과 움직임이 깨끗하고, 시간은 비례해서 늘어납니다. 모델은 16에 맞춰 만들어졌습니다. 적은 스텝용 LoRA에서는 8."
+   },
+   "video_shift": {
+    "tooltip": "높을수록 구도와 움직임에 더 많은 스텝을 쓰고, 디테일에는 덜 씁니다. 시간은 늘지 않습니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Run Together'에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeGenerationCustom": {
+  "description": "'MAGI-2 Home Run Together'에 쓸 클립 하나. 입력은 SamplerCustomAdvanced와 같습니다. 스스로는 계산하지 않습니다.",
+  "inputs": {
+   "guider": {
+    "tooltip": "'MAGI-2 Home for KSampler'의 MODEL과 함께 씁니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Run Together'에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeIdea": {
+  "description": "문장 하나로 길고 정확한 프롬프트를 PC에서 씁니다. 프롬프트를 읽는 파일이 쓰기도 하므로 다운로드할 것이 없습니다. 프롬프트는 노드에 나타나며, 거기서 바꿀 수 있습니다.",
+  "inputs": {
+   "address": {
+    "tooltip": "Ollama 또는 LM Studio용. 비워 두면 이 PC의 기본 포트. 또는 네트워크의 다른 PC: 주소, 콜론, 포트. Ollama는 11434, LM Studio는 1234."
+   },
+   "idea": {
+    "tooltip": "어떤 언어든 됩니다. 적은 것은 유지됩니다: 사람, 하는 말, 카메라, 음악, 여러 장면."
+   },
+   "max_tokens": {
+    "tooltip": "쓸 수 있는 가장 긴 프롬프트. 영어 100단어는 약 130토큰입니다."
+   },
+   "model_name": {
+    "tooltip": "Ollama 또는 LM Studio용, 예: qwen3.5:9b. 비워 두면 그곳 목록의 맨 위 모델."
+   },
+   "picture": {
+    "tooltip": "프롬프트를 쓰는 모델이 이 이미지를 봅니다."
+   },
+   "picture_is": {
+    "tooltip": "first picture: 클립이 이 이미지에서 시작합니다. ref_1: 레퍼런스. 이미지가 여러 장이면 ref_1, ref_2 …가 됩니다. only for the idea: MAGI-2는 받지 않으므로 프롬프트가 이미지를 설명합니다. 마지막 경우를 빼고는 이미지를 MAGI-2에도 연결하세요."
+   },
+   "prompt": {
+    "tooltip": "여기서 바꾼 내용은 아이디어나 설정을 바꿀 때까지 쓰입니다. 칸을 비우면 작성된 프롬프트로 돌아갑니다."
+   },
+   "seconds": {
+    "tooltip": "클립의 길이. 동작과 말이 그 안에 들어가게 합니다. 'MAGI-2 Home Empty Latent'와 같은 값으로 하세요."
+   },
+   "seed": {
+    "tooltip": "숫자를 바꾸면 같은 아이디어로 다른 프롬프트가 나옵니다."
+   },
+   "temperature": {
+    "tooltip": "낮을수록 쓴 문장에 가깝습니다. 높을수록 스스로 더하는 아이디어가 많습니다. 0: 항상 가장 가능성 높은 단어를 고르며, 시드는 효과가 없습니다."
+   },
+   "writer": {
+    "tooltip": "auto: 카드가 24 GB 이상이면 Qwen3.5-27B. MAGI-2의 프롬프트를 읽는 모델이기도 합니다. 더 작은 카드에서는 models/text_encoders에서 들어가는 가장 큰 Qwen3.5 또는 Gemma 4. Ollama나 LM Studio의 모델도 고를 수 있습니다. 이 모델은 클립이 시작되기 전에 카드에서 내려갑니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "작성된 프롬프트. 'MAGI-2 Home Text Encode'의 'prompt'에 연결하세요."
+   }
+  }
+ },
+ "MAGI2HomeImprove": {
+  "description": "완성된 클립의 디테일을 더 깨끗하게 합니다. 다른 모델의 클립에도 되고, 원하면 확대도 합니다. 또는 칠한 영역만 바꿉니다. 클립이 어떤 모습이어야 하는지 프롬프트에 쓰세요.",
+  "inputs": {
+   "area": {
+    "tooltip": "이 영역만 다시 만들고 나머지는 그대로 둡니다. 클립 전체에 마스크 하나, 또는 프레임마다 하나."
+   },
+   "audio": {
+    "tooltip": "프레임으로 넣은 클립의 소리. 비디오와 함께 연결하면 비디오의 소리를 대신합니다."
+   },
+   "batch_size": {
+    "tooltip": "여러 버전을 만들어 고를 수 있습니다."
+   },
+   "fps": {
+    "tooltip": "프레임으로 넣은 클립에만 씁니다."
+   },
+   "height": {
+    "tooltip": "0: 너비에서 계산하거나 size대로."
+   },
+   "size": {
+    "tooltip": "클수록 디테일이 많고 오래 걸립니다. 화면비가 다른 클립은 그 모양을 유지하고 픽셀 수가 같아집니다."
+   },
+   "soft_edge": {
+    "tooltip": "영역 둘레에서 새 부분과 이전 부분이 섞이는 픽셀 수."
+   },
+   "sound": {
+    "tooltip": "keep: 클립의 소리를 그대로 씁니다. 소리 없는 클립은 소리 없이 남습니다. new: 화면에 맞는 소리를 프롬프트로 만듭니다."
+   },
+   "strength": {
+    "tooltip": "다시 만드는 양. 적을수록 클립에 가깝고, 많을수록 더 많이 고칩니다. 영역에 새로운 것을 넣으려면 0.7에서 1. 샘플러의 denoise가 1보다 작으면 그 값을 대신 씁니다."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "클립. 'Load Video' (비디오 불러오기) 또는 'MAGI-2 Home Decode'에서 옵니다."
+   },
+   "width": {
+    "tooltip": "size 대신 쓰는 내 크기. 0: 높이에서 계산하거나 size대로."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Sampler'의 latent_image에 연결합니다. 그 denoise는 1로 두세요. 강도는 함께 전달됩니다."
+   }
+  }
+ },
+ "MAGI2HomeJoinTexts": {
+  "description": "인코딩된 프롬프트를 합쳐, 샘플러 하나가 클립들을 함께 계산하게 합니다. 마지막 입력을 연결하면 새 입력이 나타납니다.",
+  "outputs": {
+   "0": {
+    "tooltip": "모든 프롬프트, 샘플러 하나용."
+   },
+   "1": {
+    "tooltip": "'MAGI-2 Home Empty Latent'의 batch_size에 연결하면 프롬프트마다 클립이 하나씩 나옵니다."
+   }
+  }
+ },
+ "MAGI2HomeKSampler": {
+  "description": "비디오와 소리를 함께 생성합니다. KSampler처럼 씁니다.",
+  "inputs": {
+   "denoise": {
+    "tooltip": "1은 새 클립을 만듭니다. 낮을수록 latent_image의 클립을 더 많이 남깁니다."
+   },
+   "latent_image": {
+    "tooltip": "'MAGI-2 Home Empty Latent'에서 온 것, 또는 1보다 작은 denoise로 바꿀 클립."
+   },
+   "positive": {
+    "tooltip": "인코딩된 프롬프트."
+   },
+   "quality": {
+    "tooltip": "모델을 읽는 정밀도(가중치당 비트 수). 정밀할수록 디테일이 깨끗하고 느립니다. fast: 1.4. balanced: 1.58. best: 2.25, SSD에서 40% 더 읽습니다. QTIP처럼 비트 수가 고정된 가중치에는 영향이 없습니다."
+   },
+   "ref_latents": {
+    "tooltip": "'MAGI-2 Home Encode References'에서 옵니다. 'MAGI-2 Home Text Encode'에도 같은 레퍼런스를 연결하세요. 배치의 모든 클립이 함께 씁니다."
+   },
+   "sampler_name": {
+    "tooltip": "각 스텝을 계산하는 방법. euler가 모델의 기본입니다. heun 같은 일부는 두 배 걸립니다."
+   },
+   "scheduler": {
+    "tooltip": "노이즈를 스텝에 나누는 방법. simple이 모델의 기본입니다. 시간은 늘지 않습니다."
+   },
+   "seed": {
+    "tooltip": "숫자를 바꾸면 다른 클립이 나옵니다. 같은 숫자와 설정이면, 같은 카드와 같은 버전의 노드에서 같은 클립이 다시 나옵니다."
+   },
+   "steps": {
+    "tooltip": "스텝이 많을수록 화면과 움직임이 깨끗하고, 시간은 비례해서 늘어납니다. 모델은 16에 맞춰 만들어졌습니다. 적은 스텝용 LoRA에서는 8."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "비디오와 소리. 'MAGI-2 Home Decode', 'VAE Decode' (VAE 디코드), 'VAE Decode Audio' (오디오 VAE 디코드) 또는 다른 샘플러에 연결합니다."
+   },
+   "1": {
+    "tooltip": "비디오와 소리. 다른 MAGI-2 노드 팩의 디코더용."
+   },
+   "2": {
+    "tooltip": "각 스텝이 읽은 양과 걸린 시간, 자동으로 고른 값, 그리고 그것을 바꾸는 설정. 'Preview as Text' (미리보기 아무거나)에 연결하세요."
+   }
+  }
+ },
+ "MAGI2HomeKSamplerAdvanced": {
+  "description": "KSampler (Advanced)처럼 쓰며, MAGI-2의 설정이 함께 있습니다.",
+  "inputs": {
+   "add_noise": {
+    "tooltip": "새 클립은 enable. disable: latent_image가 중간에 멈춘 샘플러에서 와서 이미 노이즈가 들어 있을 때."
+   },
+   "audio_shift": {
+    "tooltip": "소리용. 높을수록 무엇이 언제 들리는지에 더 많은 스텝을 쓰고, 세밀한 부분에는 덜 씁니다. 시간은 늘지 않습니다."
+   },
+   "bits": {
+    "tooltip": "quality 대신 직접 정하는 정밀도: 1에서 4까지의 숫자, 또는 1*1+2.25*15 같은 전체 스텝 계획. 높을수록 깨끗하고 느립니다. auto: quality를 따릅니다. rise: SSD가 충분히 빠르면 quality보다 높입니다. 이때 같은 시드라도 다른 PC에서는 다른 클립이 나옵니다."
+   },
+   "cfg": {
+    "tooltip": "MAGI-2는 1에 맞춰 만들어졌습니다. 높이면 프롬프트를 더 엄격히 따르고 네거티브 프롬프트를 쓰며, 두 배 걸립니다."
+   },
+   "latent_image": {
+    "tooltip": "'MAGI-2 Home Empty Latent'에서 온 것, 또는 1보다 작은 denoise로 바꿀 클립."
+   },
+   "negative": {
+    "tooltip": "cfg가 1이 아닐 때만 씁니다."
+   },
+   "noise": {
+    "tooltip": "내 노이즈. noise_seed를 대신합니다."
+   },
+   "noise_seed": {
+    "tooltip": "숫자를 바꾸면 다른 클립이 나옵니다. 같은 숫자와 설정이면, 같은 카드와 같은 버전의 노드에서 같은 클립이 다시 나옵니다."
+   },
+   "positive": {
+    "tooltip": "인코딩된 프롬프트."
+   },
+   "quality": {
+    "tooltip": "모델을 읽는 정밀도(가중치당 비트 수). 정밀할수록 디테일이 깨끗하고 느립니다. fast: 1.4. balanced: 1.58. best: 2.25, SSD에서 40% 더 읽습니다. QTIP처럼 비트 수가 고정된 가중치에는 영향이 없습니다."
+   },
+   "ref_latents": {
+    "tooltip": "'MAGI-2 Home Encode References'에서 옵니다. 'MAGI-2 Home Text Encode'에도 같은 레퍼런스를 연결하세요. 배치의 모든 클립이 함께 씁니다."
+   },
+   "return_with_leftover_noise": {
+    "tooltip": "enable: end_at_step에서 멈추고, 다음 샘플러를 위해 노이즈를 남깁니다."
+   },
+   "sampler": {
+    "tooltip": "내 샘플러. sampler_name을 대신합니다."
+   },
+   "sampler_name": {
+    "tooltip": "각 스텝을 계산하는 방법. euler가 모델의 기본입니다. heun 같은 일부는 두 배 걸립니다."
+   },
+   "scheduler": {
+    "tooltip": "노이즈를 스텝에 나누는 방법. simple이 모델의 기본입니다. 시간은 늘지 않습니다."
+   },
+   "sigmas": {
+    "tooltip": "내 노이즈 레벨, 1에서 0까지. steps와 scheduler를 대신합니다. 소리의 노이즈 레벨은 여기에 맞춰 정해지므로, 화면과 소리가 함께 완성됩니다."
+   },
+   "steps": {
+    "tooltip": "스텝이 많을수록 화면과 움직임이 깨끗하고, 시간은 비례해서 늘어납니다. 모델은 16에 맞춰 만들어졌습니다. 적은 스텝용 LoRA에서는 8."
+   },
+   "video_shift": {
+    "tooltip": "높을수록 구도와 움직임에 더 많은 스텝을 쓰고, 디테일에는 덜 씁니다. 시간은 늘지 않습니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "비디오와 소리. 'MAGI-2 Home Decode', 'VAE Decode' (VAE 디코드), 'VAE Decode Audio' (오디오 VAE 디코드) 또는 다른 샘플러에 연결합니다."
+   },
+   "1": {
+    "tooltip": "비디오와 소리. 다른 MAGI-2 노드 팩의 디코더용."
+   },
+   "2": {
+    "tooltip": "각 스텝이 읽은 양과 걸린 시간, 자동으로 고른 값, 그리고 그것을 바꾸는 설정. 'Preview as Text' (미리보기 아무거나)에 연결하세요."
+   }
+  }
+ },
+ "MAGI2HomeLoadLatent": {
+  "description": "디코딩에 실패해서 저장된 클립을 불러옵니다.",
+  "inputs": {
+   "file": {
+    "tooltip": "output/latents 폴더에서. 최신 것이 맨 앞에 옵니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "비디오와 소리. 'MAGI-2 Home Decode'에 연결하세요."
+   }
+  }
+ },
+ "MAGI2HomeLoadLoRA": {
+  "description": "MAGI-2용 LoRA를 추가합니다. 여러 개를 이어서 연결하면 함께 쓸 수 있습니다.",
+  "inputs": {
+   "first_step": {
+    "tooltip": "LoRA가 이 스텝부터 작동하고, 그 전 스텝은 LoRA 없이 계산합니다. 1: 처음부터. 높을수록 움직임과 장면 전환이 LoRA 없는 모델에 가까워집니다. scheduler가 'simple'이면 앞의 스텝은 16스텝 클립에서처럼 작고, 나머지 스텝이 남은 부분을 나눕니다. 시간은 늘지 않습니다."
+   },
+   "last_step": {
+    "tooltip": "LoRA가 이 스텝까지 작동합니다. 그 후 스텝은 LoRA 없이 계산합니다. 10000: 끝까지."
+   },
+   "lora_name": {
+    "tooltip": "MAGI-2용 LoRA, models/loras 또는 models/magi2/loras에서."
+   },
+   "skip_layers": {
+    "tooltip": "LoRA가 바꾸지 않는 레이어, 0에서 39까지. 예: 0,1 또는 0-1,38-39. 38:0.5는 레이어 38의 강도를 절반으로 합니다. auto: Alissonerdx의 DMD2 v3과 v4에서는 0과 1로, 화면이 더 깨끗해집니다. 다른 파일에서는 없음. 비워 두면 없음."
+   },
+   "sound_strength": {
+    "tooltip": "LoRA가 소리(목소리, 소음, 음악)를 바꾸는 강도. same: strength_model과 같음. 다른 숫자도 됩니다. 화면만 약하게 하려면 strength_model을 낮추고, 낮추기 전의 숫자를 여기에 쓰세요."
+   },
+   "strength_model": {
+    "tooltip": "LoRA가 클립을 바꾸는 강도. 화면이 거칠어지면 낮추세요. 0이면 꺼집니다. 시간은 늘지 않습니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Sampler', 'MAGI-2 Home for KSampler' 또는 다른 LoRA에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeLoadLoRAModel": {
+  "description": "'MAGI-2 Home Load LoRA'와 같으며, 'MAGI-2 Home for KSampler'의 MODEL에 씁니다.",
+  "inputs": {
+   "first_step": {
+    "tooltip": "LoRA가 이 스텝부터 작동하고, 그 전 스텝은 LoRA 없이 계산합니다. 1: 처음부터. 높을수록 움직임과 장면 전환이 LoRA 없는 모델에 가까워집니다. scheduler가 'simple'이면 앞의 스텝은 16스텝 클립에서처럼 작고, 나머지 스텝이 남은 부분을 나눕니다. 시간은 늘지 않습니다."
+   },
+   "last_step": {
+    "tooltip": "LoRA가 이 스텝까지 작동합니다. 그 후 스텝은 LoRA 없이 계산합니다. 10000: 끝까지."
+   },
+   "lora_name": {
+    "tooltip": "MAGI-2용 LoRA, models/loras 또는 models/magi2/loras에서."
+   },
+   "skip_layers": {
+    "tooltip": "LoRA가 바꾸지 않는 레이어, 0에서 39까지. 예: 0,1 또는 0-1,38-39. 38:0.5는 레이어 38의 강도를 절반으로 합니다. auto: Alissonerdx의 DMD2 v3과 v4에서는 0과 1로, 화면이 더 깨끗해집니다. 다른 파일에서는 없음. 비워 두면 없음."
+   },
+   "sound_strength": {
+    "tooltip": "LoRA가 소리(목소리, 소음, 음악)를 바꾸는 강도. same: strength_model과 같음. 다른 숫자도 됩니다. 화면만 약하게 하려면 strength_model을 낮추고, 낮추기 전의 숫자를 여기에 쓰세요."
+   },
+   "strength_model": {
+    "tooltip": "LoRA가 클립을 바꾸는 강도. 화면이 거칠어지면 낮추세요. 0이면 꺼집니다. 시간은 늘지 않습니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'KSampler' 또는 다른 LoRA에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeLoadModel": {
+  "description": "전체 MAGI-2의 파일과 메모리를 고릅니다.",
+  "inputs": {
+   "card_gb": {
+    "tooltip": "가중치를 계속 올려 둘 VRAM의 양(GB). 많을수록 빠르지만, 너무 많으면 오류로 클립이 멈춥니다. -1: 다른 모든 것을 뺀 나머지."
+   },
+   "experts": {
+    "tooltip": "가중치. auto는 이 노드용 가중치를 고르고, 없으면 가장 빨리 읽히는, 설치된 것 중 가장 작은 것을 고릅니다. 작은 파일은 빠르고, 큰 파일은 정밀합니다. 가중치가 여러 파일이면 1-bit 파일이나 MAGI-2-INT4-ConvRot 폴더를 고르세요."
+   },
+   "keep_free_gb": {
+    "tooltip": "화면과 다른 프로그램을 위해 비워 두는 VRAM(GB). VRAM이 부족해 클립이 멈추면 높이세요. 많으면 조금 느려집니다."
+   },
+   "keep_ram": {
+    "tooltip": "가중치를 RAM에 남겨 다음 클립이 더 빨리 시작됩니다. 끄기: 클립마다 RAM을 다른 프로그램에 돌려줍니다. ComfyUI의 'Unload Models' (모델 언로드)로도 돌려줄 수 있습니다."
+   },
+   "keep_timings": {
+    "tooltip": "클립마다 크기, 설정, 시간을 기억해 시간 예측이 정확해집니다. 프롬프트와 파일 이름은 기억하지 않습니다. 이 PC의 user/magi2_home/runs.jsonl에만 남습니다."
+   },
+   "min_bits": {
+    "tooltip": "모델의 어느 부분이든 받는 최소 정밀도(가중치당 비트 수). 높을수록 디테일이 깨끗하고, 읽을 것이 많아 느립니다. auto: 1, LoRA를 쓰고 10스텝 미만이면 2. 1, 2, 4비트가 있는 가중치에만 씁니다."
+   },
+   "piece_tokens": {
+    "tooltip": "카드가 한 번에 계산하는 클립의 양(토큰). 896 x 512의 5초는 약 30,000입니다. 작을수록 VRAM이 적게 들고 오래 걸리며, 클립은 같습니다. 0: 들어가면 전체, 아니면 나눠서. -1: 항상 전체."
+   },
+   "ram_gb": {
+    "tooltip": "SSD에서 덜 읽도록 가중치를 담는 RAM의 양(GB). 많을수록 빠릅니다. 0: 빈 RAM에서 PC의 나머지에 필요한 만큼을 뺀 전부. 다른 프로그램의 RAM이 부족하면 낮추세요."
+   },
+   "read_ahead": {
+    "tooltip": "프롬프트를 인코딩하는 동안 가중치를 읽기 시작해 첫 스텝이 더 빨리 시작됩니다. auto: RAM이 둘 다에 충분할 때만. RAM이 적을 때 on이면 시작이 느려집니다."
+   },
+   "resume": {
+    "tooltip": "취소, 충돌, 재시작 후 같은 설정과 시드로 다시 Run하면 마지막으로 끝난 스텝 다음부터 이어 갑니다. 스텝은 클립이 끝날 때까지, 최대 1주일 동안 ComfyUI 사용자 폴더의 magi2_home/resume에 보관됩니다."
+   },
+   "retries": {
+    "tooltip": "VRAM이 부족해지면 가중치에 2.5 GB를 덜 쓰고 클립이 자동으로 이어집니다. 이것은 그렇게 할 수 있는 횟수입니다. 끝난 스텝은 유지됩니다."
+   },
+   "self_test": {
+    "tooltip": "카드가 올바르게 계산하는지 한 번 확인하고, 드라이버, 카드, PyTorch, 이 노드의 버전이 바뀌면 다시 확인합니다. 최대 30초."
+   },
+   "ssd_gb_s": {
+    "tooltip": "SSD의 읽기 속도(GB/s). 클립을 계획할 때만 씁니다. 0: 1.5초 동안 한 번 측정합니다."
+   },
+   "trunk": {
+    "tooltip": "매 스텝에서 전체를 쓰는, 모델의 4%. auto가 찾아 줍니다. 이것이 없는 가중치일 때만 파일을 고르세요."
+   },
+   "trunk_from_ssd": {
+    "tooltip": "auto: 카드에도 RAM에도 들어가지 않는 레이어를 매 스텝 SSD에서 읽습니다. 느리지만 적은 RAM으로도 되고, 클립은 같습니다."
+   },
+   "trunk_layers": {
+    "tooltip": "trunk의 40개 레이어 중 카드에 두는 수. 나머지는 RAM에서 기다립니다. 적을수록 큰 클립을 위한 공간이 생기고 스텝이 느려집니다. -1: 들어가는 만큼."
+   },
+   "unload_models": {
+    "tooltip": "클립을 만들기 전에 ComfyUI의 다른 모델을 카드에서 내려 공간을 만듭니다. 끄기: 그대로 두며, 다시 불러올 필요가 없습니다."
+   },
+   "waiting_tokens": {
+    "tooltip": "piece_tokens가 0보다 클 때만 씁니다. 카드가 클립의 한 조각을 계산하는 동안 나머지는 RAM에서 기다릴 수 있습니다. 이것은 기다릴 수 있는 토큰 수이며, 하나에 49 KB입니다. 많을수록 VRAM이 더 비고 오래 걸립니다. -1: 필요한 만큼."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Sampler'에 연결하면 샘플러가 불러옵니다."
+   }
+  }
+ },
+ "MAGI2HomeNewSound": {
+  "description": "기존 비디오에 새로운 말소리와 소음을 만듭니다. 모델은 작게 줄인 화면을 보고, 원래 소리는 무시합니다.",
+  "inputs": {
+   "fps": {
+    "tooltip": "이미지 묶음(IMAGE)의 원래 초당 프레임 수. VIDEO는 자체 값을 가지고 있습니다."
+   },
+   "longest_side": {
+    "tooltip": "모델이 보는 화면의 크기(픽셀). 작을수록 메모리를 적게 씁니다."
+   },
+   "model_fps": {
+    "tooltip": "모델에 보여 주는 초당 이미지 수. 25는 더 빠른 움직임도 보며 오래 걸립니다."
+   },
+   "positive": {
+    "tooltip": "MAGI-2 Home Text Encode에서 옵니다. 일어나는 일, 소음, 하는 말을 쓰세요."
+   },
+   "quality": {
+    "tooltip": "모델을 읽는 정밀도(가중치당 비트 수). 정밀할수록 디테일이 깨끗하고 느립니다. fast: 1.4. balanced: 1.58. best: 2.25, SSD에서 40% 더 읽습니다. QTIP처럼 비트 수가 고정된 가중치에는 영향이 없습니다."
+   },
+   "ref_latents": {
+    "tooltip": "'MAGI-2 Home Encode References'에서 옵니다. 'MAGI-2 Home Text Encode'에도 같은 레퍼런스를 연결하세요. 배치의 모든 클립이 함께 씁니다."
+   },
+   "seed": {
+    "tooltip": "숫자를 바꾸면 다른 클립이 나옵니다. 같은 숫자와 설정이면, 같은 카드와 같은 버전의 노드에서 같은 클립이 다시 나옵니다."
+   },
+   "steps": {
+    "tooltip": "새 소리의 스텝 수. 많을수록 오래 걸립니다."
+   },
+   "vae": {
+    "tooltip": "wan2.2_vae.safetensors, 화면을 읽는 데 씁니다."
+   },
+   "video": {
+    "tooltip": "Load Video에서, 또는 Decode의 images에서. images는 fps도 연결하세요."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "44.1 kHz 스테레오. 원래 images와 fps와 함께 Create Video에 연결하거나 Preview Audio에 연결하세요."
+   },
+   "1": {
+    "tooltip": "각 스텝이 읽은 양과 걸린 시간, 자동으로 고른 값, 그리고 그것을 바꾸는 설정. 'Preview as Text' (미리보기 아무거나)에 연결하세요."
+   }
+  }
+ },
+ "MAGI2HomePrompt": {
+  "description": "각각의 칸과 메뉴로 MAGI-2에 맞는 순서의 프롬프트를 씁니다. 빈 칸은 생략합니다. Examples는 바꿔 쓸 수 있는 장면을 칸에 채웁니다. AI 어시스턴트의 답변도 쓸 수 있습니다.",
+  "inputs": {
+   "camera": {
+    "tooltip": "예: stays still(움직이지 않음). 또는: follows her from behind, at eye level(뒤에서 눈높이로 그녀를 따라감)."
+   },
+   "camera_moves": {
+    "tooltip": "카메라의 움직임. 'camera'에 쓴 내용이 그 뒤에 옵니다."
+   },
+   "from_assistant": {
+    "tooltip": "위의 모든 칸 대신 씁니다. 완성된 프롬프트나 Sand.ai 프롬프트 도우미의 JSON."
+   },
+   "layout": {
+    "tooltip": "sentences: 이어지는 글. headings: 각 칸을 Sand.ai 프롬프트 도우미의 제목 아래에 넣으며, what_happens의 문단 또는 Shot마다 한 장면이 됩니다."
+   },
+   "light": {
+    "tooltip": "클립의 빛."
+   },
+   "look": {
+    "tooltip": "영화, 휴대폰, 만화 등. 'style'에 쓴 내용이 그 뒤에 옵니다."
+   },
+   "music": {
+    "tooltip": "none은 프롬프트에 'No music.'을 씁니다. 원하는 음악이 있으면 'described in sounds'를 고르고 거기에 설명하세요."
+   },
+   "scene": {
+    "tooltip": "장소, 빛, 누가 있는지: 나이, 머리, 옷. 레퍼런스는 ref_1, ref_2 또는 @Image1, @Video1, @Audio1이라고 부릅니다."
+   },
+   "shot": {
+    "tooltip": "카메라가 얼마나 가까운지, 어디서 보는지. as written: 텍스트에 쓴 것만."
+   },
+   "sound": {
+    "tooltip": "배경에서 들리는 것, 또는 음악. 'sounds'에 쓴 내용이 그 뒤에 옵니다."
+   },
+   "sounds": {
+    "tooltip": "목소리 외에 들리는 것."
+   },
+   "speech": {
+    "tooltip": "말하는 사람마다 한 줄: who (how): the words(누가 (어떻게): 하는 말). 따옴표는 자동으로 붙습니다. 5초에 영어로 약 12단어가 들어갑니다."
+   },
+   "style": {
+    "tooltip": "예: realistic(사실적). 또는: hand-drawn cartoon, soft colours(손그림 만화, 부드러운 색)."
+   },
+   "what_happens": {
+    "tooltip": "일어나는 일을 순서대로. 5초에 동작 한두 개가 들어갑니다. 장면이 여러 개면 각각 새 줄에서 시작하세요: Shot 1. …"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "완성된 프롬프트. 'MAGI-2 Home Text Encode'의 'prompt'에 연결하고, 읽으려면 'Preview as Text' (미리보기 아무거나)에도 연결하세요."
+   }
+  }
+ },
+ "MAGI2HomeQuality": {
+  "description": "Fast, Good, Best 중에서 고르며, 이 PC에서 클립에 걸리는 시간도 보여 줍니다. 'Load Model'과 샘플러 사이에 놓고 두 출력을 모두 연결하세요.",
+  "inputs": {
+   "first_step": {
+    "tooltip": "LoRA가 이 스텝부터 작동합니다. 그 전 스텝은 LoRA 없이 장면을 정합니다."
+   },
+   "lora_name": {
+    "tooltip": "8스텝용 LoRA. Best는 쓰지 않습니다."
+   },
+   "quality": {
+    "tooltip": "Fast: 8스텝, 처음 6스텝은 더 작은 크기. 조금 부드러워집니다. 큰 클립과 느린 카드에서 시간이 줄어듭니다.\nGood: 원래 크기로 8스텝.\nBest: 16스텝, 디테일이 가장 많음."
+   },
+   "skip_layers": {
+    "tooltip": "LoRA가 바꾸지 않는 레이어, 0에서 39까지."
+   },
+   "small_steps": {
+    "tooltip": "처음부터 몇 스텝을 4분의 3 크기로 만들지. -1: Fast면 6, 아니면 없음. vae가 필요합니다."
+   },
+   "steps": {
+    "tooltip": "0: 'quality'대로, 8 또는 16."
+   },
+   "strength_model": {
+    "tooltip": "LoRA가 클립을 바꾸는 강도. 화면이 거칠어지면 낮추세요."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE, Fast용: 작은 스텝 다음에 클립을 확대합니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "샘플러에 연결합니다."
+   },
+   "1": {
+    "tooltip": "샘플러의 'steps'에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeReference": {
+  "description": "클립이 따를 것을 추가합니다: 사람, 물건, 장소, 스타일, 움직임, 목소리.",
+  "inputs": {
+   "audio": {
+    "tooltip": "2~30초. 비디오와 함께 연결하면 비디오의 소리를 대신합니다."
+   },
+   "fps": {
+    "tooltip": "프레임으로 넣은 비디오에만 씁니다."
+   },
+   "image": {
+    "tooltip": "실험적: 얼굴, 머리, 옷이 반영됩니다. 장면이 갑자기 바뀔 수 있으니, 시드를 여러 개 만들어 하나를 고르세요. 프롬프트에 각 이미지의 이름(ref_1, ref_2)을 쓰고 무엇을 유지할지 적으세요. 배치의 이미지는 각각 별도의 레퍼런스입니다."
+   },
+   "references": {
+    "tooltip": "이것보다 앞의 레퍼런스."
+   },
+   "too_long": {
+    "tooltip": "모델은 최대 30초의 비디오나 소리에 맞춰 만들어졌습니다. stop: 더 길어도 전체를 쓰고, 알림이 나옵니다. cut: 처음 30초만 씁니다."
+   },
+   "video": {
+    "tooltip": "실험적: 클립이 움직임을 따르지만, 방향이 갑자기 바뀌면 놓칠 수 있습니다. 2~30초. 'Load Video' (비디오 불러오기)에서, 또는 프레임과 아래의 fps로."
+   },
+   "video_sound": {
+    "tooltip": "비디오의 소리도 씁니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "다음 'MAGI-2 Home Reference', 'MAGI-2 Home Text Encode', 'MAGI-2 Home Encode References'에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeReferences": {
+  "description": "클립이 따를 것: 사람, 물건, 장소, 스타일, 움직임, 목소리. 입력마다 이미지, 비디오, 소리 중 하나. 마지막 입력을 연결하면 새 입력이 나타납니다. 실험적.",
+  "inputs": {
+   "detail": {
+    "tooltip": "이 노드의 이미지와 비디오용. all: 이미지와 비디오의 모든 토큰. leave out what looks alike: 매끈한 영역, 검은 테두리, 비디오에서 반복되는 부분을 생략합니다. 스텝이 짧아집니다. 클립과 소리는 모든 토큰을 유지합니다."
+   },
+   "fps": {
+    "tooltip": "이미지로 넣은 비디오의 초당 프레임 수."
+   },
+   "leave_out": {
+    "tooltip": "'leave out what looks alike'용: 각 이미지와 비디오에서 생략하는 최대 비율. 0.5는 토큰의 절반. 여기와 'MAGI-2 Home Encode References' 중 더 큰 숫자를 씁니다."
+   },
+   "references": {
+    "tooltip": "추가 레퍼런스, 'MAGI-2 Home Reference' 또는 다른 노드에서. 번호는 이 노드의 레퍼런스 다음부터 이어집니다."
+   },
+   "refs_ref_1": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_10": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_100": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_11": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_12": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_13": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_14": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_15": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_16": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_17": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_18": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_19": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_2": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_20": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_21": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_22": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_23": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_24": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_25": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_26": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_27": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_28": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_29": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_3": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_30": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_31": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_32": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_33": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_34": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_35": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_36": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_37": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_38": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_39": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_4": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_40": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_41": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_42": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_43": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_44": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_45": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_46": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_47": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_48": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_49": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_5": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_50": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_51": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_52": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_53": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_54": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_55": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_56": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_57": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_58": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_59": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_6": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_60": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_61": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_62": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_63": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_64": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_65": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_66": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_67": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_68": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_69": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_7": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_70": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_71": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_72": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_73": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_74": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_75": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_76": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_77": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_78": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_79": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_8": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_80": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_81": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_82": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_83": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_84": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_85": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_86": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_87": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_88": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_89": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_9": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_90": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_91": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_92": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_93": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_94": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_95": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_96": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_97": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_98": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "refs_ref_99": {
+    "tooltip": "이미지, 비디오 또는 소리. 프롬프트에서 ref_1 같은 입력 이름을 쓰고, 무엇을 유지할지 적으세요."
+   },
+   "several_pictures": {
+    "tooltip": "한 입력에 이미지가 여러 장일 때. one video: 한 비디오의 프레임으로 봅니다. one reference each: 이미지마다 번호(ref_1, ref_2 등)가 붙으므로, 그 뒤 레퍼런스의 번호가 커집니다. 리포트에 목록이 나옵니다."
+   },
+   "take": {
+    "tooltip": "클립이 각 레퍼런스에서 가져오는 것. as written: 프롬프트에 쓴 것만. choose: 레퍼런스마다 메뉴 하나, 예: 사람, 장소, 카메라와 컷. 그에 대한 한 줄이 모든 프롬프트 앞에 붙습니다."
+   },
+   "take_ref_1": {
+    "tooltip": "클립이 ref_1에서 가져오는 것. as written: 프롬프트에 쓴 것만."
+   },
+   "take_ref_2": {
+    "tooltip": "클립이 ref_2에서 가져오는 것. as written: 프롬프트에 쓴 것만."
+   },
+   "take_ref_3": {
+    "tooltip": "클립이 ref_3에서 가져오는 것. as written: 프롬프트에 쓴 것만."
+   },
+   "take_ref_4": {
+    "tooltip": "클립이 ref_4에서 가져오는 것. as written: 프롬프트에 쓴 것만."
+   },
+   "take_ref_5": {
+    "tooltip": "클립이 ref_5에서 가져오는 것. as written: 프롬프트에 쓴 것만."
+   },
+   "take_ref_6": {
+    "tooltip": "클립이 ref_6에서 가져오는 것. as written: 프롬프트에 쓴 것만."
+   },
+   "take_ref_7": {
+    "tooltip": "클립이 ref_7에서 가져오는 것. as written: 프롬프트에 쓴 것만."
+   },
+   "take_ref_8": {
+    "tooltip": "클립이 ref_8에서 가져오는 것. as written: 프롬프트에 쓴 것만."
+   },
+   "take_ref_9": {
+    "tooltip": "클립이 ref_9에서 가져오는 것. as written: 프롬프트에 쓴 것만."
+   },
+   "too_long": {
+    "tooltip": "모델은 최대 30초의 비디오나 소리에 맞춰 만들어졌습니다. whole: 더 길어도 전체를 씁니다. cut: 처음 30초만."
+   },
+   "video_sound": {
+    "tooltip": "각 비디오의 소리도 씁니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Text Encode'와 'MAGI-2 Home Encode References'에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeRefiner": {
+  "description": "완성된 클립을 한 스텝에 약 두 배 크기, 두 배 프레임으로 만듭니다. 12.5 fps의 896 x 512가 25 fps의 1920 x 1088이 됩니다. 소리는 그대로입니다. 샘플러와 'MAGI-2 Home Decode' 사이에 연결하세요.",
+  "inputs": {
+   "noise": {
+    "tooltip": "새로 그리는 양. refiner는 220으로 학습했습니다. 적을수록 원래 클립에 가깝습니다."
+   },
+   "positive": {
+    "tooltip": "샘플러와 같은 텍스트."
+   },
+   "refiner": {
+    "tooltip": "models/diffusion_models/magi2_refiner에서. auto: BF16이 있으면 BF16, 없으면 INT8."
+   },
+   "samples": {
+    "tooltip": "샘플러에서 온 비디오와 소리. 두 출력 중 어느 것이든 연결할 수 있습니다."
+   },
+   "seconds_at_once": {
+    "tooltip": "클립의 몇 초를 함께 계산할지. 0: 자동, 카드에 공간이 있으면 전체, 아니면 겹치는 부분으로 나눕니다."
+   },
+   "seed": {
+    "tooltip": "숫자를 바꾸면 디테일이 달라집니다. 같은 숫자면 같은 디테일이 나옵니다."
+   },
+   "size": {
+    "tooltip": "about 2.1 times: refiner가 학습한 크기. 896 x 512가 1920 x 1088이 됩니다."
+   },
+   "text": {
+    "tooltip": "plain prompt: refiner가 학습한 형태로 프롬프트를 한 번 더 인코딩합니다. as in the sampler: 그 몇 초를 아낍니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "커진 클립, 'MAGI-2 Home Decode'에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeRunTogether": {
+  "description": "여러 생성을 동시에 실행합니다. 모델 읽기를 공유하므로, PC가 SSD를 기다리는 경우 시간이 줄어듭니다. 크기, 길이, 스텝, 샘플러는 각자 그대로입니다.",
+  "inputs": {
+   "at_once": {
+    "tooltip": "동시에 계산하는 클립 수. 하나가 끝나면 다음이 시작됩니다. 0: 카드에 들어가면서 가장 빠른 수. 직접 정한 숫자는 항상 먼저 시도합니다. VRAM이 부족해지면 동시에 계산하는 수를 줄입니다."
+   },
+   "generations": {
+    "tooltip": "마지막 입력을 연결하면 새 입력이 나타납니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "클립마다 하나, 입력 순서대로. 'MAGI-2 Home Decode' 하나면 모두에 충분합니다. 실패한 생성은 여기에 없으며, 리포트에 나옵니다."
+   },
+   "1": {
+    "tooltip": "생성마다 한 줄, 그리고 전체 실행에 걸린 시간. 'Preview as Text' (미리보기 아무거나)에 연결하세요."
+   },
+   "2": {
+    "tooltip": "같은 클립, 다른 MAGI-2 노드 팩의 디코더용."
+   }
+  }
+ },
+ "MAGI2HomeSampler": {
+  "description": "텍스트에서 비디오와 소리를 함께 생성합니다. 첫 이미지를 연결하면 그것도 씁니다.",
+  "inputs": {
+   "audio_shift": {
+    "tooltip": "소리용. 높을수록 무엇이 언제 들리는지에 더 많은 스텝을 쓰고, 세밀한 부분에는 덜 씁니다. 시간은 늘지 않습니다."
+   },
+   "bits": {
+    "tooltip": "quality 대신 직접 정하는 정밀도: 1에서 4까지의 숫자, 또는 1*1+2.25*15 같은 전체 스텝 계획. 높을수록 깨끗하고 느립니다. auto: quality를 따릅니다. rise: SSD가 충분히 빠르면 quality보다 높입니다. 이때 같은 시드라도 다른 PC에서는 다른 클립이 나옵니다."
+   },
+   "first_frame": {
+    "tooltip": "실험적. 클립이 이 이미지에서 시작하며, 이미지는 클립의 화면비에 맞게 잘립니다."
+   },
+   "fps": {
+    "tooltip": "초당 프레임 수. 모델은 12.5와 25에 맞춰 만들어졌습니다. 25는 움직임이 더 부드럽고 더 오래 걸립니다."
+   },
+   "quality": {
+    "tooltip": "모델을 읽는 정밀도(가중치당 비트 수). 정밀할수록 디테일이 깨끗하고 느립니다. fast: 1.4. balanced: 1.58. best: 2.25, SSD에서 40% 더 읽습니다. QTIP처럼 비트 수가 고정된 가중치에는 영향이 없습니다."
+   },
+   "seconds": {
+    "tooltip": "클립의 길이. 모델이 만들 수 있는 길이로 올림합니다. 길수록 오래 걸리고 메모리가 더 필요합니다. 0: 소리 없는 정지 이미지 한 장."
+   },
+   "seed": {
+    "tooltip": "숫자를 바꾸면 다른 클립이 나옵니다. 같은 숫자와 설정이면, 같은 카드와 같은 버전의 노드에서 같은 클립이 다시 나옵니다."
+   },
+   "sigmas": {
+    "tooltip": "내 노이즈 레벨, 1에서 0까지, steps보다 하나 더 많이. steps와 video_shift를 대신합니다."
+   },
+   "steps": {
+    "tooltip": "스텝이 많을수록 화면과 움직임이 깨끗하고, 시간은 비례해서 늘어납니다. 모델은 16에 맞춰 만들어졌습니다. 적은 스텝용 LoRA에서는 8. sigmas를 연결하면 쓰지 않습니다."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE. first_frame이 이미지일 때 필요합니다."
+   },
+   "video_shift": {
+    "tooltip": "높을수록 구도와 움직임에 더 많은 스텝을 쓰고, 디테일에는 덜 씁니다. 시간은 늘지 않습니다."
+   },
+   "width": {
+    "tooltip": "픽셀 단위, 16씩. 896 x 512로 시작하는 것이 좋습니다. 클수록 디테일이 많고, 오래 걸리며, 메모리가 더 필요합니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "비디오만. ComfyUI 기본 latent 노드와, Wan 2.2 VAE를 쓰는 'VAE Decode' (VAE 디코드)용."
+   },
+   "1": {
+    "tooltip": "비디오와 소리, 'MAGI-2 Home Decode'에 연결합니다."
+   },
+   "2": {
+    "tooltip": "각 스텝이 읽은 양과 걸린 시간, 자동으로 고른 값, 그리고 그것을 바꾸는 설정. 'Preview as Text' (미리보기 아무거나)에 연결하세요."
+   }
+  }
+ },
+ "MAGI2HomeSaveClip": {
+  "description": "Decode의 images, audio, fps를 연결하세요. 번호가 붙은 동영상을 ComfyUI 출력 폴더에 저장합니다. FFmpeg이 필요합니다.",
+  "inputs": {
+   "audio": {
+    "tooltip": "Decode에서 온 소리. 연결하지 않으면 소리 없는 동영상이 됩니다."
+   },
+   "codec": {
+    "tooltip": "공유에는 H.264, 작은 파일에는 H.265, 편집에는 ProRes."
+   },
+   "filename_prefix": {
+    "tooltip": "폴더와 확장자를 뺀 이름. 번호는 자동으로 붙습니다."
+   },
+   "fits_discord": {
+    "tooltip": "10 MB 미만에서 가장 좋은 H.264 화질을 찾습니다. 코덱, 화질, 비트 심도, 소리 설정보다 우선합니다. 여러 번 인코딩할 수 있습니다."
+   },
+   "fps": {
+    "tooltip": "Decode의 fps를 연결하면 화면과 소리가 어긋나지 않습니다."
+   },
+   "images": {
+    "tooltip": "Decode에서 온 모든 프레임, 순서대로."
+   },
+   "keep_workflow": {
+    "tooltip": "가능하면 워크플로와 프롬프트를 파일에 넣습니다. 설정을 공개하고 싶지 않으면 공유하기 전에 끄세요."
+   },
+   "quality": {
+    "tooltip": "높을수록 디테일이 더 남고 파일이 커집니다."
+   },
+   "sound": {
+    "tooltip": "공유에는 AAC, 편집에는 무손실 ALAC."
+   },
+   "ten_bit": {
+    "tooltip": "색 변화가 더 부드럽습니다. 지원하는 인코더와 플레이어가 필요합니다. ProRes는 항상 10비트입니다."
+   }
+  }
+ },
+ "MAGI2HomeSaveScene": {
+  "description": "장면을 저장하고, 지금까지의 모든 장면을 이은 클립을 보여 줍니다. output/magi2_scenes에 있습니다.",
+  "inputs": {
+   "audio": {
+    "tooltip": "'MAGI-2 Home Decode'에서 옵니다."
+   },
+   "images": {
+    "tooltip": "'MAGI-2 Home Decode'에서 옵니다."
+   },
+   "samples": {
+    "tooltip": "샘플러에서: 모든 테이크의 latent도 저장합니다."
+   },
+   "scene": {
+    "tooltip": "'MAGI-2 Home Scenes'에서 옵니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "지금까지의 모든 장면을 한 클립으로."
+   }
+  }
+ },
+ "MAGI2HomeScenes": {
+  "description": "여러 장면을 차례로 만듭니다. 각 장면은 앞 장면의 끝에서 이어집니다. Run할 때마다 다음 장면을 만듭니다.",
+  "inputs": {
+   "every_scene": {
+    "tooltip": "모든 장면의 텍스트 앞에 붙습니다. 예: 사람들의 생김새."
+   },
+   "first_frame": {
+    "tooltip": "실험적. 클립이 이 이미지에서 시작합니다."
+   },
+   "first_seed": {
+    "tooltip": "첫 장면의 시드. 두 번째는 다음 숫자를 쓰고, 그 뒤도 같습니다. 다시 만든 테이크는 다른 시드를 씁니다."
+   },
+   "fps": {
+    "tooltip": "초당 프레임 수. 모델은 12.5와 25에 맞춰 만들어졌습니다. 25는 움직임이 더 부드럽고 더 오래 걸립니다."
+   },
+   "memory_noise": {
+    "tooltip": "모델이 보는 이전 클립에 노이즈를 조금 넣어, 새 부분에서 밝기와 대비가 점점 올라가지 않게 합니다. 0: 없음. memory_seconds가 필요합니다."
+   },
+   "memory_scale": {
+    "tooltip": "memory_seconds용: 모델이 그 부분을 볼 때의 크기. 0.5: 너비와 높이의 절반."
+   },
+   "memory_seconds": {
+    "tooltip": "모델이 작은 크기로 보는 클립의 길이(화면과 소리). 움직임, 목소리, 빛, 선명도가 이어집니다. 길수록 오래 걸립니다."
+   },
+   "name": {
+    "tooltip": "output/magi2_scenes 안의 폴더. 다른 이름을 쓰면 새 클립이 시작됩니다."
+   },
+   "run": {
+    "tooltip": "다음 Run이 만드는 것. next scene: 아직 만들지 않았거나 텍스트, 길이, 시드가 바뀐 첫 장면. scene again: 장면 하나를 다른 시드로 다시 만듭니다. 그 뒤의 장면도 다시 만들어야 합니다. all scenes: 'next scene'이 만들 모든 장면을 차례로 만듭니다."
+   },
+   "scene": {
+    "tooltip": "'scene again'용: 어느 장면인지. 0: 마지막에 만든 장면."
+   },
+   "scenes": {
+    "tooltip": "--- 만 있는 줄에서 다음 장면이 시작됩니다. 누가 무엇을 하는지 쓰고, 사람은 생김새로 부르세요. 장면은 seconds: 8, seed: 7, take: 1, cut: yes 같은 줄로 시작할 수 있습니다."
+   },
+   "seconds": {
+    "tooltip": "자체 'seconds:'가 없는 장면의 길이."
+   },
+   "seen_seconds": {
+    "tooltip": "모델이 원래 크기로 보는 클립 끝부분의 길이. 0: 마지막 한 장만. 길면 새 부분의 대비가 올라가기 쉽습니다."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "width": {
+    "tooltip": "픽셀 단위, 16씩. 896 x 512로 시작하는 것이 좋습니다. 클수록 디테일이 많고, 오래 걸리며, 메모리가 더 필요합니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Text Encode의 'prompt'에 연결합니다."
+   },
+   "1": {
+    "tooltip": "샘플러의 'latent_image'에 연결합니다."
+   },
+   "2": {
+    "tooltip": "샘플러의 'seed'에 연결합니다. 테이크마다 시드가 다릅니다."
+   },
+   "3": {
+    "tooltip": "'Save Scene'에 연결합니다."
+   }
+  }
+ },
+ "MAGI2HomeSmallSteps": {
+  "description": "실험적. 처음 스텝들을 작은 크기로 계산해 더 빠릅니다. 그다음 클립을 확대하고 원래 크기로 마무리합니다. 하나 더 연결하면 중간 크기를 추가할 수 있습니다.",
+  "inputs": {
+   "scale": {
+    "tooltip": "작은 스텝의 크기: 0.75는 너비와 높이의 4분의 3. 작을수록 빠르지만, 0.75보다 작으면 디테일이 나빠집니다."
+   },
+   "small_steps": {
+    "tooltip": "처음부터 몇 스텝을 작게 할지. 많을수록 빠르고 조금 부드러워집니다. 0: 없음."
+   },
+   "upscaler": {
+    "tooltip": "클립을 확대하는 방법. picture upscaler (mamad8): 1280 x 720 비디오 5초에 약 7초 걸립니다. pixels: 같은 방식에 일반 필터를 씁니다. 두 파일은 0.1초면 되지만 움직이는 사람의 윤곽이 덜 깨끗합니다. 하나를 고른 뒤 Download를 누르세요. wan2.2_latent_upscaler_v1_mamad8은 LBH의 네트워크를 더 학습시킨 것으로, 윤곽이 더 깨끗하며 이 노드에서만 작동합니다. wan2.2_latent_resizer_fp16은 LBH의 것입니다."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE. 작은 스텝과 큰 스텝 사이에서 클립을 확대합니다."
+   }
+  }
+ },
+ "MAGI2HomeTextEncode": {
+  "description": "Qwen3.5-27B로 프롬프트를 한 레이어씩 인코딩합니다. VRAM은 약 1 GB, RAM은 거의 쓰지 않습니다.",
+  "inputs": {
+   "keep": {
+    "tooltip": "인코딩된 프롬프트를 ComfyUI 사용자 폴더의 magi2_home/texts에 보관합니다. 다시 시작해도 같은 프롬프트를 바로 쓸 수 있습니다. 모두 합쳐 최대 300 MB. 쓴 글은 저장하지 않고, 텍스트 인코더가 만든 숫자만 저장합니다."
+   },
+   "prompt": {
+    "tooltip": "일어나는 일을 순서대로, 카메라의 움직임, 들리는 소리를 씁니다. 레퍼런스는 ref_1, ref_2 또는 @Image1, @Video1, @Audio1이라고 부릅니다. 'MAGI-2 Home Prompt' 노드는 각각의 칸이나 AI 어시스턴트의 답변으로 프롬프트를 씁니다."
+   },
+   "references": {
+    "tooltip": "프롬프트에 나오는 이미지, 비디오, 소리. 'MAGI-2 Home Encode References'에도 연결하세요."
+   },
+   "text_encoder": {
+    "tooltip": "Qwen3.5-27B, models/text_encoders에서."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "인코딩된 프롬프트. 세 가지 MAGI-2 노드 팩의 샘플러에 모두 쓸 수 있습니다."
+   }
+  }
+ },
+ "MAGI2HomeTextEncodeSeveral": {
+  "description": "클립마다 칸 하나. 클립을 함께 계산하고 모델 읽기를 공유합니다. 모든 프롬프트를 한 번에 인코딩합니다.",
+  "inputs": {
+   "prompts": {
+    "tooltip": "프롬프트 수. 페이지에서는 'Add prompt'와 각 칸의 ×로 정합니다."
+   },
+   "prompts_prompt_1": {
+    "tooltip": "클립 1에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_10": {
+    "tooltip": "클립 10에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_11": {
+    "tooltip": "클립 11에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_12": {
+    "tooltip": "클립 12에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_13": {
+    "tooltip": "클립 13에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_14": {
+    "tooltip": "클립 14에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_15": {
+    "tooltip": "클립 15에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_16": {
+    "tooltip": "클립 16에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_17": {
+    "tooltip": "클립 17에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_18": {
+    "tooltip": "클립 18에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_19": {
+    "tooltip": "클립 19에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_2": {
+    "tooltip": "클립 2에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_20": {
+    "tooltip": "클립 20에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_21": {
+    "tooltip": "클립 21에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_22": {
+    "tooltip": "클립 22에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_23": {
+    "tooltip": "클립 23에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_24": {
+    "tooltip": "클립 24에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_25": {
+    "tooltip": "클립 25에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_26": {
+    "tooltip": "클립 26에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_27": {
+    "tooltip": "클립 27에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_28": {
+    "tooltip": "클립 28에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_29": {
+    "tooltip": "클립 29에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_3": {
+    "tooltip": "클립 3에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_30": {
+    "tooltip": "클립 30에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_31": {
+    "tooltip": "클립 31에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_32": {
+    "tooltip": "클립 32에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_4": {
+    "tooltip": "클립 4에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_5": {
+    "tooltip": "클립 5에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_6": {
+    "tooltip": "클립 6에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_7": {
+    "tooltip": "클립 7에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_8": {
+    "tooltip": "클립 8에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "prompts_prompt_9": {
+    "tooltip": "클립 9에서 일어나는 일. 여기에 선이 연결되어 있으면 쓰지 않습니다."
+   },
+   "references": {
+    "tooltip": "프롬프트에 나오는 이미지, 비디오, 소리. 모든 클립에 같습니다. 'MAGI-2 Home Encode References'에도 연결하세요."
+   },
+   "text_encoder": {
+    "tooltip": "Qwen3.5-27B, models/text_encoders에서."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "모든 프롬프트, 샘플러 하나용."
+   },
+   "1": {
+    "tooltip": "'MAGI-2 Home Empty Latent'의 batch_size에 연결하면 프롬프트마다 클립이 하나씩 나옵니다."
+   }
+  }
+ },
+ "MAGI2HomeTimeEstimate": {
+  "description": "클립을 만들기 전에 얼마나 걸릴지 보여 줍니다. 샘플러 앞에 놓으세요. 모델, 프롬프트, latent는 그대로 지나갑니다. 선이 없으면 MAGI-2 샘플러를 스스로 찾습니다.",
+  "inputs": {
+   "latent_image": {
+    "tooltip": "크기, 길이, 클립 수를 한 번에."
+   },
+   "model": {
+    "tooltip": "샘플러가 받을 모델, LoRA와 설정 포함."
+   },
+   "positive": {
+    "tooltip": "인코딩된 프롬프트. RAM이 많은 PC에서는 대신 샘플러에 직접 연결하세요. 그러면 프롬프트를 인코딩하는 동안 샘플러가 모델을 읽기 시작할 수 있고, 예측도 프롬프트를 읽을 수 있습니다."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "같은 모델, 샘플러용."
+   },
+   "1": {
+    "tooltip": "같은 프롬프트, 샘플러용."
+   },
+   "2": {
+    "tooltip": "같은 latent, 샘플러용."
+   },
+   "3": {
+    "tooltip": "예측을 몇 문장으로."
+   },
+   "4": {
+    "tooltip": "클립이 들어가지 않으면 0."
+   }
+  }
+ }
+}

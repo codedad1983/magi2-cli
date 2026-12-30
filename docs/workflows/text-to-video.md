@@ -1,16 +1,40 @@
 # Text to video
 
-A prompt becomes a clip with sound. Start here.
+A prompt becomes a clip with sound, in 16 steps: the best quality. For half the time or a longer clip, use [the main workflow](main.md).
 
 **File:** `magi2_home_t2v.json`
 
 ## Steps
 
-1. In ComfyUI, open *Templates*, then *ComfyUI-MAGI2-Mamad*, then *Text to video (start here)*.
+1. In ComfyUI, open *Templates*, then *ComfyUI-MAGI2-Mamad*, then *Text to video, 16 steps*.
 2. Write your prompt in *MAGI-2 Home Text Encode*.
 3. Press Run.
 
 **As a simple form:** at the top left, change from *Graph* to *App*.
+
+## Fast, Good or Best
+
+**File:** `magi2_home_quality.json`
+
+*Choose Quality* sets the steps and the LoRA. Its menu shows how long your clip takes on your PC:
+
+| | Steps | |
+|---|---|---|
+| *Fast* | 8, the first 6 smaller | a little softer. Helps with large clips and slower cards; if it saves nothing, the node says so |
+| *Good* | 8 | |
+| *Best* | 16 | the most detail, about twice the time |
+
+## As one block
+
+MAGI-2 in a single node, for your own workflows. Press N, open *Comfy Blueprints*, then *MAGI-2 Home*, click a block and click on an empty place:
+
+| Block | You give | You get |
+|---|---|---|
+| *MAGI-2 Text to Video* | a prompt | a clip |
+| *MAGI-2 Picture to Video* | a picture and a prompt | a clip that starts with it |
+| *MAGI-2 Refine* | a clip from any program, and its prompt | [about twice the size, twice the frames](refiner.md) |
+
+Connect `video` to *Save Video*. `quality` is Fast, Good or Best. To see and change what is inside, click the icon at the top right of the block.
 
 ## The prompt
 

@@ -107,7 +107,7 @@ class MAGI2HomeRefiner:
             "positive": ("CONDITIONING,MAGI2_COND,MAGI2_TEXT", {"tooltip": "The same text as for the sampler."}),
             "refiner": ([AUTO, *_installed()], {"default": AUTO, "tooltip": "From models/diffusion_models/magi2_refiner. auto: BF16 if it is there, otherwise INT8."}),
             "size": (list(SIZES), {"default": SIZES[0], "tooltip": "about 2.1 times: the sizes that the refiner learned, 896 x 512 becomes 1920 x 1088."}),
-            "seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True, "tooltip": "The random numbers of the details."}),
+            "seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True, "tooltip": "Another number gives other fine details. The same number gives the same ones again."}),
         }, "optional": {
             "noise": ("INT", {"default": 220, "min": 1, "max": 998, "advanced": True, "tooltip": "How much is drawn anew. The refiner learned 220. Less stays closer to the clip."}),
             "text": ([PLAIN, SAME], {"default": PLAIN, "advanced": True, "tooltip": f"{PLAIN}: the prompt is encoded once more, in the form that the refiner learned. {SAME}: saves these seconds."}),

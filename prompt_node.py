@@ -8,6 +8,82 @@ SAID = re.compile(rf"^(?P<who>[^{OPEN}:：]{{1,120}}?)\s*(?:[(（](?P<how>[^()�
 VERB = re.compile(r"\b(says?|asks?|answers?|repl(?:y|ies)|whispers?|shouts?|screams?|yells?|calls?|mutters?|murmurs?|sings?|adds?|continues?|speaks?)\b", re.I)
 HOW = re.compile(r",\s*((?:in|with|\w+ing|\w+ly)\b.*)$", re.I)             # The woman, whispering: ...
 MOVES = re.compile(r"(stays|stands|remains|holds|follows|tracks|moves|pans|tilts|zooms|circles|orbits|rises|sinks|glides|drifts|flies|pushes|pulls|turns|looks|starts|shakes|walks|runs)\b", re.I)
+# The menus: what one chooses -> what the prompt says, in the words of Sand.ai's prompt helpers, whose descriptions MAGI-2 was trained with
+AS_WRITTEN = "as written"
+SHOT = {
+    "extreme close-up": "Extreme close-up, macro view, shallow depth of field.",
+    "close-up": "Close-up at eye level, shallow depth of field.",
+    "chest up": "Chest-up shot at eye level, shallow depth of field. The face and the mouth stay fully visible.",
+    "medium shot": "Medium shot at eye level, moderate depth of field.",
+    "whole body": "Medium-wide shot at eye level, the whole body in the frame, moderate depth of field.",
+    "wide shot": "Wide shot at eye level, deep depth of field.",
+    "two people": "Two-shot at eye level, both people in the frame, moderate depth of field.",
+    "over the shoulder": "Over-the-shoulder shot at eye level, shallow depth of field.",
+    "from below": "Low-angle shot, looking up.",
+    "from above": "High-angle shot, looking down.",
+    "straight down": "Overhead shot, looking straight down.",
+    "through their eyes": "First-person view, seen directly through the eyes of the person.",
+}
+CAMERA_MOVES = {
+    "stays still": "Static camera, the camera stays still.",
+    "slowly closer": "Slow push-in, the camera moves steadily forward.",
+    "slowly back": "Slow pull-back, the camera moves steadily backward.",
+    "along the side": "Constant-speed side tracking, the camera moves along beside the action.",
+    "follows from behind": "Stable gimbal follow, the camera follows from behind.",
+    "backward in front": "Stable gimbal tracking, the camera moves backward in front at the same speed.",
+    "turns left": "Slow pan, the camera turns to the left.",
+    "turns right": "Slow pan, the camera turns to the right.",
+    "tilts up": "Slow tilt, the camera tilts up.",
+    "tilts down": "Slow tilt, the camera tilts down.",
+    "circles around": "Measured orbit, the camera circles slowly around the subject.",
+    "rises": "Sweeping crane movement, the camera rises.",
+    "drone": "Slow drone push-in, the camera flies steadily forward.",
+    "handheld": "Handheld camera with a subtle drift.",
+}
+LIGHT = {
+    "soft daylight": "Broad diffuse daylight, soft-edged shadows with open detail.",
+    "bright sun": "Bright direct sunlight, clear shadows, protected highlights.",
+    "window": "Soft window light from the side, gentle ambient fill.",
+    "low evening sun": "Golden hour, low warm sunlight from the side, long soft shadows.",
+    "blue hour": "Blue hour, cool dim skylight, a few warm lamps.",
+    "grey sky": "Overcast sky, even diffuse light, soft shadows.",
+    "lamps in a room": "Warm practical lamps light the room, soft shadows.",
+    "candles or fire": "Warm flickering firelight, deep soft shadows.",
+    "street lamps at night": "Night, warm street lamps, dark surroundings with open shadow detail.",
+    "neon": "Night, colourful neon light, reflections on wet surfaces.",
+    "moonlight": "Night, cool moonlight, deep shadows with open detail.",
+    "from behind": "Strong backlight, a bright rim of light around the subject.",
+    "studio": "Soft studio light from the front and the side, plain background.",
+}
+LOOK = {
+    "natural": "Natural documentary photograph, restrained true-to-life saturation.",
+    "cinema": "Cinematic live-action film, gentle tonal transitions, natural film grain.",
+    "phone video": "Casual realistic phone video.",
+    "old home movie": "Old home movie on 8mm film, faded colours, visible grain, light scratches.",
+    "black and white": "Black-and-white film, rich grey tones.",
+    "drawn cartoon": "Hand-drawn 2D animation, clean outlines, flat colours.",
+    "3D animation": "3D animated film, rounded shapes, soft global light.",
+    "clay figures": "Stop-motion animation with clay figures, visible fingerprints in the clay.",
+    "watercolour": "Animated watercolour painting, soft washes of colour on textured paper.",
+    "paper cut-outs": "Stop-motion animation with layered paper cut-outs, small real shadows between the layers.",
+    "pixel art": "Pixel art animation, large square pixels, a limited palette.",
+}
+SOUND = {
+    "no music": "Only the natural sounds of the scene, no music.",
+    "quiet room": "Quiet room tone.",
+    "city": "Distant traffic, footsteps, faint voices.",
+    "crowd": "The murmur of many voices, footsteps, clinking and rustling.",
+    "forest": "Light wind in the leaves, birds.",
+    "sea": "Waves rolling in, wind, distant gulls.",
+    "rain": "Steady rain, drops on hard surfaces, water running off.",
+    "storm": "Howling wind, heavy rain, low thunder.",
+    "calm piano": "Calm solo piano music, slow tempo.",
+    "warm guitar": "Warm acoustic guitar music, moderate tempo.",
+    "tense strings": "Low sustained strings, slow tempo, rising intensity.",
+    "big orchestra": "Sweeping orchestral music, strings and brass, strong intensity.",
+    "electronic beat": "Electronic music with a steady beat, fast tempo.",
+}
+PLAYED = "calm piano", "warm guitar", "tense strings", "big orchestra", "electronic beat"       # these are music, so 'music: none' writes nothing
 NOBODY = re.compile(r"^(none|no speech|no dialogue|no one speaks|nobody speaks|no voices?)[.!]?$", re.I)
 
 
@@ -58,28 +134,44 @@ def _music(music, sounds):
     return "" if music == SOUNDS or music == NONE and re.search(r"\bno (background )?music\b", sounds, re.I) else "No music." if music == NONE else "Quiet music in the background."
 
 
-def sentences(scene="", what_happens="", camera="", speech_="", sounds="", music=NONE, style=""):
+def _chosen(menu, name):
+    """The words of a menu. A text that comes over a wire stays as it is."""
+    return "" if not name or name == AS_WRITTEN else menu.get(name, _flat(name))
+
+
+def _heard(sound, sounds, music):
+    """(sounds, music) with the menu 'sound' in front of what was typed."""
+    words = _chosen(SOUND, sound)
+    if words:
+        sounds = f"{_sentence(words)} {_start(re.sub(r'^(audio|sounds?)[ ]*:[ ]*', '', _text(sounds), flags=re.I))}".strip()
+    return sounds, SOUNDS if sound in PLAYED and music == NONE else music
+
+
+def sentences(scene="", what_happens="", camera="", speech_="", sounds="", music=NONE, style="", shot="", camera_moves="", light="", look="", sound=""):
+    sounds, music = _heard(sound, sounds, music)
     scene, action, camera, sounds, style = _text(scene), _text(what_happens), _flat(camera), _text(sounds), _flat(style)
     if camera and not re.search(r"\bcamera\b", camera, re.I):
         camera = f"The camera {camera[0].lower()}{camera[1:]}" if MOVES.match(camera) else f"Camera: {camera}"
     if sounds and not re.match(r"(audio|sounds?)\s*:", sounds, re.I):
         sounds = f"Audio: {sounds}"
-    parts = [*map(_sentence, (style, scene, action)), " ".join(_says(*line) for line in speech(speech_)), _sentence(camera), _sentence(sounds)]
+    parts = [_chosen(LOOK, look), _sentence(style), _chosen(SHOT, shot), _chosen(LIGHT, light), *map(_sentence, (scene, action)), " ".join(_says(*line) for line in speech(speech_)), _chosen(CAMERA_MOVES, camera_moves), _sentence(camera), _sentence(sounds)]
     if not any(parts):
         return ""
     parts = [part for part in (*parts, _music(music, sounds)) if part]
     return ("\n\n" if any("\n" in part for part in parts) else " ").join(parts)
 
 
-def headings(scene="", what_happens="", camera="", speech_="", sounds="", music=NONE, style=""):
+def headings(scene="", what_happens="", camera="", speech_="", sounds="", music=NONE, style="", shot="", camera_moves="", light="", look="", sound=""):
     """The same under the headings of Sand.ai's prompt helper. Every paragraph or 'Shot 2' of what_happens is a scene of its own."""
-    said, sounds = speech(speech_), _flat(sounds)
-    if not any(map(_flat, (scene, what_happens, camera, sounds, style))) and not said:
+    sounds, music = _heard(sound, sounds, music)
+    said, sounds, light = speech(speech_), _flat(sounds), _chosen(LIGHT, light)
+    style, camera = (" ".join(filter(None, some)) for some in ((_chosen(LOOK, look), _flat(style)), (_chosen(SHOT, shot), _chosen(CAMERA_MOVES, camera_moves), _flat(camera))))
+    if not any(map(_flat, (scene, what_happens, camera, sounds, style, light))) and not said:
         return ""
     scenes = [dict(segment_basic_info=dict(segment_description=_flat(part))) for part in re.split(r"\n\s*\n|\n(?=(?:shot|scene)\b)", _text(what_happens), flags=re.I) if part.strip()] or [{}]
     scenes[-1]["audio"] = dict(dialogue_lines=[dict(speaker=who or "", text=words, delivery=how) for who, how, words in said])
     return markdown(dict(global_layer=dict(context=_flat(scene), aesthetics=dict(style=_flat(style)), audio_baseline=dict(ambience=" ".join(filter(None, (_sentence(sounds), _music(music, sounds))))),
-                                           camera_cinematography=dict(overall_camera_style=_flat(camera))), dynamic_layer=dict(timeline_segments=scenes)))
+                                           lighting_baseline=dict(conditions=light), camera_cinematography=dict(overall_camera_style=_flat(camera))), dynamic_layer=dict(timeline_segments=scenes)))
 
 
 def _filled(value):
@@ -163,11 +255,12 @@ class MAGI2HomePrompt:
     RETURN_NAMES = ("prompt",)
     OUTPUT_TOOLTIPS = ("The finished prompt. Connect it to 'prompt' of 'MAGI-2 Home Text Encode', and 'Preview as Text' to read it.",)
     FUNCTION = "write"
-    DESCRIPTION = "Writes the prompt from single fields, in the order that suits MAGI-2. Empty fields are left out. Or takes the answer of an AI assistant."
+    DESCRIPTION = "Writes the prompt from single fields, and menus, in the order that suits MAGI-2. Empty fields are left out. Examples fills them with a scene to change. Or takes the answer of an AI assistant."
 
     @classmethod
     def INPUT_TYPES(cls):
         box = lambda placeholder, tooltip, **more: ("STRING", {"multiline": True, "default": "", "dynamicPrompts": True, "placeholder": placeholder, "tooltip": tooltip, **more})
+        menu = lambda words, tooltip: ([AS_WRITTEN, *words], {"default": AS_WRITTEN, "tooltip": tooltip})
         row = lambda tooltip: ("STRING", {"default": "", "tooltip": tooltip})
         return {"required": {
             "scene": box("Scene: a snowy pine forest in the morning. A woman of about thirty in a green wool hat …", "Where it is, the light, and who is there: age, hair, clothes. References are called ref_1, ref_2, or @Image1, @Video1, @Audio1."),
@@ -180,14 +273,20 @@ class MAGI2HomePrompt:
             "from_assistant": box("Or the answer of an AI assistant", "Used instead of all fields above. Takes a finished prompt, or the JSON of Sand.ai's prompt helper.", dynamicPrompts=False),
         }, "optional": {
             "layout": ([SENTENCES, HEADINGS], {"default": SENTENCES, "advanced": True, "tooltip": "sentences: running text. headings: the fields under the headings of Sand.ai's prompt helper, one scene for each paragraph or Shot of what_happens."}),
+            "shot": menu(SHOT, "How close the camera is, and from where it looks. as written: only what your text says."),
+            "camera_moves": menu(CAMERA_MOVES, "How the camera moves. What you wrote in 'camera' comes after it."),
+            "light": menu(LIGHT, "The light of the clip."),
+            "look": menu(LOOK, "Film, phone, cartoon and so on. What you wrote in 'style' comes after it."),
+            "sound": menu(SOUND, "What one hears in the background, or music. What you wrote in 'sounds' comes after it."),
         }}
 
-    def write(self, scene, what_happens, camera, speech, sounds, music, style, from_assistant="", layout=SENTENCES):
+    def write(self, scene, what_happens, camera, speech, sounds, music, style, from_assistant="", layout=SENTENCES, shot=AS_WRITTEN, camera_moves=AS_WRITTEN, light=AS_WRITTEN, look=AS_WRITTEN, sound=AS_WRITTEN):
+        menus = [shot, camera_moves, light, look, sound]
         if (from_assistant or "").strip():
-            if any((one or "").strip() for one in (scene, what_happens, camera, speech, sounds, style)):
+            if any((one or "").strip() for one in (scene, what_happens, camera, speech, sounds, style)) or any(one != AS_WRITTEN for one in menus):
                 logging.getLogger("MAGI-2 Home").info("Prompt: from_assistant is filled in, so the other fields are not used.")
             return (from_answer(from_assistant),)
-        return ((headings if layout == HEADINGS else sentences)(scene, what_happens, camera, speech, sounds, music, style),)
+        return ((headings if layout == HEADINGS else sentences)(scene, what_happens, camera, speech, sounds, music, style, *menus),)
 
 
 NODE_CLASS_MAPPINGS = {"MAGI2HomePrompt": MAGI2HomePrompt}

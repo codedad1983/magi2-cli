@@ -11,6 +11,7 @@ from pathlib import Path
 from .engine import actual, download
 from .engine.layout import STILL
 from .engine.alisson import SOUND_FILES, TEXT_TYPES, Samples, Text, carried, clips, frame_size, is_theirs, own_encoder, references_wire
+from .engine.sound_finish import MAX_TREBLE_DB
 
 log = logging.getLogger("MAGI-2 Home")
 HERE = Path(__file__).parent
@@ -432,28 +433,36 @@ def _empty_card(direct=True):
     return mm
 
 
-def encode_prompts(text_encoder, prompts, node_id=None, references=None):
-    """[tokens, 5120] of every prompt. All go through the text encoder in one pass, each with the same references."""
+def encode_prompts(text_encoder, prompts, node_id=None, references=None, keep=True):
+    """[tokens, 5120] of every prompt. All go through the text encoder in one pass, each with the same references. keep: those that were encoded before come from the disk, see engine/kept_texts.py."""
     import folder_paths
     from comfy.utils import ProgressBar
-    from .engine import report, references as R
+    from .engine import kept_texts, report, references as R
     from .engine.text import IMAGE, _size, encode
     from .engine.settings import not_tested
+    from .engine.take import written
     start, bundle = time.time(), R.Bundle() if references is None else R.bundle(references)
     groups, missing = bundle.groups, {}
     R.check(groups)
-    prompts = [R.translated(p, bundle, missing.setdefault) if isinstance(p, str) else p for p in prompts]
+    prompts = [R.translated(written(p, bundle), bundle, missing.setdefault) if isinstance(p, str) else p for p in prompts]
     if missing:
         not_tested(f"The prompt names {', '.join(missing)}, but nothing is connected there.")
     smaller = [f"ref_{i} at {w} x {h} instead of {g.image.shape[1]} x {g.image.shape[0]}" for i, g in zip(bundle.numbers(), groups) if g.kind == "image" for w, h in [_size(1, g.image.shape[1], g.image.shape[0], *IMAGE)]
                if w * h < .9 * g.image.shape[0] * g.image.shape[1]]                 # not for the few pixels of rounding
     if smaller:
         _say(node_id)(f"Reference pictures: {sum(g.kind == 'image' for g in groups)}. The text encoder sees {', '.join(smaller)}.")
-    path, mm = folder_paths.get_full_path_or_raise("text_encoders", text_encoder), _empty_card()
-    bar = ProgressBar(1, node_id=node_id)
+    from comfy import model_management as mm
+    path, bar = folder_paths.get_full_path_or_raise("text_encoders", text_encoder), ProgressBar(1, node_id=node_id)
+
+    def make(some):
+        _empty_card()
+        return encode(path, some, mm.get_torch_device(), mm.throw_exception_if_processing_interrupted, lambda done, total: bar.update_absolute(done, total), groups)
     try:
-        texts = encode(path, prompts, mm.get_torch_device(), mm.throw_exception_if_processing_interrupted, lambda done, total: bar.update_absolute(done, total), groups)
-        report.parts["text_seconds"] = time.time() - start
+        texts, made = kept_texts.encode(make, path, prompts, groups, mm.get_torch_device(), keep)
+        report.parts["text_seconds"] = time.time() - start if made == len(prompts) else None       # the time estimate learns from it
+        if not made:
+            bar.update_absolute(1, 1)
+            log.info("Text: kept from an earlier run")
         return texts
     finally:
         mm.soft_empty_cache()
@@ -540,7 +549,7 @@ class MAGI2HomeLoadModel:
             "card_gb": ("FLOAT", {"display_name": "card_gb (-1: auto)", "default": -1.0, "min": -1.0, "max": 10000.0, "step": 0.5, "advanced": True, "tooltip": "GB of the card for weights that stay there. More is faster, too much stops the clip with an error. -1: what is left beside everything else."}),
             "ssd_gb_s": ("FLOAT", {"display_name": "ssd_gb_s (0: auto)", "default": 0.0, "min": 0.0, "max": 100.0, "step": 0.1, "advanced": True, "tooltip": "How fast the SSD reads, in GB/s. Only used to plan the clip. 0: measured once, in 1.5 seconds."}),
             "read_ahead": (["auto", "on", "off"], {"default": "auto", "advanced": True, "tooltip": "Start reading the weights while the prompt is encoded, so the first step begins sooner. auto: only if the RAM is enough for both. on with little RAM makes the start slower."}),
-            "retries": ("INT", {"default": 3, "min": 0, "max": 100, "advanced": True, "tooltip": "How often a clip goes on by itself when the card's memory runs out, each time with 2.5 GB less for weights. Finished steps are kept."}),
+            "retries": ("INT", {"default": 3, "min": 0, "max": 100, "advanced": True, "tooltip": "If the card's memory runs out, the clip goes on by itself, with 2.5 GB less for weights. This is how many times it may do so. Finished steps are kept."}),
             "unload_models": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Moves ComfyUI's other models off the card before the clip, which makes room. Off: they stay and need no reloading."}),
             "self_test": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Checks once that the card computes correctly, and again after a new driver, card, PyTorch or version of these nodes. Up to 30 s."}),
             "keep_timings": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Remembers size, settings and times of each clip, so the time estimate gets better. No prompt, no file names; it stays on this PC, in user/magi2_home/runs.jsonl."}),
@@ -548,7 +557,7 @@ class MAGI2HomeLoadModel:
             "min_bits": (["auto", "1", "2", "4"], {"default": "auto", "advanced": True, "tooltip": "The least precision that any part of the model may get, in bits per weight. Higher: cleaner details, more to read, slower. auto: 1, or 2 with a LoRA and fewer than 10 steps. "
                                                                                      "Only for weights with 1, 2 and 4 bits."}),
             "piece_tokens": ("INT", {"display_name": "piece_tokens (0: auto)", "default": 0, "min": -1, "max": 10000000, "advanced": True, "tooltip": "How much of the clip the card computes at once, in tokens: 5 s at 896 x 512 has about 30,000. Smaller needs less of the card and takes longer; the clip stays the same. 0: the whole clip if it fits, otherwise pieces. -1: always the whole clip."}),
-            "waiting_tokens": ("INT", {"display_name": "waiting_tokens (-1: auto)", "default": -1, "min": -1, "max": 10000000, "advanced": True, "tooltip": "Only with piece_tokens above 0: how many tokens wait in RAM meanwhile, 49 KB each. More frees more of the card and takes longer. -1: as many as needed."}),
+            "waiting_tokens": ("INT", {"display_name": "waiting_tokens (-1: auto)", "default": -1, "min": -1, "max": 10000000, "advanced": True, "tooltip": "Only used with piece_tokens above 0. While the card computes one piece of the clip, the others can wait in RAM: this is how many tokens may do so, 49 KB each. More frees more of the card and takes longer. -1: as many as needed."}),
             "trunk_from_ssd": (["auto", "off"], {"default": "auto", "advanced": True, "tooltip": "auto: layers that fit neither on the card nor in RAM are read from the SSD in every step. Slower, but the clip runs with little RAM and stays the same."}),
             "keep_ram": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Keeps the weights in RAM, so the next clip starts sooner. Off: other programs get the RAM back after every clip. ComfyUI's 'Unload Models' does that too."}),
             "resume": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "After a cancel, a crash or a restart, the next Run with the same settings and seed goes on after the last finished step. The step is kept in magi2_home/resume in ComfyUI's user folder until the clip is done, at most a week."}),
@@ -654,11 +663,11 @@ class MAGI2HomeLoadLoRA:
         }, "optional": {
             "skip_layers": ("STRING", {"advanced": True, "default": "", "tooltip": "Layers, 0 to 39, that the LoRA leaves unchanged, such as 0,1 or 0-1,38-39. 38:0.5 gives layer 38 half of the strength. "
                                        "auto: 0 and 1 for Alissonerdx's DMD2 v3 and v4, which gives a cleaner picture, none for other files. Empty: none."}),
-            "first_step": ("INT", {"advanced": True, "default": 1, "min": 1, "max": 10000, "tooltip": "The LoRA works from this step on; the steps before run without it. Higher keeps more of the model's own movements and hard cuts; with the scheduler 'simple', the steps before are as long as in a clip of 16. "
-                                   "1: from the start. Costs no time."}),
+            "first_step": ("INT", {"advanced": True, "default": 1, "min": 1, "max": 10000, "tooltip": "The LoRA works from this step on; the steps before run without it. 1: from the start. Higher: movements and hard cuts stay closer to the model without the LoRA. "
+                                   "With the scheduler 'simple', the steps before it are as small as in a clip of 16 steps, and the others share the rest. Costs no time."}),
             "last_step": ("INT", {"advanced": True, "default": 10000, "min": 1, "max": 10000, "tooltip": "The LoRA works up to this step. The steps after it run without it. 10000: to the end."}),
             "sound_strength": ("STRING", {"advanced": True, "default": "same", "tooltip": "How strongly the LoRA changes the sound: voices, noises, music. same: as strength_model. "
-                                          "Or a number: to soften only the picture, lower strength_model and write the old number here."}),
+                                          "Or a number of its own: to soften only the picture, lower strength_model and write here the number it had before."}),
         }}
 
     @classmethod
@@ -690,6 +699,7 @@ class MAGI2HomeTextEncode:
             "prompt": ("STRING", {"multiline": True, "dynamicPrompts": True, "tooltip": "What happens, one thing after the other. What the camera does. What one hears. References are called ref_1, ref_2, or @Image1, @Video1, @Audio1. The node 'MAGI-2 Home Prompt' writes it from single fields, or from an assistant's answer."}),
         }, "optional": {
             "references": ("MAGI2_REFERENCES,MAGI2_REF_SPEC", {"tooltip": "The pictures, videos and sounds that the prompt names. Connect them to 'MAGI-2 Home Encode References' too."}),
+            "keep": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Keep the encoded prompt in magi2_home/texts in ComfyUI's user folder: after a restart, the same prompt is there at once. At most 300 MB in all. Your words are not stored, only the numbers that the text encoder made from them."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
 
     @classmethod
@@ -699,8 +709,8 @@ class MAGI2HomeTextEncode:
             return f"{text_encoder} was not found. {PRESS}download it{SIZES.get(text_encoder, '')} from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI and put it in {folder_paths.get_folder_paths('text_encoders')[0]}, then refresh the page."
         return True
 
-    def encode(self, text_encoder, prompt, references=None, node_id=None):
-        return (Text.of(conditioning(encode_prompts(text_encoder, [prompt], node_id, references)), [prompt]),)
+    def encode(self, text_encoder, prompt, references=None, node_id=None, keep=True):
+        return (Text.of(conditioning(encode_prompts(text_encoder, [prompt], node_id, references, keep)), [prompt]),)
 
 
 class MAGI2HomeSampler:
@@ -729,7 +739,7 @@ class MAGI2HomeSampler:
             "bits": ("STRING", {"default": "auto", "advanced": True, "tooltip": "Your own precision instead of quality: a number from 1 to 4, or a plan for all steps such as 1*1+2.25*15. More: cleaner and slower. auto: as quality says. "
                                                                        "rise: more than quality where the SSD is fast enough; the same seed then gives another clip on another PC."}),
             "video_shift": ("FLOAT", {"default": 7.0, "min": 0.01, "max": 1000.0, "step": 0.1, "advanced": True, "tooltip": "Higher: more of the steps go into composition and movement, fewer into fine detail. Costs no time."}),
-            "audio_shift": ("FLOAT", {"default": 3.0, "min": 0.01, "max": 1000.0, "step": 0.1, "advanced": True, "tooltip": "The same for the sound."}),
+            "audio_shift": ("FLOAT", {"default": 3.0, "min": 0.01, "max": 1000.0, "step": 0.1, "advanced": True, "tooltip": "For the sound. Higher: more of the steps go into what one hears and when, fewer into fine detail. Costs no time."}),
         }, "optional": {
             "first_frame": ("IMAGE,MAGI2_FRAME,MAGI2_FIRST_FRAME", {"tooltip": "Experimental. The clip starts with this picture, cropped to the clip's shape."}),
             "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE. Needed when first_frame is a picture."}),
@@ -883,7 +893,7 @@ class MAGI2HomeDecode:
     CATEGORY = "MAGI-2 Home"
     RETURN_TYPES = ("IMAGE", "AUDIO", "FLOAT")
     RETURN_NAMES = ("images", "audio", "fps")
-    OUTPUT_TOOLTIPS = ("The frames.", "The sound, as long as the frames. Your own sound from guide_audio comes back unchanged.", "Frames per second.")
+    OUTPUT_TOOLTIPS = ("The frames.", "The sound, as long as the frames. Your own sound from guide_audio comes back unchanged with the sound options off.", "Frames per second.")
     FUNCTION = "decode"
     INPUT_IS_LIST, OUTPUT_IS_LIST = True, (True, True, True)           # the nodes after this one run once for every clip
     DESCRIPTION = "Decodes video and sound. Connect all three outputs to 'Create Video'. Several clips become several videos."
@@ -892,7 +902,9 @@ class MAGI2HomeDecode:
     def INPUT_TYPES(cls):
         return {"required": {"samples": ("MAGI2_SAMPLES,LATENT", {"tooltip": "Video and sound from the sampler. Either of its outputs fits."}), "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE: wan2.2_vae.safetensors."})},
                 "optional": {"video": (["all", *map(str, range(1, 101))], {"default": "all", "advanced": True, "tooltip": "If the sampler made several videos: which one to decode. all: every one, each as its own video."}),
-                             "drop_last_frames": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Removes the extra frames that the model needs at the ends, which nearly stand still. Off: you see everything the model made."})}}
+                             "drop_last_frames": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "The model makes a few more frames than you asked for, which nearly stand still. On: they are removed, with their sound. Off: they stay."}),
+                             "treble_db": ("FLOAT", {"default": 0.0, "min": 0.0, "max": MAX_TREBLE_DB, "step": 0.5, "tooltip": "Try 3 dB for a dull voice. 0 leaves the treble unchanged."}),
+                             "even_loudness": ("BOOLEAN", {"default": False, "tooltip": "Gently lifts quiet sounds and lowers loud ones."})}}
 
     @classmethod
     def VALIDATE_INPUTS(cls):
@@ -902,11 +914,26 @@ class MAGI2HomeDecode:
             return str(e)
         return True
 
-    def decode(self, samples, vae, video=("all",), drop_last_frames=(True,)):
+    def decode(self, samples, vae, video=("all",), drop_last_frames=(True,), treble_db=(0.0,), even_loudness=(False,)):
         clip, clips = 0 if video[0] == "all" else int(video[0]), [c for s in samples for c in _samples(s)]
         if clip > len(clips):
             raise ValueError("There is only 1 video. Set 'video' to 1 or to all." if len(clips) == 1 else f"There are only {len(clips)} videos. Set 'video' to a number from 1 to {len(clips)}, or to all.")
-        return tuple(list(x) for x in zip(*(self._decode(c, vae[0], drop_last_frames[0]) for c in (clips if clip == 0 else [clips[clip - 1]]))))
+        treble, even, trim = treble_db[0], even_loudness[0], drop_last_frames[0]
+        if not 0 <= treble <= MAX_TREBLE_DB:
+            raise ValueError(f"Set 'treble_db' to a number from 0 to {MAX_TREBLE_DB:g} dB.")
+        output = []
+        for one in clips if clip == 0 else [clips[clip - 1]]:
+            images, audio, fps = self._decode(one, vae[0], trim)
+            if treble or even:
+                from .engine.sound_finish import finish
+                rate = audio["sample_rate"]
+                start = self._sound_start(one, rate, trim)
+                audio = {**audio, "waveform": finish(audio["waveform"], rate, treble, even, start)}
+            output.append((images, audio, fps))
+        return tuple(list(x) for x in zip(*output))
+
+    def _sound_start(self, samples, rate, drop_last_frames):
+        return 0
 
     def _decode(self, samples, vae, drop_last_frames):
         from .engine.loader import fewer_threads

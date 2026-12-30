@@ -4,7 +4,9 @@ A LoRA for few steps makes long steps possible. In the first steps of a clip it 
 clip of 16 steps, which the model is made for; the others share the rest, see layout.pace(). As long as the others, they softened the cuts just the same."""
 import os
 
-from .layout import STEPS
+import torch
+
+from .layout import SHIFT, STEPS
 from .report import Changed
 
 END, NEAR = 10 ** 9, 5e-6
@@ -45,6 +47,13 @@ def length_note(steps, short):
     """What the report says about the length of the steps, or None."""
     if 0 < short < steps < STEPS:
         return f"{'Step 1 is' if short == 1 else f'Steps 1 to {short} are'} as long as in a clip of {STEPS} steps, because a LoRA starts after {'it' if short == 1 else 'them'}. The others share the rest of the clip."
+
+
+def forgets(clip, level):
+    """Whether a step at this noise level sees only noise in the place of a continued clip's memory. The model decides movement and light in the first steps. In the later ones it would copy texture
+    from the small pictures, at twice the size: patterns. clip.until: the part of the steps with the memory, as levels of the model's own schedule. A step right at the border is already without."""
+    until = getattr(clip, "until", 1.)
+    return until < 1 and float(level.max() if torch.is_tensor(level) else level) <= SHIFT * (1 - until) / (1 + (SHIFT - 1) * (1 - until)) + .001
 
 
 def behind(specs, start):

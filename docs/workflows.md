@@ -6,6 +6,7 @@ In ComfyUI, they are under *Templates*, *ComfyUI-MAGI2-Mamad*. Or get one here a
 
 | I want | Workflow | 5 seconds on an RTX 5090 | On a smaller card |
 |---|---|---|---|
+| a clip, up to 30 seconds in one go | [The main workflow](workflows/main.md) | — | from 12 GB |
 | to try an idea | [8 steps](workflows/lora-8-steps.md) | 1 min 24 s | 8 GB: set 640×368, 1 min 54 s ¹ |
 | a good clip | [Text to video](workflows/text-to-video.md) | 2 min 4 s | from 12 GB. RTX 4090: 3 min 45 s |
 | the best quality | [Text to video](workflows/720p.md#best-quality-16-steps), set to 1280×720 | 5 min 15 s ² | from 12 GB. RTX 4090: 7 min 43 s |
@@ -13,16 +14,26 @@ In ComfyUI, they are under *Templates*, *ComfyUI-MAGI2-Mamad*. Or get one here a
 
 ¹ RTX 5090 limited to 8 GB. A slower card takes longer. ² Limited to 24 GB. [Your PC](your-pc.md) shows what fits.
 
+**On your own PC:** [*Choose Quality*](workflows/text-to-video.md#fast-good-or-best) shows how long your clip takes with Fast, Good and Best.
+
+## The main workflow
+
+| | Workflow | What it makes | File |
+|---|---|---|---|
+| <img src="../workflows/magi2_home_main.jpg" width="120" alt=""> | **[The main workflow](workflows/main.md)** | up to 30 seconds in one go, 8 steps, with up to four pictures of your people | [Download](../workflows/magi2_home_main.json) |
+
 ## From a text
 
 | | Workflow | What it makes | File |
 |---|---|---|---|
 | <img src="../workflows/magi2_home_t2v.jpg" width="120" alt=""> | **[Text to video](workflows/text-to-video.md)** | 5 seconds at 896×512 in 16 steps: the best quality | [Download](../workflows/magi2_home_t2v.json) |
+| <img src="../workflows/magi2_home_quality.jpg" width="120" alt=""> | **[Fast, Good or Best](workflows/text-to-video.md#fast-good-or-best)** | one menu, with the time on your PC | [Download](../workflows/magi2_home_quality.json) |
+| <img src="../workflows/magi2_home_idea.jpg" width="120" alt=""> | **[From one sentence](workflows/idea.md)** | *Idea* writes the long prompt for you, 8 steps. Experimental | [Download](../workflows/magi2_home_idea.json) |
 | <img src="../workflows/magi2_home_lora_8_steps.jpg" width="120" alt=""> | **[8 steps](workflows/lora-8-steps.md)** | the same in half the steps | [Download](../workflows/magi2_home_lora_8_steps.json) |
 | <img src="../workflows/magi2_home_small_steps.jpg" width="120" alt=""> | **[1280×720](workflows/720p.md#faster)** | more detail, 8 steps | [Download](../workflows/magi2_home_small_steps.json) |
 | <img src="../workflows/magi2_home_tall_small_steps.jpg" width="120" alt=""> | **[Tall, for phones](workflows/720p.md#faster)** | 720×1280, 8 steps | [Download](../workflows/magi2_home_tall_small_steps.json) |
 | <img src="../workflows/magi2_home_25_fps.jpg" width="120" alt=""> | **[25 fps](faq.md#125-or-25-frames-per-second)** | smoother movement, 8 steps | [Download](../workflows/magi2_home_25_fps.json) |
-| <img src="../workflows/magi2_home_30_seconds.jpg" width="120" alt=""> | **[30 seconds](workflows/30-seconds.md)** | one long clip at 1280×720, 8 steps. Experimental | [Download](../workflows/magi2_home_30_seconds.json) |
+| <img src="../workflows/magi2_home_30_seconds.jpg" width="120" alt=""> | **[30 seconds](workflows/30-seconds.md)** | the main workflow at 1280×720. Experimental | [Download](../workflows/magi2_home_30_seconds.json) |
 | <img src="../workflows/magi2_home_scenes.jpg" width="120" alt=""> | **[Several scenes](workflows/scenes.md)** | one clip, scene by scene; make a bad one again. Experimental | [Download](../workflows/magi2_home_scenes.json) |
 | <img src="../workflows/magi2_home_still_picture.jpg" width="120" alt=""> | **[A still picture](workflows/text-to-video.md)** | one picture: `seconds` at 0 | [Download](../workflows/magi2_home_still_picture.json) |
 
@@ -33,7 +44,6 @@ In ComfyUI, they are under *Templates*, *ComfyUI-MAGI2-Mamad*. Or get one here a
 | <img src="../workflows/magi2_home_first_frame.jpg" width="120" alt=""> | **[Start with your picture](workflows/first-picture.md)** | your picture begins to move, 16 steps | [Download](../workflows/magi2_home_first_frame.json) |
 | <img src="../workflows/magi2_home_first_frame_small_steps.jpg" width="120" alt=""> | **[Start with your picture, 1280×720](workflows/first-picture.md#faster-at-1280720)** | the same, larger, 8 steps | [Download](../workflows/magi2_home_first_frame_small_steps.json) |
 | <img src="../workflows/magi2_home_first_last_frame_lora_8_steps.jpg" width="120" alt=""> | **[Start and end with your pictures](workflows/first-picture.md#the-last-picture)** | the way from one picture to the other, 8 steps. Experimental | [Download](../workflows/magi2_home_first_last_frame_lora_8_steps.json) |
-| <img src="../workflows/magi2_home_continue_lora_8_steps.jpg" width="120" alt=""> | **[Continue a clip](workflows/continue.md)** | your clip goes on, 8 steps. Experimental | [Download](../workflows/magi2_home_continue_lora_8_steps.json) |
 | <img src="../workflows/magi2_home_guide_audio.jpg" width="120" alt=""> | **[A video for your sound](workflows/your-sound.md)** | your sound stays, the model makes the video | [Download](../workflows/magi2_home_guide_audio.json) |
 | <img src="../workflows/magi2_home_first_frame_guide_audio.jpg" width="120" alt=""> | **[Your picture speaks](workflows/your-sound.md#with-your-picture)** | the person in your picture speaks or sings your sound, 8 steps | [Download](../workflows/magi2_home_first_frame_guide_audio.json) |
 
@@ -46,6 +56,7 @@ All experimental: make several seeds and keep the best.
 | <img src="../workflows/magi2_home_references.jpg" width="120" alt=""> | **[Follow a movement](workflows/references.md)** | somebody else does what the person in your video does | [Download](../workflows/magi2_home_references.json) |
 | <img src="../workflows/magi2_home_references_small_steps.jpg" width="120" alt=""> | **[A person or object](workflows/references.md#a-person-at-1280720-8-steps)** | from your picture into a new scene, 1280×720, 8 steps | [Download](../workflows/magi2_home_references_small_steps.json) |
 | <img src="../workflows/magi2_home_voice.jpg" width="120" alt=""> | **[A given voice](workflows/references.md#a-voice)** | new words with the voice from your sound | [Download](../workflows/magi2_home_voice.json) |
+| <img src="../workflows/magi2_home_rough_scene.jpg" width="120" alt=""> | **[A rough 3D scene becomes a film](workflows/rough-scene.md)** | your cuts and camera, your people and place, 8 steps | [Download](../workflows/magi2_home_rough_scene.json) |
 | <img src="../workflows/magi2_home_references_lora_prompts.jpg" width="120" alt=""> | **[Several pictures, several clips](workflows/references.md#several-pictures-several-prompts-8-steps)** | up to 8 pictures, one clip per prompt, 8 steps | [Download](../workflows/magi2_home_references_lora_prompts.json) |
 
 ## Several clips in one run
@@ -56,14 +67,30 @@ All experimental: make several seeds and keep the best.
 | <img src="../workflows/magi2_home_several_prompts.jpg" width="120" alt=""> | **[Several prompts](workflows/several-clips.md)** | one clip per prompt | [Download](../workflows/magi2_home_several_prompts.json) |
 | <img src="../workflows/magi2_home_generations.jpg" width="120" alt=""> | **[Different settings](workflows/different-clips.md)** | each clip with its own size, length and steps | [Download](../workflows/magi2_home_generations.json) |
 
-## Finish and plan
+## Edit and finish
+
+For any clip, also from other programs.
 
 | | Workflow | What it makes | File |
 |---|---|---|---|
+| <img src="../workflows/magi2_home_continue_lora_8_steps.jpg" width="120" alt=""> | **[Continue a clip](workflows/continue.md)** | your clip goes on, 8 steps. Experimental | [Download](../workflows/magi2_home_continue_lora_8_steps.json) |
+| <img src="../workflows/magi2_home_change_seconds.jpg" width="120" alt=""> | **[Change some seconds](workflows/change-seconds.md)** | a part once more with other words, the rest stays. Experimental | [Download](../workflows/magi2_home_change_seconds.json) |
+| <img src="../workflows/magi2_home_improve.jpg" width="120" alt=""> | **[Improve a clip](workflows/improve.md)** | cleaner detail, a larger size, or only a painted area changed. Experimental | [Download](../workflows/magi2_home_improve.json) |
+| <img src="../workflows/magi2_home_bridge.jpg" width="120" alt=""> | **[Join two clips, or make a loop](workflows/bridge.md)** | the seconds in between. Experimental | [Download](../workflows/magi2_home_bridge.json) |
 | <img src="../workflows/magi2_home_refiner.jpg" width="120" alt=""> | **[The refiner](workflows/refiner.md)** | 1920×1088 at 25 fps, in one more step | [Download](../workflows/magi2_home_refiner.json) |
+| <img src="../workflows/magi2_home_compare.jpg" width="120" alt=""> | **[Compare clips](workflows/compare.md)** | several clips in one video, with their names | [Download](../workflows/magi2_home_compare.json) |
+
+In every workflow: [new sound for a video](workflows/new-sound.md), and [save a clip for Discord or for editing](workflows/save.md).
+
+## Plan
+
+| | Workflow | What it makes | File |
+|---|---|---|---|
 | <img src="../workflows/magi2_home_time_estimate.jpg" width="120" alt=""> | **[Time estimate](workflows/time-estimate.md)** | how long your clip will take, before you start | [Download](../workflows/magi2_home_time_estimate.json) |
 
 ## For experts
+
+A list of prompts overnight: [from the command line](workflows/make-clip.md).
 
 | | Workflow | What it makes | File |
 |---|---|---|---|

@@ -203,7 +203,7 @@ class MAGI2HomeRunTogether(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="MAGI2HomeRunTogether", display_name="MAGI-2 Home Run Together", category="MAGI-2 Home",
-            description="Runs several generations at once. They share the reading of the model, which saves time where the SSD is the brake. Every one keeps its own size, length, steps and sampler.",
+            description="Runs several generations at once. They share the reading of the model, which saves time if the PC waits for the SSD. Every one keeps its own size, length, steps and sampler.",
             inputs=[io.Autogrow.Input("generations", template=io.Autogrow.TemplateNames(io.Custom(KIND).Input("generation"), names=[f"generation_{i}" for i in range(1, MOST + 1)], min=1),
                                       tooltip="A new slot appears when the last one is connected."),
                     io.Int.Input("at_once", default=0, min=0, max=MOST, advanced=True, tooltip="How many clips are computed at once. The next one starts when one is finished. 0: the number that is fastest and fits on the card. Your own number is always tried first. If the card's memory runs out, fewer are computed at once.")],

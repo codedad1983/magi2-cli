@@ -1,14 +1,8 @@
 # 30 seconds at 1280×720
 
-One clip in one go, not joined from shorter ones. It is fast because of 8 steps with Alissonerdx's LoRA, smaller first steps and our own attention. **Experimental.**
+[The main workflow](main.md) makes 30 seconds in one go. This one is set to 1280×720. **Experimental.**
 
 **File:** `magi2_home_30_seconds.json`
-
-## Steps
-
-1. Open the workflow and press *Download* in *Load Model*. The [LoRA](lora-8-steps.md) is already ticked.
-2. Press Run.
-3. Next, write [your own prompt](../prompts.md#several-scenes).
 
 ## Time
 
@@ -52,6 +46,6 @@ For 5 seconds at 1280×720 there is a [ready workflow](720p.md#faster). In other
 - **More small steps:** faster, and a little softer.
 - **`scale` 0.5:** damages fine details. Use it for the first step only.
 - **Two sizes:** connect the node twice, as in this workflow.
-- **`upscaler`:** *picture upscaler (mamad8)* is the sharpest and lies in these nodes. To save about 6 seconds in a clip of 5 seconds, choose [our network for latents](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) and press *Download* in the node; people who move then get less clean edges.
+- **`upscaler`:** [wan2.2_latent_upscaler_v1_mamad8](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) stays in latent space and takes 0.1 s. Choose it, then press *Download* in the node. *picture upscaler (mamad8)* and *pixels* decode the clip and encode it again: slower, with cleaner edges on people who move.
 
 [All settings](../reference/settings.md#magi-2-home-small-steps)

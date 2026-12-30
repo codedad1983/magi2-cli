@@ -6,7 +6,8 @@ class MAGI2HomeAttention:
     RETURN_TYPES = ("MAGI2_HOME_MODEL",)
     RETURN_NAMES = ("model",)
     FUNCTION = "set"
-    DESCRIPTION = ("Experimental. Makes long or large clips faster by leaving out comparisons that matter little. Changes the picture a little, and can change actions. Saves nothing where the SSD sets the pace. "
+    DESCRIPTION = ("Experimental. Makes long or large clips faster: the model compares every part of the clip with every other, and this node leaves out the comparisons that matter least. "
+                   "Changes the picture a little, and can change actions. No faster if the PC waits for the SSD in every step. "
                    "Without this node, or with 'full', nothing is left out.")
 
     @classmethod
@@ -17,12 +18,12 @@ class MAGI2HomeAttention:
             "method": (["full", "mamad", "sol", "spark", "spark adaptive"], {"tooltip": "Choose the method, the node sets the rest. The report shows what it used.\n"
                 "full: nothing left out, as without this node.\n"
                 "mamad: Mamad-Attn, made for this model, the best choice for large clips on RTX 30 and newer. Slower than full on older cards. Specks or dark spots: use full.\n"
-                "sol: keeps the pairs that matter most.\n"
-                "spark: keeps a fixed share, see keep.\n"
+                "sol: keeps the comparisons that matter most.\n"
+                "spark: keeps a fixed share of them, set with keep.\n"
                 "spark adaptive: like spark, and the clip decides the share."}),
-            "tau": ("FLOAT", {"display_name": "tau (0: auto)", "default": 0.0, "min": -10.0, "max": 10.0, "step": 0.05, "round": 0.01, "advanced": True, "tooltip": "How much is left out. Higher: faster, and further from the clip without this node. 0: automatic."}),
+            "tau": ("FLOAT", {"display_name": "tau (0: auto)", "default": 0.0, "min": -10.0, "max": 10.0, "step": 0.05, "round": 0.01, "advanced": True, "tooltip": "How many comparisons are left out. Higher: faster, and further from the clip without this node. 0: automatic."}),
             "tau_noise": ("FLOAT", {"display_name": "tau_noise (-1: auto)", "default": -1.0, "min": -1.0, "max": 10.0, "step": 0.05, "round": 0.01, "advanced": True, "tooltip": "tau at the start of the clip; it rises to tau towards the end. Lower: the start stays closer to the clip without this node, and slower. 0: tau in all steps. -1: automatic."}),
-            "keep": ("FLOAT", {"display_name": "keep (0: auto)", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "advanced": True, "tooltip": "The share that is kept: 0.3 is 30%. Lower: faster, and further from the clip without this node. 0: automatic."}),
+            "keep": ("FLOAT", {"display_name": "keep (0: auto)", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "advanced": True, "tooltip": "The share of the comparisons that is kept: 0.3 is 30%. Lower: faster, and further from the clip without this node. 0: automatic."}),
             "extra_tokens": (["auto", 256, 192, 128, 64, 0], {"advanced": True, "tooltip": "Single tokens that are kept in addition. More: closer to the clip without this node, a little slower."}),
             "first_step": ("INT", {"display_name": "first_step (0: auto)", "default": 0, "min": 0, "max": 10000, "advanced": True, "tooltip": "The method starts at this step; the steps before leave nothing out. Lower: faster, but actions can change. 0: automatic." + lora_start()}),
             "last_step": ("INT", {"display_name": "last_step (10000: end)", "default": 10000, "min": 1, "max": 10000, "advanced": True, "tooltip": "The last step with the method; the steps after leave nothing out. Lower: closer to the clip without this node, slower. 10000: to the end."}),

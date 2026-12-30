@@ -60,8 +60,8 @@ const mark = text => "#long:" + [...text].reduce((h, c) => (Math.imul(h, 31) + c
 
 // The compact estimate needs settings and file selections, never prompt contents,
 // node titles, reference filenames or arbitrary strings from third-party nodes.
-const SETTINGS = new Set(["experts", "trunk", "lora_name", "clip_name", "vae_name", "text_encoder", "quality", "bits", "method",
-  "add_noise", "return_with_leftover_noise", "read_ahead", "trunk_from_ssd", "sampler_name", "scheduler", "skip_layers", "extra_tokens", "sigmas"]);
+const SETTINGS = new Set(["experts", "trunk", "lora_name", "clip_name", "vae_name", "text_encoder", "quality", "upscaler", "bits", "method",
+  "add_noise", "return_with_leftover_noise", "read_ahead", "trunk_from_ssd", "sampler_name", "scheduler", "skip_layers", "extra_tokens", "sigmas", "steps"]);
 function compactValue(name, v) {
   if (typeof v !== "string" || SETTINGS.has(name)) return v;
   if (name === "prompts" && /^\d{1,3}$/.test(v)) return v;
@@ -79,7 +79,7 @@ function walk(graph, visit, up = []) {
 }
 
 /** places: "id|input" -> { widget, node }, to write a value back.
- * The standalone estimator sees the workflow. A sampler sees only its own inputs and decoders. */
+ * The standalone estimator sees the workflow. A sampler sees only its own inputs and decoders. A block, target.subgraph, stands for the sampler inside it. */
 function read(graph, target = null, compact = false) {
   const out = {}, places = new Map(), decoders = [];
   let sampler, ambiguous = false;
@@ -109,7 +109,7 @@ function read(graph, target = null, compact = false) {
   if (!target) walk(graph, collect);
   else {
     walk(graph, (node, up) => {
-      if (node === target) {
+      if (inside(target) ? up.includes(target) && QUICK.has(node.comfyClass) : node === target) {
         if (sampler) { ambiguous = true; return; }
         sampler = idOf([...up, node]);
         collect(node, up);
@@ -150,6 +150,7 @@ function write({ widget, node }, value) {
 }
 
 const workflow = () => app.rootGraph ?? app.graph;
+export { read, workflow };
 
 /** Writes values into the workflow in one step for Undo. */
 function writeAll(changes) {
@@ -373,13 +374,14 @@ class View {
 }
 
 // ---- a single line on each sampler, sharing one on-demand dialog
-const QUICK = new Set(["MAGI2HomeSampler", "MAGI2HomeKSampler", "MAGI2HomeKSamplerAdvanced", "MAGI2HomeRunTogether"]);
+export const QUICK = new Set(["MAGI2HomeSampler", "MAGI2HomeKSampler", "MAGI2HomeKSamplerAdvanced", "MAGI2HomeRunTogether"]);
 const buttons = new WeakMap();
 let opened, pending, running = false;
 const active = () => app.canvas?.graph ?? app.graph ?? workflow();
 
 /** The line says the answer. fix: { text, title, run }, a button beside it for what is wrong. */
 function caption(item, text, bad = false, fix = null, title = text) {
+  if (text !== "Estimating the time…") item.time = null;            // while it is computed again, the last one stays
   item.button.textContent = text;
   item.button.title = `${title}\nClick for details.`;
   item.button.style.color = bad ? "#fff" : "var(--input-text, #ddd)";
@@ -388,6 +390,17 @@ function caption(item, text, bad = false, fix = null, title = text) {
   item.fix.textContent = fix?.text ?? "";
   item.fix.title = fix?.title ?? "";
   item.fix.onclick = fix?.run ?? null;
+}
+
+/** The time that the sampler behind this node shows, also behind 'Join Texts': for the prompts' own node. */
+export function timeAfter(node, deep = 3) {
+  const { graph } = node;
+  for (const output of node.outputs ?? []) for (const id of output.links ?? []) {
+    const link = graph?.getLink?.(id) ?? graph?.links?.[id], next = link && graph.getNodeById(link.target_id);
+    const time = next && (buttons.has(next) ? buttons.get(next).time : deep > 0 && !next.widgets?.some(w => w.name === "seed") ? timeAfter(next, deep - 1) : null);
+    if (time) return time;
+  }
+  return null;
 }
 
 const leaf = v => String(v).replaceAll("\\", "/").split("/").at(-1);
@@ -456,8 +469,8 @@ function summarize(item, a, id) {
   }
   const assumed = !!a.latent || ["width", "height", "seconds", "fps"].some(k => clip?.[k]?.from === "assumed");
   const takes = `${spoken(now, many ? now.total_s / now.per_clip_s : 1)}${many ? " for all clips" : ""}`, Takes = takes[0].toUpperCase() + takes.slice(1);
-  if (assumed) return caption(item, `${Takes}, if the size is ${clip?.width?.value} × ${clip?.height?.value}`);
-  caption(item, files?.ready === true ? `✓ Ready: ${takes}` : `${Takes} · Check the files`);
+  caption(item, assumed ? `${Takes}, if the size is ${clip?.width?.value} × ${clip?.height?.value}` : files?.ready === true ? `✓ Ready: ${takes}` : `${Takes} · Check the files`);
+  item.time = assumed ? null : spoken(now, many ? now.total_s / now.per_clip_s : 1);
 }
 
 function pauseQuick() {
@@ -492,7 +505,7 @@ function openAdvisor(node, part = null) {
   view.ask();
 }
 
-function installQuick(node) {
+export function installQuick(node) {
   if (buttons.has(node)) return;
   const box = document.createElement("div"), button = document.createElement("button"), fix = document.createElement("button");
   button.type = fix.type = "button";

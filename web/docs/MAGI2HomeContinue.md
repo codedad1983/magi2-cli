@@ -14,5 +14,7 @@ Continues a clip with its movement, light and voice. Takes the place of *Empty L
 - **`audio`** (wire): the sound of a clip that comes as frames. Beside a video, it replaces the video's own
 - **`fps`** (advanced, default 12.5): only for a clip that comes as frames
 - **`memory_noise`** (advanced, default 0.08): a little noise on what the model sees of the old clip, so that brightness and contrast don't climb in the new part. 0: none
+- **`memory_until`** (advanced, default 0.5): the part of the steps in which the model sees the clip at the smaller size. 0.5: the first half, which decides movement and light. In all steps (1) it copies texture from the small pictures, and patterns appear
+- **`match_detail`** (advanced, default 1): keeps fine detail as strong as in the old one, so that no pattern appears where they meet. 0: off
 
 In the prompt, say what happens next.

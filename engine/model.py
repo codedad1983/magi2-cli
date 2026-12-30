@@ -8,6 +8,7 @@ import torch.nn.functional as F
 from . import alike, experts, kernels as k
 from .trunk import Shuttle, layer_keys, layer_sizes
 from .layout import EXPERT_LAYERS, HEADS, LAYERS, ROUTE_SCALE, STREAMS, WIDTH, FPS, lengths, noise, rope, time_features, tokens
+from .when import forgets
 
 CHUNK = 8192
 
@@ -148,9 +149,10 @@ class Clip:
     sparse = None                                                    # what the attention node chose, sparse.Sparse
     loras = None                                                     # {layer: {part: Lora}} of this clip alone, instead of the model's: together.py
     stages = None                                                    # [(noise level, LoRAs)] if they change on the way: when.timed()
+    forgot = False                                                   # whether this step sees only noise in the place of the memory: when.forgets()
 
     def __init__(self, model, text, width, height, seconds, seed, fps=FPS, start=None, refs=None, frames=None, sound=None):
-        """frames: given latent frames, {number: [48, 1, h, w]}. sound: the given beginning of the sound, [up to A, 64]."""
+        """frames: given latent frames, {number: [48, 1, h, w]}. sound: the given one, [up to A, 64], NaN where there is none."""
         t, a = lengths(seconds, fps)
         self.grid = t, height // 16, width // 16
         self.V, self.A = t * self.grid[1] * self.grid[2], a
@@ -168,9 +170,12 @@ class Clip:
             if tuple(self.video.shape) != (48, *self.grid) or tuple(self.audio.shape) != (a, 64):
                 raise ValueError(f"The noise must have the shapes {(48, *self.grid)} and {(a, 64)}, not {tuple(self.video.shape)} and {tuple(self.audio.shape)}.")
         self.frames, self.sound = frames or {}, sound
-        self.soft, self.past = getattr(refs, "soft", 0.) if getattr(refs, "before", None) is not None else 0., 0
-        if self.soft:                                              # the old clip's memory is the last video, the given frames follow in steps.py: with a little noise, contrast doesn't climb in the new part
+        self.soft, self.until, self.past = *((getattr(refs, "soft", 0.), getattr(refs, "until", 1.)) if getattr(refs, "before", None) is not None else (0., 1.)), 0
+        if self.soft or self.until < 1:
             self.past = refs.videos[-1][0].numel()
+        if self.until < 1:
+            self.blank = torch.cat((self.refs[0][:-self.past], noise((48, self.past), seed, "memory_blank", model.device).T.to(self.refs[0])))
+        if self.soft:                                              # the old clip's memory is the last video, the given frames follow in steps.py: with a little noise, contrast doesn't climb in the new part
             rows = self.refs[0][-self.past:]
             rows.mul_(1 - self.soft).add_(noise((48, self.past), seed, "memory_video", rows.device).T.to(rows), alpha=self.soft)
             self.rough = {i: x * (1 - self.soft) + noise(tuple(x.shape), seed, f"given_video_{i}", x.device).to(x) * self.soft for i, x in self.frames.items()}
@@ -224,11 +229,9 @@ class Model:
 
     def embed_state(self, c, video, audio, tv, ta):
         """The four residual streams [T, 4 * 6144] at the start of a step. tv, ta: the noise levels, one number or one per token.
-        References are clean, at time 0, in every step. Only a continued clip's memory may have a little noise."""
-        if c.sparse:
-            c.sparse.begin(tv)
+        References are clean, at time 0, in every step. Only a continued clip's memory may have a little noise, or be nothing but noise."""
         s = torch.empty((c.T, STREAMS * WIDTH), device=self.device, dtype=torch.bfloat16)
-        for name, rows, more, first in (("video", tokens(video), c.refs[0], 0), ("audio", audio, c.refs[1], c.S)):
+        for name, rows, more, first in (("video", tokens(video), c.blank if c.forgot else c.refs[0], 0), ("audio", audio, c.refs[1], c.S)):
             rows = (rows if more is None else torch.cat((rows, more))).float()
             for p in range(0, len(rows), CHUNK):
                 part = rows[p:p + CHUNK]
@@ -236,18 +239,23 @@ class Model:
         s[c.T - len(c.text):] = c.text
         times = torch.zeros(c.T, device=self.device)
         times[:c.V], times[c.S:c.S + c.A] = tv, ta
-        if getattr(c, "soft", 0.):
-            times[c.S - c.past:c.S] = c.soft
+        if c.forgot or c.soft:
+            times[c.S - c.past:c.S] = 1. if c.forgot else c.soft
         s[:, :64] = time_features(64, times).bfloat16()
         return s
 
-    def step(self, clips, states, tv, ta, plan, loader, tick):
+    def step(self, clips, states, tv, ta, plan, loader, tick, schedule_level=None):
         """One pass over the whole model: the velocities of video and sound of every clip. The clips take turns in every layer and share
         each head of experts. `tick` runs after every layer and may raise. tv, ta: the noise levels of video and sound, or lists with those of
-        every clip. A plan with split() and note() gives every clip bits of its own."""
+        every clip. schedule_level gives the generation's video noise level when given frames have noise of their own or cover the whole video.
+        A plan with split() and note() gives every clip bits of its own."""
         each = lambda t: t if isinstance(t, list) else [t] * len(clips)
-        for c, t in zip(clips, each(tv)):
-            turn(c, t)
+        for c, t, level in zip(clips, each(tv), each(schedule_level)):
+            level = t if level is None else level
+            turn(c, level)
+            c.forgot = forgets(c, level)
+            if c.sparse:
+                c.sparse.begin(level)
         if self.parts:
             return self.parts.step(self, clips, states, tv, ta, plan, loader, tick)
         streams = [self.embed_state(c, *state, *t) for c, state, *t in zip(clips, states, each(tv), each(ta))]

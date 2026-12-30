@@ -4,7 +4,7 @@ import os, sys, tempfile, time, shutil
 source = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_session.py")).read().split("\na = session.Session()")[0]
 exec(compile(source, "test_session.py", "exec"))                    # the made-up card and weights
 from types import SimpleNamespace
-from engine import resume, small as X
+from engine import cancel as C, resume, small as X
 from engine.layout import lengths, noise
 
 where, W, H, SECONDS = tempfile.mkdtemp(), 256, 128, 2.
@@ -22,6 +22,9 @@ class Patient(L.Plan):
         super().layer(i)
 
 
+acts = {}                                                            # step: what happens in it
+
+
 class Lively(Model):
     """Its answer depends on the clip, the text, the bits that every expert got and the strength of the LoRA, so nothing can go wrong unseen."""
     def __init__(self, file, device, check, trunk, loras=None):
@@ -33,6 +36,7 @@ class Lively(Model):
 
     def step(self, clips, states, tv, ta, plan, loader, tick):
         count[0] += 1
+        acts.get(count[0], int)()
         if count[0] == stop[0]:
             raise KeyboardInterrupt
         if count[0] == crash[0]:                                     # the file as a crash would leave it
@@ -182,6 +186,19 @@ keeper.keep(c, SimpleNamespace(step=2, plan_step=0, plan=SimpleNamespace(start=t
 keeper.close(False); back, _ = keeper.find(c, lambda i, j: SimpleNamespace())
 assert [len(s) for s in back.states] == [5, 3] and all(torch.equal(x, y) for s, t in zip(back.states, more) for x, y in zip(s, t)); keeper.close(True)
 print("a sampler with rows of its own is another clip, and everything it carries from step to step is kept")
+session.share_out = lambda *k, **more: 3                             # all three at once, so that clip 2 has begun when it is stopped
+three = [1, 2, 3]
+every = go(a, seed=three); assert len(every) == 3 and not kept()
+with C.ClipCancel(3) as ctl:
+    acts[2] = lambda: ctl.request(1)
+    assert go(a, 4, seed=three) is None and ctl.cancelled and len(kept()) == 1
+acts.clear(); a.close(); a = session.Session()
+back = go(a, seed=three); assert len(back) == 3 and all(same(x, y) for x, y in zip(back, every)) and any("Going on" in l for l in lines) and not kept(), lines
+with C.ClipCancel(3) as ctl:
+    acts[2] = lambda: ctl.request(1)
+    back = go(a, seed=three); acts.clear()
+assert len(back) == 2 and a.numbers == [0, 2] and not kept() and any("clips 1 and 3" in l for l in lines), lines
+print("one of three clips stopped, then the run: started again, all three come out as in one go")
 resume.key, real = lambda **k: 1 / 0, resume.key
 assert same(go(a), whole)
 resume.key = real

@@ -12,6 +12,8 @@ The refiner redraws a finished clip in one more step, about twice as large and w
 
 In your own workflow, connect *MAGI-2 Home Refiner* between the sampler and *Decode*, and the text to its `positive`.
 
+**A clip from another program:** connect *Load Video* to the block [*MAGI-2 Refine*](text-to-video.md#as-one-block), or put *MAGI-2 Home Encode Clip* between *Load Video* and *Refiner*. Its sound comes back unchanged.
+
 ## Settings that matter
 
 | Setting | What to do |

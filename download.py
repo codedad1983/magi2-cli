@@ -177,7 +177,7 @@ def main():
                 extra(download, "refiner", [node.AUTO if given.refiner == "int8" else download.REFINER["refiner_bf16"].name], None, given)
             if given.upscaler:
                 node = importlib.import_module("magi2_pack.small_node")
-                extra(download, "upscaler", [download.UPSCALER["ours"].name], None, given)
+                extra(download, "upscaler", [download.UPSCALER["upscaler_ours"].name], None, given)
         except download.Failed as e:
             sys.exit(str(e))
         return

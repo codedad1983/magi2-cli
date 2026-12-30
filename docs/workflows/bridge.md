@@ -1,0 +1,29 @@
+# Join two clips, or make a loop
+
+MAGI-2 makes the seconds between two clips, with the movement, light and sound of both. With one clip, the new part leads from its end back to its start: a loop. Experimental.
+
+**File:** `magi2_home_bridge.json`
+
+## Steps
+
+1. Choose the first clip in *Your clip* and the second in *Next clip*. For a loop, select *Next clip* and press Ctrl+B.
+2. In the prompt, say what happens between the two.
+3. In *Bridge*, set `seconds`: how long the new part is.
+4. Press Run. You get both clips and the new part as one.
+
+In your own workflow, *Bridge* takes the place of *Empty Latent*.
+
+## Settings that matter
+
+| Setting | What to do |
+|---|---|
+| `seconds` | 3. Give a large change more time |
+| `result` | *only the new part*: for your video editor |
+| `next_seconds`, advanced | 1: how much of the next clip's start the model sees, so that the new part ends in its movement |
+| `match_colors`, advanced | On: the colours change from those of the first clip to those of the next |
+
+Both clips get the size of the first one, at most 1280×720 in area. [All settings](../reference/settings.md#magi-2-home-bridge)
+
+## Problems
+
+- **It cuts instead of moving on.** Add "One continuous shot without a cut", say how the camera gets from one place to the other, and raise `seconds`.

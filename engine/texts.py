@@ -13,12 +13,12 @@ class MAGI2HomeTextEncodeSeveral(io.ComfyNode):
     @classmethod
     def define_schema(cls):
         encoders = MAGI2HomeTextEncode.INPUT_TYPES()["required"]["text_encoder"]
-        box = lambda i: io.String.Input(f"prompt_{i}", multiline=True, dynamic_prompts=True, placeholder=f"Prompt {i}: what happens in clip {i}", tooltip=f"What happens in clip {i}. Not used while a wire is connected here.")
+        box = lambda i: io.String.Input(f"prompt_{i}", multiline=True, dynamic_prompts=True, placeholder=f"Prompt {i}: what happens in clip {i}" + ("\nOr paste a whole list of prompts here." if i == 1 else ""), tooltip=f"What happens in clip {i}. Not used while a wire is connected here.")
         return io.Schema(
             node_id="MAGI2HomeTextEncodeSeveral", display_name="MAGI-2 Home Text Encode (Several Prompts)", category="MAGI-2 Home",
             description="One box per clip. The clips are computed together and share the reading of the model. All prompts are encoded in one pass.",
             inputs=[io.Combo.Input("text_encoder", options=encoders[0], tooltip=encoders[1]["tooltip"]),
-                    io.DynamicCombo.Input("prompts", options=[io.DynamicCombo.Option(str(n), [box(i) for i in range(1, n + 1)]) for n in BOXES], tooltip="How many prompts, one box for each. For more, use 'MAGI-2 Home Join Texts'."),
+                    io.DynamicCombo.Input("prompts", options=[io.DynamicCombo.Option(str(n), [box(i) for i in range(1, n + 1)]) for n in BOXES], tooltip="How many prompts there are. On the page, 'Add prompt' and the × of each box set it."),
                     io.Custom("MAGI2_REFERENCES,MAGI2_REF_SPEC").Input("references", optional=True, tooltip="The pictures, videos and sounds that the prompts speak of, the same for all clips. Connect them to 'MAGI-2 Home Encode References' too.")],
             outputs=[io.Custom(TEXT_TYPES).Output(display_name="text", tooltip="All prompts, for one sampler."), io.Int.Output(display_name="batch_size", tooltip=COUNT)],
             hidden=[io.Hidden.unique_id])

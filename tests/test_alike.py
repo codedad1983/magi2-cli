@@ -122,7 +122,7 @@ assert some.keep[0] is None and some.keep[1] is not None
 assert R.share("all", .5) == 0 and R.share("leave out what looks alike", .5) == .5
 for name, node in (("Encode", Encode.INPUT_TYPES()), ("References", MANY.MAGI2HomeReferences.INPUT_TYPES())):
     fields = node["optional"]
-    assert list(fields)[-2:] == ["detail", "leave_out"] and fields["detail"][1]["default"] == "all", name
+    assert {"detail", "leave_out"} <= set(fields) and fields["detail"][1]["default"] == "all", name
 
 
 # in the clip: the same tokens at the same positions

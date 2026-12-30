@@ -59,12 +59,33 @@ try:
 except S.SetupError as e:
     assert "Ctrl+B" in str(e)
 
+# what the clip takes from each: a line before every prompt, with the numbers that the model counts, and nothing without a choice
+K = importlib.import_module(Old.__module__.removesuffix(".engine.inputs") + ".engine.take")
+said = []
+chosen = M.gather({"ref_1": film, "ref_3": a, "ref_4": b}, take={"take": "choose", "ref_1": "camera and cuts", "ref_2": "place", "ref_3": "person", "ref_4": "as written"}, say=said.append)
+want = [f"ref_1: {K.LINES['camera and cuts']}", f"ref_3: {K.LINES['person']}"]
+assert K.lines(chosen) == want and said == [f"In front of the prompt: {line}" for line in want]
+seen.clear()
+E.encode_prompts("q", ["The woman from ref_3 waits.", " "], None, chosen)
+assert seen[0][0] == [f"{want[0]}\nref_2: {K.LINES['person']}\n\nThe woman from ref_2 waits.", " "] and not told()
+for none in (None, {"take": None}, {"take": "as written"}, {"take": "choose", "ref_1": "as written"}):
+    assert K.written("ref_1", M.gather({"ref_1": a}, take=none)) == "ref_1"
+both = M.gather({"ref_1": b}, M.gather({"ref_1": a}, take={"ref_1": "place"}), take={"ref_1": "person"})             # each node has its own choices
+assert K.lines(both) == [f"ref_1: {K.LINES['person']}", f"ref_2: {K.LINES['place']}"]
+assert K.lines(Old().add(both, image=a)[0]) == K.lines(both)
+
 # as ComfyUI calls it: the inputs that a prompt names arrive as one
 C = nodes.NODE_CLASS_MAPPINGS["MAGI2HomeReferences"]
 kind = C.INPUT_TYPES()
 grown = kind["required"]["refs"][1]["template"]
 assert grown["names"][:2] == ["ref_1", "ref_2"] and len(grown["names"]) == 100 and next(iter(grown["input"]["required"].values()))[0] == "IMAGE,VIDEO,AUDIO", grown
 assert kind["required"]["too_long"][1]["default"] == "whole" and "references" in kind["optional"]
+from comfy_api.latest._io import get_finalized_class_inputs, build_nested_inputs
+flow = {"refs.ref_1": ["1", 0], "video_sound": False, "too_long": "whole", "several_pictures": "one video", "fps": 12.5}
+asked, _, paths = get_finalized_class_inputs(kind, flow); assert not any(n.startswith("take") for n in (*asked["required"], *asked["optional"]))      # an old workflow
+flow.update({"take": "choose", **{f"take.ref_{i}": "person" for i in range(1, 10)}})
+asked, _, paths = get_finalized_class_inputs(kind, flow)
+assert build_nested_inputs(flow, paths)["take"] == {"take": "choose", **{f"ref_{i}": "person" for i in range(1, 10)}}
 
 # the time estimate counts it like the chain
 load = lambda size: {"class_type": "LoadImage", "inputs": {"image": size}}

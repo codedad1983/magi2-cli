@@ -172,7 +172,8 @@ def check_files(graph, found):
 
     try:
         import folder_paths as folders
-        graph = {str(k): dict(class_type=n.get("class_type"), inputs=n.get("inputs") or {}) for k, n in graph.items() if isinstance(n, dict)}
+        from ..preset_node import plain
+        graph = plain({str(k): dict(class_type=n.get("class_type"), inputs=n.get("inputs") or {}) for k, n in graph.items() if isinstance(n, dict)})
         models = N._found("experts")
         trunks, alternative = None, None
         seen = set()

@@ -35,7 +35,7 @@ api.fetchApi = async (path, options) => {
 const ctx = vm.createContext({ app, api, document, Panel, said, spoken, installActual() {}, AbortSignal, AbortController,
   Date: { now: () => now }, setInterval(f) { tick = f; }, setTimeout() {}, console, cancelAnimationFrame() {}, requestAnimationFrame() {} });
 const code = readFileSync(new URL("../web/estimate.js", import.meta.url), "utf8");
-vm.runInContext(code.replace(/^import .*$/gm, ""), ctx);
+vm.runInContext(code.replace(/^import .*$|^export /gm, ""), ctx);
 extension.setup();
 function add(g, id, type, values = {}) {
   const node = {
@@ -96,6 +96,10 @@ assert.equal(body.graph[3].inputs.experts, "experts.gguf");
 assert.equal(body.graph[5].inputs.vae_name, "decoder");
 const [button, fix] = sampler.control.element.children;
 assert.match(button.textContent, /^✓ Ready: about 7 min$/);
+{                                                                    // the node of the prompts says the time too, also through 'Join Texts'
+  const g = { links: { 90: { target_id: "join" }, 91: { target_id: "sampler" } }, getNodeById: id => id === "join" ? join : sampler }, join = { graph: g, outputs: [{ links: [91] }] };
+  assert.equal(ctx.timeAfter({ graph: g, outputs: [{ links: [90] }, { links: null }] }), "about 7 min");
+}
 assert.equal(fix.style.display, "none");
 assert.equal(document.body.children.length, 0);
 await advance(3);

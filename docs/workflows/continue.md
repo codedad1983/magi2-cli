@@ -13,7 +13,7 @@ Experimental: fine textures come out a little sharper after the join.
 3. In *Continue Clip*, set `seconds`: how much to add.
 4. Press Run.
 
-To go on again, load the finished clip.
+To go on again, load the finished clip. To change a part in the middle, use [*Change Seconds*](change-seconds.md); to lead into another clip, [*Bridge*](bridge.md).
 
 ## Settings that matter
 

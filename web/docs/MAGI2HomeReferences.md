@@ -9,6 +9,7 @@ Connect one picture, video or sound per input. A new input appears when the last
 - **`fps`** (advanced, default 12.5): frames per second of a video that comes as pictures
 - **`detail`** (default all): *leave out what looks alike* leaves out smooth areas, black borders and what a video repeats, for the references of this node. Shorter steps
 - **`leave_out`** (advanced, default 0.5): the most that `detail` leaves out, as a share of each picture and video. The larger number counts, here or in *Encode References*
+- **`take`** (default as written): *choose* shows a menu for each of the first nine references: camera, cuts and movement (a rough 3D scene), camera and cuts, movement, person, clothes, thing, place, look, voice. Each choice puts a line in front of every prompt, and the node shows it. *as written*: only what your prompt says
 - **`references`** (wire): more references, from *MAGI-2 Home Reference* or another pack. They count on after the ones here
 
 To give a video another sound, use *MAGI-2 Home Reference*.

@@ -1,0 +1,110 @@
+"""Run python tests/test_save.py with FFmpeg and ffprobe. All pictures and sound are synthetic."""
+import importlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from engine import save
+
+
+def probe(movie):
+    info = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", movie]))
+    return info["streams"], info["format"]["tags"]
+
+
+class Save(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.images = torch.rand(6, 39, 61, 3)
+        self.audio = {"waveform": torch.zeros(1, 2, 44100), "sample_rate": 44100}
+        self.meta = {"prompt": {"1": {"inputs": {"seed": 1}}}, "workflow": {"nodes": [], "extra": "#;=\\é\n" * 25000}}
+
+    def test_formats(self):
+        for codec, name in zip(save.CODECS, ["h264", "hevc", "prores"]):
+            with self.subTest(codec=codec):
+                path, _ = save.save(self.root, self.images, 12.5, self.audio, codec=codec, ten_bit=True,
+                                    sound="lossless", metadata=self.meta)
+                (video, audio), tags = probe(path)
+                self.assertEqual(video["codec_name"], name)
+                self.assertEqual(video["pix_fmt"], "yuv422p10le" if name == "prores" else "yuv420p10le")
+                self.assertEqual((video["width"], video["height"], video["nb_frames"], video["avg_frame_rate"]), (62, 40, "6", "25/2"))
+                self.assertEqual((audio["codec_name"], audio["channels"], audio["bits_per_raw_sample"]), ("alac", 2, "24"))
+                self.assertAlmostEqual(float(audio["duration"]), 6 / 12.5, places=4)
+                for key in self.meta:
+                    self.assertEqual(json.loads(tags[key]), self.meta[key])
+
+    def test_discord(self):
+        images = torch.rand(64, 320, 480, 3, generator=torch.Generator().manual_seed(11))
+        tried = {}
+        encode = save._encode
+
+        def measure(command, pictures, deep, trial, limit, interrupt):
+            self.assertFalse(trial.exists())
+            result = encode(command, pictures, deep, trial, limit, interrupt)
+            tried[int(command[-1])] = trial.stat().st_size
+            return result
+
+        with patch.object(save, "_encode", measure):
+            path, details = save.save(self.root, images, 12.5, self.audio, codec="ProRes", sound="lossless",
+                                      fits_discord=True, metadata=self.meta)
+        (video, audio), tags = probe(path)
+        self.assertEqual((video["codec_name"], video["pix_fmt"], video["nb_frames"], audio["codec_name"]), ("h264", "yuv420p", "64", "aac"))
+        self.assertEqual(json.loads(tags["workflow"]), self.meta["workflow"])
+        chosen = min(k for k, size in tried.items() if size <= 10_000_000)
+        self.assertGreater(tried[chosen - 1], 10_000_000)
+        self.assertEqual(path.stat().st_size, tried[chosen])
+        self.assertIn(f"CRF {chosen} ", details)
+        print(details, tried)
+
+    def test_no_room(self):
+        with patch.object(save, "DISCORD", 128), self.assertRaisesRegex(ValueError, "10 MB"):
+            save.save(self.root, self.images, 25, fits_discord=True)
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_paths_and_stop(self):
+        for prefix in ("", "../escape", "/bad", r"..\bad", "x:y", "$(bad)", "a;b", "CON.txt"):
+            with self.assertRaises(ValueError):
+                save.save(self.root, self.images, 25, filename_prefix=prefix)
+        def stop():
+            raise InterruptedError()
+        with self.assertRaises(InterruptedError):
+            save.save(self.root, self.images, 25, interrupt=stop)
+        self.assertFalse(list(self.root.iterdir()))
+        first = self.root / "MAGI-2_00001.mp4"
+        first.write_bytes(b"keep")
+        path, _ = save.save(self.root, self.images, 25)
+        self.assertEqual(path.name, "MAGI-2_00002.mp4")
+        self.assertEqual(first.read_bytes(), b"keep")
+
+    def test_node_and_privacy(self):
+        # Stand in for ComfyUI's node loader, output path and metadata preference.
+        args = SimpleNamespace(disable_metadata=False)
+        modules = {"save_test": SimpleNamespace(__path__=[sys.path[0]], __spec__=None),
+                   "folder_paths": SimpleNamespace(get_output_directory=lambda: str(self.root)),
+                   "comfy.cli_args": SimpleNamespace(args=args),
+                   "comfy.model_management": SimpleNamespace(throw_exception_if_processing_interrupted=lambda: None)}
+        with patch.dict(sys.modules, modules):
+            node = importlib.import_module("save_test.save_node").MAGI2HomeSaveClip()
+            self.assertTrue(node.VALIDATE_INPUTS())
+            for keep, args.disable_metadata in ((False, False), (True, True), (True, False)):
+                result = node.save(self.images, 25, "H.264", "high", False, "test", False, "AAC", keep,
+                                   graph=self.meta["prompt"], extra=self.meta)
+                streams, tags = probe(self.root / result["ui"]["images"][0]["filename"])
+                self.assertEqual(len(streams), 1)
+                for key in self.meta:
+                    self.assertEqual(key in tags, keep and not args.disable_metadata)
+
+
+if __name__ == "__main__":
+    torch.set_num_threads(2)
+    unittest.main()

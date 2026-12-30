@@ -84,6 +84,7 @@ assert surround.notes == ["The sound of ref_1 has 6 channels. They are mixed dow
 
 # the sampler: its report has the lines of the latent and of the references, and nothing else
 class Session:
+    numbers = None
     reports = ()
 
     def run(self, text, noise=None, drive=None, levels=None, **k):

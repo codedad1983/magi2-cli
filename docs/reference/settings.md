@@ -75,9 +75,33 @@ The same as [MAGI-2 Home Load LoRA](#magi-2-home-load-lora). This node is for th
 | `sound_strength` ᴬ | same | same, or -100 to 100 | How strongly the LoRA changes the sound. same: as `strength_model` |
 | `model` | — | wire | From *for KSampler* or another node of this kind |
 
+## MAGI-2 Home Choose Quality
+
+Fast, Good or Best, with the time that your clip takes on this PC. Put it between *Load Model* and the sampler, and connect both `model` and `steps`.
+
+| `quality` | Steps | LoRA | Size of the steps |
+|---|---|---|---|
+| Fast | 8 | yes | the first 6 at three quarters of the width and height |
+| Good | 8 | yes | full |
+| Best | 16 | no | full |
+
+Fast is a little softer. It saves time with large clips and slower cards, and none if the PC mostly waits for the SSD: the node says so. If the LoRA is missing, press *Download* in *Load Model*.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `quality` | Good | Fast, Good, Best | The choice. Size and length stay yours, in *Empty Latent* |
+| `steps` ᴬ | 0 | 0 to 10,000 | 0 takes the number from the table |
+| `small_steps` ᴬ | -1 | -1 to 10,000 | How many steps, from the first on, are smaller. -1: as in the table |
+| `lora_name` ᴬ | magi2_dmd2_v3_4-6step_WIP_g0042.safetensors | a list | The LoRA for Fast and Good. Best uses none |
+| `strength_model` ᴬ | 0.8 | -100 to 100 | How strongly it works |
+| `skip_layers` ᴬ | 0,1 | text | Layers, 0 to 39, that the LoRA leaves unchanged |
+| `first_step` ᴬ | 5 | 1 to 10,000 | The LoRA works from this step on. The steps before decide the scene without it |
+| `model` | — | wire | From *Load Model*, *Load LoRA* or *Attention* |
+| `vae` | — | wire | The Wan 2.2 VAE. Fast needs it to enlarge the clip after the smaller steps. Without it, all steps have the full size |
+
 ## MAGI-2 Home Text Encode
 
-Encodes the prompt with Qwen3.5-27B: 5 to 35 s, 1 GB of card memory. An unchanged prompt is not encoded again.
+Encodes the prompt with Qwen3.5-27B: 5 to 35 s, 1 GB of card memory. An unchanged prompt is not encoded again, also after a restart.
 
 Describe what happens, one thing after the other, what the camera does and what one hears. Put speech in quotation marks.
 
@@ -85,13 +109,14 @@ Describe what happens, one thing after the other, what the camera does and what 
 |---|---|---|---|
 | `text_encoder` | — | installed files | The Qwen3.5-27B file |
 | `prompt` | — | text | The clip. `{a\|b}` picks one at random |
+| `keep` ᴬ | on | on, off | Keeps the encoded prompt in `magi2_home/texts` in ComfyUI's user folder, at most 300 MB in all. Your words are not stored, only the numbers made from them |
 | `references` | — | wire | The pictures, videos and sounds that the prompt calls `ref_1`, `ref_2` or `@Image1`, `@Video1`, `@Audio1` |
 
 The prompt is placed inside the fixed Chinese text of Sand.ai's code. `text` also fits ComfyUI's own samplers. The encoded text of [MAGI-2-ComfyUI](https://github.com/alisson-anjos/MAGI-2-ComfyUI) and [ComfyUI-MAGI2Wrapper](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper) fits our samplers.
 
 ## MAGI-2 Home Prompt
 
-Writes the prompt from single fields, in the order that suits MAGI-2. Empty fields are left out. Connect `prompt` to *Text Encode*. [Write a prompt](../prompts.md)
+Writes the prompt from single fields, in the order that suits MAGI-2. Empty fields are left out. *Examples* fills in one of twelve scenes for you to change. Connect `prompt` to *Text Encode*. [Write a prompt](../prompts.md)
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
@@ -102,8 +127,35 @@ Writes the prompt from single fields, in the order that suits MAGI-2. Empty fiel
 | `sounds` | empty | text | What one hears besides the voices |
 | `music` | none | none, quiet, described in sounds | none writes "No music.", quiet "Quiet music in the background." |
 | `style` | empty | text | "realistic", "hand-drawn cartoon" |
+| `shot` | as written | a menu | How close the camera is, and from where it looks. *as written*, here and below: adds nothing |
+| `camera_moves` | as written | a menu | Stays still, comes closer, follows, circles … |
+| `light` | as written | a menu | Daylight, window, evening sun, neon … |
+| `look` | as written | a menu | Natural, cinema, phone video, cartoon, clay figures … |
+| `sound` | as written | a menu | What one hears in the background, or music. With music here, `music` no longer writes "No music." |
 | `from_assistant` | empty | text | A finished prompt from an AI assistant, or the JSON of Sand.ai's prompt helper. Used instead of all other fields |
 | `layout` ᴬ | sentences | sentences, headings | headings: the fields under the headings of Sand.ai's prompt helper |
+
+## MAGI-2 Home Idea
+
+Writes a long, exact prompt from one sentence, on your PC. Nothing has to be downloaded: Qwen3.5-27B, which reads the prompts of MAGI-2, writes it too.
+
+Connect the output to `prompt` of *Text Encode*. Press *Write the prompt*, or Run for prompt and clip together.
+
+The prompt appears in the node, and you can change it. Your version is used until you change the idea or a setting. Empty the box and run it to get the written one back.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `idea` | empty | text | One sentence, in any language. What you name is kept: people, words they say, camera, music, several scenes |
+| `seconds` | 5 | 0.1 to 3600, steps of 0.5 | The length of the clip, as in *Empty Latent* |
+| `seed` | 0 | 0 to 2⁶⁴ − 1 | Another number gives another prompt. The same idea, seed and settings give the same one, and the clip isn't made again |
+| `prompt` | empty | text | What you change here is used, until you change the idea or a setting. An empty box gets the written prompt back |
+| `picture_is` | first picture | first picture, ref_1, only for the idea | `first picture`: the clip begins with it. `ref_1`: a reference. `only for the idea`: MAGI-2 doesn't get it, so the prompt describes it. Connect the picture to MAGI-2 too, except for the last |
+| `writer` ᴬ | auto | auto, Ollama or LM Studio | auto takes Qwen3.5-27B on a card with 24 GB or more. On a smaller card, it takes the largest Qwen3.5 or Gemma 4 in `models/text_encoders` that fits. Such files are at [Comfy-Org](https://huggingface.co/Comfy-Org/Qwen3.5/tree/main/text_encoders) |
+| `temperature` ᴬ | 0.7 | 0 to 2, steps of 0.05 | Lower stays closer to your sentence, higher adds more of its own |
+| `max_tokens` ᴬ | 2048 | 64 to 32,768 | The longest prompt that it may write |
+| `address` ᴬ | empty | text | For Ollama or LM Studio. Empty: this PC, with the usual port. Or another PC in your network: its address, a colon and the port (11434 for Ollama, 1234 for LM Studio) |
+| `model_name` ᴬ | empty | text | For Ollama or LM Studio, such as qwen3.5:9b. Empty: the model listed at the top there |
+| `picture` | — | wire | The writer looks at it |
 
 ## MAGI-2 Home Text Encode (Several Prompts)
 
@@ -137,6 +189,7 @@ What the clip should follow: persons, objects, places, styles, movements, voices
 | Setting | Default | Range | What it does |
 |---|---|---|---|
 | `ref_1`, `ref_2` … | — | wire | A picture, a video or a sound. A new input appears when the last one is connected, up to 100 |
+| `take` | as written | as written, choose | *choose*: a menu for each of the first nine references: camera, cuts and movement; camera and cuts; movement; person; clothes; thing; place; look; voice. Each choice puts a line in front of every prompt |
 | `video_sound` ᴬ | on | on, off | Also uses the sound inside the videos |
 | `too_long` ᴬ | whole | whole, cut | For a video or sound of more than 30 s. whole: all of it is used. cut: only its first 30 s |
 | `several_pictures` ᴬ | one video | one video, one reference each | When one input brings several pictures. one video: they are its frames. one reference each: the names after them move on, and the report shows the new ones |
@@ -221,6 +274,91 @@ Continues a clip with its movement, light and voice. Takes the place of *Empty L
 | `audio` | — | wire | The sound of a clip that comes as frames. Beside a video, it replaces the video's own |
 | `fps` ᴬ | 12.5 | 1 to 240 | Only for a clip that comes as frames |
 | `memory_noise` ᴬ | 0.08 | 0 to 1, steps of 0.01 | A little noise on what the model sees of the old clip, so that brightness and contrast don't climb in the new part. 0: none. Needs `memory_seconds` |
+| `memory_until` ᴬ | 0.5 | 0 to 1, steps of 0.05 | The part of the steps in which the model sees the clip at the smaller size. 0.5: the first half, which decides movement and light. In all steps (1) it copies texture from the small pictures, and patterns appear |
+| `match_detail` ᴬ | 1 | 0 to 1, steps of 0.05 | Keeps the fine detail of the new part as strong as in the old one, so that no pattern appears where they meet. 0: off |
+
+## MAGI-2 Home Change Seconds
+
+Makes a few seconds of a finished clip again. Everything before and after them stays as it is, picture and sound. Takes the place of *Empty Latent*. *Decode* gives the whole clip with the new part in it.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `from` | 2 | 0 to 36,000, steps of 0.1 | The seconds between which the clip changes. `to` at 0: up to the end. The model makes four frames at a time, so the new part can end up to three frames later; the report says when |
+| `to` | 3.5 | 0 to 36,000, steps of 0.1 | The seconds between which the clip changes. `to` at 0: up to the end. The model makes four frames at a time, so the new part can end up to three frames later; the report says when |
+| `change` | picture and sound | picture and sound, picture, sound | What is made again: both, the picture, or the sound. The other one stays |
+| `seen_seconds` ᴬ | 3 | 0 to 3600, steps of 0.5 | How much of the clip the model sees before and after the new part. More takes longer |
+| `width` ᴬ | 0 | 0 to 16,384, steps of 16 | The size at which the new part is made. 0: as the clip, at most 1280×720 in area. The finished clip keeps its own |
+| `height` ᴬ | 0 | 0 to 16,384, steps of 16 | The size at which the new part is made. 0: as the clip, at most 1280×720 in area. The finished clip keeps its own |
+| `model_fps` ᴬ | 0 | 0 to 1000, steps of 0.5 | Frames per second that the model makes. 0: as the clip, or half of it above 32. The finished clip keeps its own |
+| `batch_size` ᴬ | 1 | 1 to 4096 | Several versions to choose from |
+| `match_colors` ᴬ | on | on, off | Gives the new part the brightness, contrast and colours of the clip around it |
+| `fps` ᴬ | 12.5 | 1 to 240 | Only for a clip that comes as frames |
+| `video` | — | wire | The clip: from *Load Video*, or the frames from *Decode* |
+| `vae` | — | wire | The Wan 2.2 VAE |
+| `audio` | — | wire | The sound of a clip that comes as frames. Beside a video, it replaces the video's own |
+
+## MAGI-2 Home Improve Clip
+
+Gives a finished clip cleaner detail, also one from another model, and enlarges it if you like. Or changes only a painted area. Connect `latent` to *Sampler*, and describe the clip in the prompt as it should be.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `strength` | 0.35 | 0.01 to 1, steps of 0.05 | How much is made again. Less stays closer to the clip, more repairs more. For something new in an area: 0.7 to 1 |
+| `size` | as it is | as it is, 896 x 512, 1280 x 720, 1920 x 1088 | A larger size gives more detail and takes longer. Other shapes than 16:9 keep theirs and get the same number of pixels |
+| `sound` | keep | keep, new | keep gives the clip's own sound back unchanged; a silent clip stays silent. new makes one from the prompt |
+| `soft_edge` ᴬ | 32 | 0 to 1024, steps of 2 | Pixels around the area in which new and old blend |
+| `width` ᴬ | 0 | 0 to 16,384, steps of 16 | Your own size instead of `size` |
+| `height` ᴬ | 0 | 0 to 16,384, steps of 16 | Your own size instead of `size` |
+| `batch_size` ᴬ | 1 | 1 to 4096 | Several versions to choose from |
+| `fps` ᴬ | 12.5 | 0.01 to 1000 | For a clip that comes as frames |
+| `video` | — | wire | The clip, from *Load Video* or *Decode* |
+| `vae` | — | wire | The Wan 2.2 VAE |
+| `area` | — | wire | Only this area is made again, everything else stays as it is. One mask for the whole clip, or one for each frame |
+| `audio` | — | wire | For a clip that comes as frames |
+
+## MAGI-2 Home Bridge
+
+Makes the seconds between two clips, with the movement, light and sound of both. Without `next_video`, the clip becomes a loop. Takes the place of *Empty Latent*; *Decode* gives the finished clip.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `seconds` | 3 | 0.1 to 3600, steps of 0.1 | How long the new part is |
+| `result` | both clips and the new part | both clips and the new part, only the new part | Both clips and the new part, or only the new part. A loop is the clip and the new part |
+| `next_seconds` ᴬ | 1 | 0.1 to 3600, steps of 0.1 | How much of the next clip's start the model sees, picture and sound: so the new part ends in its movement |
+| `memory_seconds` ᴬ | 5 | 0 to 3600, steps of 0.5 | How much of the first clip's end the model sees at a smaller size, picture and sound |
+| `memory_scale` ᴬ | 0.5 | 0.05 to 1, steps of 0.05 | The size at which it sees that |
+| `memory_noise` ᴬ | 0 | 0 to 1 | A little noise on what the model sees of both clips |
+| `match_colors` ᴬ | on | on, off | The new part begins with the brightness, contrast and colours of the first clip and ends with those of the next |
+| `width` ᴬ | 0 | 0 to 16,384, steps of 16 | 0: as the first clip, at most 1280×720 in area. Both clips get this size |
+| `height` ᴬ | 0 | 0 to 16,384, steps of 16 | 0: as the first clip, at most 1280×720 in area. Both clips get this size |
+| `frame_fit` ᴬ | crop | crop, pad, stretch | If a clip has another shape: crop, pad or stretch |
+| `model_fps` ᴬ | 0 | 0 to 1000, steps of 0.5 | Frames per second that the model makes. 0: 12.5 or 25, whichever is nearer to the first clip's own. The finished clip keeps the first clip's own |
+| `fps` ᴬ | 12.5 | 1 to 240 | For clips that come as frames |
+| `next_fps` ᴬ | 12.5 | 1 to 240 | For clips that come as frames |
+| `batch_size` ᴬ | 1 | 1 to 4096 | Several new parts to choose from |
+| `video` | — | wire | The clip before, from *Load Video*, or the frames from *Decode* |
+| `vae` | — | wire | The Wan 2.2 VAE |
+| `next_video` | — | wire | The clip after. Empty: the new part leads back to the start of the first clip, a loop |
+| `audio` | — | wire | The sound of a clip that comes as frames. Beside a video, it replaces the video's own |
+| `next_audio` | — | wire | The sound of a clip that comes as frames. Beside a video, it replaces the video's own |
+
+## MAGI-2 Home New Sound
+
+Makes new speech and noises for a finished video. The model sees a small copy of the pictures; the old sound is not used. Connect `audio` to *Create Video*, with the video's own pictures and frame rate, or to *Preview Audio*.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `seed` | 42 | 0 to 2⁶⁴ − 1 | Another number gives another sound |
+| `steps` | 16 | 1 to 10,000 | More take longer |
+| `fps` | 12.5 | 0.01 to 1000 | Only for a video that comes as pictures. Connect `fps` of *Decode* |
+| `longest_side` ᴬ | 448 | 16 to 16,384, steps of 16 | Size of the pictures that the model sees. Lower needs less memory |
+| `model_fps` ᴬ | 12.5 | 12.5, 25 | How many pictures per second it sees. 25 is for fast action and takes longer |
+| `quality` ᴬ | balanced | fast, balanced, best | As in *Sampler* |
+| `model` | — | wire | From *Load Model*, also through *Load LoRA* |
+| `positive` | — | wire | From *Text Encode*: what one sees and hears, spoken words in quotation marks. Several prompts give one track each |
+| `vae` | — | wire | `wan2.2_vae.safetensors`, for reading the pictures |
+| `video` | — | wire | From *Load Video*, or `images` from *Decode* |
+| `ref_latents` | — | wire | From *Encode References*, for a voice of your choice |
 
 ## MAGI-2 Home Scenes
 
@@ -236,10 +374,11 @@ Several scenes, one after the other. Each goes on where the last one ends. [Seve
 | `seconds` | 5 | 0.1 to 3600, steps of 0.1 | The length of a scene that has none of its own |
 | `vae` | — | wire | The Wan 2.2 VAE |
 | `first_frame` | — | wire | The first scene starts with this picture |
+| `together` | 0 | 0 to 3600 | How many seconds of scenes are made in one pass, without a join between them. *scene again* makes all of them again. Finished scenes stay as they are. 0: every scene by itself |
 | `every_scene` ᴬ | — | text | Stands before the text of every scene |
 | `first_seed` ᴬ | 42 | 0 to 2⁶⁴ − 1 | The second scene gets the next one, and so on |
 | `fps` ᴬ | 12.5 | 0.01 to 1000 | Frames per second |
-| `memory_seconds`, `memory_scale`, `seen_seconds`, `memory_noise` ᴬ | 5, 0.5, 0, 0.08 | | As in [*Continue Clip*](#magi-2-home-continue-clip) |
+| `memory_seconds`, `memory_scale`, `seen_seconds`, `memory_noise`, `memory_until`, `match_detail` ᴬ | 5, 0.5, 0, 0.08, 0.5, 1 | | As in [*Continue Clip*](#magi-2-home-continue-clip) |
 
 ## MAGI-2 Home Save Scene
 
@@ -393,8 +532,20 @@ For two smaller sizes, connect the node twice.
 | `small_steps` | 4 | 0 to 10000 | How many steps are small, counted from the start of the clip, also in a second node. More: faster and a little softer. The last step always has the clip's own size. 0: none |
 | `scale` | 0.75 | 0.01 to 1, steps of 0.05 | Width and height of the small steps, as a part of the clip's own. 0.5 damages fine details if it is used for more than the first step |
 | `vae` | — | wire | `wan2.2_vae.safetensors`, from *Load VAE*. It enlarges the clip |
-| `upscaler` | picture upscaler (mamad8) | picture upscaler (mamad8), pixels, files in `models/latent_upscale_models` | How the clip grows. *picture upscaler (mamad8)*: decoded, enlarged by our network, encoded again. The sharpest, about 7 s for 5 s of video at 1280×720. pixels: the same way with a plain filter. Two files stay in the latents and take 0.1 s, but people who move get less clean edges: [wan2.2_latent_upscaler_v1_mamad8.safetensors](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) (60 MB), LBH's network trained further, and [wan2.2_latent_resizer_fp16.safetensors](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB), LBH's own. Choose one, then press *Download* in the node |
+| `upscaler` | picture upscaler (mamad8) | picture upscaler (mamad8), pixels, files in `models/latent_upscale_models` | How the clip grows. Two files stay in latent space and take 0.1 s: [wan2.2_latent_upscaler_v1_mamad8.safetensors](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) (60 MB), LBH's network trained further by us, and [wan2.2_latent_resizer_fp16.safetensors](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB), LBH's own. Choose one, then press *Download* in the node. pixels and *picture upscaler (mamad8)* decode the clip, enlarge it and encode it again: about 7 s for 5 s of video at 1280×720. Edges of people who move come out cleaner |
 | `model` | — | wire | From *Load Model*, *Load LoRA*, *Attention* or another *Small Steps* |
+
+## MAGI-2 Home Encode Clip
+
+Turns a finished video, from any model or camera, into samples for *Refiner*. *Decode* gives its sound back unchanged.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `fps` ᴬ | 12.5 | 0 to 1000, steps of 0.5 | The clip is brought to this rate, and *Refiner* doubles it. 0: as the clip |
+| `width` ᴬ | 0 | 0 to 16,384, steps of 16 | 0: as the clip, at most 1280×720 in area |
+| `height` ᴬ | 0 | 0 to 16,384, steps of 16 | 0: as the clip, at most 1280×720 in area |
+| `video` | — | wire | From *Load Video* or *Create Video* |
+| `vae` | — | wire | `wan2.2_vae.safetensors` |
 
 ## MAGI-2 Home Refiner
 
@@ -421,8 +572,50 @@ Turns the result into pictures and sound. Connect `images`, `audio` and `fps` to
 | `vae` | — | wire | The Wan 2.2 VAE |
 | `video` ᴬ | all | all, 1 to 100 | The number of one video to decode, if the sampler made several |
 | `drop_last_frames` ᴬ | on | on, off | Every clip gets two more frames, which nearly stand still; they are removed here with their sound. With `last_frame` it is four, and without a `first_frame` also the beginning that it needs. *VAE Decode* keeps them |
+| `treble_db` | 0 | 0 to 6, steps of 0.5 | More treble for a dull sound. Try 3. Also changes your own sound from `guide_audio`; in a continued clip, only the new part |
+| `even_loudness` | off | on, off | Lifts quiet words and lowers loud passages, in each clip |
 
 If decoding fails, the clip is saved in `output/latents`; *Load Latent* reads it.
+
+## MAGI-2 Home Save Clip
+
+Saves a clip as H.264, H.265 or ProRes in ComfyUI's folder `output`, with a number behind its name. Takes the place of *Create Video* and *Save Video*. Needs FFmpeg.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `codec` | H.264 | H.264, H.265, ProRes | H.264 plays everywhere, H.265 makes smaller files, ProRes is for video editors |
+| `quality` | high | small, normal, high, very high | Higher keeps more detail and makes a larger file |
+| `fits_discord` | off | on, off | The best H.264 quality under 10 MB. Replaces `codec`, `quality`, `ten_bit` and `sound`. Takes a little longer |
+| `filename_prefix` ᴬ | MAGI-2 | text | The name before the number |
+| `ten_bit` ᴬ | off | on, off | Finer gradients, if your player shows them. ProRes always has them |
+| `sound` ᴬ | AAC | AAC, lossless | AAC for sharing, lossless for editing |
+| `keep_workflow` ᴬ | on | on, off | Puts prompt and workflow into the file. Off: before you share private settings |
+| `images` | — | wire | From *Decode* |
+| `fps` | — | wire | From *Decode*, so that picture and sound stay together |
+| `audio` | — | wire | From *Decode*. Empty: a silent clip |
+
+## MAGI-2 Home Compare Clips
+
+Several clips in one video, each with its name below it. Connect *Save Video*. Example: `magi2_home_compare.json`.
+
+Sizes, lengths and frame rates may differ: a shorter clip holds its last picture.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `names` | empty | text | One line per clip, for example its settings |
+| `layout` | auto | auto, side by side, one above the other, grid, moving line, difference, one after the other | auto: as large as possible on a PC and on a phone. moving line: the clips lie on each other, a line moves between them. difference: what each clip has other than the first, black is the same. one after the other: each with its own sound |
+| `sound_from` | 1 | 0 to 3200 | Whose sound you hear. 0: silent. If that clip has none, the next one that has |
+| `zoom` | 1 | 1 to 64, steps of 0.1 | Enlarges the same part of all clips |
+| `zoom_x` ᴬ | 0.5 | 0 to 1 | The middle of that part, from 0 (left, top) to 1 (right, bottom) |
+| `zoom_y` ᴬ | 0.5 | 0 to 1 | The middle of that part, from 0 (left, top) to 1 (right, bottom) |
+| `zoom_shows` ᴬ | only the part | only the part, whole picture and part | Only the part, or the whole picture and the part |
+| `line_seconds` ᴬ | 4 | 0 to 3600, steps of 0.1 | How long the moving line takes to both sides and back. 0: it stays in the middle |
+| `difference_strength` ᴬ | 4 | 0.1 to 255, steps of 0.1 | How much brighter the difference is shown |
+| `name_size` ᴬ | 1 | 0 to 10, steps of 0.1 | 0: no names |
+| `width` ᴬ | 0 | 0 to 16,384, steps of 2 | Of the whole video. 0: the clips keep their size, up to 3840 for all together |
+| `fps` ᴬ | 12.5 | 0.1 to 1000 | Only for clips that come as pictures. Connect `fps` of *MAGI-2 Home Decode* |
+| `clips` | — | wire | Videos or pictures. A new slot appears when the last one is connected. Several clips from one *Decode* need only one slot. Sizes, lengths and frame rates may differ |
+| `audio` | — | wire | The sound of clips that come as pictures. Beside videos only, it replaces the sound |
 
 ## MAGI-2 Home Load Latent
 
