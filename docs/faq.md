@@ -38,7 +38,7 @@ Both, you choose: `fps` in *Empty Latent* is 12.5 by default, which can look cho
 
 ### How long can a clip be? Can it do 720p?
 
-30 seconds at 1280×720 took 10 min 42 s on an RTX 5090, in 8 steps, six of them smaller. [30 seconds](workflows/30-seconds.md)
+30 seconds at 1280×720 took 10 min 39 s on an RTX 5090, in 8 steps, six of them smaller. [30 seconds](workflows/30-seconds.md)
 
 5 seconds at 1280×720 in 16 steps took 5 min 15 s on an RTX 5090 with 24 GB in use and 7 min 43 s on an RTX 4090. In a crowd at this size, a small face can smear for a few frames. One clip of 10 seconds at 896×512 took 7 min 11 s on an RTX 5090 with 24 GB in use, 32 GB of RAM and an SSD at 3.7 GB/s. It runs through without a break, but a suitcase disappears behind a passer-by. With a faster SSD, the length counts more.
 

@@ -33,7 +33,7 @@ The first steps decide what happens in the clip, the last ones add the detail.
 
 ## Time
 
-10 min 42 s on an RTX 5090, from the prompt to the finished MP4: measured in our test program, outside ComfyUI, with the same settings. It used the card's whole 32 GB, up to 47 GB of RAM and an SSD at about 12 GB/s. [Time estimate](time-estimate.md) calculates it for your PC.
+10 min 39 s on an RTX 5090, from Run to the finished MP4. It used the card's whole 32 GB, up to 84 GB of RAM and an SSD at 12.2 GB/s. [Time estimate](time-estimate.md) calculates it for your PC.
 
 ## Smaller first steps in other clips
 
@@ -47,4 +47,4 @@ Connect *MAGI-2 Home Small Steps* between *Load Model* and the sampler, and the 
 
 ## Try it on your card
 
-Not tested yet with 30 seconds: the automatic choice of RAM, and RTX 30 and 40 cards. [Tell us your time](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues), and what you see.
+Not tested yet with 30 seconds: less than 94 GB of RAM, less than 32 GB of card memory, and RTX 30 and 40 cards. [Tell us your time](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues), and what you see.

@@ -11,7 +11,7 @@ ask = lambda **k: E.estimate({"clip": dict(dict(width=1280, height=720, seconds=
 part = lambda r, key: next((p["s"] for p in r["parts"] if p["key"] == key), 0)
 plain, six, all_, none = ask(), ask(small_steps=6), ask(small_steps=99), ask(small_steps=6, small_scale=1.)
 assert part(plain, "steps") > part(six, "steps") > part(all_, "steps") and part(six, "change") > 0 and not part(plain, "change") and none["total_s"] == plain["total_s"]
-assert "960 × 544 in steps 1 to 6" in six["sentence"] and "then 1280 × 720" in six["sentence"] and not six["exact"] and six["low_s"] < six["total_s"] < six["high_s"], six
+assert "at 960 × 544, " in six["sentence"] and "at 1280 × 720." in six["sentence"] and not six["exact"] and six["low_s"] < six["total_s"] < six["high_s"], six
 several = E.estimate({"clip": dict(width=1280, height=720, seconds=5., steps=8), "generations": [dict(small_steps=6), dict()], "pc": pc})
 assert several["fits"] and part(several, "change") > 0
 print("time estimate, 5 s at 1280 x 720, 8 steps:", plain["total_s"], "s; 6 of them small:", six["total_s"], "s. Steps", part(plain, "steps"), "and", part(six, "steps"), "s, change", part(six, "change"), "s")
@@ -201,7 +201,7 @@ for first, last, want in ((0, 10000, [("large", 0, 10000, 6)]), (1, 10000, [("ti
     small.dress(N(name="large"), N(name="tiny", sparse=None, V=99999), sparse.Choice("mamad", first=first, last=last), levels[0], give)
     assert calls == want, (first, last, calls)
 levels3, small.levels = [1., .9, .8, 0.], [1., .87, .75, 0.]
-for V, want in ((999, [("large", 3, 10000, 4)]), (99999, [("tiny", 2, 2, 4), ("large", 3, 3, 4)])):             # automatic: full where it is faster
+for V, want in ((999, [("large", 3, 3, 4)]), (99999, [("tiny", 2, 2, 4), ("large", 3, 3, 4)])):             # automatic: full where it is faster
     calls.clear()
     small.dress(N(name="large"), tiny := N(name="tiny", sparse=None, V=V), sparse.Choice("mamad", first=0), levels3, give)
     assert calls == want and hasattr(tiny, "attention_note") == (V == 999), (V, calls)

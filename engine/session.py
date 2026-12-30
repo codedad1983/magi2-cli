@@ -16,7 +16,7 @@ import torch
 
 from . import estimate, kernels, lora, plan as whole_plan, precision, references as R, settings as S
 from .clips import share_out
-from .layout import FPS, LAYERS, lengths, token_count
+from .layout import FPS, LAYERS, first_step, lengths, token_count
 from .loader import THREADS, Loader, make_plan
 from .one_size import OneSizeLoader
 from .model import Clip, Model
@@ -82,6 +82,23 @@ class Session:
                 check()
             self.thread = None
 
+    def _say_the_time(self, c, small, width, height, seconds):
+        """One line in the log: the seconds of all steps by calculation, at every size of the clip. Only a line, so nothing here may stop a clip."""
+        try:
+            steps, video, way = len(c.budget), lengths(seconds, c.fps)[0], c.options["attention"]
+            way = way and dict(method=way.method, first=way.first or first_step(way.method, steps, bool(c.loras)), last=way.last, tau=way.tau, tau_noise=way.tau_noise, keep=way.keep, extra=way.extra,
+                               full_layers=len(way.full_layers), automatic=not way.first)
+            loras, card, whole = [estimate.lora(x["path"], x["strength"], x["skip"]) for x in c.loras], torch.cuda.get_device_name(c.device), video * (width // 16) * (height // 16)
+            sizes, times = [*((s.steps, s.width, s.height) for s in (small.chain() if small else ())), (steps, width, height)], []
+            for i, read in enumerate(c.reading):
+                w, h = next((w, h) for until, w, h in sizes if i < until)
+                own = video * (w // 16) * (h // 16)
+                times.append(((w, h), max(read, c.together * estimate.one_step(way, i, c.tokens - 1000 - whole + own, own, whole, card, c.plan, estimate.link_now(), loras, c.slow))))
+            each = [(size, [s for at, s in times if at == size]) for size in dict.fromkeys(at for at, _ in times)]
+            log.info("About %.0f s for the %d steps%s.", sum(s for _, s in times), steps, "" if len(each) < 2 else ": " + ", ".join(f"{len(some)} at {w} x {h} with {sum(some) / len(some):.0f} s" for (w, h), some in each))
+        except Exception as e:
+            log.info("No time by calculation for these steps (%s: %s).", type(e).__name__, e)
+
     # ---- before the text is encoded
 
     @names_the_test
@@ -138,13 +155,13 @@ class Session:
             p = self._other_way(file, whole, pc, {**by_hand, "piece": 0} if cheaper else by_hand)
             if cheaper and (options["piece"] or not (p and p.fits)):                             # parts.py knows only full attention
                 mamad = options["attention"].method == "mamad" and not sparse._without_kernels("cuda")                 # it can be computed in pieces, see parts.chosen_pairs()
-                q = self._other_way(file, SimpleNamespace(**{**vars(clip), "lora_gb": clip.lora_gb + 2e-5 * size}) if mamad else clip, pc, by_hand)
+                q = self._other_way(file, SimpleNamespace(**{**vars(clip), "lora_gb": clip.lora_gb + whole_plan.MAMAD_GB * size}) if mamad else clip, pc, by_hand)
                 if q and q.piece and mamad:
                     p = q
                 elif q and q.piece:
                     was = options["attention"].method
                     p, options = q, {**options, "attention": None}
-                    notes.append(Changed(f"Attention: full instead of {sparse.MAMAD if was == 'mamad' else was}, because this clip is computed in pieces, and pieces can only use full attention."))
+                    notes.append(Changed(f"Attention: full instead of {sparse.MAMAD if was == 'mamad' else was}, because this clip is computed in pieces. " + ("There Mamad-Attn needs our kernels for RTX 30, 40 and 50 cards, and this card cannot run them." if was == "mamad" else "Only Mamad-Attn and full attention can do that.")))
                     log.warning("%s", notes[-1])
             if p and not p.fits and not p.piece:
                 p = None
@@ -154,6 +171,9 @@ class Session:
             card, from_ssd, away, together = p.share_gb, p.disk, sorted(p.away + p.disk), p.together
             away_gb = (sum(S.layer_sizes(file)[i] for i in p.away) + 2 * max((S.layer_sizes(file)[i] for i in p.disk), default=0)) / 1e9 + lora.size_gb(loras, True)
             ram_gb, options = away_gb + p.stay_gb + p.ring_gb, {**options, "keep_free_gb": p.keep_free_gb}
+            beside = " and ".join(name for name, there in (("references", more), ("several clips", clips > 1)) if there)
+            if p.piece and beside and options["attention"] and options["attention"].method == "mamad":
+                S.not_tested(f"{sparse.MAMAD} is not tested yet with {beside} in clips that are computed in pieces.")
         elif small:
             tight = _fit(small, width, height, seconds, fps, refs)
             S.not_tested(f"{small.line} {tight}")
@@ -183,15 +203,15 @@ class Session:
             notes.append("The first step takes as many bits as the others: with this noise schedule it already shapes the clip.")
         for note in notes:
             log.info(note)
-        work = [slow * together * S.gpu_seconds(size)] * steps
         again = sum(S.layer_sizes(file)[i] for i in from_ssd) / 1e9 / disk                            # seconds of every step for the layers that come from the SSD
-        total = sum(max(w, r + again) for w, r in zip(work, precision.seconds(budget, stay + card, disk, 0, index.get("gb"))))
+        work = [slow * together * S.gpu_seconds(size)] * steps
+        reading = [r + again for r in precision.seconds(budget, stay + card, disk, 0, index.get("gb"))]
+        total = sum(max(w, r) for w, r in zip(work, reading))
         chosen = precision.text(budget)
         if "4" not in index["levels"] and "bits" not in index:
             log.info("magi2_experts_2bit_to_4bit.safetensors is not there: no expert gets more than 2 bits. We judged clips only with all three files.")
-        log.info("%d tokens, SSD %.1f GB/s, %.1f GB of experts in RAM (and %.1f GB on their way) and %.1f GB on the card. Bits per weight in the steps: %s. "
-                 "About %.0f s for the %d steps, %.0f s of it waiting for the SSD.",
-                 size, disk, stay, ring, card, chosen, total, steps, total - sum(work))
+        log.info("%d tokens, SSD %.1f GB/s, %.1f GB of experts in RAM (and %.1f GB on their way) and %.1f GB on the card. Bits per weight in the steps: %s.",
+                 size, disk, stay, ring, card, chosen)
         if clips > 1:
             line = f"{clips} clips, {'all' if together == clips else together} at once{'' if together == clips else ', the others after them'}"
             log.info(line + ". Clips at once share one reading of the experts in every step.")
@@ -211,7 +231,7 @@ class Session:
             say(slow_ssd)
         self.setup = SimpleNamespace(wish=wish, file=file, index=index, key=key, device=device, ram_gb=ram_gb, stay=stay, ring=ring, card_gb=card,
                                      auto=card_gb is None and trunk_layers is None, ram_asked=asked, away=away, away_gb=away_gb, from_ssd=from_ssd, plan=p, piece=p.piece if p else 0, waiting=p.waiting if p else 0, clip=clip, pc=pc, pictures=pictures, tokens=size + 1000, ref_tokens=more, ref_pictures=0 if refs is None else len(refs.images), together=together,
-                                     budget=budget, least=least, chosen=chosen, disk=disk, disk_day=day, levels=levels, fps=fps, options=options, notes=notes, loras=list(loras), tight=tight,
+                                     budget=budget, least=least, chosen=chosen, disk=disk, disk_day=day, levels=levels, fps=fps, options=options, notes=notes, loras=list(loras), tight=tight, reading=reading, slow=slow,
                                      asked=dict(attention=options["attention"].method if _cheaper(options) else None, quality=quality, asked_bits="file" if "bits" in index else bits if bits in (None, "rise") else "own", auto_ram=asked is None, auto_card=card_gb is None, auto_layers=trunk_layers is None, auto_disk=ssd_gb_s is None))
         _holder = weakref.ref(self)
         if not ahead:
@@ -338,6 +358,7 @@ class Session:
                          loras=loras, min_bits=min_bits)
         c = self.setup
         c.small = small
+        self._say_the_time(c, small, width, height, seconds)
         with torch.inference_mode(False), torch.no_grad(), torch.cuda.device(device):    # the loader's threads must write into these tensors
             own = {id(t): t.detach().float().clone() for t in texts}                     # clips with the same text share it
             texts, made = [own[id(t)] for t in texts], []

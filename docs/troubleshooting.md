@@ -176,9 +176,9 @@ Type multiples of 16, such as 896 and 512.
 
 ## Cheaper attention
 
-### CHANGED: Attention: full instead of …, because this clip is computed in pieces, and pieces can only use full attention.
+### CHANGED: Attention: full instead of …, because this clip is computed in pieces.
 
-The clip does not fit on the card at once. A smaller or shorter one may.
+The clip does not fit on the card at once. In pieces, only full attention and Mamad-Attn work, and Mamad-Attn needs an RTX 30, 40 or 50 card. A smaller or shorter clip may fit without pieces.
 
 ### CHANGED: Attention: full in the whole clip. … was to start in step …, and the clip has …. Lower first_step.
 

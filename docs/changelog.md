@@ -1,10 +1,19 @@
 # Changelog
 
+## 2.4.1
+
+**Fixed**
+
+- Clips computed in pieces: after a few steps, Mamad-Attn gave up although the card had room. Full attention took over, which is slower
+- [30 seconds at 1280×720](workflows/30-seconds.md) now takes 10 min 39 s instead of 13 min 53 s on an RTX 5090
+- The expected time in the log and in *Time Estimate* with *Small Steps*
+- Two outdated tests
+
 ## 2.4.0
 
 **New**
 
-- [30 seconds at 1280×720](workflows/30-seconds.md) in one go: an example workflow with 8 steps. Our test on an RTX 5090 took 10 min 42 s
+- [30 seconds at 1280×720](workflows/30-seconds.md) in one go: an example workflow with 8 steps
 - *Small Steps*: makes the first steps at a smaller size, then enlarges the clip and finishes it at its own. Connect it twice for two sizes. Experimental
 
 **Changed**

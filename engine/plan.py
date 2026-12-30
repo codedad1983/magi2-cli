@@ -20,6 +20,7 @@ POOL = dict(cudaMallocAsync=(.6, 1.), native=(1.5, 1.5))
 # Seconds per step on an RTX 5090. small: per token and piece, for experts and attention. long: what the square part of gpu_seconds() is too high for long clips, n * (n - 1) of it with n = tokens / 30,814.
 # waiting, parked: bytes over the link per token; the card waits for them. Measured by Z: 8 layers at 116,087 tokens with five piece sizes, one step at 343,755; within 3%. parked is not measured
 COST = dict(small=.345, long=.33, waiting=4 * STREAMS * LAYERS, parked=2 * REST * LAYERS)
+MAMAD_GB = 2e-5                                                   # of the card per token, for Mamad-Attn in pieces beside full attention, as in session.py. By Z, from the data that a step of 343,785 tokens moved to RAM
 PIECES = 43008, 32768, 24576, 16384, 12288, 8192, 6144, 4096, 2048
 # What the engine can do. A plan uses nothing else; what a user or a test asks for is kept, and said
 BUILT = dict(piece=True, waiting=True, parked=False, disk=True, slots=False, halves=False)

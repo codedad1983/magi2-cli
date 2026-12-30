@@ -414,7 +414,9 @@ def chosen_pairs(parts, layer, c, whole, pieces, lora_out):
     from . import mamad as M
     from . import mamad_check as check
     s, T, V, d = c.sparse, c.T, c.V // TILE * TILE, parts.device
-    kept, want, rows, made = s.kept.setdefault(layer.i, SimpleNamespace()), None, None, []
+    # What a layer keeps for its next step (1.6 MB) waits in RAM. On the card it would lie between the large tensors, and ComfyUI's pool (cudaMallocAsync) could
+    # neither give those places back nor join them: in a clip of 30 s more and more layers found no room, from step 5 on
+    kept, want, rows, made = _moved(s.kept.get(layer.i, SimpleNamespace()), d), None, None, []
     if not hasattr(kept, "size"):
         kept.size = parts.safe(lambda: M.value_matrix(*layer.proj()))
     gate = parts.safe(lambda: torch.cat([p.g for p in pieces]))
@@ -454,8 +456,16 @@ def chosen_pairs(parts, layer, c, whole, pieces, lora_out):
     read, chosen = M.shares(s.level, layer.i, M.table(s, c.V))
     parts.look()
     share = M.run_ranges(parts.safe, packed, layer.sinks, T, V, gate, read, chosen, kept, s.level, take)
-    s.shares.append((V * (share.mean() * V + T - V) + (T - V) * T) / T ** 2)
+    s.kept[layer.i] = _moved(kept, "cpu")
+    s.shares.append(((V * (share.mean() * V + T - V) + (T - V) * T) / T ** 2).cpu())
     return made
+
+
+def _moved(kept, device):
+    """A copy of what a layer keeps, with its tensors there."""
+    from types import SimpleNamespace
+    there = lambda x: x.to(device) if torch.is_tensor(x) else type(x)(map(there, x)) if isinstance(x, (tuple, list)) else x
+    return SimpleNamespace(**{name: there(x) for name, x in vars(kept).items()})
 
 
 def feed_forward(layer, x, sizes):

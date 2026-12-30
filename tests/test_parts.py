@@ -125,6 +125,7 @@ def give(c, full_layers=(0, 1, 38, 39)):
 make, real = clip, mamad.run_ranges
 clip = lambda tokens: give(make(tokens))
 stub = lambda *shape, dtype=torch.int8: torch.empty(shape, dtype=dtype, device=META)
+P._moved = lambda kept, device: kept                                      # tensors without data cannot go to RAM and back
 mamad.value_matrix = lambda *a: stub(8, 128, 128)
 mamad.pack_keys = lambda key, norm: (stub(8, 8, 128), stub(8, dtype=torch.float32))
 mamad.pack_values = lambda v: (stub(8, 8, 128), stub(8, dtype=torch.float32))
@@ -183,7 +184,9 @@ q, key, v, gate, sinks = torch.randint(-127, 128, (64, 384, 128), dtype=torch.in
 sq, rows = torch.full((64, 384), .01), torch.arange(0, 256, 5)
 got = mamad_check.exact_rows(q, sq, key, v, sinks, gate, rows)
 h, r = 37, 11
-weights = torch.cat([key[4] @ (q[h, rows[r]] * .01) / 128 ** .5, sinks[h]]).softmax(0)[:-1]
+turn = mamad._against_outliers(q.device)
+assert torch.allclose(turn @ turn.T, torch.eye(128), atol=1e-5)
+weights = torch.cat([key[4] @ (turn @ (q[h, rows[r]] * .01)) / 128 ** .5, sinks[h]]).softmax(0)[:-1]           # q is stored turned: turned back, it meets the keys as they are
 assert torch.allclose(got[r, h * 128:h * 128 + 128], weights @ v[4] * torch.sigmoid(gate[rows[r], h]), atol=1e-5)
 
 # run_ranges(): smaller ranges where the card has no room, and every block exactly once
