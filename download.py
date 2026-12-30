@@ -26,6 +26,7 @@ VARIANTS = {
     "int4": "MAGI-2-INT4-ConvRot",
     "nvfp4": "MAGI-2-NVFP4",
     "w4a8": "MAGI-2-W4A8-ConvRot",
+    "swiglu535": "MAGI-2-SwiGLU-535",
     "int8": "MAGI-2-INT8-ConvRot",
     "bf16": "MAGI-2",
 }

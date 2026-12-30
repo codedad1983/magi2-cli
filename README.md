@@ -26,7 +26,7 @@ The last command checks free space. **Run it again without `--dry-run` to downlo
 
 ## Multi-GPU (experimental)
 
-Multi-GPU parallel inference for **2, 4 or 8 NVIDIA GPUs** (optimized for **NVFP4** and **INT8 ConvRot** on Linux, with automatic RAM/VRAM planning, warnings and fallback) lives on the [`feat/multi-gpu-parallel`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/tree/feat/multi-gpu-parallel) branch. **You need to switch to that branch to use it** — it is not merged into `main` yet.
+Multi-GPU parallel inference for **2, 4 or 8 NVIDIA GPUs** (optimized for **SwiGLU-535**, **W4A8 + INT8 Dense Hybrid**, **NVFP4** and **INT8 ConvRot** on Linux, with automatic RAM/VRAM planning, warnings and fallback) lives on the [`feat/multi-gpu-parallel`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper/tree/feat/multi-gpu-parallel) branch. **You need to switch to that branch to use it** — it is not merged into `main` yet.
 
 ```bash
 # Fresh install on the multi-GPU branch
@@ -51,6 +51,7 @@ Pick one transformer. Sizes exclude the text encoder and decoders.
 | [INT4 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot) | 244.85 GB | `int4` | [T2V](examples/MAGI-2_INT4-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_INT4-ConvRot_480p_I2V.json) · [R2V](examples/MAGI-2_INT4-ConvRot_480p_R2V.json) | [T2V](examples/MAGI-2_INT4-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_INT4-ConvRot_720p_I2V.json) · [R2V](examples/MAGI-2_INT4-ConvRot_720p_R2V.json) |
 | [NVFP4](https://huggingface.co/mesmertech/MAGI-2-NVFP4) | 272.25 GB | `nvfp4` | [T2V](examples/MAGI-2_NVFP4_480p_T2V.json) · [I2V](examples/MAGI-2_NVFP4_480p_I2V.json) · [R2V](examples/MAGI-2_NVFP4_480p_R2V.json) | [T2V](examples/MAGI-2_NVFP4_720p_T2V.json) · [I2V](examples/MAGI-2_NVFP4_720p_I2V.json) · [R2V](examples/MAGI-2_NVFP4_720p_R2V.json) |
 | [W4A8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-W4A8-ConvRot) | 274.98 GB | `w4a8` | [T2V](examples/MAGI-2_W4A8-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_W4A8-ConvRot_480p_I2V.json) · [R2V](examples/MAGI-2_W4A8-ConvRot_480p_R2V.json) | [T2V](examples/MAGI-2_W4A8-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_W4A8-ConvRot_720p_I2V.json) · [R2V](examples/MAGI-2_W4A8-ConvRot_720p_R2V.json) |
+| [SwiGLU-535](https://huggingface.co/mesmertech/MAGI-2-SwiGLU-535) | 275.73 GB | `swiglu535` | Select `MAGI-2-SwiGLU-535` in any 480p template | Select `MAGI-2-SwiGLU-535` in any 720p template |
 | [INT8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT8-ConvRot) | 485.84 GB | `int8` | [T2V](examples/MAGI-2_INT8-ConvRot_480p_T2V.json) · [I2V](examples/MAGI-2_INT8-ConvRot_480p_I2V.json) · [R2V](examples/MAGI-2_INT8-ConvRot_480p_R2V.json) | [T2V](examples/MAGI-2_INT8-ConvRot_720p_T2V.json) · [I2V](examples/MAGI-2_INT8-ConvRot_720p_I2V.json) · [R2V](examples/MAGI-2_INT8-ConvRot_720p_R2V.json) |
 
 For I2V, upload a photo or copy [aviator.png](examples/media/aviator.png) into `ComfyUI/input/`. Keep **Encode First Frame** and **Sampler** at the same resolution, with both dimensions divisible by 16.
