@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import vm from "node:vm";
+import { say } from "../web/words.js";
 
 const source = readFileSync(new URL("../web/finished.js", import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "").replaceAll("import.meta.url", "'http://localhost/x.js'");
 const CLASSES = { 1: "MAGI2HomeTextEncode", 2: "MAGI2HomeKSampler", 3: "MAGI2HomeDecode", 4: "SaveVideo", 5: "KSampler", 9: "MAGI2HomeRefiner" };
@@ -17,6 +18,7 @@ function page(values = {}, permission = "granted") {
   const param = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
   class Sound { currentTime = 0; resume() {} createOscillator() { return { frequency: {}, connect: x => x, start() { p.tones += .5; }, stop() {} }; } createGain() { return { gain: param, connect: x => x }; } }
   const env = {
+    say,
     app: { registerExtension(e) { p.extension = e; }, rootGraph: { getNodeById: id => CLASSES[id] && { comfyClass: CLASSES[id] } },
            extensionManager: { setting: { get: id => p.values[id] }, toast: { add: t => p.toasts.push(t.detail) } } },
     api: { addEventListener: (name, f) => (p.on[name] = f) },

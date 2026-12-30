@@ -1,6 +1,7 @@
 // Run with node tests/test_first_clip.mjs. 'Empty Latent' notices another length in the prompt, a chosen picture switches the way to 'References' on, and 'Text Encode' puts it into the prompt: on the real main workflow.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { say } from "../web/words.js";
 const read = name => readFileSync(new URL("../" + name, import.meta.url), "utf8"), module = text => "data:text/javascript," + encodeURIComponent(text);
 
 class Element {
@@ -18,8 +19,9 @@ const graph = { setDirtyCanvas() {} }, w = JSON.parse(read("workflows/magi2_home
 globalThis.app = { registerExtension: e => extension = e, graph, canvas: { graph }, extensionManager: { workflow: { activeWorkflow: { changeTracker: { checkState: () => saved++ } } } } };
 globalThis.api = { addEventListener: (_, f) => finished = f };
 const store = {}; globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v };
-const parts = { "./estimate.js": module('export const timeAfter = () => "about 25 min";'), "./shots.js": module(read("web/shots.js")), "./row.js": module(read("web/row.js")), "./graph.js": module(read("web/graph.js").replace(/^import .*$/m, "")) };
-await import(module(read("web/first_clip.js").replace(/^import \{ (app|api) \}.*$/gm, "").replace(/from "(\.\/\w+\.js)"/g, (_, name) => `from ${JSON.stringify(parts[name])}`)));
+globalThis.say = say;
+const parts = { "./estimate.js": module('export const timeAfter = () => "about 25 min";'), "./shots.js": module(read("web/shots.js")), "./row.js": module(read("web/row.js").replace(/^import .*$/m, "")), "./graph.js": module(read("web/graph.js").replace(/^import .*$/m, "")) };
+await import(module(read("web/first_clip.js").replace(/^import \{ (app|api|say) \}.*$/gm, "").replace(/from "(\.\/\w+\.js)"/g, (_, name) => `from ${JSON.stringify(parts[name])}`)));
 
 const names = { MAGI2HomeTextEncode: ["text_encoder", "prompt"], MAGI2HomeEmptyLatent: ["width", "height", "seconds"], LoadImage: ["image"] };
 graph.getNodeById = id => graph.nodes.find(n => n.id === id) ?? null;

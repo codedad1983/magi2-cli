@@ -1,8 +1,9 @@
 // 'MAGI-2 Home Prompt': the button Examples fills the fields with a scene to change. What was typed before stays in the same menu.
 // In the classic look, every text box also gets its name above it: its grey hint goes as soon as something is written. Nodes 2.0 shows the names by itself.
 import { app } from "../../scripts/app.js";
+import { say } from "./words.js";
 
-const MINE = "↩ Back to my text", EMPTY = { music: "none" }, MENUS = ["shot", "camera_moves", "light", "look", "sound"];
+const MINE = say("↩ Back to my text"), EMPTY = { music: "none" }, MENUS = ["shot", "camera_moves", "light", "look", "sound"];
 const FIELDS = ["scene", "what_happens", "camera", "speech", "sounds", "music", "style", "from_assistant", ...MENUS];
 const usual = name => MENUS.includes(name) ? "as written" : EMPTY[name] ?? "";
 let examples, pressed;
@@ -65,9 +66,9 @@ app.registerExtension({
         given = JSON.stringify(read(node));
       };
       const back = mine && { content: MINE, callback: () => { const text = mine; mine = null; fill(node, text); given = ""; } };
-      new LiteGraph.ContextMenu([...(back ? [back, null] : []), ...scenes.map(scene => ({ content: scene.title, callback: choose(scene) }))], { event: at, title: "Fill the fields with" });
+      new LiteGraph.ContextMenu([...(back ? [back, null] : []), ...scenes.map(scene => ({ content: scene.title, callback: choose(scene) }))], { event: at, title: say("Fill the fields with") });
     }, { serialize: false });
     button.serialize = false;
-    button.label = "Examples";
+    button.label = say("Examples");
   },
 });

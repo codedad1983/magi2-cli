@@ -4,9 +4,10 @@ import { api } from "../../scripts/api.js";
 import { above, all, change, find, linked, record, root } from "./graph.js";
 import { clear as closeNotices, notice } from "./messages.js";
 import { Row } from "./row.js";
+import { say } from "./words.js";
 
 const HELP = "https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/blob/main/docs/troubleshooting.md", VAE = "wan2.2_vae.safetensors";
-const UNDO = "Ctrl+Z undoes it.";                                       // of the buttons that repair something: Run is what comes next
+const UNDO = say("Ctrl+Z undoes it.");                                       // of the buttons that repair something: Run is what comes next
 const rows = new Map();
 let report = null;                                                   // the block for a report on GitHub, comes just before its error: engine/trouble.py
 
@@ -28,17 +29,17 @@ async function copy(text) {
     document.execCommand("copy");
     area.remove();
   }
-  app.extensionManager?.toast?.add({ severity: "success", summary: "MAGI-2 Home", detail: "The report is copied. Paste it into an issue on GitHub.", life: 5000 });
+  app.extensionManager?.toast?.add({ severity: "success", summary: "MAGI-2 Home", detail: say("The report is copied. Paste it into an issue on GitHub."), life: 5000 });
 }
 const loader = () => root().nodes.find(n => n.comfyClass === "MAGI2HomeLoadModel") ?? all(root()).find(n => n.comfyClass === "MAGI2HomeLoadModel");
 
 function size(node, width, height) {
   const at = near(node, "width", "height");
-  return at && [`Set ${width}×${height}`, () => change(at, [own(at, "width"), width], [own(at, "height"), height]), UNDO];
+  return at && [say`Set ${`${width}×${height}`}`, () => change(at, [own(at, "width"), width], [own(at, "height"), height]), UNDO];
 }
 function seconds(node, s) {
   const at = s > 0 && near(node, "seconds");
-  return at && [`Set ${s} s`, () => change(at, [own(at, "seconds"), s]), UNDO];
+  return at && [say`Set ${say`${s} s`}`, () => change(at, [own(at, "seconds"), s]), UNDO];
 }
 function smaller(node) {                                             // the message names no size that fits
   const at = near(node, "width", "height"), [w, h] = at ? [own(at, "width").value, own(at, "height").value] : [];
@@ -46,7 +47,7 @@ function smaller(node) {                                             // the mess
 }
 function vae(node, own = false) {                                     // own: the node itself has an open vae. Connects 'Load VAE', and makes one if there is none
   const to = own ? node : above(node).find(n => n.comfyClass?.startsWith("MAGI2Home") && ["first_frame", "last_frame"].some(x => linked(n, x)) && n.inputs.some(i => i.name === "vae" && i.link == null));
-  return to && ["Connect Load VAE", () => {
+  return to && [say("Connect Load VAE"), () => {
     record();
     let from = to.graph.nodes.find(n => n.type === "VAELoader" && n.mode === 0);
     if (!from) {
@@ -61,7 +62,7 @@ function vae(node, own = false) {                                     // own: th
   }, UNDO];
 }
 async function decodeAgain(id, file) {                               // in a new tab: this workflow from the decoding on, with the saved clip in place of the sampler
-  await app.loadGraphData(JSON.parse(JSON.stringify(root().serialize())), true, true, "Decode again");
+  await app.loadGraphData(JSON.parse(JSON.stringify(root().serialize())), true, true, say("Decode again"));
   const to = root().getNodeById(id);
   const from = globalThis.LiteGraph.createNode("MAGI2HomeLoadLatent"), w = from.widgets[0];
   from.pos = [to.pos[0], to.pos[1] + to.size[1] + 60];
@@ -81,23 +82,23 @@ async function decodeAgain(id, file) {                               // in a new
 
 /** Each: the message, what to say, and the buttons. A button that does not fit this workflow is left out. */
 export const CASES = [
-  [/ran out of memory in step (\d+)(?:.*?up to ([\d.]+) s should fit)?(?:.*?up to (\d+) x (\d+) should fit)?/s, m => `The card ran out of memory in step ${m[1]}.`, (node, m) => [seconds(node, Number(m[2])), m[3] ? size(node, Number(m[3]), Number(m[4])) : smaller(node), ["Run again", run, "If another program used the card and is closed now."]]],
-  [/needs an NVIDIA card/, () => "ComfyUI finds no NVIDIA card.", () => [["Without a card", () => window.open(HELP.replace("troubleshooting", "without-a-card"), "_blank", "noopener"), "Rent one by the hour"]]],
-  [/must be multiples of 16, not (\d+) x (\d+)/, () => "Width and height must be multiples of 16.", (node, m) => [size(node, to16(m[1]), to16(m[2]))]],
-  [/ is (\d+) x (\d+), but the clip is .*Both must have the same size/, m => `The picture is ${m[1]}×${m[2]}, the clip is not.`, (node, m) => [size(node, Number(m[1]), Number(m[2]))]],
-  [/needs a VAE: add 'Load VAE'/, () => "The picture needs a VAE.", node => [vae(node)]],
-  [/This VAE does not fit MAGI-2/, () => "This VAE does not fit.", node => {
+  [/ran out of memory in step (\d+)(?:.*?up to ([\d.]+) s should fit)?(?:.*?up to (\d+) x (\d+) should fit)?/s, m => say`The card ran out of memory in step ${m[1]}.`, (node, m) => [seconds(node, Number(m[2])), m[3] ? size(node, Number(m[3]), Number(m[4])) : smaller(node), [say("Run again"), run, say("If another program used the card and is closed now.")]]],
+  [/needs an NVIDIA card/, () => say("ComfyUI finds no NVIDIA card."), () => [[say("Without a card"), () => window.open(HELP.replace("troubleshooting", "without-a-card"), "_blank", "noopener"), say("Rent one by the hour")]]],
+  [/must be multiples of 16, not (\d+) x (\d+)/, () => say("Width and height must be multiples of 16."), (node, m) => [size(node, to16(m[1]), to16(m[2]))]],
+  [/ is (\d+) x (\d+), but the clip is .*Both must have the same size/, m => say`The picture is ${`${m[1]}×${m[2]}`}, the clip is not.`, (node, m) => [size(node, Number(m[1]), Number(m[2]))]],
+  [/needs a VAE: add 'Load VAE'/, () => say("The picture needs a VAE."), node => [vae(node)]],
+  [/This VAE does not fit MAGI-2/, () => say("This VAE does not fit."), node => {
     const w = above(node).find(n => n.type === "VAELoader")?.widgets?.[0], right = w?.options?.values?.find?.(v => v.endsWith(VAE));
-    return [right && [`Choose ${VAE}`, () => change(node, [w, right]), UNDO]];
+    return [right && [say`Choose ${VAE}`, () => change(node, [w, right]), UNDO]];
   }],
-  [/too short for a first and a last frame/, () => "The clip is too short for a first and a last frame.", node => [seconds(node, 5)]],
-  [/The clip is not lost\. It was saved as (.+?)\. To decode it later/, () => "Decoding failed. The clip is saved.", (node, m) => [root().nodes.includes(node) && node.comfyClass === "MAGI2HomeDecode" && ["Decode it again", () => decodeAgain(node.id, m[1].split(/[\\/]/).at(-1)), "In a new tab, without computing the clip again."]]],
-  [/Press ComfyUI's 'Unload Models'/, () => "The weights file changed.", () => [["Unload and run again", async () => {
+  [/too short for a first and a last frame/, () => say("The clip is too short for a first and a last frame."), node => [seconds(node, 5)]],
+  [/The clip is not lost\. It was saved as (.+?)\. To decode it later/, () => say("Decoding failed. The clip is saved."), (node, m) => [root().nodes.includes(node) && node.comfyClass === "MAGI2HomeDecode" && [say("Decode it again"), () => decodeAgain(node.id, m[1].split(/[\\/]/).at(-1)), say("In a new tab, without computing the clip again.")]]],
+  [/Press ComfyUI's 'Unload Models'/, () => say("The weights file changed."), () => [[say("Unload and run again"), async () => {
     await api.fetchApi("/free", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unload_models: true, free_memory: true }) });
     run();
   }]]],
-  [/Press Download in 'MAGI-2 Home (Small Steps|Refiner)'/, () => "A file is missing. Press Download in this node.", () => []],
-  [/Press Download/, () => "A file is missing or incomplete.", () => [loader() && ["Go to Load Model", () => show(loader()), "Download is there."]]],
+  [/Press Download in 'MAGI-2 Home (Small Steps|Refiner)'/, () => say("A file is missing. Press Download in this node."), () => []],
+  [/Press Download/, () => say("A file is missing or incomplete."), () => [loader() && [say("Go to Load Model"), () => show(loader()), say("Download is there.")]]],
 ];
 
 /** What the line says for this message: [text, ...buttons] */
@@ -106,16 +107,16 @@ export function advice(node, message, block = null) {
     const m = message.match(what);
     if (m) return [says(m), ...buttons(node, m).filter(Boolean)];
   }
-  const line = message.trim().split("\n")[0], sentence = line.match(/^.{12,}?[.:!?](?=\s)/)?.[0].replace(/:$/, ".") ?? line, whole = block && ["Copy report", () => copy(block), "For an issue on GitHub. Without prompt, names and folders."];
-  const more = sentence !== message.trim() && ["Whole message", node => offer(node, [message.trim(), ["Run again", run], ...whole ? [whole] : []])];
-  return [sentence.length > 110 ? sentence.slice(0, 108).replace(/\s+\S*$/, "") + " …" : sentence, ["Run again", run], ...more ? [more] : [], ...whole ? [whole] : []];
+  const line = message.trim().split("\n")[0], sentence = line.match(/^.{12,}?[.:!?](?=\s)/)?.[0].replace(/:$/, ".") ?? line, whole = block && [say("Copy report"), () => copy(block), say("For an issue on GitHub. Without prompt, names and folders.")];
+  const more = sentence !== message.trim() && [say("Whole message"), node => offer(node, [message.trim(), [say("Run again"), run], ...whole ? [whole] : []])];
+  return [sentence.length > 110 ? sentence.slice(0, 108).replace(/\s+\S*$/, "") + " …" : sentence, [say("Run again"), run], ...more ? [more] : [], ...whole ? [whole] : []];
 }
 
 function offer(node, [text, ...buttons]) {
   if (!rows.has(node)) rows.set(node, new Row(node, "magi2_what_now"));
   const row = rows.get(node);
-  const next = buttons.map(([name, act, title]) => title !== UNDO ? [name, () => act(node), title] : [name, () => { act(node); row.say("Done.", ["Run", run]); }, title]);
-  row.say(text, ...next, ["Help", () => window.open(HELP, "_blank", "noopener"), "All messages and what to do"]);
+  const next = buttons.map(([name, act, title]) => title !== UNDO ? [name, () => act(node), title] : [name, () => { act(node); row.say(say("Done."), [say("Run"), run]); }, title]);
+  row.say(text, ...next, [say("Help"), () => window.open(HELP, "_blank", "noopener"), say("All messages and what to do")]);
 }
 /** Brings a node into view, unless it is there already or somebody is typing. */
 function look(node) {
@@ -128,19 +129,19 @@ function look(node) {
 }
 /** Before the start, for one node of the answer: [text, ...buttons], or nothing. */
 export function refused(node, found) {
-  const file = { LoadVideo: "a video", LoadImage: "a picture", LoadAudio: "a sound", LoadLatent: "a latent" }[found.class_type], leaf = v => String(v).split(/[\\/]/).at(-1);
+  const file = { LoadVideo: say("Choose a video first."), LoadImage: say("Choose a picture first."), LoadAudio: say("Choose a sound first."), LoadLatent: say("Choose a latent first.") }[found.class_type], leaf = v => String(v).split(/[\\/]/).at(-1);
   const listed = node.widgets?.some(w => { const all = w.options?.values; return Array.isArray(all) && all.includes(w.value); });        // chosen, and refused all the same
-  if (file) return [listed ? "This file is gone, or a link to another folder. ComfyUI doesn't open those: copy the file itself into ComfyUI's input folder." : `Choose ${file} first.`];
+  if (file) return [listed ? say("This file is gone, or a link to another folder. ComfyUI doesn't open those: copy the file itself into ComfyUI's input folder.") : file];
   const gone = found.errors.find(x => x.type === "value_not_in_list" && /\.\w{2,12}$/.test(x.extra_info?.received_value));
-  if (gone) return [`${leaf(gone.extra_info.received_value)} is not installed.`, ...loader() ? [["Go to Load Model", () => show(loader()), "Download is there."]] : []];
+  if (gone) return [say`${leaf(gone.extra_info.received_value)} is not installed.`, ...loader() ? [[say("Go to Load Model"), () => show(loader()), say("Download is there.")]] : []];
   if (!found.class_type?.startsWith("MAGI2Home")) return null;
   const own = found.errors.find(x => x.type === "custom_validation_failed");
   if (own) return advice(node, own.details.replace(/^\w+ - /, ""));
   const open = found.errors.filter(x => x.type === "required_input_missing").map(x => x.extra_info?.input_name ?? x.details);
-  return open.length ? [`Connect ${open.join(" and ")}.`, ...open.includes("vae") ? [vae(node, true)] : []] : null;
+  return open.length ? [say`Connect ${open.reduce((a, b) => say`${a} and ${b}`)}.`, ...open.includes("vae") ? [vae(node, true)] : []] : null;
 }
 /** The same sentence at the edge of the page, for somebody who looks at another place. */
-const tell = (node, text, others = 0) => notice(others ? `${text} And ${others} more.` : text, "error", ["Show me", () => node.graph === root() && show(node)]);
+const tell = (node, text, others = 0) => notice(others ? say`${text} And ${others} more.` : text, "error", [say("Show me"), () => node.graph === root() && show(node)]);
 const clear = () => { closeNotices(); for (const row of rows.values()) row.say(); report = null; };
 const quietly = work => (...all) => { try { work(...all); } catch (e) { console.warn("MAGI-2 Home:", e); } };
 

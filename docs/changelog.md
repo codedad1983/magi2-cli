@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.8.7
+
+**New**
+
+- Buttons and messages on the page in Chinese, Japanese, Korean, French, Spanish, Portuguese, Russian, Italian and Turkish. They follow the language chosen in ComfyUI; reload the page after changing it
+- [Mamad-Attn 0.7](workflows/attention.md#mamad-attn), experimental, for RTX 50: choose `mamad 0.7` in *Attention*. On an RTX 5090, for 5 seconds at 1280×720, attention takes less than half as long as full attention. Your saved workflows with `mamad` keep version 0.5 and give the same clip
+
+**Better**
+
+- [*Scenes*](workflows/scenes.md) and *Idea*: every scene has its own box with its own seconds. *Scenes* also shows how far each one is: finished, running, next, or will be made again
+- *Image to video, from your photo*: the clip takes the shape of your picture, so an upright photo is no longer cut
+- *Continue Clip* and *Scenes* in a workflow older than 2.8.3: one press, and the change from one clip to the next is much harder to see
+- After an update and the restart, a page that is still open says that it has to be reloaded
+- *Scenes*: after *scene again*, `run` goes back to *next scene* by itself
+- *Choose Quality* on *Fast* gives a crisper picture, as in our examples. The same seed gives a slightly different clip. If *Download* appears, press it once (60 MB)
+- The warning about a slow SSD also names a common cause: an NVMe slot that runs at half speed
+
+A clip with `mamad`, `sol` or `spark` that was stopped before the update starts from the beginning.
+
 ## 2.8.6
 
 **New**

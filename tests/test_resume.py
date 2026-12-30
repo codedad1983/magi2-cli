@@ -6,6 +6,7 @@ exec(compile(source, "test_session.py", "exec"))                    # the made-u
 from types import SimpleNamespace
 from engine import cancel as C, resume, small as X
 from engine.layout import lengths, noise
+from engine.mamad import SETTLED
 
 where, W, H, SECONDS = tempfile.mkdtemp(), 256, 128, 2.
 count, stop, crash, steps_seen = [0], [None], [None], []
@@ -47,6 +48,13 @@ class Lively(Model):
             for h in range(16):
                 levels.append(loader.get((i, h))["level"].flatten().double())
                 loader.release()
+            for c in clips:                                          # as Mamad-Attn 0.6: directions that go on from step to step until they are settled
+                now = c.sparse.kept.setdefault(i, SimpleNamespace(uq=torch.ones(64, 128, 16), sorted_at=1.))
+                if now.sorted_at >= SETTLED:
+                    now.uq = (now.uq * 1.7 + total + i + float(tv.max() if torch.is_tensor(tv) else tv)).sin()
+                    now.uk, now.look, now.R = now.uq[:8] * 2, now.uq[:8] * 3, torch.nn.functional.pad((now.uq.transpose(1, 2) * 127).to(torch.int8), (0, 0, 0, 112))
+                    now.sorted_at -= .015
+                total += float(now.R.double().sum() + now.look.double().sum()) / 1e3
             total += float((torch.stack(levels[-16:]) * torch.arange(1, 4097).reshape(16, 256)).sum()) / 1e8
             seed = int(sum(float(v.double().abs().sum() + s.double().abs().sum()) for v, s in states) * 1e3) % 2 ** 31
             plan.saw(i - 2, torch.rand(16, 3, 256, generator=torch.Generator().manual_seed(seed + i)) ** 8)
@@ -59,7 +67,7 @@ def clip(model, text, w, h, s, seed, fps, start, refs, frames, sound):
     (t, n), grid = lengths(s, fps), None
     grid = t, h // 16, w // 16
     v, u = start or (noise((48, *grid), seed, "base_video", "cpu"), noise((n, 64), seed, "base_audio", "cpu"))
-    return type("Clip", (), dict(T=grid[0] * grid[1] * grid[2] + n, V=grid[0] * grid[1] * grid[2], video=v.clone(), audio=u.clone(), grid=grid, frames=frames, sound=sound, text=text))()
+    return type("Clip", (), dict(T=grid[0] * grid[1] * grid[2] + n, V=grid[0] * grid[1] * grid[2], video=v.clone(), audio=u.clone(), grid=grid, frames=frames, sound=sound, text=text, sparse=SimpleNamespace(kept={}, notes=[])))()
 
 
 session.Model, session.Clip = Lively, clip

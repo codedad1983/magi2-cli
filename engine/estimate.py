@@ -212,14 +212,17 @@ def _attention(given):
     get = lambda *names: next((given[n] for n in names if n in given) if isinstance(given, dict) else (getattr(given, n) for n in names if hasattr(given, n)), None)
     names = dict(tau=("tau",), tau_noise=("tau_noise",), keep=("keep",), extra_tokens=("extra_tokens", "extra"), first_step=("first_step", "first"), last_step=("last_step", "last"), full_layers=("full_layers",))
     method = get("method") or "sol"
-    s, _ = attention_settings(method, **{n: get(*of) for n, of in names.items()})
-    layers = s["full_layers"]
+    version = method.partition("mamad ")[2] or get("version") or "0.5"                        # "mamad 0.6" in the node
+    method = method.partition(" 0")[0]
+    from .sparse import OUTER
+    s, typed = attention_settings(method, **{n: get(*of) for n, of in names.items()})
+    layers = () if OUTER and version == "0.7" and "full_layers" not in typed else s["full_layers"]
     if isinstance(layers, str):                                                             # "0, 1, 38-39"
         try:
             layers = {i for a, _, b in (part.partition("-") for part in layers.split(",") if part.strip()) for i in range(int(a), int(b or a) + 1)}
         except ValueError:
             layers = None
-    return {"method": method, "tau": float(s["tau"]), "tau_noise": float(s["tau_noise"]), "extra": int(s["extra_tokens"]), "keep": float(s["keep"]), "first": int(s["first_step"]), "last": int(s["last_step"]),
+    return {"method": method, "version": version, "tau": float(s["tau"]), "tau_noise": float(s["tau_noise"]), "extra": int(s["extra_tokens"]), "keep": float(s["keep"]), "first": int(s["first_step"]), "last": int(s["last_step"]),
             "full_layers": layers if isinstance(layers, int) else 4 if layers is None else len(layers)}
 
 
@@ -781,8 +784,8 @@ def _active_attention(attention, i, picture, whole, card, plan):
     if not attention or not attention["first"] <= i + 1 <= attention["last"] or attention["full_layers"] >= LAYERS:
         return None
     if attention["method"] == "mamad":
-        from .sparse import LEAST, SLOWER_BELOW
-        if picture < LEAST or picture < whole and attention.get("automatic") and picture < SLOWER_BELOW.get(mamad_kernels(card), 34000):
+        from .sparse import LEAST, slower_below
+        if picture < LEAST or picture < whole and attention.get("automatic") and picture < slower_below(SimpleNamespace(version=attention.get("version", "0.5")), mamad_kernels(card)):
             return None
         if mamad_kernels(card):
             return attention

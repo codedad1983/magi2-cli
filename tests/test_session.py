@@ -15,7 +15,7 @@ torch.cuda.device, torch.cuda.OutOfMemoryError = lambda d: contextlib.nullcontex
 torch.cuda.max_memory_reserved = torch.cuda.max_memory_allocated = lambda: 0
 torch.cuda.mem_get_info = lambda d: (int(32e9), int(34e9))
 torch.cuda.host_memory_stats = lambda: {}
-torch.cuda.get_device_properties = lambda d: type("Card", (), {"multi_processor_count": 170, "major": 12, "minor": 0})()
+torch.cuda.get_device_properties = lambda d: type("Card", (), {"name": "Fake", "multi_processor_count": 170, "major": 12, "minor": 0})()
 torch.cuda.memory_reserved, torch.cuda.memory_allocated, limits = lambda d: 0, lambda d: 0, []
 torch.cuda.get_per_process_memory_fraction, torch.cuda.set_per_process_memory_fraction = lambda d: 5e8, lambda x, d: limits.append(x)
 L.HEADS, L.UNIT, root = 32, 4096, sys.argv[1]

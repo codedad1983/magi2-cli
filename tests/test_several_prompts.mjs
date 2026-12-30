@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import vm from "node:vm";
+import { say } from "../web/words.js";
 const file = name => readFileSync(new URL(`../web/${name}`, import.meta.url), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "");
 const element = () => ({ style: {}, children: [], addEventListener() {}, append(...e) { this.children.push(...e); }, replaceChildren(...e) { this.children = e; }, remove() {}, offsetHeight: 24, focus() {} });
 const heard = {}, document = { hidden: false, createElement: element, querySelector: () => null, addEventListener(name, f) { heard[name] = f; } };
 let extension, later = [], saves = 0;
 const app = { registerExtension(e) { extension = e; }, extensionManager: { workflow: { activeWorkflow: { changeTracker: { checkState() { saves++; } } } } } };
-const ctx = vm.createContext({ app, document, console, CSS: { escape: s => s }, timeAfter: () => null, setInterval() {}, setTimeout: f => later.push(f), requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
+const ctx = vm.createContext({ app, say, document, console, CSS: { escape: s => s }, timeAfter: () => null, setInterval() {}, setTimeout: f => later.push(f), requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
 vm.runInContext(file("split_prompts.js").replace("function find(", "globalThis.find = function find("), vm.createContext(ctx.parts = { console }));
 ctx.find = ctx.parts.find;
 vm.runInContext(file("several_prompts.js") + "\nglobalThis.signOf = sign;", ctx);

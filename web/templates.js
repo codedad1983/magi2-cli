@@ -3,48 +3,49 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { notice } from "./messages.js";
+import { say } from "./words.js";
 
 const NAMES = {                                                     // file name without magi2_home_ -> what ComfyUI shows, which also becomes the name of the open workflow
-  main: "Main workflow",                                           // shorter than the others: ComfyUI's start page then finds it first among ours
-  t2v: "Text to video, 16 steps",
-  quality: "Fast, Good or Best",
-  first_frame: "Start with your picture",
-  guide_audio: "Video for your sound",
-  first_frame_guide_audio: "Your picture speaks your sound",
-  continue_lora_8_steps: "Continue a clip",
-  change_seconds: "Change some seconds of a clip",
-  improve: "Improve a clip, or an area of it",
-  last_pass_h3: "Skin and detail from MiniMax H3",
-  bridge: "New seconds between two clips, or a loop",
-  join: "Join clips into a film",
-  scenes: "Several scenes in a row",
-  film: "A film from one sentence",
-  several_seeds: "Four clips to choose from",
-  variations: "More clips like the one you like",
-  several_prompts: "Several prompts in one run",
-  still_picture: "One still picture",
-  lora_8_steps: "Faster, 8 steps",
-  idea: "The prompt from one sentence",
-  small_steps: "1280x720, 8 steps",
-  refiner: "1920x1088 at 25 fps",
-  compare: "Compare clips side by side",
-  try_values: "One setting, several values",
-  first_frame_small_steps: "1280x720, start with your picture",
-  references_small_steps: "1280x720, person from your picture",
-  tall_small_steps: "720x1280, tall for phones",
-  "25_fps": "25 fps, smoother movement",
-  "30_seconds": "30 seconds at 1280x720",
-  references: "Follow the movement in a video",
-  rough_scene: "A rough 3D scene becomes a film",
-  voice: "Speak with the voice from your sound",
-  references_lora_prompts: "Several pictures in several clips",
-  first_last_frame_lora_8_steps: "Start and end with your pictures",
-  generations: "Clips with different settings",
-  time_estimate: "Know the time before you start",
-  attention: "Cheaper attention for long clips",
-  ksampler: "With ComfyUI's KSampler",
-  custom_sampler: "With ComfyUI's custom sampler",
-  with_magi2_comfyui: "With the nodes by Alissonerdx",
+  main: say("Main workflow"),                                           // shorter than the others: ComfyUI's start page then finds it first among ours
+  t2v: say("Text to video, 16 steps"),
+  quality: say("Fast, Good or Best"),
+  first_frame: say("Image to video, from your photo"),
+  guide_audio: say("Video for your sound"),
+  first_frame_guide_audio: say("Your picture speaks your sound"),
+  continue_lora_8_steps: say("Continue a clip"),
+  change_seconds: say("Change some seconds of a clip"),
+  improve: say("Improve a clip, or an area of it"),
+  last_pass_h3: say("Skin and detail from MiniMax H3"),
+  bridge: say("New seconds between two clips, or a loop"),
+  join: say("Join clips into a film"),
+  scenes: say("Several scenes in a row"),
+  film: say("A film from one sentence"),
+  several_seeds: say("Four clips to choose from"),
+  variations: say("More clips like the one you like"),
+  several_prompts: say("Several prompts in one run"),
+  still_picture: say("One still picture"),
+  lora_8_steps: say("Faster, 8 steps"),
+  idea: say("The prompt from one sentence"),
+  small_steps: say("1280x720, 8 steps"),
+  refiner: say("1920x1088 at 25 fps"),
+  compare: say("Compare clips side by side"),
+  try_values: say("One setting, several values"),
+  first_frame_small_steps: say("1280x720, image to video from your photo"),
+  references_small_steps: say("1280x720, person from your picture"),
+  tall_small_steps: say("720x1280, tall for phones"),
+  "25_fps": say("25 fps, smoother movement"),
+  "30_seconds": say("30 seconds at 1280x720"),
+  references: say("Follow the movement in a video"),
+  rough_scene: say("A rough 3D scene becomes a film"),
+  voice: say("Speak with the voice from your sound"),
+  references_lora_prompts: say("Several pictures in several clips"),
+  first_last_frame_lora_8_steps: say("Start and end with your pictures"),
+  generations: say("Clips with different settings"),
+  time_estimate: say("Know the time before you start"),
+  attention: say("Cheaper attention for long clips"),
+  ksampler: say("With ComfyUI's KSampler"),
+  custom_sampler: say("With ComfyUI's custom sampler"),
+  with_magi2_comfyui: say("With the nodes by Alissonerdx"),
 };
 const PLACE = "/workflow_templates/", FILES = Object.keys(NAMES).map(name => "magi2_home_" + name), shown = file => NAMES[file.slice(11)] ? "MAGI-2 " + NAMES[file.slice(11)] : file;      // with "MAGI-2": ComfyUI searches these names, and without it a search for magi found only the paid online ones
 const place = file => (FILES.indexOf(file) + 1 || FILES.length + 1);          // a new one comes last, under its file name
@@ -116,7 +117,7 @@ export async function openMain() {
     await app.loadGraphData(await answer.json(), true, true, name);
   } catch (e) {
     console.warn("MAGI-2 Home:", e);
-    notice("The main workflow did not open. It is under Templates: search for MAGI-2.", "warn");
+    notice(say("The main workflow did not open. It is under Templates: search for MAGI-2."), "warn");
   }
 }
 
@@ -126,12 +127,12 @@ export function welcome() {
   let known;
   try { known = localStorage.getItem(KNOWN); localStorage.setItem(KNOWN, "1"); } catch { return; }
   const inside = graph => (graph?.nodes ?? []).some(n => n.comfyClass?.startsWith("MAGI2Home") || inside(n.subgraph));
-  if (!known && !inside(app.rootGraph ?? app.graph)) notice("MAGI-2 is ready. The main workflow leads to your first clip.", "info", ["Open it", openMain]);
+  if (!known && !inside(app.rootGraph ?? app.graph)) notice(say("MAGI-2 is ready. The main workflow leads to your first clip."), "info", [say("Open it"), openMain]);
 }
 
 app.registerExtension?.({
   name: "MAGI2Home.Templates",
-  commands: [{ id: "MAGI2Home.OpenMain", label: "MAGI-2: main workflow", icon: "pi pi-video", function: openMain }],
+  commands: [{ id: "MAGI2Home.OpenMain", label: say("MAGI-2: main workflow"), icon: "pi pi-video", function: openMain }],
   menuCommands: [{ path: ["MAGI-2"], commands: ["MAGI2Home.OpenMain"] }],
   setup() { setTimeout(welcome, 4000); },                            // after the workflow of the last time is open again
   afterConfigureGraph() { closer().catch(e => console.warn("MAGI-2 Home:", e)); },

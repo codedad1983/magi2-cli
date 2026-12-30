@@ -69,6 +69,6 @@ The table compares the enlarging alone.
 - **v1 after the first step:** the picture is still a blur, and v1 keeps its contrast.
 - **v2 for the last enlargement:** the picture is nearly finished, and v2 keeps its lines clean.
 
-The examples and *Choose Quality* are set that way. *pixels* comes closest to a clip made at full size, but takes longer and needs 9.9 GB of the card, v2 2.7 GB.
+The examples and *Choose Quality* are set that way, with `detail` 0.3 at the last enlargement. *pixels* comes closest to a clip made at full size, but takes longer and needs 9.9 GB of the card, v2 2.7 GB.
 
 v2 needs ComfyUI's own *Load VAE* with `wan2.2_vae.safetensors`. With another VAE, *Small Steps* takes pixels and says so in the report.

@@ -4,6 +4,7 @@ import { api } from "../../scripts/api.js";
 import { read, workflow } from "./estimate.js";
 import { time } from "./panel.js";
 import { Panel, el } from "./download.js";
+import { say } from "./words.js";
 
 const TYPE = "MAGI2HomeTryValues", items = new Map();                // node -> { panel, body, asked, answer }
 const COPY = /^([\d:]+)~[0-9a-z_~]+$/;                               // the server's copy of a node for one value: 13~1a2b3c4d is node 13 on the page
@@ -33,13 +34,13 @@ export function original(x, deep = 4) {
 }
 
 export function lines(a) {
-  if (!a) return [["Connect value to any setting."]];
+  if (!a) return [[say("Connect value to any setting.")]];
   if (a.error) return [[a.error, true]];
-  if (!a.tries?.length) return [["Connect value to any setting."]];
-  const clips = a.clips && `${a.clips.toLocaleString("en")} ${a.clips === 1 ? "clip" : "clips"}`;
+  if (!a.tries?.length) return [[say("Connect value to any setting.")]];
+  const clips = a.clips && (a.clips === 1 ? say("1 clip") : say`${a.clips.toLocaleString("en")} clips`);
   return [
     ...a.tries.filter(t => t.mine).map(t => [`${t.name}: ${t.shown.join(", ")}`]),
-    a.clips ? [a.seconds && !a.partly ? `${clips}, about ${time(a.seconds, true)}` : clips] : [`${a.tries.reduce((n, t) => n * t.count, 1)} results`],
+    a.clips ? [a.seconds && !a.partly ? `${clips}, ${say`about ${time(a.seconds, true)}`}` : clips] : [say`${a.tries.reduce((n, t) => n * t.count, 1)} results`],
     ...(a.why ? [[a.why, /does not fit/.test(a.why)]] : []),
   ];
 }

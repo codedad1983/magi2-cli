@@ -8,7 +8,7 @@ The prompt appears in the node, and you can change it. Your text stays when you 
 
 - **`idea`**: one sentence, in any language. What you name is kept: people, words they say, camera, music, several scenes
 - **`seconds`** (default 5): the length of the clip, as in *Empty Latent*. In a film, the length of each scene
-- **`scenes`** (default 1): more than 1 writes a film of so many scenes, for `scenes` of *Scenes*. Each scene goes on where the last one ends, or begins a new shot with `cut: yes`
+- **`scenes`** (default 1): more than 1 writes a film of so many scenes, for `scenes` of *Scenes*. Each one gets its own box. A scene goes on where the last one ends, or begins a new shot with `cut: yes`
 - **`seed`** (default 0): another number gives another prompt. The same idea, seed and settings give the same one, and the clip isn't made again
 - **`picture`** (wire): the writer looks at it
 - **`picture_is`** (default first picture): `first picture`: the clip begins with it. `ref_1`: a reference. `only for the idea`: MAGI-2 doesn't get it, so the prompt describes it. Connect the picture to MAGI-2 too, except for the last

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { time } from "../web/panel.js";
+import { say as words } from "../web/words.js";
 
 let extension, tick, asked = 0, shown, reply;
 const seen = [], sent = [];
@@ -14,7 +15,7 @@ const api = {
   async queuePrompt() { throw Object.assign(new Error("no"), { response: { error: "x", node_errors: { "13~1a2b3c4d": { errors: [1] } } } }); },
   async fetchApi(path, o) { asked++; sent.push(JSON.parse(o.body)); return { json: async () => reply }; },
 };
-const ctx = vm.createContext({ app, api, Panel, time, el: (tag, p) => p, read: () => ({ graph: { 20: {} } }), workflow: () => graph, document: {}, setInterval(f) { tick = f; }, AbortSignal, console, Date, Object, String });
+const ctx = vm.createContext({ app, say: words, api, Panel, time, el: (tag, p) => p, read: () => ({ graph: { 20: {} } }), workflow: () => graph, document: {}, setInterval(f) { tick = f; }, AbortSignal, console, Date, Object, String });
 vm.runInContext(readFileSync(new URL("../web/try_values.js", import.meta.url), "utf8").replace(/^import .*$|^export /gm, ""), ctx);
 extension.setup();
 extension.nodeCreated(node);

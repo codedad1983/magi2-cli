@@ -3,8 +3,9 @@
 import { app } from "../../scripts/app.js";
 import { find } from "./split_prompts.js";
 import { timeAfter } from "./estimate.js";
+import { say } from "./words.js";
 
-const TYPE = "MAGI2HomeTextEncodeSeveral", BOX = "prompts.prompt_", FEWEST = 2, MOST = 32, FULL = `One node takes ${MOST} prompts. For more, join two of them with 'MAGI-2 Home Join Texts'.`;
+const TYPE = "MAGI2HomeTextEncodeSeveral", BOX = "prompts.prompt_", FEWEST = 2, MOST = 32, FULL = say`One node takes ${MOST} prompts. For more, join two of them with 'MAGI-2 Home Join Texts'.`;
 const lists = new Map();                                             // node -> its List
 
 const el = (tag, css, props = {}, ...inside) => {
@@ -22,7 +23,7 @@ const quiet = box => { for (const name of ["pointerdown", "mousedown", "dblclick
 class List {
   constructor(node, number) {
     Object.assign(this, { node, number, crosses: new Map(), note: el("div", "display:none;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 0") });
-    this.add = button("+ Add prompt", () => this.arrange([...this.entries(), { text: "" }], true));
+    this.add = button(say("+ Add prompt"), () => this.arrange([...this.entries(), { text: "" }], true));
     this.time = el("span", "font:12px system-ui;color:var(--descrip-text,#999);overflow:hidden;text-overflow:ellipsis;white-space:nowrap");
     this.box = el("div", "box-sizing:border-box;width:100%;color:var(--input-text,#ddd)", {}, this.note, el("div", "display:flex;align-items:center;gap:10px", {}, this.add, this.time));
     this.outer = quiet(el("div", "", {}, this.box));                  // the page sets its height, so the inner one is measured
@@ -66,7 +67,7 @@ class List {
   remove(i) {
     const list = this.entries(), [gone] = list.splice(i, 1);
     const was = this.arrange(list);
-    if (gone.text.trim() || gone.from) this.say(`Prompt ${i + 1} removed.`, ["Undo", () => this.arrange(was)]);
+    if (gone.text.trim() || gone.from) this.say(say`Prompt ${i + 1} removed.`, [say("Undo"), () => this.arrange(was)]);
   }
 
   /** Box i holds a new text. alone: nothing else stood in it. */
@@ -75,14 +76,14 @@ class List {
     if (!found) return this.say();
     const n = found.prompts.length, kept = part => part.filter(e => !this.free(e));
     const whole = [...kept(list.slice(0, i)), ...found.prompts.map(text => ({ text })), ...kept(list.slice(i + 1))], mine = whole.length - n;
-    if (whole.length > MOST) return this.say(`${n} prompts found. ${FULL}`);
+    if (whole.length > MOST) return this.say(`${say`${n} prompts found.`} ${FULL}`);
     const split = () => {
       const was = this.arrange(whole);
-      this.say(mine ? `${n} new prompts, ${mine} ${mine > 1 ? "were" : "was"} already there.` : `${n} prompts, one box each.`, ["Back to one", () => this.arrange(was)]);
+      this.say(!mine ? say`${n} prompts, one box each.` : mine > 1 ? say`${n} new prompts, ${mine} were already there.` : say`${n} new prompts, ${mine} was already there.`, [say("Back to one"), () => this.arrange(was)]);
     };
     if (found.sure && alone) return split();
-    const what = { paragraph: "paragraphs", row: "lines", number: "numbered parts" }[found.by];
-    this.say(what ? `${n} ${what}: one prompt each?` : `${n} prompts found.`, [`Split into ${n}`, split, true], ["Keep as one", () => this.say()]);
+    const what = { paragraph: () => say`${n} paragraphs: one prompt each?`, row: () => say`${n} lines: one prompt each?`, number: () => say`${n} numbered parts: one prompt each?` }[found.by];
+    this.say(what?.() ?? say`${n} prompts found.`, [say`Split into ${n}`, split, true], [say("Keep as one"), () => this.say()]);
   }
 
   async take(file, i) {
@@ -137,7 +138,7 @@ class List {
       if (cross.parentElement !== place) {
         place.append(cross);
         cross.textContent = classic ? `${i + 1}  ×` : "×";
-        cross.title = cross.ariaLabel = `Remove prompt ${i + 1}`;
+        cross.title = cross.ariaLabel = say`Remove prompt ${i + 1}`;
         cross.style.cssText = "cursor:pointer;border:0;border-radius:4px;font:13px/18px system-ui;padding:0 6px;color:var(--input-text,#ddd);" + (classic ? "position:absolute;top:3px;right:12px;opacity:.75;background:var(--comfy-menu-bg,#353535)" : "background:none;flex:none");
       }
     }
@@ -145,7 +146,7 @@ class List {
     this.add.disabled = n >= MOST;
     this.add.style.opacity = n >= MOST ? .5 : 1;
     this.add.title = n >= MOST ? FULL : "";
-    const time = timeAfter(node), words = `${n} clips${time ? `, ${time}` : ""}`;
+    const time = timeAfter(node), words = say`${n} clips` + (time ? `, ${time}` : "");
     if (this.time.textContent !== words) this.time.textContent = words;
   }
 }

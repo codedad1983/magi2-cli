@@ -71,10 +71,11 @@ found, settings, waiting = {}, {}, [0]
 def post(path):
     def keep(f): found[path] = f; return f
     return keep
-server = types.SimpleNamespace(routes=types.SimpleNamespace(post=post), prompt_queue=types.SimpleNamespace(get_tasks_remaining=lambda: waiting[0]), user_manager=types.SimpleNamespace(settings=types.SimpleNamespace(get_settings=lambda r: settings)))
+server = types.SimpleNamespace(routes=types.SimpleNamespace(post=post, get=lambda path: post("GET " + path)), prompt_queue=types.SimpleNamespace(get_tasks_remaining=lambda: waiting[0]), user_manager=types.SimpleNamespace(settings=types.SimpleNamespace(get_settings=lambda r: settings)))
 fake = types.ModuleType("aiohttp"); fake.web = types.SimpleNamespace(json_response=lambda x: x)
 with patch.dict(sys.modules, aiohttp=fake): U.routes(server)
-assert set(found) == {"/magi2_home/updates", "/magi2_home/update"}                                                  # POST only
+assert set(found) == {"/magi2_home/updates", "/magi2_home/update", "GET /magi2_home/version"}                       # what asks the internet or changes something: POST only
+assert asyncio.run(found["GET /magi2_home/version"](request())) == {"version": U.VERSION}
 ask = lambda path, r=None: asyncio.run(found["/magi2_home/" + path](r or request()))
 U._asked = None; settings[U.SETTING] = False
 assert ask("updates") == {"installed": None, "news": []} and U._asked is None                                       # switched off: no request at all, closed() would tell

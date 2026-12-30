@@ -1,6 +1,7 @@
 // While a node makes several clips, a row above its preview has one button per clip: "Stop clip 2 ×". The others go on. engine/cancel.py does the work.
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
+import { say } from "./words.js";
 
 const EVENT = "magi2_home_preview_clips", ENDPOINT = "/magi2_home/cancel_clip", NAME = "magi2_stop_clip";
 const runs = new Map();                                              // node id -> { ...what the server said, node, widget, box, size }
@@ -24,17 +25,17 @@ function findNode(id) {
 
 async function stop(run, clip) {
   if (clip.status !== "active") return;
-  const say = status => { clip.status = status; draw(run); };
-  say("cancelling");
+  const set = status => { clip.status = status; draw(run); };
+  set("cancelling");
   try {
     const r = await api.fetchApi(ENDPOINT, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run_id: run.run_id, clip_index: clip.index }) });
-    if (!r.ok) say(r.status === 404 ? "done" : "active");            // 404: it was finished in that moment. Else the server's next message says the rest
+    if (!r.ok) set(r.status === 404 ? "done" : "active");            // 404: it was finished in that moment. Else the server's next message says the rest
   } catch {
-    say("active");
+    set("active");
   }
 }
 
-const WORDS = { active: "Stop clip N ×", cancelling: "Clip N stops…", cancelled: "Clip N stopped", done: "Clip N finished" };
+const WORDS = { active: n => say`Stop clip ${n} ×`, cancelling: n => say`Clip ${n} stops…`, cancelled: n => say`Clip ${n} stopped`, done: n => say`Clip ${n} finished` };
 
 function draw(run) {
   const { box, clips } = run, short = clips.length > 8;              // short: only the numbers
@@ -44,11 +45,11 @@ function draw(run) {
     box.append(el("button", "", { type: "button", onclick: () => stop(run, run.clips[at]) }));
   }
   clips.forEach((clip, i) => {
-    const words = WORDS[clip.status].replace("N", clip.index + 1), active = clip.status === "active", button = box.children[i];
+    const words = WORDS[clip.status](clip.index + 1), active = clip.status === "active", button = box.children[i];
     const text = short ? `${clip.index + 1}${{ active: " ×", cancelling: " …", cancelled: " –", done: " ✓" }[clip.status]}` : words;
     if (button.textContent === text) return;
     button.style.cssText = `font:12px system-ui;height:24px;padding:0 8px;border-radius:5px;border:1px solid var(--border-color,#555);color:var(--input-text,#ddd);background:var(--comfy-input-bg,#252525);${active ? "cursor:pointer" : "opacity:.55;cursor:default"}`;
-    Object.assign(button, { disabled: !active, textContent: text, title: active ? "Stops this clip after the current step. The others go on." : words });
+    Object.assign(button, { disabled: !active, textContent: text, title: active ? say("Stops this clip after the current step. The others go on.") : words });
   });
   fit(run);
 }

@@ -2,7 +2,7 @@
 
 The first frame of the clip is your picture; the model makes the rest.
 
-**In *Templates*:** *MAGI-2 Start with your picture*, or the file `magi2_home_first_frame.json`
+**In *Templates*:** *MAGI-2 Image to video, from your photo*, or the file `magi2_home_first_frame.json`
 
 ## Steps
 
@@ -16,7 +16,8 @@ To show a person without starting from the picture, use [references](references.
 
 | Setting | Node | What to do |
 |---|---|---|
-| `width`, `height` | *Empty Latent* | Take the shape of your picture. For an upright one: 512 and 896 |
+| `shape` | *Empty Latent* | *as first_frame*: the clip takes the shape of your picture. Choose another one, and `frame_fit` says what happens to the picture |
+| `size` | *Empty Latent* | Larger shows more detail and takes longer |
 | `frame_fit` | *Empty Latent* | For a picture of another shape. `crop` cuts the edges, `pad` adds black, `stretch` distorts |
 | `seed` | *Sampler* | Another number gives another continuation |
 
@@ -26,9 +27,9 @@ As for [text to video](text-to-video.md#time).
 
 ## Faster, at 1280×720
 
-**In *Templates*:** *MAGI-2 1280x720, start with your picture*, or the file `magi2_home_first_frame_small_steps.json`
+**In *Templates*:** *MAGI-2 1280x720, image to video from your photo*, or the file `magi2_home_first_frame_small_steps.json`
 
-8 steps with [Alissonerdx's LoRA](lora-8-steps.md), the first six at a smaller size. For an upright picture, set 720 and 1280.
+8 steps with [Alissonerdx's LoRA](lora-8-steps.md), the first six at a smaller size.
 
 ## The last picture
 

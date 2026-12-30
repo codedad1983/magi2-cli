@@ -751,7 +751,7 @@ def attention(parts, layer, c, pieces, may=True):
     plain = layer.qkv.mods == 1 and layer.proj.mods == 1 and len(layer.q_norm) == 1
     norms = (layer.q_norm[0].contiguous(), layer.k_norm[0].contiguous()) if plain else None
     chosen = may and plain and by_choice(layer, c)                     # Mamad-Attn: queries, keys and values of the whole clip first, then all of it at once
-    if may and plain and c.sparse and c.sparse.broken and c.sparse.first <= c.sparse.step <= c.sparse.choice.last and layer.i not in c.sparse.choice.full_layers:
+    if may and plain and c.sparse and c.sparse.broken and c.sparse.first <= c.sparse.step <= c.sparse.choice.last and not c.sparse.whole(layer.i, True):
         c.sparse.failed += 1                                            # for the report's line of this step
     v = parts.safe(lambda: torch.empty((8, T, 128), dtype=torch.bfloat16, device=d))
     if chosen:
@@ -932,7 +932,7 @@ def attention(parts, layer, c, pieces, may=True):
 def by_choice(layer, c):
     """Whether this layer gets Mamad-Attn now."""
     s = c.sparse
-    if not s or s.choice.method != "mamad" or s.plain or s.broken or not s.first <= s.step <= s.choice.last or layer.i in s.choice.full_layers:
+    if not s or s.choice.method != "mamad" or s.plain or s.broken or not s.first <= s.step <= s.choice.last or s.whole(layer.i, True):
         return False
     from . import mamad
     return mamad.fits(layer, c)
@@ -941,8 +941,13 @@ def by_choice(layer, c):
 def chosen_pairs(parts, layer, c, whole, pieces, lora_out):
     """mamad.branch() from the queries and their scales, keys and values that the pieces have made. whole: a list with them, emptied here.
     -> the result in 8 bits [T, 8192] with its scales, as k.quant_blocks() gives it, and what the LoRA of the output matrix takes from it."""
-    from . import mamad as M
-    from . import mamad_check as check
+    from . import mamad_check as check, sparse
+    M = sparse.engine_of(c.sparse.choice)
+    if not hasattr(M, "run_ranges"):                                    # 0.7 computes only whole clips
+        from . import mamad as M
+        if not c.sparse.told_pieces:
+            c.sparse.told_pieces = True
+            c.sparse.say(f"Attention: Mamad-Attn 0.6 instead of {c.sparse.choice.version}, because this clip is computed in pieces.", True)
     s, T, V, d = c.sparse, c.T, c.V // TILE * TILE, parts.device
     # What a layer keeps for its next step (1.6 MB) waits in RAM. On the card it would lie between the large tensors, and ComfyUI's pool (cudaMallocAsync) could
     # neither give those places back nor join them: in a clip of 30 s more and more layers found no room, from step 5 on
@@ -961,9 +966,10 @@ def chosen_pairs(parts, layer, c, whole, pieces, lora_out):
             s.error = -1.
             s.say("Mamad-Attn was not checked on this card: no room for it.")
     v, key = whole.pop(), whole.pop()
-    packed = [*whole, *parts.safe(lambda: M.pack_keys(key, layer.k_norm[0]))]
+    packed, first = [*whole, *parts.safe(lambda: M.pack_keys(key, layer.k_norm[0]))], M.first_frame(c)
     whole.clear()
     del key
+    more = {"exact": parts.safe(lambda: M.exact_rows(*packed, v, layer.sinks, gate, T, V, first))} if hasattr(M, "exact_rows") else {}
     packed += parts.safe(lambda: (*M.pack_values(v), M.value_sizes(v, kept.size, V, k.cdiv(T, TILE))))
     del v
 
@@ -985,13 +991,19 @@ def chosen_pairs(parts, layer, c, whole, pieces, lora_out):
 
     if _flag("MAGI2_OUT_KV", True) and M.has_near4_kv():
         state = {}
+        fast_quant = _flag("MAGI2_MAMAD_FAST", True) and hasattr(M, "quant_kv_strided") and M.has_fn("near", "quant_kv_strided")
+        fast_lora = _flag("MAGI2_MAMAD_FAST", True) and hasattr(M, "lora_down_kv_add") and M.has_fn("near", "lora_down_kv_add")
 
         def prepare():
             state["x8"], state["s8"] = parts.safe(lambda: (torch.empty((T, 8192), dtype=torch.int8, device=d), torch.empty((T, 8), device=d)))
             if lora_out:
                 rank = lora_out.part()[0].shape[0]
-                state["low"] = parts.safe(lambda: torch.zeros((T, rank), dtype=torch.float32, device=d))
-                state["buf_x"] = parts.safe(lambda: torch.zeros((min(max(V, 1), CHUNK), 2048), dtype=torch.bfloat16, device=d))
+                if fast_lora and rank % 32 == 0 and len(lora_out.parts) == 1:
+                    state["low"] = parts.safe(lambda: torch.empty((T, rank), dtype=torch.float32, device=d))
+                    state["buf_x"] = None
+                else:
+                    state["low"] = parts.safe(lambda: torch.zeros((T, rank), dtype=torch.float32, device=d))
+                    state["buf_x"] = parts.safe(lambda: torch.zeros((min(max(V, 1), CHUNK), 2048), dtype=torch.bfloat16, device=d))
             else:
                 state["low"] = state["buf_x"] = None
             if want is not None:
@@ -1006,17 +1018,25 @@ def chosen_pairs(parts, layer, c, whole, pieces, lora_out):
             col = slice(kv * 1024, (kv + 1) * 1024)
             if have is not None and len(state["rows_v"]):
                 have[state["in_v"], col] = out_kv[state["rows_v"]]
-            lora_kv = parts.safe(lambda: _lora_slice_1024(lora_out, kv)) if lora_out else None
-            for i in range(0, V, CHUNK):
-                j = min(V, i + CHUNK)
-                m, chunk = j - i, out_kv[i:j]
-                q_c, s_c = parts.safe(lambda: _quant_kv_chunk(chunk))
-                x8[i:j, col] = q_c
-                s8[i:j, kv] = s_c
-                if lora_kv:
-                    buf_x[:m, :1024] = chunk
-                    a = parts.safe(lambda: lora_kv.down(buf_x[:m], [m, 0, 0]))
-                    low[i:j].add_(a)
+            if fast_quant:
+                M.quant_kv_strided(out_kv, x8, s8, kv)
+            else:
+                for i in range(0, V, CHUNK):
+                    j = min(V, i + CHUNK)
+                    q_c, s_c = parts.safe(lambda: _quant_kv_chunk(out_kv[i:j]))
+                    x8[i:j, col] = q_c
+                    s8[i:j, kv] = s_c
+            if lora_out:
+                if buf_x is None:
+                    M.lora_down_kv_add(out_kv, lora_out.part()[0], low, kv)
+                else:
+                    lora_kv = parts.safe(lambda: _lora_slice_1024(lora_out, kv))
+                    for i in range(0, V, CHUNK):
+                        j = min(V, i + CHUNK)
+                        m = j - i
+                        buf_x[:m, :1024] = out_kv[i:j]
+                        a = parts.safe(lambda: lora_kv.down(buf_x[:m], [m, 0, 0]))
+                        low[i:j].add_(a)
 
         def take_exact(base, out_chunk):
             x8, s8, low, have = state["x8"], state["s8"], state["low"], state["have"]
@@ -1042,8 +1062,7 @@ def chosen_pairs(parts, layer, c, whole, pieces, lora_out):
     read, chosen = M.shares(s.level, layer.i, M.table(s, c.V))
     parts._reap_d2h(force_order=True)
     parts.look(True)
-    first = M.first_frame(c)
-    share = M.run_ranges(parts.safe, packed, layer.sinks, T, V, gate, read, chosen, kept, s.level, take, first)
+    share = M.run_ranges(parts.safe, packed, layer.sinks, T, V, gate, read, chosen, kept, s.level, take, first, **more)
     parts.store_kept(s, layer.i, kept)
     parts.record_share(s, M.pairs(share, V, T, first))
     parts._reap_d2h(force_order=True)

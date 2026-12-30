@@ -65,6 +65,15 @@ def first(name):
     return other
 
 
+def crisp(name, share):
+    """share, for nodes that have no `detail` of their own. 0 with a network that it doesn't work with, and with a note while the file of v1 is missing."""
+    if not share or not _takes_detail(name) or _path(download.CRISP):
+        return share if share and _takes_detail(name) else 0.
+    from .engine.settings import changed
+    changed(f"Small steps: detail 0 instead of {share:g}, because {download.CRISP} is missing. Press Download in 'MAGI-2 Home Choose Quality'.")
+    return 0.
+
+
 def _takes_detail(name):
     """Whether `detail` works with this upscaler: a network between layers of the VAE, whatever its file is called. One of ours that is not there yet: all but the crisp one."""
     path = None if name in ("", PIXELS, OWN) else _path(name)

@@ -181,7 +181,7 @@ class Session:
         """One line in the log: the seconds of all steps by calculation, at every size of the clip. Only a line, so nothing here may stop a clip."""
         try:
             steps, video, way = len(c.budget), lengths(seconds, c.fps)[0], c.options["attention"]
-            way = way and dict(method=way.method, first=way.first or first_step(way.method, steps, bool(c.loras), way.short), last=way.last, tau=way.tau, tau_noise=way.tau_noise, keep=way.keep, extra=way.extra,
+            way = way and dict(method=way.method, version=way.version, first=way.first or first_step(way.method, steps, bool(c.loras), way.short), last=way.last, tau=way.tau, tau_noise=way.tau_noise, keep=way.keep, extra=way.extra,
                                full_layers=len(way.full_layers), automatic=not way.first)
             loras, card, whole = [estimate.lora(x["path"], x["strength"], x["skip"]) for x in c.loras], torch.cuda.get_device_name(c.device), video * (width // 16) * (height // 16)
             sizes, times = [*((s.steps, s.width, s.height) for s in (small.chain() if small else ())), (steps, width, height)], []
@@ -261,9 +261,9 @@ class Session:
                 if q and q.piece and mamad:
                     p = q
                 elif q and q.piece:
-                    was = options["attention"].method
+                    was = options["attention"]
                     p, options = q, {**options, "attention": None}
-                    notes.append(Changed(f"Attention: full instead of {sparse.MAMAD if was == 'mamad' else was}, because this clip is computed in pieces. " + ("There Mamad-Attn needs our kernels for RTX 30, 40 and 50 cards, and this card cannot run them." if was == "mamad" else "Only Mamad-Attn and full attention can do that.")))
+                    notes.append(Changed(f"Attention: full instead of {sparse.named(was)}, because this clip is computed in pieces. " + ("There Mamad-Attn needs our kernels for RTX 30, 40 and 50 cards, and this card cannot run them." if was.method == "mamad" else "Only Mamad-Attn and full attention can do that.")))
                     log.warning("%s", notes[-1])
             if p and not p.fits and not p.piece:
                 p = None
@@ -275,7 +275,7 @@ class Session:
             ram_gb, options = away_gb + p.stay_gb + p.ring_gb, {**options, "keep_free_gb": p.keep_free_gb}
             beside = " and ".join(name for name, there in (("references", more), ("several clips", clips > 1)) if there)
             if p.piece and beside and options["attention"] and options["attention"].method == "mamad":
-                S.not_tested(f"{sparse.MAMAD} is not tested yet with {beside} in clips that are computed in pieces.")
+                S.not_tested(f"{sparse.named(options['attention'])} is not tested yet with {beside} in clips that are computed in pieces.")
         elif small:
             tight = _fit(small, width, height, seconds, fps, refs)
             S.not_tested(f"{small.line} {tight}")
@@ -337,7 +337,7 @@ class Session:
         if total > 1.5 * sum(work) and disk < 3.4:                                # a good SSD that is merely slower than the card is no reason to warn
             time_ = lambda s: f"{s / 60:.0f} minutes" if s > 90 else f"{s:.0f} seconds"
             slow_ssd = (f"The SSD with the experts reads only {disk:.2g} GB/s, so the {steps} steps take about {time_(total)} instead of {time_(sum(work))}: "
-                        "move the experts' files to a faster NVMe SSD, or give the node more RAM.")
+                        "move the experts' files to a faster NVMe SSD, or give the node more RAM." + S.half_slot(disk))
             log.warning(slow_ssd)
             say(slow_ssd)
         self.setup = SimpleNamespace(wish=wish, file=file, index=index, key=key, device=device, ram_gb=ram_gb, stay=stay, ring=ring, card_gb=card,
@@ -648,6 +648,10 @@ class Session:
         chain = small.chain() if small else []
         ends = [*(s.steps for s in chain), steps]                                   # each size has a plan of its own
         end = next(k for k in ends if self.step < k or k == steps)
+        for j, layers in getattr(old, "attention", {}).items() if old else ():
+            j = (getattr(old, "active_pos", None) or range(len(clips)))[j]          # clips that the user stopped are still in the row here, see C.Group
+            if (now := getattr(sizes_of(clips[j])[ends.index(end) - len(ends)], "sparse", None)):
+                sparse.carry_on(now, layers, "cpu" if c.piece else c.device)
         plan = old.plan.again(old.plan_step) if old else make_plan(c.index, c.budget[:end], c.least[:end])
         torch.cuda.reset_peak_memory_stats()
         loader.start(plan, end - self.step, c.card_gb)
@@ -690,6 +694,11 @@ class Session:
             self.saved = SimpleNamespace(step=i, states=[[x.to("cpu", copy=True) for x in state] for state in states], plan=plan, start=start, t0=t0, clock=list(clock),
                                          earlier=((earlier[0] + plan.means)[:i], (earlier[1] + list(loader.per_step))[:i], clock[-1][1]))
             self.saved.plan_step = i - origin
+            at = next((j for j, k in enumerate(ends) if i < k), len(ends) - 1) - len(ends)      # the size of this step, counted from the last: finished ones leave the clip
+            now = {j: getattr(sizes_of(y)[at], "sparse", None) for j, y in enumerate(clips)}
+            if any(s and s.kept for s in now.values()):
+                torch.cuda.synchronize()                                                  # copies to RAM may still be on their way
+            self.saved.attention = {j: found for j, s in now.items() if s and (found := sparse.carried(s))}
             if group and group.pos is not None:
                 self.saved.active_pos, self.saved.size = list(group.pos), group.size
             elif self.keeper and all(made):                                         # after a stopped clip, the file stays at the step before: the next run makes all of them

@@ -540,6 +540,11 @@ def doubt_speed(index, seconds, waited, read, asked):
     return f"In the first step the SSD gave about {(least if least > speed else most):.1f} GB/s, not the {speed:.1f} GB/s measured on {day}. The next clip measures it again."
 
 
+def half_slot(speed):
+    """One more piece of advice for a slow SSD. Below 0.9 GB/s it is more likely a SATA SSD or a hard disk."""
+    return " If it is an NVMe SSD, its slot may run at half speed: look for x4 in the BIOS." if .9 <= speed <= 2.4 else ""
+
+
 def disk_speed(index, seconds=1.5, threads=L.THREADS):
     """GB/s of direct reads of 768 KB at random places of the experts file, as the loader does them. Measured once, then remembered, see doubt_speed()."""
     path, name = _experts_file(index)

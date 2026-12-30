@@ -2,6 +2,7 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { address, clipAt, kind, linkOf, origin, remember, slotOf, write } from "./clip_source.js";
+import { say } from "./words.js";
 
 const NOTE = "magi2_frame";                                              // in the properties of our 'Load Image': { frame, second, file, node }, what it shows and for whom
 const TITLE = "MAGI-2 Home Improve Clip";
@@ -11,8 +12,8 @@ const toast = detail => app.extensionManager?.toast?.add({ severity: "warn", sum
 const ask = message => app.extensionManager?.dialog?.confirm ? app.extensionManager.dialog.confirm({ title: TITLE, message }) : window.confirm(message);
 /** true: change the area that is there, false: a new one, null: neither */
 function choose(there, now) {
-  const message = `There is an area at ${there} s. A new one replaces it.`, dialog = app.extensionManager?.dialog;
-  return dialog?.confirm ? dialog.confirm({ title: TITLE, message, type: "dirtyClose", confirmLabel: "Change it", denyLabel: `New one at ${now} s` }) : !window.confirm(`${message} A new one at ${now} s?`);
+  const message = say`There is an area at ${there} s. A new one replaces it.`, dialog = app.extensionManager?.dialog;
+  return dialog?.confirm ? dialog.confirm({ title: TITLE, message, type: "dirtyClose", confirmLabel: say("Change it"), denyLabel: say`New one at ${now} s` }) : !window.confirm(say`${message} A new one at ${now} s?`);
 }
 const file = picture => picture.widgets?.find(w => w.name === "image");
 const painted = picture => !!picture.properties?.[NOTE] && file(picture)?.value !== picture.properties[NOTE].file;       // the mask editor saves under another name
@@ -80,12 +81,12 @@ async function edit(picture) {
 export async function paint(node) {
   const { picture: wired, other } = there(node);
   if (wired && !wired.properties?.[NOTE]) return edit(wired);             // a picture that somebody chose
-  if (other && !await ask("Something else is connected with 'area'. Paint an area instead?")) return;
+  if (other && !await ask(say("Something else is connected with 'area'. Paint an area instead?"))) return;
   const graph = node.graph, before = wired ?? (graph.nodes ?? graph._nodes).find(n => n.properties?.[NOTE]?.node === String(node.id));      // ours, also when it was taken off
   const clip = clipAt(node, "video", root(), n => app.getNodeOutputs?.(n) ?? app.nodeOutputs?.[n.id]);
   if (!clip) {
     if (before) { if (!wired) connect(before, node); return edit(before); }
-    return toast(linkOf(node, slotOf(node, "video")) ? "The clip isn't there yet. Run the workflow once, or choose a finished clip in 'Load Video'." : "Connect 'Load Video' with 'video'.");
+    return toast(linkOf(node, slotOf(node, "video")) ? say("The clip isn't there yet. Run the workflow once, or choose a finished clip in 'Load Video'.") : say("Connect 'Load Video' with 'video'."));
   }
   const second = secondIn(clip.node), frame = `${clip.type}/${clip.subfolder}/${clip.filename}@${second.toFixed(3)}`, old = before?.properties[NOTE];
   let keep = old?.frame === frame;
@@ -101,12 +102,12 @@ export async function paint(node) {
   try {
     blob = await frameOf(api.apiURL(address(clip)), second);
   } catch {
-    return toast("The browser can't show this clip. Put a picture of it into 'Load Image', paint there, and connect its MASK with 'area'.");
+    return toast(say("The browser can't show this clip. Put a picture of it into 'Load Image', paint there, and connect its MASK with 'area'."));
   }
   const form = new FormData();
   form.append("image", blob, `${clip.filename.replace(/\.\w+$/, "")} ${second.toFixed(2)} s.png`);
   const answer = await api.fetchApi("/upload/image", { method: "POST", body: form });
-  if (!answer.ok) return toast("ComfyUI couldn't save the picture.");
+  if (!answer.ok) return toast(say("ComfyUI couldn't save the picture."));
   const { name, subfolder } = await answer.json(), value = subfolder ? `${subfolder}/${name}` : name;
 
   graph.beforeChange?.();
@@ -133,7 +134,7 @@ export async function paint(node) {
 /** What the button says */
 export function caption(node) {
   const { picture } = there(node), second = picture?.properties?.[NOTE]?.second;
-  return !picture ? "Paint the area" : second == null || !painted(picture) ? "Change the area" : `Change the area, at ${second.toFixed(1)} s`;
+  return !picture ? say("Paint the area") : second == null || !painted(picture) ? say("Change the area") : say`Change the area, at ${second.toFixed(1)} s`;
 }
 
 const buttons = new Map();
@@ -150,14 +151,14 @@ app.registerExtension({
         await paint(node);
       } catch (e) {
         console.warn("[MAGI-2 Home]", e);
-        toast("The mask editor didn't open. Right-click the new 'Load Image' and choose 'Open in Mask Editor'.");
+        toast(say("The mask editor didn't open. Right-click the new 'Load Image' and choose 'Open in Mask Editor'."));
       } finally {
         busy = false;
       }
     }, { serialize: false });
-    button.label = "Paint the area";
+    button.label = say("Paint the area");
     button.serialize = false;                                            // takes no place among the saved values
-    button.tooltip = "Changes only what you paint. Takes the frame at which the clip stands in 'Load Video'.";
+    button.tooltip = say("Changes only what you paint. Takes the frame at which the clip stands in 'Load Video'.");
     const folded = node.widgets.findIndex(w => w.name === "more_settings");
     if (folded >= 0) node.widgets.splice(folded, 0, ...node.widgets.splice(node.widgets.indexOf(button), 1));      // above 'More settings'
     buttons.set(node, button);

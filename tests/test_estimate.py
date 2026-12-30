@@ -82,7 +82,7 @@ one = E._attention({"method": "sol", "tau_noise": .4, "first_step": 7})
 from engine import sparse
 for method in sparse.METHODS[1:]:                                                           # the same automatic values as the attention node, from its inputs and from its object
     auto = dict(method=method, tau=0., tau_noise=-1., keep=0., extra_tokens="auto", first_step=0, last_step=10000, full_layers="auto")
-    assert E._attention(auto) == E._attention({"method": method}) == E._attention(sparse.choose(**auto)) and E._attention(auto)["full_layers"] == 4
+    assert E._attention(auto) == E._attention({"method": method}) == E._attention(sparse.choose(**auto)) and E._attention(auto)["full_layers"] == (0 if method == "mamad 0.7" and sparse.OUTER else 4)
     assert E._attention({**auto, "keep": .2, "tau": 1.1, "full_layers": "0-9"}) == E._attention(sparse.choose(**{**auto, "keep": .2, "tau": 1.1, "full_layers": "0-9"}))
 assert E.attention_saved(one, 5, 60000) == 0 < E.attention_saved(one, 6, 60000, .9) < E.attention_saved(one, 6, 60000)
 assert E.attention_saved(E._attention({"method": "spark", "keep": 1.}), 9, 60000) == 0

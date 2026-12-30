@@ -85,7 +85,7 @@ def one_step(tokens, piece=0, waiting=0, trouble=None):
 nothing = lambda *a, **kw: None
 k.Ready.launch, k.cuda, experts._module, P.Parts.copy = launch, lambda name: nothing, lambda device: nothing, copy
 torch.cuda.device, torch.cuda.empty_cache, torch.cuda.synchronize = (lambda *a: contextlib.nullcontext()), nothing, nothing
-torch.cuda.get_device_properties = lambda *a: NS(multi_processor_count=170)
+torch.cuda.get_device_properties = lambda *a: NS(name="Fake", multi_processor_count=170)
 experts.decode_planes = lambda *a: [torch.empty(s, dtype=t, device=META) for s, t in (((256, 4096, 512), torch.int8), ((256, 4096), torch.float32), ((256, 512, 2048), torch.int8), ((256, 512), torch.float32))]
 
 whole, _, _ = one_step(31000)
@@ -117,9 +117,9 @@ print("pieces: OK")
 
 # ---- Mamad-Attn in pieces: what happens when it cannot go on
 from engine import mamad, mamad_check, sparse
-levels, calls = [1., .9, .7, 0.], []
+levels, calls, version = [1., .9, .7, 0.], [], "0.6"
 def give(c, full_layers=(0, 1, 38, 39)):
-    c.sparse = sparse.Sparse(sparse.Choice("mamad", first=1, full_layers=full_layers), levels, 7., c.rope, sum(c.sizes[1:]))
+    c.sparse = sparse.Sparse(sparse.Choice("mamad", version=version, first=1, full_layers=full_layers), levels, 7., c.rope, sum(c.sizes[1:]))
     c.sparse.error = .04                                                 # checked already
     return c
 make, real = clip, mamad.run_ranges
@@ -130,9 +130,10 @@ mamad.value_matrix = lambda *a: stub(8, 128, 128)
 mamad.pack_keys = lambda key, norm: (stub(8, 8, 128), stub(8, dtype=torch.float32))
 mamad.pack_values = lambda v: (stub(8, 8, 128), stub(8, dtype=torch.float32))
 mamad.value_sizes = lambda *a: stub(8, 8, dtype=torch.float32)
+mamad.exact_rows = lambda *a: []
 found = []
 def ranges(fail):
-    def run(safe, packed, sinks, T, V, gate, read, chosen, kept, level, take, first=0, rows=0):
+    def run(safe, packed, sinks, T, V, gate, read, chosen, kept, level, take, first=0, rows=0, exact=None):
         calls.append(1)
         packed.clear()
         assert gate.shape == (T, 64) and first == 1024                   # 920 tokens in a latent frame
@@ -150,6 +151,11 @@ def look(fail):
     return found.pop()
 s = look(lambda n, take: None)
 assert len(calls) == 36 and len(s.shares) == 36 and not s.notes and not s.full and not s.broken, (len(calls), s.notes)
+usual, give.__defaults__ = give.__defaults__, ((),)                        # 0.7 computes all 40 layers, but not in pieces
+version = "0.7"                                                           # computes only whole clips: 0.6 does it, and one line says so
+s = look(lambda n, take: None)
+assert len(calls) == 36 and len(s.shares) == 36 and not s.full and not s.broken and len(s.notes) == 1 and "0.6 instead of 0.7, because this clip is computed in pieces" in s.notes[0], (len(calls), s.notes)
+version, give.__defaults__ = "0.6", usual
 
 def full_card(n, take):
     if n == 4:
@@ -169,7 +175,7 @@ s = look(broken)
 assert len(calls) == 10 and len(s.shares) == 9 and s.failed == 27 and s.broken and "failed in step 1, layer 11" in s.notes[0], (len(calls), s.failed, s.notes)
 
 # the check itself, with numbers: right, wrong, not a number
-one = NS(sparse=sparse.Sparse(sparse.Choice("mamad", first=1), levels, 7., torch.zeros(8, 96), 2))
+one = NS(sparse=sparse.Sparse(sparse.Choice("mamad", version="0.6", first=1), levels, 7., torch.zeros(8, 96), 2))
 want = torch.randn(256, 8192)
 mamad_check.judge(NS(i=2), one, want, (want * 1.05).bfloat16())
 assert .04 < one.sparse.error < .06 and "checked on this card: 5.0% error" in one.sparse.notes[-1], one.sparse.notes
@@ -194,7 +200,7 @@ V, T = 342000 // 128 * 128, 343785
 names = {n: torch.zeros(1) for n in "K V Kb Vb Sk Skb Bias Size SizeG Sink".split()}
 n = -(-T // 128)
 blocks, tried = [], []
-swap = dict(_query_directions=lambda *a: 0, _key_directions=lambda *a: 0, _tables=lambda *a: dict(t=mamad._struct(mamad.Tables, **names, T=T, Tn=n * 128, Vn=V, G=V // 32, n=n, nb=V // 128), q=0, sq=0, vs=0, mu=0),
+swap = dict(_directions=lambda kept, *a: vars(kept).update(R=0, look=0), _tables=lambda *a: dict(t=mamad._struct(mamad.Tables, **names, T=T, Tn=n * 128, Vn=V, G=V // 32, n=n, nb=V // 128), q=0, sq=0, vs=0, mu=0),
             _queries=lambda *a: [torch.zeros(64, n * 128, dtype=torch.int32)] + [x for per in (1, 4) for x in (torch.zeros(1, 1, 1, dtype=torch.int8).expand(64, 24576 * per, 128), torch.zeros(1, 1).expand(64, 24576 * per), torch.zeros(1, 1).expand(64, V // 128 * per), 24576 * per)],
             _thresholds=lambda *a: (0, 0), card=lambda: 40, _choose=lambda *a: None, _exact=lambda tab, order, gate, out, first: blocks.extend((first, "rest")),
             _lists=lambda tt, d, room, groom: NS(room=1e9, groom=1e9, keep=dict(KCount=torch.ones(8, 4), Next=torch.zeros(2))), _marks=lambda *a: None,

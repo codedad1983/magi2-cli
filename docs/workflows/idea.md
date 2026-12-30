@@ -14,7 +14,7 @@ MAGI-2 wants long, exact prompts. *MAGI-2 Home Idea* writes one from your senten
 
 **In *Templates*:** *MAGI-2 A film from one sentence*, or the file `magi2_home_film.json`
 
-*Idea* writes all scenes, *Scenes* makes them one after the other. In *Idea*, `scenes` is how many and `seconds` how long each one is. Press *Write the prompt*, change what you like, then press Run once for each scene. [Several scenes](scenes.md)
+*Idea* writes all scenes, *Scenes* makes them one after the other. In *Idea*, `scenes` is how many and `seconds` how long each one is. Press *Write the prompt*: every scene gets its own box. Change what you like, then press Run once for each scene. [Several scenes](scenes.md)
 
 ## Settings that matter
 

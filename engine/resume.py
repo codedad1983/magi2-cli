@@ -162,7 +162,9 @@ class Keeper:
                     plan.start = x["plan.score"]
                 means, read, waited = about["earlier"]
                 saved = SimpleNamespace(step=step, plan_step=r, plan=plan, start=None, t0=None, clock=[tuple(t) for t in about["clock"]], earlier=(means, read, waited),
-                                        states=[[x[f"state.{i}.{j}"] for j in range(n)] for i, n in enumerate(about["states"])])
+                                        states=[[x[f"state.{i}.{j}"] for j in range(n)] for i, n in enumerate(about["states"])], attention={})
+                for i, layer, level, names in about.get("attention", ()):
+                    saved.attention.setdefault(i, {})[layer] = level, {n: x[f"attention.{i}.{layer}.{n}"] for n in names}
             return saved, made
         except Exception as e:
             log.info("The kept steps of this clip cannot be read (%s), so it starts from the beginning.", e)
@@ -221,6 +223,9 @@ class Keeper:
                 for _, event in seen.values():
                     event.synchronize()
                 x["plan.energy"] = torch.stack([seen[i][0] for i in sorted(seen)])
+            carried = [(i, layer, level, tensors) for i, layers in getattr(saved, "attention", {}).items() for layer, (level, tensors) in layers.items()]
+            x.update({f"attention.{i}.{layer}.{n}": t for i, layer, _, tensors in carried for n, t in tensors.items()})
+            about["attention"] = [(i, layer, level, list(tensors)) for i, layer, level, tensors in carried]
             about.update(states=[len(state) for state in saved.states], step=saved.step, plan_step=saved.plan_step, end=end, clock=saved.clock, earlier=saved.earlier)
         x = {name: y.contiguous() for name, y in x.items()}
         size, where, part = sum(y.numel() * y.element_size() for y in x.values()), os.path.dirname(self.path), self.path + ".part"

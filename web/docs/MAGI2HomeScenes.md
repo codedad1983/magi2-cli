@@ -1,8 +1,8 @@
 Several scenes, one after the other. Each goes on where the last one ends. Every Run makes the next one.
 
-- **`scenes`**: a line `---` begins the next scene. Above its text, a scene can have its own `seconds: 8`, `seed: 7`, `take: 1`, `cut: yes`, `memory: 8` or `overlap: 1`
+- **`scenes`**: one box for each scene, with its seconds and how far it is. *As one text* shows them all in one box, with a line `---` between two. Above its text, a scene can have its own `seconds: 8`, `seed: 7`, `take: 1`, `cut: yes`, `memory: 8` or `overlap: 1`
 - **`name`**: the folder in `output/magi2_scenes`. Another name begins a new clip
-- **`run`**: *next scene*: the first one that is missing or outdated. *scene again*: another take with another seed. *all scenes*: all that are missing, without stopping
+- **`run`**: *next scene*: the first one that is missing or outdated. *scene again*: another take with another seed, then it goes back to *next scene*. *all scenes*: all that are missing, without stopping
 - **`scene`** (default 0): which one *scene again* makes. 0: the last one
 - **`width`, `height`** (default 896×512): the size of all scenes
 - **`seconds`** (default 5): the length of a scene that has none of its own

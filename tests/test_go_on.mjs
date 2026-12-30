@@ -1,6 +1,7 @@
 // Run with node tests/test_go_on.mjs. A finished clip offers to be continued, changed or improved: the example opens with the clip in it.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
+import { say } from "../web/words.js";
 const read = name => readFileSync(new URL("../" + name, import.meta.url), "utf8"), module = text => "data:text/javascript," + encodeURIComponent(text);
 class Element {
   constructor() { this.children = []; this.style = {}; }
@@ -15,7 +16,8 @@ let extension, executed, opened, asked;
 const graph = { getNodeById: id => graph.nodes.find(n => n.id === Number(id)) };
 globalThis.app = { graph, registerExtension: e => extension = e, loadGraphData: async (...all) => { opened = all; } };
 globalThis.api = { addEventListener: (_, f) => executed = f, fetchApi: async path => { asked = path; return { ok: true, json: async () => JSON.parse(read("workflows/" + path.split("/").at(-1))) }; } };
-const { prompts } = await import(module(read("web/go_on.js").replace(/^import \{ (app|api) \}.*$/gm, "").replace(/^import \{ readable \}.*$/m, "const readable = () => {};").replace('"./graph.js"', JSON.stringify(module(read("web/graph.js").replace(/^import .*$/m, "")))).replace('"./row.js"', JSON.stringify(module(read("web/row.js"))))));
+globalThis.say = say;
+const { prompts } = await import(module(read("web/go_on.js").replace(/^import \{ (app|api|say) \}.*$/gm, "").replace(/^import \{ readable \}.*$/m, "const readable = () => {};").replace('"./graph.js"', JSON.stringify(module(read("web/graph.js").replace(/^import .*$/m, "")))).replace('"./row.js"', JSON.stringify(module(read("web/row.js").replace(/^import .*$/m, ""))))));
 extension.setup();
 const node = (id, comfyClass, widgets = []) => ({ id, comfyClass, widgets, graph, size: [500, 400], computeSize: () => [300, 100], setSize() {}, setDirtyCanvas() {}, addDOMWidget(name, type, box) { const w = { name, box }; this.widgets.push(w); return w; } });
 const save = node(10, "SaveVideo"), text = node(2, "MAGI2HomeTextEncode", [{ name: "text_encoder", value: "mine.safetensors" }, { name: "prompt", value: "A dog." }]);

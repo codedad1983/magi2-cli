@@ -1,6 +1,7 @@
 // The time left in the browser tab, then "Finished" or "Stopped" until the page is looked at again. By choice a soft tone and a notification.
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
+import { say } from "./words.js";
 
 const TAB = "MAGI2Home.TimeInTab", TONE = "MAGI2Home.Tone", NOTE = "MAGI2Home.Notification", LAST = "MAGI2Home.OnlyTheLast", OVER = "MAGI2Home.LongerThan";
 const COUNTS = ["MAGI2HomeSampler", "MAGI2HomeKSampler", "MAGI2HomeKSamplerAdvanced", "MAGI2HomeGeneration", "MAGI2HomeGenerationAdvanced", "MAGI2HomeGenerationCustom", "MAGI2HomeRunTogether", "MAGI2HomeRefiner"];
@@ -91,16 +92,17 @@ function notify(title, body) {
 }
 
 async function allow() {
-  if (!window.isSecureContext || !("Notification" in window)) return toast("This browser shows notifications only if ComfyUI is opened at localhost or over https.");
-  if (await Notification.requestPermission() !== "granted") toast("The browser blocks notifications of this page. Allow them in its settings for this page.");
+  if (!window.isSecureContext || !("Notification" in window)) return toast(say("This browser shows notifications only if ComfyUI is opened at localhost or over https."));
+  if (await Notification.requestPermission() !== "granted") toast(say("The browser blocks notifications of this page. Allow them in its settings for this page."));
 }
 
+const FINISHED = `${say("Finished")} · `, STOPPED = `${say("Stopped")} · `;
 let run = null, count = null, waiting = 0, batch = null, ready = false;
 
 function draw() {
   const left = count?.left(now());
-  if (left != null && setting(TAB) !== false) tab.put(`${clock(left)} left · `);
-  else if (/ left · $/.test(tab.words)) tab.put("");
+  if (left != null && setting(TAB) !== false) tab.put(`${say`${clock(left)} left`} · `);
+  else if (tab.words && ![FINISHED, STOPPED].includes(tab.words)) tab.put("");
 }
 
 function kind(id) {                                                   // the class of a node, also inside subgraphs
@@ -123,7 +125,7 @@ function end(how) {                                                   // "good",
   run = count = null;
   draw();
   if (!ours) return over();
-  if (setting(TAB) !== false && !looking()) tab.put(how === "good" ? "Finished · " : "Stopped · ");
+  if (setting(TAB) !== false && !looking()) tab.put(how === "good" ? FINISHED : STOPPED);
   if (how !== "cancelled") batch[how]++;
   const last = waiting <= 1, only = !!setting(LAST), { good, bad } = batch, took = now() - (only ? batch.start : start);
   over();
@@ -131,25 +133,25 @@ function end(how) {                                                   // "good",
   const fine = only ? !bad : how === "good", runs = good + bad;
   if (setting(TONE)) tone(fine);
   if (setting(NOTE) && !looking() && window.Notification?.permission === "granted")
-    only && runs > 1 ? notify("The queue is finished", `${good} of ${runs} runs finished, after ${clock(took)}.`)
-      : notify(fine ? "The clip is finished" : "The clip stopped with an error", `After ${clock(took)}.`);
+    only && runs > 1 ? notify(say("The queue is finished"), say`${good} of ${runs} runs finished, after ${clock(took)}.`)
+      : notify(fine ? say("The clip is finished") : say("The clip stopped with an error"), say`After ${clock(took)}.`);
 }
 
 function over() {
   if (waiting <= 1) batch = null;
 }
 
-const mine = name => ["MAGI-2 Home", "When a clip is finished", name];
+const mine = name => ["MAGI-2 Home", say("When a clip is finished"), name];
 
 app.registerExtension({
   name: "MAGI2Home.Finished",
   settings: [                                                         // ComfyUI lists them from the last to the first
-    { id: OVER, category: mine("Longer than"), name: "Tone and notification for runs longer than (seconds)", type: "number", defaultValue: 60, attrs: { min: 0, max: 86400 } },
-    { id: LAST, category: mine("Last"), name: "Tone and notification only after the last run of the queue", type: "boolean", defaultValue: false },
-    { id: NOTE, category: mine("Notification"), name: "Show a notification", tooltip: "From your system, while you are in another tab or window. The browser asks for permission.", type: "boolean", defaultValue: false,
+    { id: OVER, category: mine("Longer than"), name: say("Tone and notification for runs longer than (seconds)"), type: "number", defaultValue: 60, attrs: { min: 0, max: 86400 } },
+    { id: LAST, category: mine("Last"), name: say("Tone and notification only after the last run of the queue"), type: "boolean", defaultValue: false },
+    { id: NOTE, category: mine("Notification"), name: say("Show a notification"), tooltip: say("From your system, while you are in another tab or window. The browser asks for permission."), type: "boolean", defaultValue: false,
       onChange: (on, was) => { if (ready && on && !was) allow(); } },
-    { id: TONE, category: mine("Tone"), name: "Play a soft tone", type: "boolean", defaultValue: false, onChange: (on, was) => { if (ready && on && !was) tone(); } },
-    { id: TAB, category: mine("Tab"), name: "Show the time left in the browser tab", type: "boolean", defaultValue: true, onChange: () => { if (ready) setting(TAB) === false ? tab.put("") : draw(); } },
+    { id: TONE, category: mine("Tone"), name: say("Play a soft tone"), type: "boolean", defaultValue: false, onChange: (on, was) => { if (ready && on && !was) tone(); } },
+    { id: TAB, category: mine("Tab"), name: say("Show the time left in the browser tab"), type: "boolean", defaultValue: true, onChange: () => { if (ready) setting(TAB) === false ? tab.put("") : draw(); } },
   ],
   setup() {
     tab.watch();
@@ -184,7 +186,7 @@ app.registerExtension({
     });
     on("execution_interrupted", () => end("cancelled"));
     setInterval(() => count && draw(), 1000);
-    const seen = () => { if (looking() && /^(Finished|Stopped)/.test(tab.words)) tab.put(""); };
+    const seen = () => { if (looking() && [FINISHED, STOPPED].includes(tab.words)) tab.put(""); };
     window.addEventListener("focus", seen);
     document.addEventListener("visibilitychange", seen);
     setTimeout(() => (ready = true), 0);                              // from here on, a setting changes because somebody changed it

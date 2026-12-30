@@ -35,7 +35,9 @@ have, M._path = M._path, lambda name: None; assert not changed("Fast") and not c
 M._path = lambda name: "/x/" + name; assert changed("Fast", model=None, vae=None) and changed("Good", None, 3) and changed(None) and not changed("Good") and not changed("Best", 0, -1) and not changed("Fast", 0, 0)
 v1, v2 = P.upscaler(1, 8), P.upscaler(6, 8); M._path = lambda name: name == v1 and "/x/" + name; before = [changed(None), changed("Fast", None), changed("Good", 0, None), changed("Fast")]
 M._path = lambda name: "/x/" + name; assert all(a != b for a, b in zip(before, [changed(None), changed("Fast", None), changed("Good", 0, None), changed("Fast")])) and v1 != v2      # v1 was there, v2 came: also with a wire
-M._path = have
+seen = []; real, M.MAGI2HomeSmallSteps.set, takes, M._takes_detail = M.MAGI2HomeSmallSteps.set, lambda self, model, *a: seen.append(a) or (model,), M._takes_detail, lambda name: name != P.upscaler(1, 8) or v1 == v2
+node.choose(model, "Fast", vae); node.choose(model, "Good", vae, small_steps=1); assert [a[1:] for a in seen] == [(6, .75, v2, P.detail(6, 8)), (1, .75, v1, 0.)]      # `detail` as in our examples
+M.MAGI2HomeSmallSteps.set, M._takes_detail = real, takes; M._path = have
 check = Q.MAGI2HomeQuality.VALIDATE_INPUTS
 assert check("Good") is True and check("Other") is not True
 here.clear()                                                          # without the LoRA only Best works

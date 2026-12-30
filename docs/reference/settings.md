@@ -370,9 +370,9 @@ Several scenes, one after the other. Each goes on where the last one ends. [Seve
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `scenes` | — | text | A line `---` begins the next scene. [Settings for one scene](../workflows/scenes.md#for-one-scene) |
+| `scenes` | — | text | One box for each scene. *As one text*: all in one box, with a line `---` between two. [Settings for one scene](../workflows/scenes.md#for-one-scene) |
 | `name` | scenes | text | The folder in `output/magi2_scenes`. Another name begins a new clip |
-| `run` | next scene | next scene, scene again, all scenes | The first one that is missing or outdated; another take with another seed; all that are missing, without stopping |
+| `run` | next scene | next scene, scene again, all scenes | The first one that is missing or outdated; another take with another seed, then *next scene* again; all that are missing, without stopping |
 | `scene` | 0 | 0 to 10000 | Which one *scene again* makes. 0: the last one |
 | `width`, `height` | 896, 512 | 16 to 16384, steps of 16 | The size of all scenes |
 | `seconds` | 5 | 0.1 to 3600, steps of 0.1 | The length of a scene that has none of its own |
@@ -521,19 +521,20 @@ Choose `method`; the node sets the rest, and the report shows what it used. The 
 
 It is faster only when the card, not the SSD, sets the pace: long or large clips, or experts in RAM. *Time Estimate* counts it. Sound and text always use full attention.
 
-- **mamad**, our own: compares about 1 in 5 pairs exactly, chosen token by token; the rest counts through averages. References are always exact. From 190,000 picture tokens on, such as 30 s at 960×544, it compares fewer pairs. Clips below 2,048 picture tokens get full attention. Made for RTX 30, 40 and 50; on older cards it is much slower than full attention. If you see specks or dark spots, use full. [Mamad-Attn](../workflows/attention.md#mamad-attn)
+- **mamad 0.7**, our own, for RTX 50: compares about 1 in 5 pairs exactly, chosen token by token in every step; the rest counts through averages. Sound, text and references are always exact, and the first frame gets more pairs than the rest. Version 0.6 runs instead on RTX 30 and 40, in very long, very small and piecewise computed clips, and when the card has no room for 0.7. The report says so. On older cards it is much slower than full attention. If you see specks or dark spots, use full. [Mamad-Attn](../workflows/attention.md#mamad-attn)
+- **mamad**: version 0.5, for RTX 30, 40 and 50. Saved workflows keep it and give the same clip.
 - **sol**, **spark** and **spark adaptive** need a current ComfyUI. Parts of references can be left out. A clip that is computed in pieces gets full attention, and a clip that has begun cannot change to pieces when the card gets full: after the `retries` of *Load Model*, it stops with an error.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `method` | full | full, mamad, sol, spark, spark adaptive | mamad chooses single tokens to compare exactly. sol does so with the blocks of 64 tokens that score high. spark groups similar tokens first and keeps a fixed share of the blocks. spark adaptive groups them and chooses by `tau`. |
+| `method` | full | full, mamad 0.7, mamad, sol, spark, spark adaptive | mamad 0.7 chooses single tokens to compare exactly. sol does so with the blocks of 64 tokens that score high. spark groups similar tokens first and keeps a fixed share of the blocks. spark adaptive groups them and chooses by `tau`. |
 | `tau` ᴬ | 0 | -10 to 10, steps of 0.05 | For sol and spark adaptive. Higher: fewer exact pairs, so faster and further from full attention. 0: automatic, 0.9. For a real 0, type 0.01 |
 | `tau_noise` ᴬ | -1 | -1 to 10, steps of 0.05 | For sol and spark adaptive, `tau` at pure noise; it rises to `tau` as the noise falls. 0: `tau` in all steps. -1: automatic, 0 |
 | `keep` ᴬ | 0 | 0 to 1 | For spark, the share of the blocks that stay exact. Lower: faster and further from full attention. 0: automatic, 0.3 |
 | `extra_tokens` ᴬ | auto | auto, 256, 192, 128, 64, 0 | For sol, single tokens that stay exact beside the blocks. auto: 256 |
 | `first_step` ᴬ | 0 | 0 to 10000 | The steps before it use full attention. 0: automatic, step 7 of 16, 4 of 8 or 3 of 6. The first steps decide what happens in the clip. 1: more speed, but the clip will differ from the one with full attention |
 | `last_step` ᴬ | 10000 | 1 to 10000 | The steps after it use full attention. 10000: none |
-| `full_layers` ᴬ | auto | text | Layers from 0 to 39 that always use full attention. Ranges work: `0-3, 36-39`. Empty: none, except with mamad, where 0, 1, 38 and 39 always do. auto: 0, 1, 38, 39 |
+| `full_layers` ᴬ | auto | text | Layers from 0 to 39 that always use full attention. Ranges work: `0-3, 36-39`. Empty: none, except with mamad, where 0, 1, 38 and 39 always do. auto: the method chooses, and the report shows which |
 | `model` | — | wire | From *Load Model* or *Load LoRA* |
 
 ## MAGI-2 Home Small Steps

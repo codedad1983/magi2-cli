@@ -6,6 +6,7 @@ import { timeAfter } from "./estimate.js";
 import { all, change, root } from "./graph.js";
 import { beginning, compare, first, named, round } from "./shots.js";
 import { Row } from "./row.js";
+import { say } from "./words.js";
 
 const LATENT = "MAGI2HomeEmptyLatent", TEXT = "MAGI2HomeTextEncode", REFERENCES = "MAGI2HomeReferences", OFF = 4;
 const rows = new WeakMap();
@@ -23,17 +24,17 @@ try { done = !!localStorage.getItem(DONE); } catch { /* the line comes again nex
 function tryFirst(node, prompt, seconds) {
   const was = node.properties?.[WHOLE];
   if (was && prompt.value === was.now && Number(seconds.value) === was.until) {
-    row(node, "magi2_length").say("Short version.", [`Back to ${round(was.seconds)} s`, () => { delete node.properties[WHOLE]; change(node, [prompt, was.prompt], [seconds, was.seconds]); }, "Puts the whole prompt back."]);
+    row(node, "magi2_length").say(say("Short version."), [say`Back to ${say`${round(was.seconds)} s`}`, () => { delete node.properties[WHOLE]; change(node, [prompt, was.prompt], [seconds, was.seconds]); }, say("Puts the whole prompt back.")]);
     return true;
   }
   const until = done ? null : beginning(prompt.value ?? ""), now = Number(seconds.value);
   if (!until || until > now / 2) return false;
   const time = timeAfter(node);
-  row(node, "magi2_length").say(`${round(now)} s${time ? `: ${time}` : " take a while"}. For a first try:`, [`Only shot 1 (${round(until)} s)`, () => {
+  row(node, "magi2_length").say(time ? say`${say`${round(now)} s`}: ${time}. For a first try:` : say`${say`${round(now)} s`} take a while. For a first try:`, [say`Only shot 1 (${round(until)} s)`, () => {
     const whole = prompt.value, less = first(whole, 1);
     (node.properties ??= {})[WHOLE] = { prompt: whole, seconds: now, now: less, until };
     change(node, [prompt, less], [seconds, until]);
-  }, "Leaves the other shots out. One press brings them back."]);
+  }, say("Leaves the other shots out. One press brings them back.")]);
   return true;
 }
 
@@ -44,11 +45,11 @@ function length(node) {
   if (prompt && node.properties?.[WHOLE] && prompt.value !== node.properties[WHOLE].now) delete node.properties[WHOLE];       // another prompt now: the old one must not stay in the file
   if (!found && prompt && seconds && tryFirst(node, prompt, seconds)) return;
   if (!found) return rows.has(node) && row(node).say();
-  const fits = found.seconds <= (seconds.options?.max ?? Infinity), all = [`Set ${round(found.seconds)} s`, () => change(node, [seconds, found.seconds]), "Ctrl+Z undoes it."];
-  if (!found.shots) return row(node, "magi2_length").say(`The prompt describes ${round(found.seconds)} s.`, ...fits ? [all] : []);
-  const which = found.shots > 1 ? `Only shots 1 ${found.shots > 2 ? "to" : "and"} ${found.shots}` : "Only shot 1";
-  row(node, "magi2_length").say(`The prompt describes ${round(found.seconds)} s.`,
-    [`${which} (${round(found.until)} s)`, () => change(node, [prompt, first(prompt.value, found.shots)], [seconds, found.until]), "Takes the other shots out of the prompt and sets the seconds. Ctrl+Z undoes it."], ...fits ? [all] : []);
+  const fits = found.seconds <= (seconds.options?.max ?? Infinity), all = [say`Set ${say`${round(found.seconds)} s`}`, () => change(node, [seconds, found.seconds]), say("Ctrl+Z undoes it.")];
+  if (!found.shots) return row(node, "magi2_length").say(say`The prompt describes ${round(found.seconds)} s.`, ...fits ? [all] : []);
+  const until = round(found.until), which = found.shots > 2 ? say`Only shots 1 to ${found.shots} (${until} s)` : found.shots > 1 ? say`Only shots 1 and 2 (${until} s)` : say`Only shot 1 (${until} s)`;
+  row(node, "magi2_length").say(say`The prompt describes ${round(found.seconds)} s.`,
+    [which, () => change(node, [prompt, first(prompt.value, found.shots)], [seconds, found.until]), `${say("Takes the other shots out of the prompt and sets the seconds.")} ${say("Ctrl+Z undoes it.")}`], ...fits ? [all] : []);
 }
 
 /** The pictures that are switched on, but not in the prompt. */
@@ -60,8 +61,8 @@ function people(node) {
     if (written) { text = written; names.push(picture.title.split(":")[1].trim()); }
   }
   if (!names.length) return rows.has(node) && row(node).say();
-  row(node, "magi2_people").say(`The prompt still describes ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]} in words.`,
-    [names.length > 1 ? "Use the pictures" : "Use the picture", () => change(node, [prompt, text]), "Puts ref_1, ref_2 … in place of the descriptions. Ctrl+Z undoes it."]);
+  row(node, "magi2_people").say(say`The prompt still describes ${names.length > 1 ? say`${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]} in words.`,
+    [names.length > 1 ? say("Use the pictures") : say("Use the picture"), () => change(node, [prompt, text]), `${say("Puts ref_1, ref_2 … in place of the descriptions.")} ${say("Ctrl+Z undoes it.")}`]);
 }
 
 /** A picture was chosen here: everything between it and the sampler goes on. */

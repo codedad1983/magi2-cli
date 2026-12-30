@@ -112,6 +112,10 @@ Close other programs that use the card, or make the clip smaller or shorter. [Tr
 
 Yes. [This check](your-pc.md#windows) tests your PC before you download the weights.
 
+### Are the nodes in my language?
+
+In Chinese, Japanese, Korean, French, Spanish, Portuguese, Russian, Italian and Turkish, besides English. They follow the language chosen in the settings of ComfyUI; reload the page after changing it. *Idea* takes [your idea in any language](workflows/idea.md).
+
 ## Waiting for a clip
 
 ### How do I know that a clip is finished?

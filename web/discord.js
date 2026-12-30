@@ -1,6 +1,7 @@
 // A local clipboard action on Preview as Text. Treat even our own reports as untrusted
 // text: only bounded numbers and known labels may leave the preview.
 import { app } from "../../scripts/app.js";
+import { say } from "./words.js";
 
 function summary(text) {
   const version = /^ComfyUI-MAGI2-Mamad (\d{1,3}\.\d{1,3}\.\d{1,3})$/m.exec(text);
@@ -40,17 +41,17 @@ function prompts(sampler) {
 function controls(node) {
   const bar = document.createElement("div"), pick = document.createElement("select"), button = document.createElement("button");
   const which = document.createElement("select");
-  which.setAttribute("aria-label", "Which current prompt to include");
+  which.setAttribute("aria-label", say("Which current prompt to include"));
   const include = document.createElement("input"), label = document.createElement("label"), status = document.createElement("span");
   bar.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;font:12px system-ui;color:var(--input-text,#ddd)";
   button.type = "button";
-  button.textContent = "Copy for Discord";
+  button.textContent = say("Copy for Discord");
   button.style.cssText = "padding:4px 10px;border:1px solid var(--border-color,#555);border-radius:6px;background:var(--comfy-input-bg,#222);color:inherit;cursor:pointer";
-  button.title = "Copy settings and times to your clipboard. Nothing is posted.";
+  button.title = say("Copy settings and times to your clipboard. Nothing is posted.");
   include.type = "checkbox";
   include.autocomplete = "off";
-  label.append(include, " Include current prompt");
-  pick.setAttribute("aria-label", "Report");
+  label.append(include, ` ${say("Include current prompt")}`);
+  pick.setAttribute("aria-label", say("Report"));
   pick.onchange = () => { include.checked = false; status.textContent = ""; };
   status.setAttribute("role", "status");
   bar.append(pick, button, label, which, status);
@@ -67,22 +68,22 @@ function controls(node) {
     if (optIn) {
       const current = prompts(input(node, "source"));
       const value = current[which.selectedIndex]?.value;
-      if (typeof value !== "string" || !value.trim()) { status.textContent = "No prompt available. Nothing copied."; return; }
+      if (typeof value !== "string" || !value.trim()) { status.textContent = say("No prompt available. Nothing copied."); return; }
       const prompt = value.trim();
       if (/[\\/@`]|(?:\d{1,3}\.){3}\d|::|(?:[\da-f]{1,4}:){3}|(?:password|token|secret|api[_ -]?key|bearer|authorization|credential|passwd|ssh-rsa|private key)\b|\bsk-/i.test(prompt)) {
-        status.textContent = "Check prompt for private details. Nothing copied.";
+        status.textContent = say("Check prompt for private details. Nothing copied.");
         return;
       }
       text += "\nCurrent prompt: " + prompt;
     }
-    if (text.length > 2000) { status.textContent = "Too long for Discord. Nothing copied."; return; }
-    if (optIn && !window.confirm("Check for private names or details. Copy this once?\n\n" + text)) return;
+    if (text.length > 2000) { status.textContent = say("Too long for Discord. Nothing copied."); return; }
+    if (optIn && !window.confirm(say("Check for private names or details. Copy this once?") + "\n\n" + text)) return;
     try {
       await navigator.clipboard.writeText(text);
-      status.textContent = "Copied";
+      status.textContent = say("Copied");
     } catch {
-      window.prompt("Select and copy this summary", text);
-      status.textContent = "Manual copy";
+      window.prompt(say("Select and copy this summary"), text);
+      status.textContent = say("Manual copy");
     }
   };
   return summaries => {
@@ -94,9 +95,9 @@ function controls(node) {
     const boxes = prompts(input(node, "source"));
     label.hidden = !boxes.length;
     which.hidden = boxes.length < 2;
-    which.replaceChildren(...boxes.map((_, i) => new Option("Prompt " + (i + 1), i)));
+    which.replaceChildren(...boxes.map((_, i) => new Option(say`Prompt ${i + 1}`, i)));
     pick.hidden = reports.length < 2;
-    pick.replaceChildren(...reports.map((_, i) => new Option("Report " + (i + 1), i)));
+    pick.replaceChildren(...reports.map((_, i) => new Option(say`Report ${i + 1}`, i)));
     node.setSize([node.size[0], Math.max(node.size[1], node.computeSize()[1])]);
   };
 }
@@ -175,7 +176,7 @@ function guessed(film) {                                              // older c
   const quality = all(/^MAGI2HomeQuality$/, x => ["Fast", "Good", "Best"].includes(x.quality) && x.quality);
   const lora = all(/^MAGI2HomeLoadLoRA(Model)?$/, x => typeof x.strength_model === "number" && x.strength_model && Math.abs(x.strength_model) <= 100 &&
     `${/(?:^|[\\/])magi2_dmd2_(v\d{1,2})(?!\d)/.exec(String(x.lora_name))?.[1] ?? ""} ${+x.strength_model.toFixed(3)}`.trim());
-  const attention = all(/^MAGI2HomeAttention$/, x => ["full", "mamad", "sol", "spark", "spark adaptive"].includes(x.method) && x.method);
+  const attention = all(/^MAGI2HomeAttention$/, x => ["full", "mamad 0.7", "mamad", "sol", "spark", "spark adaptive"].includes(x.method) && x.method);
   const small = all(/^MAGI2HomeSmallSteps$/, x => plain(x.small_steps, 1000));
   const seconds = plain(film.seconds, 1e5, 1), fps = film.frames && plain(film.frames / film.seconds, 1000, 2);
   return [
@@ -197,11 +198,11 @@ function saved(node) {                                                // on 'Sav
     b.type = "button";
     b.style.cssText = "padding:4px 10px;border:1px solid var(--border-color,#555);border-radius:6px;background:var(--comfy-input-bg,#222);color:inherit;cursor:pointer";
   }
-  last.textContent = "Copy for Discord";
-  last.title = "Copy settings and times of this clip to your clipboard. Nothing is posted.";
+  last.textContent = say("Copy for Discord");
+  last.title = say("Copy settings and times of this clip to your clipboard. Nothing is posted.");
   last.hidden = true;
-  other.textContent = "Copy settings from a file…";
-  other.title = "Copy the settings of a clip you made earlier, MP4 or MOV. The file stays on your PC.";
+  other.textContent = say("Copy settings from a file…");
+  other.title = say("Copy the settings of a clip you made earlier, MP4 or MOV. The file stays on your PC.");
   pick.type = "file";
   pick.accept = "video/mp4,video/quicktime,.mp4,.mov,.m4v";
   status.setAttribute("role", "status");
@@ -211,14 +212,14 @@ function saved(node) {                                                // on 'Sav
   node.addDOMWidget("magi2_copy", "magi2_copy", outer, { serialize: false, getMinHeight: height, getMaxHeight: height, margin: 4 }).serialize = false;      // takes no place among the saved values: a later version would read it as the value of a new input
   let clip = null;
   const copy = async text => {
-    if (!text) { status.textContent = "No MAGI-2 settings in this file."; return; }
-    if (text.length > 2000) { status.textContent = "Too long for Discord. Nothing copied."; return; }
+    if (!text) { status.textContent = say("No MAGI-2 settings in this file."); return; }
+    if (text.length > 2000) { status.textContent = say("Too long for Discord. Nothing copied."); return; }
     try {
       await navigator.clipboard.writeText(text);
-      status.textContent = "Copied";
+      status.textContent = say("Copied");
     } catch {
-      window.prompt("Select and copy this summary", text);
-      status.textContent = "Manual copy";
+      window.prompt(say("Select and copy this summary"), text);
+      status.textContent = say("Manual copy");
     }
   };
   last.onclick = () => copy(clip);

@@ -6,6 +6,7 @@
 /samples/
 /tests/
 /locales/update.py
+/locales/words.py
 /kernels/build*
 /.github/
 /.gitattributes

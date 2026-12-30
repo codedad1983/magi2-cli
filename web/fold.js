@@ -1,9 +1,11 @@
 // Shows the few values that everybody needs, and folds the ones marked "advanced" away behind one button: "More settings (14)". Nodes 2.0 has such a button of its own.
 // A folded value that was changed stays visible. 'MAGI-2 Home Attention' also hides what the chosen method doesn't use. Values keep their place in the saved workflow and are sent with every run.
 import { app } from "../../scripts/app.js";
+import { say } from "./words.js";
 
 const USED = {                                                       // of 'Attention', as in engine/layout.py, test_attention.py compares them
   "full": [],
+  "mamad 0.7": ["first_step", "last_step", "full_layers"],
   "mamad": ["first_step", "last_step", "full_layers"],
   "sol": ["tau", "tau_noise", "extra_tokens", "first_step", "last_step", "full_layers"],
   "spark": ["keep", "first_step", "last_step", "full_layers"],
@@ -54,7 +56,7 @@ function fold(node) {
       folded += away;
     }
     button.hidden = all || !folded;
-    button.label = node.showAdvanced ? "▴ Fewer settings" : `▾ More settings (${folded})`;
+    button.label = node.showAdvanced ? say("▴ Fewer settings") : say`▾ More settings (${folded})`;
     const least = high(), height = saved ? node.size[1] : loaded && !text ? 0 : node.size[1] + least - before;       // whoever made the node higher keeps that
     if (LiteGraph.vueNodesMode ? loaded || method && before !== least : loaded || saved || before !== least)
       node.setSize([node.size[0], LiteGraph.vueNodesMode && !text ? LOW : Math.max(least, height)]);

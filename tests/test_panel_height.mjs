@@ -1,6 +1,7 @@
 // Run with node tests/test_panel_height.mjs. A node is as high as its Download box needs, also when ComfyUI gives the box its width late, and a workflow is saved without the box.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { say } from "../web/words.js";
 let frames = [], look;
 globalThis.requestAnimationFrame = f => frames.push(f); globalThis.cancelAnimationFrame = i => { if (i) frames[i - 1] = null; };
 const flush = () => { for (let i = 0; i < 99 && frames.some(Boolean); i++) { const now = frames; frames = []; now.forEach(f => f?.()); } frames = []; };
@@ -9,7 +10,7 @@ class Element {
   append() {} replaceChildren() {} addEventListener() {} remove() {}
 }
 globalThis.document = { createElement: () => new Element() }; globalThis.ResizeObserver = class { constructor(f) { look = f; } observe() {} };
-globalThis.app = { registerExtension() {} }; globalThis.api = { addEventListener() {} };
+globalThis.say = say; globalThis.app = { registerExtension() {} }; globalThis.api = { addEventListener() {} };
 const { Panel } = await import("data:text/javascript," + encodeURIComponent(readFileSync(new URL("../web/download.js", import.meta.url), "utf8").replace(/^import .*$/gm, "")));
 let others = 100;                                                    // the height of everything else in the node
 const node = { size: [300, 100], widgets: [], computeSize() { return [300, this.widgets.reduce((sum, w) => sum + w.getMinHeight(), others)]; }, setSize(size) { this.size = size; }, addDOMWidget(name, kind, box, w) { this.widgets.push(w); return w; } };

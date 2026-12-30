@@ -3,6 +3,7 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { record } from "./graph.js";
+import { say } from "./words.js";
 
 const NOTE = "magi2_idea", BOX = "prompt";
 
@@ -32,7 +33,7 @@ app.registerExtension({
     let ours = false;                                                  // the page is setting the values, not a person
     const quietly = work => { const before = ours; ours = true; try { return work(); } finally { ours = before; } };
     let asking = false, given = null;                                  // asking: the button's own run is being sent. given: the text changed by hand that it gave up
-    const name = () => { button.label = changed() ? "Write it anew, without your changes" : "Write the prompt"; node.setDirtyCanvas?.(true, true); };
+    const name = () => { button.label = changed() ? say("Write it anew, without your changes") : say("Write the prompt"); node.setDirtyCanvas?.(true, true); };
 
     const configure = node.configure;
     node.configure = function () { const result = quietly(() => configure.apply(this, arguments)); given = null; name(); return result; };
@@ -66,6 +67,6 @@ app.registerExtension({
     }, { serialize: false });
     name();
     button.serialize = false;                                          // takes no place among the saved values
-    button.tooltip = "Without the clip. Run writes it too.";
+    button.tooltip = say("Without the clip. Run writes it too.");
   }
 });

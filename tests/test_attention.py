@@ -59,7 +59,7 @@ assert "no kernel x" in real(S.Choice("spark"), "cpu"), "a broken kernel was not
 S.attention = lambda layer, x, clip: x
 real(S.Choice("spark"), "cpu"); S.attention = broken; real(S.Choice("spark"), "cpu")          # once per setting
 # Mamad-Attn: our kernels, plain PyTorch on other cards, full attention for a layer without room and after an error
-from engine import mamad, mamad_any
+from engine import mamad, mamad05, mamad_any
 torch.manual_seed(0)                                                                         # the first frame, sound and text are exact, the rest is not
 T, V, first, h, plain = 2700, 2560, 384, 11, mamad_any._swap
 q, key, v = (torch.randint(-90, 90, (n, 2816, 128), dtype=torch.int8) for n in (64, 8, 8))
@@ -79,6 +79,7 @@ S.torch.cuda.empty_cache = lambda: None
 seen, room, bad = [], set(), {"own": set(), "plain": set()}
 
 
+plain_way = mamad_any.attention
 def way(name):
     def own(layer, x, clip):
         at = (clip.sparse.step, layer.i)
@@ -90,7 +91,7 @@ def way(name):
     return own
 
 
-mamad.attention, mamad_any.attention, mamad.ready, mamad.card = way("own"), way("plain"), lambda device: None, lambda: 30
+mamad.attention, mamad05.attention, mamad_any.attention, mamad.ready, mamad.card = lambda *a: 1 / 0, way("own"), way("plain"), lambda device: None, lambda: 30
 told, S.log.info = [], lambda text, *more: told.append(text % more)
 from engine.report import Changed, text
 q = clip("r", S.Choice("mamad"), refs=(torch.zeros(8, 48), None)); assert q.sparse and "ot tested" not in q.attention_note and not isinstance(q.attention_note, Changed)
@@ -100,13 +101,13 @@ q = clip("u", S.Choice("mamad"), sizes=(100, 100, 28)); assert q.sparse is None 
 q = clip("u", S.Choice("mamad"), sizes=(2000, 100, 28)); assert q.sparse.plain and "plain PyTorch" in q.attention_note
 q = clip("u", S.Choice("mamad", first=17)); assert isinstance(q.attention_note, Changed)
 note = lambda method, **more: clip("n", S.Choice(method, **more)).attention_note
-assert f"{S.MAMAD} from step 7 to 16, all pairs in layers 0, 1, 38, 39." in note("mamad", first=0) and "from step 7 to 16, 30% of the blocks, all" in note("spark", first=0)
+assert f"{S.named(S.Choice('mamad'))} from step 7 to 16, all pairs in layers 0, 1, 38, 39." in note("mamad", first=0) and "from step 7 to 16, 30% of the blocks, all" in note("spark", first=0)
 # the node: automatic values come from one table, set ones win, and the report names both
 from engine.layout import BEST
 import itertools
 plain = lambda c: {k: v for k, v in vars(c).items() if k != "typed"}
 chosen = lambda *a, **k: S._start(S.choose(*a, **k), 16)[1]
-assert set(BEST) == set(S.METHODS) - {"full"}
+assert set(BEST) == {m.partition(" 0")[0] for m in S.METHODS} - {"full"}
 for method, row in BEST.items():
     c = S.choose(method)
     typed = S.choose(method, *(row.get(n, d) for n, d in (("tau", .9), ("tau_noise", 0.), ("keep", .3), ("extra_tokens", 256))), 0, 10000, ", ".join(map(str, row["full_layers"])))
@@ -116,7 +117,7 @@ for method, row in BEST.items():
 assert chosen("spark") == "Attention: spark from step 7 to 16, 30% of the blocks, all pairs in layers 0, 1, 38, 39 (automatic)."
 assert chosen("spark", keep=.2) == "Attention: spark from step 7 to 16, 20% of the blocks, all pairs in layers 0, 1, 38, 39 (keep set in the node, the rest automatic)."
 assert chosen("sol", tau=1.2, tau_noise=.5, extra_tokens=64) == "Attention: sol from step 7 to 16, tau 0.5 at pure noise to 1.2, 64 extra tokens, all pairs in layers 0, 1, 38, 39 (tau, tau_noise and extra_tokens set in the node, the rest automatic)."
-assert chosen("mamad", keep=.2, full_layers="") == f"Attention: {S.MAMAD} from step 7 to 16, all pairs in no layer (full_layers set in the node, the rest automatic). keep does nothing with mamad."
+assert chosen("mamad", keep=.2, full_layers="") == f"Attention: {S.named(S.Choice('mamad'))} from step 7 to 16, all pairs in no layer (full_layers set in the node, the rest automatic). keep does nothing with mamad."
 assert chosen("spark", keep=.2, first_step=1, last_step=9, full_layers="5").endswith("from step 1 to 9, 20% of the blocks, all pairs in layers 5 (keep, first_step, last_step and full_layers set in the node).")
 # tau_noise follows the clip's own noise schedule, and a clip with a LoRA and few steps can start earlier
 from engine.layout import first_step
@@ -140,12 +141,13 @@ import json, re
 page = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "fold.js"), encoding="utf-8").read()
 shown = json.loads(re.search(r"const USED = (\{.*?\n\});", re.sub(r" +//.*", "", page), re.S)[1])                      # the page shows an input for exactly the methods that use it
 always = ["first_step", "last_step", "full_layers"]
-assert shown == {m: [n for n in first if m != "full" and (n in always or n in BEST[m])] for m in S.METHODS}, shown
+assert shown == {m: [n for n in first if m != "full" and (n in always or n in BEST[m.partition(" 0")[0]])] for m in S.METHODS}, shown
 assert all(f"({auto}: " in box[name][1]["display_name"] and box[name][1]["default"] == auto for name, auto in (("tau", 0), ("tau_noise", -1), ("keep", 0), ("first_step", 0), ("last_step", 10000)))
 names = [n for n in box if n != "model"]          # workflows store values by position: those of 2.3.0, 2.4.0 and 2.5.0
 for row, want in ((["full", .9, 0., .3, 256, 0, 10000, "0, 1, 38, 39"], None),                                         # 2.3.0
                   (["full", 0., -1., 0., "auto", 0, 10000, "auto"], None),                                           # 2.4.0 and 2.5.0
                   (["mamad", 0., -1., 0., "auto", 2, 10000, "auto"], S.Choice("mamad", .9, 0., .3, 256, 2)),           # 30 seconds, 2.4.0 and 2.5.0
+                  (["mamad 0.7", 0., -1., 0., "auto", 0, 10000, "auto"], S.Choice("mamad", .9, 0., .3, 256, 0, full_layers=() if S.OUTER else (0, 1, 38, 39), version="0.7")),
                   (["sol", .9, 0., .3, 256, 0, 10000, "0, 1, 38, 39"], S.Choice("sol", .9, 0., .3, 256, 0)),           # 2.3.0 with another method
                   (["spark", 0., -1., 0., "auto", 0, 10000, "auto"], S.Choice("spark", .9, 0., .3, 256, 0))):
     for name, value in zip(names, row, strict=True):
@@ -159,6 +161,43 @@ for file in ("magi2_home_attention", "magi2_home_30_seconds"):                  
     assert dict(zip(names, saved, strict=True)) == {n: v for n, v in sent.items() if n != "model"}, (file, saved, sent)
 assert "tau 0.9 in every step, 256 extra tokens" in chosen("sol") and "tau 0.9 in every step, all" in chosen("spark adaptive") and "tau 0.4 at pure noise to 0.9, all" in chosen("spark adaptive", tau_noise=.4)
 assert "Lower first_step" in note("spark", first=17) and "last_step 3" in note("sol", last=3) and "plain" not in note("mamad") and "full attention is faster" in note("mamad") and "faster" not in note("spark")
+assert S.engine_of(S.choose("mamad")) is mamad05 and S.engine_of(S.choose("mamad 0.6")) is mamad          # saved workflows stay at 0.5
+from engine import mamad07
+assert S.engine_of(S.choose("mamad 0.7")) is mamad07
+was = S._without_kernels, S._card, mamad07.unusable                                                      # 0.7 where it cannot run: 0.6, and one line says why
+there, longest = os.path.exists, mamad.LONG_FROM
+for lack, card, whole_pack, long, sizes, want, why in ((None, 50, True, 190000, (9000, 100, 28), "0.7", None), (None, 40, True, 190000, (9000, 100, 28), "0.6", "kernels for this card later"), ("none", 0, True, 190000, (9000, 100, 28), "0.6", "RTX 50"),
+                                                       (None, 50, True, 9000, (9000, 100, 28), "0.6", "this length"), (None, 50, False, 190000, (9000, 100, 28), "0.6", "lacks mamad_score.cubin, mamad_near7.cubin"), (None, 50, True, 190000, (1900, 100, 28), "0.6", "larger clip")):
+    S._without_kernels, S._card, mamad.card, mamad.LONG_FROM = (lambda device: lack), (lambda: card), (lambda: card), long
+    os.path.exists = lambda path: there(path) if whole_pack else not str(path).endswith(("mamad_score.cubin", "mamad_near7.cubin")) and there(path)
+    q = clip("v", S.choose("mamad 0.7", first_step=1), sizes=sizes)
+    keeps = want == "0.6" or not S.OUTER
+    assert q.sparse.choice.full_layers == ((0, 1, 38, 39) if keeps else ()) and [q.sparse.whole(i) for i in (0, 5, 38)] == [keeps, False, keeps] and q.sparse.whole(39, True) and not q.sparse.whole(5, True)
+    few = clip("v", S.choose("mamad 0.7", first_step=1, full_layers="5"), sizes=sizes)                 # what the user sets wins
+    assert few.sparse.choice.full_layers == ((0, 1, 5, 38, 39) if keeps else (5,)) and ("Layers 0, 1, 38, 39 keep full" in few.attention_note) == keeps, few.attention_note
+    assert q.sparse.choice.version == want and isinstance(q.attention_note, Changed) == bool(why) and ("0.6 instead of 0.7" in q.attention_note) == bool(why) and (not why or why in q.attention_note), (want, q.attention_note)
+os.path.exists, mamad.LONG_FROM, mamad.card = there, longest, lambda: 30
+S._without_kernels, S._card, mamad07.unusable = lambda device: None, lambda: 50, lambda c: None          # no room for 0.7: 0.6 does this layer and all that follow
+def fast(layer, x, clip):
+    clip.sparse.kept[layer.i] = types.SimpleNamespace(level=clip.sparse.level)
+    if layer.i == 5:
+        raise torch.cuda.OutOfMemoryError("made up")
+    went.append(("0.7", layer.i)); return x
+went, before, q = [], (mamad07.attention, mamad.attention), clip("w", S.choose("mamad 0.7", first_step=1), sizes=(9000, 100, 28))
+mamad07.attention, mamad.attention = fast, lambda layer, x, clip: went.append(("0.6", layer.i)) or x
+q.sparse.begin(1.)
+for i in (4, 5, 6):
+    q.sparse(types.SimpleNamespace(i=i), None, q, None)
+assert went == [("0.7", 4), ("0.6", 5), ("0.6", 6)] and q.sparse.kept[4].level is None and 5 not in q.sparse.kept, (went, q.sparse.kept)
+assert len(q.sparse.notes) == 1 and "0.6 instead of 0.7 from step 1 on, because the card had no room" in q.sparse.notes[0] and not q.sparse.broken and not q.sparse.full, q.sparse.notes
+mamad07.attention, mamad.attention = before
+S._without_kernels, S._card, mamad07.unusable = was
+for version, there in (("0.5", mamad05), ("0.6", mamad)):                                             # also in plain PyTorch
+    went, before = [], there.attention
+    there.attention = lambda layer, x, clip, run: went.append(run)
+    plain_way(None, None, types.SimpleNamespace(sparse=types.SimpleNamespace(choice=S.Choice("mamad", version=version))))
+    there.attention = before
+    assert went == [mamad_any.run], version
 m = clip("m", S.Choice("mamad", first=1)); room.add((2, 5)); heard.clear()
 passes([m], levels[:3])
 assert len(seen) == 3 * 36 - 1 and {a[0] for a in seen} == {"own"} and ("m", 2, 5, "full") in calls and len(heard) == 1 and "no room" in heard[0] and sum("no room" in t for t in told) == 1, (len(seen), heard, told)
@@ -173,7 +212,7 @@ mc.machine = S.machine = lambda: "a card, driver 1"
 for value, good in ((.05, True), (.31, False), (float("nan"), False)):                         # a wrong result: full attention from there on, and the report says so
     m = clip("w", S.Choice("mamad", first=1)); seen.clear(); heard.clear()
     mc.error = lambda *a: value
-    mamad.attention = lambda layer, x, clip, real=way("own"): (check(layer, x, clip, None, None), real(layer, x, clip))[1]
+    mamad05.attention = lambda layer, x, clip, real=way("own"): (check(layer, x, clip, None, None), real(layer, x, clip))[1]
     calls.clear(); passes([m], levels[:2])
     assert len(m.sparse.notes) == 1 and ("5.0% error" in m.sparse.notes[0]) == good and ("open an issue" in m.sparse.notes[0] and "a card, driver 1" in m.sparse.notes[0]) != good, m.sparse.notes
     assert len(seen) == (72 if good else 0) and len(calls) == (8 if good else 80), (value, len(seen), len(calls))

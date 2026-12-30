@@ -21,12 +21,14 @@ from .report import Changed
 
 log = logging.getLogger(__name__)
 BLOCK, ROWS = 64, 32768
-METHODS = ("full", "mamad", "sol", "spark", "spark adaptive")
-MAMAD = "Mamad-Attn 0.5"                                             # its version, for the report and the log
+VERSIONS = ("0.7",)                                                  # of Mamad-Attn. "mamad" in a saved workflow is 0.5 and stays it: another version gives another clip. 0.6 runs where 0.7 cannot
+METHODS = ("full", *(f"mamad {v}" for v in VERSIONS), "mamad", "sol", "spark", "spark adaptive")
+FASTER_FROM = 20000                                                  # tokens, 0.6 on RTX 50
 SLOWER_BELOW = {50: 31000, 40: 34000, 30: 34000}                     # tokens. Full attention is faster below: measured on an RTX 5090, also with the kernels for RTX 40 and 30
 KERNELS = tuple(f"_qk|bfloat16.float32.float32.bfloat16|1024.8.128.0.96|4.3|{start}" for start in ("even", "any"))      # in triton.zip only for this file; the three methods need the same
 LEAST, SMALLEST = 2048, 128                                          # as in mamad.py: with fewer picture tokens its kernels cannot sort them, but plain PyTorch can. SMALLEST: one block, nothing to choose below
-SEPARATE = (0, 1, 38, 39)                                            # layers with a matrix each for video, sound and text: only full attention, Sol and Spark can compute them
+SEPARATE = (0, 1, 38, 39)                                            # layers with a matrix each for video, sound and text: only full attention, Sol and Spark can compute them, and Mamad-Attn 0.7 if OUTER
+OUTER = False                                                        # whether 0.7 computes them, unless the user names them in full_layers
 _rehearsed = set()
 
 
@@ -45,11 +47,12 @@ class Choice:
     shift: float = SHIFT                # of the clip's noise schedule, for tau_noise
     lora: bool = False                  # whether the clip has one, for first_step()
     short: int = 0                      # steps before a LoRA starts, for first_step()
+    version: str = "0.5"                # of Mamad-Attn
     typed: tuple = field(default=None, compare=False)      # the node's inputs that were not left automatic. None: not chosen in the node
     missing: str = ""                   # why it cannot run on this PC, as ready() says. Then the sampler takes full attention and says so in every report
 
     def __post_init__(self):
-        if self.method not in METHODS:
+        if self.method not in METHODS or " 0" in self.method:
             raise ValueError(f"The attention method must be one of {', '.join(METHODS)}, not {self.method!r}.")
         if any(not 0 <= i < LAYERS for i in self.full_layers):
             raise ValueError(f"full_layers must name layers from 0 to {LAYERS - 1}.")
@@ -68,15 +71,35 @@ def layers(text):
     return tuple(sorted(out))
 
 
+def named(choice):
+    """The method's name for reports and the log."""
+    return f"Mamad-Attn {choice.version}" if choice.method == "mamad" else choice.method
+
+
+def slower_below(choice, card):
+    """Full attention is faster in clips with fewer picture tokens than this."""
+    return FASTER_FROM if choice.version != "0.5" and card == 50 else SLOWER_BELOW.get(card, 34000)
+
+
+def engine_of(choice):
+    """The module that computes this version of Mamad-Attn."""
+    from . import mamad, mamad05, mamad07
+    return {"0.5": mamad05, "0.7": mamad07}.get(choice.version, mamad)
+
+
 def choose(method, *inputs, **named):
     """The Choice for what the attention node was set to. Automatic values come from layout.BEST."""
+    method, _, version = method.partition(" 0")
+    version = "0" + version if version else "0.5"
     s, typed = attention_settings(method, *inputs, **named)
+    if OUTER and version == "0.7" and "full_layers" not in typed:
+        s["full_layers"] = ()                                        # it computes all 40
     full = layers(s["full_layers"]) if isinstance(s["full_layers"], str) else tuple(s["full_layers"])
     if any(i >= LAYERS for i in full):
         from .settings import changed
         changed(f"Attention: full_layers goes beyond layer {LAYERS - 1}, the last one. The rest of it counts.")
         full = tuple(i for i in full if i < LAYERS)
-    return Choice(method, s["tau"], s["tau_noise"], s["keep"], int(s["extra_tokens"]), s["first_step"], s["last_step"], full, typed=typed)
+    return Choice(method, s["tau"], s["tau_noise"], s["keep"], int(s["extra_tokens"]), s["first_step"], s["last_step"], full, version=version, typed=typed)
 
 
 def ready(device):
@@ -124,7 +147,7 @@ def rehearse(choice, device):
 
 def _start(choice, steps):
     """The first step with cheaper attention, and the line about it for the report."""
-    first, last, name = choice.first or first_step(choice.method, steps, choice.lora, choice.short), min(choice.last, steps), MAMAD if choice.method == "mamad" else choice.method
+    first, last, name = choice.first or first_step(choice.method, steps, choice.lora, choice.short), min(choice.last, steps), named(choice)
     if first > steps:
         return first, Changed(f"Attention: full in the whole clip. {name} was to start in step {first}, and the clip has {steps}. Lower first_step.")
     if first > last:
@@ -176,41 +199,71 @@ def give(clip, choice, levels, together=1, name="", cfg=False):
         return clip
     given, own = any(rows is not None for rows in getattr(clip, "refs", ())), getattr(clip, "V", clip.sizes[0])
     if choice.method == "mamad" and own < SMALLEST:
-        clip.attention_note = Changed(f"Attention: full instead of {MAMAD}, which needs at least {SMALLEST:,} picture tokens. This clip has {own:,}.")
+        clip.attention_note = Changed(f"Attention: full instead of {named(choice)}, which needs at least {SMALLEST:,} picture tokens. This clip has {own:,}.")
         log.warning("%s", clip.attention_note)
         return clip
-    lacking = sorted(set(SEPARATE) - set(choice.full_layers)) if choice.method == "mamad" else []
-    if lacking:
-        choice = replace(choice, full_layers=tuple(sorted({*choice.full_layers, *SEPARATE})))
     why = rehearse(choice, clip.rope.device) if choice.method != "mamad" else None
     if why:
         clip.attention_note = Changed(f"Attention: full instead of {choice.method}, which does not work on this PC. Reason: {why}")
         log.warning("%s", clip.attention_note)
         return clip
-    clip.sparse, more = Sparse(choice, levels, choice.shift, clip.rope, sum(clip.sizes[1:]), name), ""
+    other, lacking = "", []
+    if choice.version == "0.7":
+        from .mamad07 import unusable
+        why = "needs a larger clip." if own < LEAST else "needs an RTX 50 card." if _without_kernels(clip.rope.device) else unusable(clip)
+        other = f" 0.6 instead of 0.7, which {why}" if why else ""
+    if other:
+        choice = replace(choice, version="0.6")
+        log.warning("Attention: Mamad-Attn%s", other)
+        if "full_layers" not in (choice.typed or ()):
+            choice = replace(choice, full_layers=SEPARATE)
+    if choice.method == "mamad" and not (OUTER and choice.version == "0.7"):
+        lacking = sorted(set(SEPARATE) - set(choice.full_layers))
+        choice = replace(choice, full_layers=tuple(sorted({*choice.full_layers, *SEPARATE})))
+    clip.sparse, more = Sparse(choice, levels, choice.shift, clip.rope, sum(clip.sizes[1:]), name), other
     if choice.method == "mamad":
         why = _without_kernels(clip.rope.device)
         if own < LEAST:
             clip.sparse.plain = True
             more += " At this size Mamad-Attn runs in plain PyTorch, and full attention is faster."
         elif why:
-            log.info("%s: %s", MAMAD, why)
+            log.info("%s: %s", named(choice), why)
             clip.sparse.plain = True
             more += " Mamad-Attn runs in plain PyTorch on this card, slower than full attention."
-        elif own < SLOWER_BELOW[_card()] and clip.sparse.first <= min(choice.last, len(levels) - 1):
+        elif own < slower_below(choice, _card()) and clip.sparse.first <= min(choice.last, len(levels) - 1):
             more += " At this size full attention is faster."
         if cfg:
             more += " Not tested yet with cfg above 1."
     elif given:
         more += " Not tested with references. They count as video or sound here, so parts of reference pictures and videos can be left out too."
     if lacking:
-        more += f" Layers {', '.join(map(str, lacking))} keep full attention: {MAMAD} cannot compute them, because they have separate matrices for picture, sound and text."
+        more += f" Layers {', '.join(map(str, lacking))} keep full attention: {named(choice)} cannot compute them, because they have separate matrices for picture, sound and text."
         log.warning("Attention:%s", more[more.index(" Layers"):])
-    clip.sparse.note = (Changed if lacking else type(clip.sparse.note))(clip.sparse.note + more)
+    clip.sparse.note = (Changed if lacking or other else type(clip.sparse.note))(clip.sparse.note + more)
     clip.attention_note = clip.sparse.note
     if "Not tested" in more:
         log.warning("Attention, %s:%s", choice.method, more[more.index(" Not tested"):])
     return clip
+
+
+def carried(sparse):
+    """What Mamad-Attn 0.6 needs of the steps before, so that a stopped clip goes on with the same bits: {layer: (noise level, {name: numbers in RAM})}."""
+    from .mamad import SETTLED
+    out = {}
+    for i, kept in (sparse.kept if sparse else {}).items():
+        if hasattr(kept, "sorted_at"):                               # not 0.5: it finds its directions anew in every step
+            settled = kept.sorted_at < SETTLED                       # then they serve the rest of the clip; before, the next step begins from the raw ones
+            out[i] = kept.sorted_at, {n: x.to("cpu", copy=True) for n, x in ((("R", kept.R[:, :16]), ("look", kept.look)) if settled else (("uq", kept.uq), ("uk", kept.uk)))}
+    return out
+
+
+def carry_on(sparse, layers, device):
+    """Gives a new clip what carried() has saved."""
+    for i, (level, tensors) in layers.items():
+        x = {n: t.to(device) for n, t in tensors.items()}
+        if "R" in x:                                                 # the kernel reads 16 of 128 rows
+            x["R"] = torch.nn.functional.pad(x["R"], (0, 0, 0, 112)).contiguous()
+        sparse.kept[i] = SimpleNamespace(sorted_at=level, **x)
 
 
 class Sparse:
@@ -221,10 +274,16 @@ class Sparse:
         self.first, self.note = _start(choice, len(levels) - 1)
         self.name, self.roomless, self.told = name, 0, None                  # how the report calls the clip; layers without room in all steps, and the line about them
         self.long = False                                                    # whether the report already names the table for long clips, see mamad.table()
+        self.told_pieces = False                                             # whether the report already says that 0.6 computes a clip in pieces instead of 0.7
         self.error, self.notes = None, []                                    # what mamad_check.py found on this card; the notes of the clip's report
         self.kept, self.full, self.failed, self.plain, self.broken = {}, 0, 0, False, False   # for Mamad-Attn: what a clip keeps from step to step; this step's layers without room and after an error; without our kernels; an error ended it
         V = len(rope) - tail
         self.tail, self.rope = tail, torch.cat([rope[V:], rope.new_zeros(1, rope.shape[1]), rope[:V]])                 # sound, text, sink, video
+
+    def whole(self, i, pieces=False):
+        """Whether layer i gets full attention. Of our own versions only 0.7 can compute the layers with separate matrices, and not in pieces."""
+        c = self.choice
+        return i in c.full_layers or c.method == "mamad" and i in SEPARATE and (pieces or not OUTER or c.version != "0.7")
 
     def begin(self, level):
         """level: noise level of the video in this pass, one number or one per token. The step follows from it, because some samplers run the model twice per step."""
@@ -235,7 +294,7 @@ class Sparse:
     def __call__(self, layer, x, clip, full):
         c = self.choice
         on = self.first <= self.step <= c.last
-        if on and layer.i not in c.full_layers:
+        if on and not self.whole(layer.i):
             x = self.mamad(layer, x, clip, full) if c.method == "mamad" else attention(layer, x, clip)
         else:
             x = full(layer, x, clip)
@@ -253,9 +312,9 @@ class Sparse:
         """One line in the report about all layers that found no room, kept up to date."""
         if not self.roomless:
             self.at = self.step
-            log.warning("%sThe card has no room for %s in step %d. Layers without room get full attention.", self.name, MAMAD, self.step)
+            log.warning("%sThe card has no room for %s in step %d. Layers without room get full attention.", self.name, named(self.choice), self.step)
         self.roomless += 1
-        line = Changed(f"{self.name}Attention: {self.roomless} times a layer got full attention instead of {MAMAD}, because the card had no room for it, first in step {self.at}.")
+        line = Changed(f"{self.name}Attention: {self.roomless} times a layer got full attention instead of {named(self.choice)}, because the card had no room for it, first in step {self.at}.")
         if self.told in self.notes:
             self.notes[self.notes.index(self.told)] = line
         else:
@@ -271,12 +330,22 @@ class Sparse:
             if self.plain:
                 from .mamad_any import attention as own
             else:
-                from .mamad import attention as own
+                own = engine_of(self.choice).attention
             return own(layer, x, clip)
         except Exception as e:
             traceback.clear_frames(e.__traceback__)                          # they hold the tables
-            self.missed(layer, e)
+            smaller = isinstance(e, torch.cuda.OutOfMemoryError) and self.choice.version == "0.7" and not self.plain
+            if smaller:                                                      # 0.6 needs less memory than 0.7, so the rest of the clip gets it, this layer too
+                self.kept.pop(layer.i, None)
+                for kept in self.kept.values():
+                    kept.level = None                                        # what 0.6 keeps for a step is not there yet
+                self.say(f"Attention: Mamad-Attn 0.6 instead of 0.7 from step {self.step} on, because the card had no room for 0.7.", True)
+                self.choice, self.error = replace(self.choice, version="0.6"), None      # and its own check on this card
+            else:
+                self.missed(layer, e)
         torch.cuda.empty_cache()
+        if smaller:
+            return self.mamad(layer, x, clip, full)
         return full(layer, x, clip)
 
     def missed(self, layer, e):
@@ -288,9 +357,9 @@ class Sparse:
             return
         self.broken, self.failed = True, self.failed + 1
         if isinstance(e, WrongResult):
-            self.say(f"{MAMAD} gave a wrong result on this card ({e}), so from step {self.step} on the clip gets full attention. Please open an issue on github.com/mamad8c/ComfyUI-MAGI2-Mamad with this line: {machine()}.", True)
+            self.say(f"{named(self.choice)} gave a wrong result on this card ({e}), so from step {self.step} on the clip gets full attention. Please open an issue on github.com/mamad8c/ComfyUI-MAGI2-Mamad with this line: {machine()}.", True)
         else:
-            self.say(f"{MAMAD} failed in step {self.step}, layer {layer.i}. The rest of the clip gets full attention. Please report this: {type(e).__name__}: {e}", True)
+            self.say(f"{named(self.choice)} failed in step {self.step}, layer {layer.i}. The rest of the clip gets full attention. Please report this: {type(e).__name__}: {e}", True)
         self.kept.clear()
 
     def tau(self):
@@ -306,7 +375,7 @@ class Sparse:
             return
         if c.method == "mamad":
             share = torch.stack([torch.as_tensor(s, dtype=torch.float32).cpu().reshape(()) for s in self.shares]) if self.shares else None
-            log.info("Attention, step %d: %s%s. All pairs in layers %s", self.step, f"{MAMAD} computed no layer, all pairs in all layers" if share is None else f"{MAMAD}, {100 * share.mean():.1f}% of the pairs exact in {len(share)} layers ({100 * share.min():.1f} to {100 * share.max():.1f}% per layer)",
+            log.info("Attention, step %d: %s%s. All pairs in layers %s", self.step, f"{named(c)} computed no layer, all pairs in all layers" if share is None else f"{named(c)}, {100 * share.mean():.1f}% of the pairs exact in {len(share)} layers ({100 * share.min():.1f} to {100 * share.max():.1f}% per layer)",
                      (f", all pairs in {self.full} more because the card had no room" if self.full else "") + (f", all pairs in {self.failed} more after an error" if self.failed else "") + (", plain PyTorch" if self.plain else ""), ", ".join(map(str, c.full_layers)) or "none")
             return
         rule = f"{100 * c.keep:g}% of the blocks" if c.method == "spark" else f"tau {self.tau():.2f}"

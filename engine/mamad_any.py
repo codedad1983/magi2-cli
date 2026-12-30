@@ -129,5 +129,5 @@ def extra_gb(tokens, tail=0):
 
 def attention(layer, x, clip):
     """The same as model.attention, with the pairs chosen. x [T, 6144] -> [T, 6144], written at the very end."""
-    from . import mamad
-    return mamad.attention(layer, x, clip, run)
+    from .sparse import engine_of
+    return engine_of(clip.sparse.choice).attention(layer, x, clip, run)            # 0.5 and 0.6 round the keys differently

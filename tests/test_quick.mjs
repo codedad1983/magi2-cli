@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { Panel, said, spoken } from "../web/panel.js";
+import { say } from "../web/words.js";
 
 class Element extends EventTarget {
   children = [];
@@ -32,7 +33,7 @@ api.fetchApi = async (path, options) => {
   };
   return { json: () => hold ? new Promise(resolve => { hold = () => resolve(result); }) : result };
 };
-const ctx = vm.createContext({ app, api, document, Panel, said, spoken, installActual() {}, AbortSignal, AbortController,
+const ctx = vm.createContext({ app, api, document, Panel, said, spoken, say, installActual() {}, AbortSignal, AbortController,
   Date: { now: () => now }, setInterval(f) { tick = f; }, setTimeout() {}, console, cancelAnimationFrame() {}, requestAnimationFrame() {} });
 const code = readFileSync(new URL("../web/estimate.js", import.meta.url), "utf8");
 vm.runInContext(code.replace(/^import .*$|^export /gm, ""), ctx);

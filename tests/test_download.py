@@ -277,10 +277,11 @@ try:
                 assert not models, f"{path.name}, {x['type']}: no list of files"
                 if x["type"] == "MAGI2HomeSmallSteps":
                     assert x["widgets_values"][2] == D.upscaler(x["widgets_values"][0], 8), f"{path.name}: after {x['widgets_values'][0]} of 8 steps it is {D.upscaler(x['widgets_values'][0], 8)}"
+                    assert (*x["widgets_values"], 0.)[3] == D.detail(x["widgets_values"][0], 8), f"{path.name}: detail"
                 continue
             assert models == {v: links[v] for v in named}, f"{path.name}, {x['type']}: its links aren't those of engine/download.py"
     page = (ROOT / "web/download.js").read_text("utf-8")
-    assert f'LORA = "{REAL["lora"].name}"' in page and f'UPSCALER = "{D.upscaler(1, 8)}", LAST = "{D.upscaler(6, 8)}"' in page and f"LoRA for {REAL['lora'].does.replace(' steps', '', 1)}" in page
+    assert f'LORA = "{REAL["lora"].name}"' in page and f'UPSCALER = "{D.upscaler(1, 8)}", LAST = "{D.upscaler(6, 8)}"' in page and f"DETAIL = {D.DETAIL:g};" in page and f"LoRA for {REAL['lora'].does.replace(' steps', '', 1)}" in page
     assert all(f'"{name}"' in page for name in D.EXTRAS)
     print("the example workflows leave the files to 'Load Model'")
 finally:

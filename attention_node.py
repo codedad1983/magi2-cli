@@ -15,9 +15,10 @@ class MAGI2HomeAttention:
         from .engine.layout import LAYERS, lora_start
         return {"required": {
             "model": ("MAGI2_HOME_MODEL",),
-            "method": (["full", "mamad", "sol", "spark", "spark adaptive"], {"tooltip": "Choose the method, the node sets the rest. The report shows what it used.\n"
+            "method": (["full", "mamad 0.7", "mamad", "sol", "spark", "spark adaptive"], {"tooltip": "Choose the method, the node sets the rest. The report shows what it used.\n"
                 "full: nothing left out, as without this node.\n"
-                "mamad: Mamad-Attn, made for this model, the best choice for large clips on RTX 30 and newer. Slower than full on older cards. Specks or dark spots: use full.\n"
+                "mamad 0.7: experimental, our newest Mamad-Attn, made for this model. RTX 50 for now; other cards, very long clips and clips computed in pieces use 0.6 by themselves. Specks or dark spots: use full.\n"
+                "mamad: version 0.5, for clips that must stay as they were.\n"
                 "sol: keeps the comparisons that matter most.\n"
                 "spark: keeps a fixed share of them, set with keep.\n"
                 "spark adaptive: like spark, and the clip decides the share."}),
@@ -41,7 +42,7 @@ class MAGI2HomeAttention:
             choice = sparse.choose(method, tau, tau_noise, keep, extra_tokens, first_step, last_step, full_layers)
         except ValueError as e:
             raise SetupError(str(e)) from None
-        missing = None if method == "mamad" else sparse.ready(mm.get_torch_device())
+        missing = None if choice.method == "mamad" else sparse.ready(mm.get_torch_device())
         if missing:                                                  # said by the sampler: ComfyUI does not run this node again for the next seed
             return ({**model, "options": {**model.get("options", {}), "attention": replace(choice, missing=missing)}},)
         import torch

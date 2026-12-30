@@ -18,7 +18,7 @@
     "tooltip": "使用該方法的最後一步；之後的步什麼都不跳過。越小：越接近不用此節點的片段，越慢。10000：直到結束。"
    },
    "method": {
-    "tooltip": "選擇方法，其餘由節點設定。報告會顯示用了什麼。\nfull：什麼都不跳過，與不用此節點相同。\nmamad：Mamad-Attn，專為此模型製作，在 RTX 30 及更新的顯示卡上做大尺寸片段的最佳選擇。在更舊的顯示卡上比 full 慢。出現斑點或暗點時：用 full。\nsol：保留最重要的比較。\nspark：保留固定比例的比較，用 keep 設定。\nspark adaptive：與 spark 類似，比例由片段決定。"
+    "tooltip": "選擇方法，其餘由節點設定。報告會顯示用了什麼。\nfull：什麼都不跳過，與不用此節點相同。\nmamad 0.7：實驗性，我們最新的 Mamad-Attn，專為此模型製作。目前用於 RTX 50；其他顯示卡、很長的片段和分塊計算的片段會自動使用 0.6。出現斑點或暗點時：用 full。\nmamad：0.5 版，用於必須與以前保持一致的片段。\nsol：保留最重要的比較。\nspark：保留固定比例的比較，用 keep 設定。\nspark adaptive：與 spark 類似，比例由片段決定。"
    },
    "tau": {
     "tooltip": "跳過多少比較。越大：越快，與不用此節點的片段差別越大。0：自動。"
@@ -1685,7 +1685,7 @@
     "tooltip": "output/magi2_scenes 中的資料夾。換一個名稱就開始新的片段。"
    },
    "run": {
-    "tooltip": "下一次 Run 生成什麼。next scene：第一個還沒生成，或文字、長度、種子有改動的場景。scene again：用另一個種子把一個場景重做一次；它之後的場景也需要重做。all scenes：'next scene' 會生成的所有場景，一個接一個。"
+    "tooltip": "下一次 Run 生成什麼。next scene：第一個還沒生成，或文字、長度、種子有改動的場景。scene again：用另一個種子把一個場景重做一次；它之後的場景也需要重做，下一次 Run 會接著做它們。all scenes：'next scene' 會生成的所有場景，一個接一個。"
    },
    "scene": {
     "tooltip": "用於 'scene again'：哪一個場景。0：最後生成的那個。"

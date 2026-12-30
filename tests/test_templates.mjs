@@ -1,12 +1,14 @@
 // The names in ComfyUI's template list: every example workflow has one, no name twice, and each leads back to its file. node tests/test_templates.mjs
 import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
+import { say } from "../web/words.js";
 
 const root = new URL("../", import.meta.url), files = readdirSync(new URL("workflows/", root)).filter(f => f.endsWith(".json")).map(f => f.slice(0, -5));
 const packs = { "Our Folder": [...files, "magi2_home_new"], other: ["b", "a"] };
 globalThis.api = { getWorkflowTemplates: async () => structuredClone(packs), apiURL: route => "/api" + route };
 const code = readFileSync(new URL("web/templates.js", root), "utf-8").replace(/^import .*$/gm, "");
 globalThis.app = {};
+globalThis.say = say;
 const notices = [], store = {}; globalThis.notice = (...all) => notices.push(all); globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v };
 const { beginning, openMain, welcome } = await import("data:text/javascript," + encodeURIComponent(code));
 const list = await api.getWorkflowTemplates(), names = list["Our Folder"];

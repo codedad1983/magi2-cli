@@ -1,4 +1,5 @@
 // A line with buttons in a node, there only as long as it has something to say.
+import { say } from "./words.js";
 const el = (tag, css, props = {}, ...inside) => {
   const e = Object.assign(document.createElement(tag), props);
   e.style.cssText = css;
@@ -33,7 +34,7 @@ export class Row {
     this.words = words;
     this.box.replaceChildren(...text ? [el("span", "", { textContent: text }),
       ...choices.map(([name, , title], i) => el("button", i ? OTHER : MAIN, { type: "button", textContent: name, title: title ?? "", onclick: () => this.choices[i][1]() })),
-      el("button", CLOSE, { type: "button", textContent: "×", title: "Close", ariaLabel: "Close", onclick: () => this.show(false) })] : []);
+      el("button", CLOSE, { type: "button", textContent: "×", title: say("Close"), ariaLabel: say("Close"), onclick: () => this.show(false) })] : []);
     this.show(!!text);
   }
 

@@ -52,9 +52,10 @@ Every step reads 80 to 90 GB of experts with 32 GB of RAM, so on a fast card the
 
 What helps, best first:
 
-1. Move `magi2_1-2-4bit.safetensors` to your fastest SSD and leave a link in `models/diffusion_models`.
-2. Make [several clips in one run](workflows/several-clips.md). They share the reading: four took 2 min 11 s each at 3.5 GB/s.
-3. Add RAM. It holds experts, so fewer are read.
+1. Look in the BIOS whether the slot of your NVMe SSD runs at x4. It costs nothing, and raised 1.7 GB/s to 3.3 on one PC with an RTX 5090.
+2. Move `magi2_1-2-4bit.safetensors` to your fastest SSD and leave a link in `models/diffusion_models`.
+3. Make [several clips in one run](workflows/several-clips.md). They share the reading: four took 2 min 11 s each at 3.5 GB/s.
+4. Add RAM. It holds experts, so fewer are read.
 
 **If the GB/s in the log fall during a clip,** the SSD is too hot. A heat sink helps. So does a copy of the weights on a second SSD: the nodes then read from both. Switch it on once, with ComfyUI's Python in the folder of these nodes: `python engine/replicas.py FILE COPY`.
 

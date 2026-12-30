@@ -7,7 +7,7 @@
    "full_layers": "Layers, 0 to 39, that never leave anything out, such as 0-3,36-39. More: closer to the clip without this node, slower. Empty: none.",
    "keep": "The share of the comparisons that is kept: 0.3 is 30%. Lower: faster, and further from the clip without this node. 0: automatic.",
    "last_step": "The last step with the method; the steps after leave nothing out. Lower: closer to the clip without this node, slower. 10000: to the end.",
-   "method": "Choose the method, the node sets the rest. The report shows what it used.\nfull: nothing left out, as without this node.\nmamad: Mamad-Attn, made for this model, the best choice for large clips on RTX 30 and newer. Slower than full on older cards. Specks or dark spots: use full.\nsol: keeps the comparisons that matter most.\nspark: keeps a fixed share of them, set with keep.\nspark adaptive: like spark, and the clip decides the share.",
+   "method": "Choose the method, the node sets the rest. The report shows what it used.\nfull: nothing left out, as without this node.\nmamad 0.7: experimental, our newest Mamad-Attn, made for this model. RTX 50 for now; other cards, very long clips and clips computed in pieces use 0.6 by themselves. Specks or dark spots: use full.\nmamad: version 0.5, for clips that must stay as they were.\nsol: keeps the comparisons that matter most.\nspark: keeps a fixed share of them, set with keep.\nspark adaptive: like spark, and the clip decides the share.",
    "tau": "How many comparisons are left out. Higher: faster, and further from the clip without this node. 0: automatic.",
    "tau_noise": "tau at the start of the clip; it rises to tau towards the end. Lower: the start stays closer to the clip without this node, and slower. 0: tau in all steps. -1: automatic."
   }
@@ -716,7 +716,7 @@
    "memory_seconds": "How much of the clip the model sees at a smaller size, picture and sound: so movement, voice, light and sharpness go on. More takes longer.",
    "memory_until": "For memory_seconds: the part of the steps in which the model sees that part of the clip. 0.5: the first half, which decides movement and light. In all steps (1.0) it copies texture from the small pictures, and patterns appear.",
    "name": "The folder in output/magi2_scenes. Another name begins a new clip.",
-   "run": "What the next Run makes. next scene: the first scene that isn't made yet, or whose text, length or seed changed. scene again: one scene once more with another seed; the scenes after it then have to be made again too. all scenes: all that 'next scene' would make, one after the other.",
+   "run": "What the next Run makes. next scene: the first scene that isn't made yet, or whose text, length or seed changed. scene again: one scene once more with another seed; the scenes after it then have to be made again too, and the next Run goes on with them. all scenes: all that 'next scene' would make, one after the other.",
    "scene": "For 'scene again': which one. 0: the last one made.",
    "scenes": "A line --- begins the next scene. Say who does what, and name people as they look. A scene can begin with lines such as seconds: 8, seed: 7, take: 1 or cut: yes.",
    "seconds": "Length of a scene that has no 'seconds:' of its own.",

@@ -36,12 +36,16 @@
 | `engine/selftest.py`, `engine/report.py`, `engine/system.py` | self-test, report, differences between Linux and Windows |
 | `engine/download.py`, `web/download.js`, `download.py`, `download_windows.bat` | the list of all files with links and SHA-256, and their download |
 | `engine/updates.py`, `web/updates.js` | says when a new version is out and installs it. `MAGI2_HOME_CHANGELOG` makes it read another changelog: a file or an address, for a look |
+| `web/reload.js` | after an update and a restart: asks to reload the page that stayed open |
 | `web/messages.js`, `web/what_now.js` | messages on the page; the line and buttons under a node that stopped |
 | `web/finished.js`, `engine/time_left.py` | the time left in the browser tab, tone and notification |
 | `web/discord.js` | *Copy for Discord* |
+| `web/continued.js`, `web/better_join.js` | *Continue Clip* and *Scenes* from an older workflow: the values of then, and one press for the better join |
+| `web/idea.js`, `web/scenes.js` | the written prompt in *Idea*; a box for each scene in *Idea* and *Scenes*, and how far each one is |
 | `web/shapes.js` | `shape` and `size` in *Empty Latent* |
 | `web/fold.js`, `web/templates.js`, `workflows/*.jpg` | *More settings* on every node; the order and the pictures of the example workflows |
 | `web/docs/` | the help pages of the nodes |
+| `web/words.js`, `web/words/`, `locales/words.py` | the page's buttons and messages in other languages. A new text in `web/` goes through `say("Close")`, with a value ``say`Step ${n}` ``; `python3 locales/words.py` lists what has no translation or no `say()` |
 
 ## Tests
 

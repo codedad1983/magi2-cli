@@ -1,6 +1,7 @@
 // 'Load Model' lists and fetches the missing files of 'Small Steps' too, with one press. node tests/test_download_together.mjs
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { say } from "../web/words.js";
 
 class Element {
   constructor(tag) { this.tag = tag; this.children = []; }
@@ -19,6 +20,7 @@ const missing = {
   upscaler: { missing: true, need: 60e6, choices: [], files: [file("wan2.2_latent_upscaler_v1_mamad8.safetensors", 60e6)] },
 };
 let asked = [], sent = [], extension;
+globalThis.say = say;
 globalThis.api = { addEventListener() {}, fetchApi: async (path, how) => {
   const name = path.split("?for=")[1] ?? "";
   asked.push([how.method ?? "GET", path]); if (name === "upscaler" && how.body) sent = JSON.parse(how.body).values;
@@ -53,6 +55,7 @@ missing.upscaler = { missing: true, need: 224e6, choices: [], files: [file("wan2
 const widget = (name, value) => ({ name, value }), quality = node("MAGI2HomeQuality", [widget("quality", "Fast"), widget("small_steps", -1)]);
 await ready();
 assert.match(quality.box.text, /Download 224 MB/);
+assert(sent.includes("detail:wan2.2_latent_upscaler_v2_mamad8.safetensors"));                       // its `detail` needs v1 too
 for (const [choice, small, needs] of [["Good", -1, false], ["Good", 3, false], ["Good", 5, true], ["Fast", 0, false], ["Best", -1, false]]) {
   quality.widgets[0].value = choice; quality.widgets[1].value = small; quality.widgets[1].callback(); await ready();
   assert.equal(quality.widgets.some(w => w.name.startsWith("magi2_files")), needs, `${choice} ${small}`);

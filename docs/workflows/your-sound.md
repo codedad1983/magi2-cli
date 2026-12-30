@@ -19,7 +19,7 @@ A person in your picture speaks or sings your sound, in 8 steps with [Alissonerd
 
 **In *Templates*:** *MAGI-2 Your picture speaks your sound*, or the file `magi2_home_first_frame_guide_audio.json`
 
-1. In *Load Image*, choose the person, seen from the front. For an upright picture, set `width` to 512 and `height` to 896.
+1. In *Load Image*, choose the person, seen from the front. The clip takes the shape of the picture.
 2. Choose the sound in *Load Audio*, and set `seconds` to its length.
 3. In the prompt, write the words that one hears. Press Run.
 

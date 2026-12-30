@@ -2,11 +2,12 @@
 // node tests/test_shapes.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { say } from "../web/words.js";
 
 const root = new URL("..", import.meta.url);
-const source = fs.readFileSync(new URL("web/shapes.js", root), "utf8").replace(/^import .*$/m, "").replace(/^export /gm, "");
+const source = fs.readFileSync(new URL("web/shapes.js", root), "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "");
 let extension;
-const { SHAPES, AREAS, like, known } = new Function("app", "setInterval", source + ";return { SHAPES, AREAS, like, known }")({ registerExtension: e => extension = e, canvas: null }, () => {});
+const { SHAPES, AREAS, like, known } = new Function("app", "setInterval", "say", source + ";return { SHAPES, AREAS, like, known }")({ registerExtension: e => extension = e, canvas: null }, () => {}, say);
 
 for (const [shape, sizes] of Object.entries(SHAPES)) {
   const [a, b] = shape.split(" ")[0].split(":").map(Number);

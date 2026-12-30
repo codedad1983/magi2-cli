@@ -153,7 +153,7 @@ If ComfyUI closes without a message, the RAM was full. Close other programs, or 
 
 ### The SSD with the experts reads only … GB/s, so the … steps take about … instead of …
 
-The clip will be right, only slow. See [A slow SSD](your-pc.md#a-slow-ssd).
+The clip will be right, only slow. If it is an NVMe SSD, first look in the BIOS whether its slot runs at x4: on one PC, that raised 1.7 GB/s to 3.3. More in [A slow SSD](your-pc.md#a-slow-ssd).
 
 ### CHANGED: ram_gb …: this PC has … GB, … are used.
 
@@ -254,23 +254,27 @@ Set `first_step` in *Attention* to 0: the node then chooses the step.
 
 Set `last_step` in *Attention* to 10000 and `first_step` to 0.
 
-### CHANGED: Attention: full instead of Mamad-Attn 0.5, which needs at least … picture tokens. This clip has ….
+### CHANGED: Attention: full instead of Mamad-Attn …, which needs at least … picture tokens. This clip has ….
 
-The clip is too small for `mamad`: there is nothing to choose from.
+The clip is too small for Mamad-Attn: there is nothing to choose from.
 
-### CHANGED: Attention: … times a layer got full attention instead of Mamad-Attn 0.5, because the card had no room for it, first in step ….
+### CHANGED: … 0.6 instead of 0.7, …
+
+Nothing to do. Mamad-Attn 0.7 runs on RTX 50 for now. Version 0.6 takes over on other cards, in clips that are very long, very small or computed in pieces, and when the card has no room for 0.7.
+
+### CHANGED: Attention: … times a layer got full attention instead of Mamad-Attn …, because the card had no room for it, first in step ….
 
 The clip is fine, but takes longer. Close other programs that use the card, or make the clip smaller or shorter.
 
-### Layers … keep full attention: Mamad-Attn 0.5 cannot compute them, because they have separate matrices for picture, sound and text.
+### Layers … keep full attention: Mamad-Attn … cannot compute them, because they have separate matrices for picture, sound and text.
 
-Nothing to do. With `mamad`, layers 0, 1, 38 and 39 always get full attention.
+Nothing to do. These layers always get full attention with this version of Mamad-Attn.
 
-### Mamad-Attn 0.5 gave a wrong result on this card (…), so the clip gets full attention. Please open an issue on … with this line: ….
+### Mamad-Attn … gave a wrong result on this card (…), so the clip gets full attention. Please open an issue on … with this line: ….
 
 Mamad-Attn does not work on your card yet. Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line, so that we can repair it.
 
-### Mamad-Attn 0.5 failed in step …, layer …. The rest of the clip gets full attention. Please report this: …
+### Mamad-Attn … failed in step …, layer …. The rest of the clip gets full attention. Please report this: …
 
 Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line.
 

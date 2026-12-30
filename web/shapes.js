@@ -1,5 +1,6 @@
 // Two menus above width and height of 'Empty Latent': a shape and a size, which fill in the numbers. Only the numbers are saved and sent, and the menus always say what the numbers are.
 import { app } from "../../scripts/app.js";
+import { say } from "./words.js";
 
 export const SIZES = ["small", "medium", "720p", "1080p"];
 export const AREAS = [640 * 368, 896 * 512, 1280 * 720, 1920 * 1088];
@@ -75,8 +76,8 @@ function menus(node) {
     w.tooltip = tooltip;
     return w;
   };
-  const shapeMenu = menu("shape", "Fills in width and height. as first_frame: the shape of the picture that is connected there.", choose);
-  const sizeMenu = menu("size", "Fills in width and height. Larger shows more detail and takes longer. small is a quick try.", chosen => {
+  const shapeMenu = menu("shape", say("Fills in width and height. as first_frame: the shape of the picture that is connected there."), choose);
+  const sizeMenu = menu("size", say("Fills in width and height. Larger shows more detail and takes longer. small is a quick try."), chosen => {
     const at = SIZES.indexOf(String(chosen).split(",")[0]);
     if (at >= 0) size = at;
     choose(shapeMenu.value === OWN && at >= 0 ? "16:9" : shapeMenu.value);

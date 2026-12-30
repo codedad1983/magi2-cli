@@ -17,18 +17,18 @@ Only when the card, not the SSD, sets the pace: if `card waited for the SSD` in 
 ## Steps
 
 1. Open the workflow and press Run. `method` in *MAGI-2 Home Attention* is `full`, so this clip has full attention.
-2. Set `method` to `spark` or `mamad` and press Run again.
+2. Set `method` to `mamad 0.7` and press Run again.
 3. Compare the two clips.
 
 In a workflow of your own, the node goes between *Load Model*, or *Load LoRA*, and the sampler.
 
 ## Settings that matter
 
-The node sets everything but `method` by itself. *More settings* shows the rest:
+The node sets everything but `method` by itself. *More settings* shows what the chosen method uses:
 
 | Setting | What it does |
 |---|---|
-| `method` | `spark` is the safer choice, `mamad` our own |
+| `method` | `mamad 0.7` is our own, for RTX 50. `mamad` is its version 0.5, so that saved workflows give the same clip. `spark` and `sol` need a current ComfyUI |
 | `first_step` | The steps before it have full attention. Automatic: 7 of 16, or 4 of 8. 1 saves more time, but the first steps decide what happens, so the clip will differ more |
 | `keep` | For `spark`, automatic 0.3. Lower: faster, further from full attention |
 | `tau` | For `sol` and `spark adaptive`, automatic 0.9. Higher: faster, further from full attention |
@@ -37,11 +37,12 @@ The node sets everything but `method` by itself. *More settings* shows the rest:
 
 ## Mamad-Attn
 
-Our own method, `mamad`: tokens are grouped, and each group picks the single tokens that matter most to it and compares them exactly, about 1 in 5 pairs. The rest counts through averages. Sound, text and references always see everything.
+Our own method, `mamad 0.7`: tokens are grouped, and in every step each group picks the single tokens that matter most to it and compares them exactly, about 1 in 5 pairs. The rest counts through averages. Sound, text and references always see everything, and the first frame gets more pairs than the rest.
 
-- **Size:** on an RTX 5090 that does not wait for the SSD, it takes as long as full attention for 5 seconds at 896×512 and is faster for larger or longer clips. At 1280×720, 5 seconds in 8 steps took 146 instead of 165 s, with `first_step` 1.
-- **Long clips:** it works in [pieces](../your-pc.md#how-the-nodes-use-your-memory) too, as in [30 seconds at 1280×720](30-seconds.md). Spark and Sol do not.
-- **Cards:** RTX 30, 40 and 50. On older ones, it is much slower than full attention.
+- **Speed:** on an RTX 5090, for 5 seconds of video at 1280×720, attention takes 4.5 s per step, full attention 9.3 s, and `mamad` (0.5) 5.2 s. Attention is only a part of each step, so the whole clip gains less.
+- **Cards:** RTX 50 for now. RTX 30 and 40 use version 0.6 by themselves, and the report says so. On older cards it is much slower than full attention.
+- **Long clips:** version 0.6 also takes over in very long clips and in those computed in [pieces](../your-pc.md#how-the-nodes-use-your-memory).
+- **Saved workflows:** `mamad` stays version 0.5 and gives the same clip.
 - **Check:** in every clip, the first result is compared with full attention. If the error is above 30%, the clip gets full attention, and the report says so.
 
 [Send us your clips and times](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues), above all if you see spots.
@@ -64,7 +65,7 @@ Our own method, `mamad`: tokens are grouped, and each group picks the single tok
 
 ## Problems
 
-- **Specks or spots with `mamad`.** Set `method` to `full`.
+- **Specks or spots with `mamad 0.7` or `mamad`.** Set `method` to `full`.
 - **Something small is missing or different.** Raise `keep`, or set `method` to `full`.
 - **No time is saved.** The SSD sets the pace, or the clip is small.
 - **The clip stops because the card is full.** Set `method` to `full`: the clip can then go on in pieces.

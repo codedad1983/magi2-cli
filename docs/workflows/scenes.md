@@ -8,11 +8,13 @@ Experimental: fine textures come out a little sharper from scene to scene.
 
 ## Steps
 
-1. In *Scenes*, write what happens. A line `---` begins the next scene. Name the people as they look, in every scene. Or let *Idea* write [all scenes from one sentence](idea.md#a-film-from-one-sentence).
+1. In *Scenes*, write what happens, one box for each scene. Name the people as they look, in every scene. Or let *Idea* write [all scenes from one sentence](idea.md#a-film-from-one-sentence).
 2. Give the clip a `name`.
 3. Press Run. *Save Scene* shows the clip so far.
-4. Good: press Run for the next scene. Bad: set `run` to *scene again* and press Run. It gets another seed. Scenes made in one Run are made again together.
-5. Go on with *next scene*, or let *all scenes* make the rest without stopping.
+4. Good: press Run for the next scene. Bad: set `run` to *scene again* and press Run. It gets another seed, and `run` goes back to *next scene*. Scenes made in one Run are made again together.
+5. To make the rest without stopping, set `run` to *all scenes*.
+
+Beside each scene stands how far it is: finished, running, next, or will be made again.
 
 After a restart it goes on where it was. If you change the text of a scene, that scene, those made in one Run with it and the ones after it are made again.
 
@@ -31,7 +33,7 @@ All in *Scenes*.
 
 ## For one scene
 
-Write these above its text, each on its own line:
+Set its seconds above its box. The other settings go into the box, above the text, each on its own line. *As one text* shows all scenes in one box, with a line `---` between two, for example to paste them.
 
 | Line | What it does |
 |---|---|

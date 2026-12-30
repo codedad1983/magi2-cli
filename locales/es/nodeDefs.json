@@ -18,7 +18,7 @@
     "tooltip": "El último paso con el método; los siguientes no omiten nada. Más bajo: más cerca del clip sin este nodo, más lento. 10000: hasta el final."
    },
    "method": {
-    "tooltip": "Elige el método, el nodo ajusta el resto. El informe muestra lo que usó.\nfull: no se omite nada, como sin este nodo.\nmamad: Mamad-Attn, hecho para este modelo, la mejor opción para clips grandes en RTX 30 y más nuevas. Más lento que full en tarjetas más antiguas. Motas o manchas oscuras: usa full.\nsol: conserva las comparaciones que más importan.\nspark: conserva una parte fija de ellas, que se ajusta con keep.\nspark adaptive: como spark, y el clip decide la parte."
+    "tooltip": "Elige el método, el nodo ajusta el resto. El informe muestra lo que usó.\nfull: no se omite nada, como sin este nodo.\nmamad 0.7: experimental, nuestro Mamad-Attn más nuevo, hecho para este modelo. Por ahora para RTX 50; las demás tarjetas, los clips muy largos y los que se calculan por partes usan 0.6 por sí solos. Motas o manchas oscuras: usa full.\nmamad: versión 0.5, para clips que deben quedar como estaban.\nsol: conserva las comparaciones que más importan.\nspark: conserva una parte fija de ellas, que se ajusta con keep.\nspark adaptive: como spark, y el clip decide la parte."
    },
    "tau": {
     "tooltip": "Cuántas comparaciones se omiten. Más alto: más rápido, y más lejos del clip sin este nodo. 0: automático."
@@ -1685,7 +1685,7 @@
     "tooltip": "La carpeta en output/magi2_scenes. Otro nombre empieza un clip nuevo."
    },
    "run": {
-    "tooltip": "Lo que hace la próxima ejecución. next scene: la primera escena que aún no está hecha, o cuyo texto, duración o seed cambió. scene again: una escena otra vez con otro seed; las escenas siguientes también hay que repetirlas entonces. all scenes: todo lo que haría 'next scene', una tras otra."
+    "tooltip": "Lo que hace la próxima ejecución. next scene: la primera escena que aún no está hecha, o cuyo texto, duración o seed cambió. scene again: una escena otra vez con otro seed; las escenas siguientes también hay que repetirlas entonces, y el próximo Run sigue con ellas. all scenes: todo lo que haría 'next scene', una tras otra."
    },
    "scene": {
     "tooltip": "Para 'scene again': cuál. 0: la última hecha."

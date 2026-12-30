@@ -4,6 +4,7 @@ import { api } from "../../scripts/api.js";
 import { read, workflow } from "./estimate.js";
 import { spoken } from "./panel.js";
 import { Panel, el, look } from "./download.js";
+import { say } from "./words.js";
 
 const TYPE = "MAGI2HomeQuality", items = new Map();                  // node -> { panel, body, asked, answer }
 let running = false, waiting = false;
@@ -18,7 +19,7 @@ function pathOf(node, graph = workflow(), up = []) {
 }
 
 const menu = node => node.widgets?.find(w => w.name === "quality");
-const takes = c => !c || c.assumed ? "" : c.fits ? spoken(c, 1) : /does not fit/.test(c.why) ? "does not fit" : "";
+const takes = c => !c || c.assumed ? "" : c.fits ? spoken(c, 1) : /does not fit/.test(c.why) ? say("does not fit") : "";
 
 /** The same menu on the blocks (subgraphs) around the node, if it is shown there. */
 function outside(node, name = "quality", graph = workflow()) {
@@ -43,11 +44,11 @@ function draw(node, item) {
   for (const { options } of [widget, ...outside(node)]) if (options) options.getOptionLabel = v => takes(times[v]) ? `${v}, ${takes(times[v])}` : String(v ?? "");
   const line = (text, bad) => text ? el("p", { className: bad ? "bad" : "soft", textContent: text }) : null;
   item.panel.show([
-    line(a.says ?? "Fast, Good or Best"),
-    a.lora ? line("The LoRA is missing. Press Download in 'Load Model'.", true) : null,
+    line(a.says ?? say("Fast, Good or Best")),
+    a.lora ? line(say("The LoRA is missing. Press Download in 'Load Model'."), true) : null,
     now && !now.fits ? line(now.why, /does not fit/.test(now.why)) : null,
     line(a.advice),
-    a.error ? line(a.error) : a.says && !a.sampler ? line("Connect the sampler to see the times.") : null,
+    a.error ? line(a.error) : a.says && !a.sampler ? line(say("Connect the sampler to see the times.")) : null,
   ]);
   node.setDirtyCanvas?.(true, true);
 }

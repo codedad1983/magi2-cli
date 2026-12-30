@@ -1,5 +1,6 @@
 // Report the actual size and quality, including the setting selected by fits_discord.
 import { app } from "../../scripts/app.js";
+import { say } from "./words.js";
 
 app.registerExtension({
   name: "MAGI2Home.SaveClip",
@@ -10,7 +11,7 @@ app.registerExtension({
     node.onExecuted = function (output) {
       const result = executed?.apply(this, arguments);
       const clips = output?.magi2_saved ?? [];
-      summary = clips.length > 1 ? `${clips.length} clips · last: ${clips.at(-1)}` : clips[0];
+      summary = clips.length > 1 ? say`${clips.length} clips · last: ${clips.at(-1)}` : clips[0];
       this.setDirtyCanvas?.(true, true);
       return result;
     };

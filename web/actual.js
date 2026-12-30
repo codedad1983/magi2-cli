@@ -1,12 +1,14 @@
 // The run's estimate includes encoding and decoding. Compare just the steps, timed on both sides.
+import { say } from "./words.js";
 const SAMPLERS = new Set(["MAGI2HomeSampler", "MAGI2HomeKSampler", "MAGI2HomeKSamplerAdvanced"]);
 const valid = n => Number.isFinite(n) && n >= 0;
 
 function duration(s) {
-  if (s > 0 && s < 0.1) return "<0.1s";
-  if (s < 10) return +s.toFixed(1) + "s";
+  if (s > 0 && s < 0.1) return "<" + say`${0.1}s`;
+  if (s < 10) return say`${+s.toFixed(1)}s`;
   const n = Math.round(s);
-  return n < 60 ? n + "s" : Math.floor(n / 60) + "m" + (n % 60 ? n % 60 + "s" : "");
+  const m = Math.floor(n / 60), rest = n % 60;
+  return !m ? say`${n}s` : rest ? say`${m}m${rest}s` : say`${m}m`;
 }
 
 function sampler(graph, id) {
@@ -63,9 +65,9 @@ export function installActual(app, api) {
     const node = sampler(graph, detail.node);
     const { total_s, wait_s, steps_s } = detail;
     if (!node || !valid(total_s) || !valid(wait_s)) return;
-    let line = `Total ${duration(total_s)} · SSD wait ${duration(wait_s)}`;
+    let line = say`Total ${duration(total_s)} · SSD wait ${duration(wait_s)}`;
     const expected = estimates.get(node);
-    if (valid(expected) && expected > 0 && valid(steps_s)) line += ` · Steps ${duration(steps_s)} vs ${duration(expected)} est.`;
+    if (valid(expected) && expected > 0 && valid(steps_s)) line += ` · ${say`Steps ${duration(steps_s)} vs ${duration(expected)} est.`}`;
     display(node, line);
     let block = graph;                                                // the same line below the block that holds the sampler
     for (const part of String(detail.node).split(":").slice(0, -1)) {

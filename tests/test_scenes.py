@@ -247,4 +247,33 @@ with tempfile.TemporaryDirectory() as folder:
     queue.currently_running = {1: put[0]}
     run(long, S.ALL)
     assert len(put) == 1                                             # the last one calls nobody
+
+    # for the page: how far each scene is, and nothing is told in the report
+    asked = dict(name="Page", run=S.NEXT, scene=0, width=192, height=128, fps=12.5, seconds=1., every_scene="", together=0.)
+    how = lambda text="A.\n---\nB.\n---\nC.", **more: [(x["state"], x["take"]) for x in S.progress({**asked, "scenes": text, **more})]
+    def step(text="A.\n---\nB.\n---\nC.", what=S.NEXT, scene=0, stop=False, **more):
+        prompt, latent, seed, job = Scenes.make(text, "Page", what, scene, 192, 128, 1., Vae, **more)
+        during = how(text)
+        if stop:
+            return during
+        (images,), (audio,), _ = Decode.decode([sampler(latent, job["number"])], [Vae])
+        return during, Save.save(job, images, audio)["ui"]
+    assert how() == [("next", 0), ("", 0), ("", 0)] and not os.path.exists(os.path.join(folder, "magi2_scenes/Page"))      # asking makes no folder
+    queue.currently_running = {2: (6, "now", {"1": {"class_type": "MAGI2HomeScenes", "inputs": {"name": "Page"}}}, {}, [], {})}
+    during, ui = step()
+    assert during == [("running", 0), ("", 0), ("", 0)] and "scene_again" not in ui and how() == [("done", 1), ("next", 0), ("", 0)]
+    step(), step()
+    assert how() == [("done", 1)] * 3 and how(run=S.AGAIN, scene=2) == [("done", 1), ("next", 1), ("done", 1)]
+    during, ui = step(what=S.AGAIN, scene=1)
+    assert during[0][0] == "running" and ui["scene_again"] == [1] and how() == [("done", 2), ("next", 0), ("outdated", 0)]
+    assert step(stop=True)[1] == ("running", 0)
+    queue.currently_running = {}                                     # stopped
+    assert how() == [("done", 2), ("next", 0), ("outdated", 0)] and "Page" not in S._making
+    step("A.\n---\nB.\n---\nC.", first_frame=torch.full((1, 128, 192, 3), .5))
+    assert how(picture=True)[0] == ("done", 3) and how()[0] == ("done", 2)
+    S.changed = heard.append
+    heard.clear()
+    assert how("take: 9\nA.", run=S.AGAIN, scene=7)[0][0] == "next" and not heard
+    S.changed = changed
+    refused(lambda: how("seconds: 0\nA."), "too small")
 print("every scene comes in its turn, takes are kept, and the clip has every picture once")

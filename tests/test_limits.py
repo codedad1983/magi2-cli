@@ -32,6 +32,9 @@ assert "this clip needs 70. Trying anyway" in S.ram_line(80., 0., index, 70.)
 S.check_ram(80., index, auto=True); S.told()
 S.check_ram(10., index, away_gb=70.); assert "Trying anyway" in S.told()[0]                      # the layers need it, not ram_gb
 
+# a slow SSD: the slot is only suspected at the speeds of an NVMe SSD
+assert [bool(S.half_slot(x)) for x in (.5, .89, .9, 1.7, 2.4, 2.5, 3.3)] == [False, False, True, True, True, False, False] and "x4 in the BIOS" in S.half_slot(1.7)
+
 # tiny references
 assert R.video_size(8, 8) == (16, 16) and R.video_size(896, 512) == (896, 512)
 assert R.fit_video(np.zeros((3, 6, 9, 3), np.uint8), 12.5).shape == (5, 16, 16, 3)

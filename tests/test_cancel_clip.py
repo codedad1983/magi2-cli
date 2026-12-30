@@ -547,6 +547,7 @@ def run_torch_tests(folder=None):
         step_counts = []
         oom_steps = set()
         step_counter = [0]
+        directions = None
         orig_model_step = M.Model.step
 
         def tracked_step(self, clips, states, *a, **kw):
@@ -555,7 +556,19 @@ def run_torch_tests(folder=None):
                 oom_steps.remove(step_counter[0])
                 raise torch.cuda.OutOfMemoryError("simulated OOM")
             step_counts.append(len(clips))
-            return orig_model_step(self, clips, states, *a, **kw)
+            if directions is None:
+                return orig_model_step(self, clips, states, *a, **kw)
+            own = [c.sparse for c in clips]                          # what Mamad-Attn 0.6 keeps for a clip from step to step: here a number that only this clip has
+            for c, sp in zip(clips, own):
+                mine = c.text.float().sum().expand(64, 128, 16).clone()
+                if sp.kept:
+                    directions.append(torch.equal(sp.kept[7].uq, mine) and torch.equal(sp.kept[7].uk, mine[:8]))
+                sp.kept[7], c.sparse = N(uq=mine, uk=mine[:8].clone(), sorted_at=1.), None
+            try:
+                return orig_model_step(self, clips, states, *a, **kw)
+            finally:
+                for c, sp in zip(clips, own):
+                    c.sparse = sp
 
         M.Model.step = tracked_step
 
@@ -881,6 +894,12 @@ def run_torch_tests(folder=None):
         oom_steps.clear()
         oom_steps.add(2)  # OOM on step 2 (after clip 1 dropped after step 1)
         ctl_oom, seen_oom = ClipCancel(3), [0]
+        old_give, directions = session.give, []
+
+        def give_kept(clip, *more):
+            clip.sparse = N(kept={}, notes=[])
+            return clip
+        session.give = give_kept
 
         def prog_oom(done, total, clean):
             if clean is not None:
@@ -895,6 +914,8 @@ def run_torch_tests(folder=None):
                 progress=prog_oom, cancel=ctl_oom,
             )
         assert len(out_oom) == 2 and step_counts == [3, 2, 2] and s.report["seed"] == [1, 3], (len(out_oom), step_counts)
+        assert directions == [True] * 4, directions                  # clips 0 and 2 in steps 2 and 3, step 2 with clips built anew
+        session.give, directions = old_give, None
         s.close()
         clean_threads()
         print("torch: Session multi-group batch, 404 on finished clip, and OOM retry after cancel OK")

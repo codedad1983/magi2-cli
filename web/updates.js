@@ -2,6 +2,7 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { el, Panel } from "./download.js";
+import { say } from "./words.js";
 
 const TYPE = "MAGI2HomeLoadModel", SETTING = "MAGI2Home.NewVersions", HIDDEN = "MAGI2Home.NotNow";
 const PAGE = "https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/changelog.html";
@@ -52,7 +53,7 @@ async function update() {
   const a = await call("update");
   updating = false;
   if (a && !a.error) { answer = a; open = false; }
-  problem = a ? a.error : "ComfyUI does not answer. If its window is closed, start it again, then reload this page (F5).";
+  problem = a ? a.error : say("ComfyUI does not answer. If its window is closed, start it again, then reload this page (F5).");
   draw();
 }
 
@@ -61,7 +62,7 @@ async function openManager() {
     await app.extensionManager.command.execute("Comfy.OpenManagerDialog");
     problem = null;
   } catch {                                                          // a ComfyUI without this command
-    problem = "Press Manager at the top right of ComfyUI, search for MAGI2-Mamad, press Update, then restart ComfyUI.";
+    problem = say("Press Manager at the top right of ComfyUI, search for MAGI2-Mamad, press Update, then restart ComfyUI.");
     draw();
   }
 }
@@ -77,8 +78,8 @@ function notNow() {
 function content() {
   const { news = [], installed, manager } = answer ?? {};
   if (busy || !wanted()) return null;
-  if (!news.length || news[0].version === hidden()) return installed ? [el("p", { textContent: "Installed. Restart ComfyUI." })] : null;
-  const line = el("button", { className: "line", textContent: `${open ? "▴" : "▾"} ${news[0].version} is out`, onclick: () => { open = !open; draw(); } });
+  if (!news.length || news[0].version === hidden()) return installed ? [el("p", { textContent: say("Installed. Restart ComfyUI.") })] : null;
+  const line = el("button", { className: "line", textContent: `${open ? "▴" : "▾"} ${say`${news[0].version} is out`}`, onclick: () => { open = !open; draw(); } });
   line.setAttribute("aria-expanded", open);
   if (!open) return [line];
   const list = el("div", { className: "list", tabIndex: 0 }, ...news.flatMap(v => [
@@ -91,9 +92,9 @@ function content() {
     list,
     problem || manager ? el("p", { textContent: problem ?? manager }) : null,
     el("div", { className: "row" },
-      manager ? el("button", { className: "main", textContent: "Open the Manager", onclick: openManager }) : el("button", { className: "main", textContent: updating ? "Updating" : "Update", disabled: updating, onclick: update }),
-      el("button", { textContent: "Not now", disabled: updating, onclick: notNow }),
-      el("a", { textContent: "Full changelog", href: PAGE, target: "_blank", rel: "noopener" })),
+      manager ? el("button", { className: "main", textContent: say("Open the Manager"), onclick: openManager }) : el("button", { className: "main", textContent: updating ? say("Updating") : say("Update"), disabled: updating, onclick: update }),
+      el("button", { textContent: say("Not now"), disabled: updating, onclick: notNow }),
+      el("a", { textContent: say("Full changelog"), href: PAGE, target: "_blank", rel: "noopener" })),
   ];
 }
 
@@ -111,7 +112,7 @@ function draw() {
 
 app.registerExtension({
   name: "MAGI2Home.Updates",
-  settings: [{ id: SETTING, category: ["MAGI-2 Home", "Updates", "New versions"], name: "Say when a new version is out", type: "boolean", defaultValue: true, onChange: () => look() }],
+  settings: [{ id: SETTING, category: ["MAGI-2 Home", say("Updates"), "New versions"], name: say("Say when a new version is out"), type: "boolean", defaultValue: true, onChange: () => look() }],
   nodeCreated(node) {
     if (node.comfyClass !== TYPE) return;
     const panel = new Panel(node, "magi2_updates", "m2d m2u"), { onAdded, onRemoved } = node;

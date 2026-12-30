@@ -74,5 +74,12 @@ if __package__:                                     # ComfyUI imports a package;
             updates.routes(PromptServer.instance)
     except Exception as e:                          # clips are made without it
         logging.getLogger("MAGI-2 Home").warning("New versions will not be announced: %r", e)
+    try:
+        from server import PromptServer
+        from .engine import scenes
+        if getattr(PromptServer, "instance", None):
+            scenes.routes(PromptServer.instance)
+    except Exception as e:                          # clips are made without it
+        logging.getLogger("MAGI-2 Home").warning("'Scenes' will not show how far it is: %r", e)
     WEB_DIRECTORY = "./web"
     __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]

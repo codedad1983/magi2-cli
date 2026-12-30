@@ -185,6 +185,10 @@ def routes(server):
         except Exception:                                            # the page has asked its own setting already
             return True
 
+    @server.routes.get("/magi2_home/version")
+    async def version(request):                                      # a page that stayed open over an update notices it: web/reload.js
+        return web.json_response({"version": VERSION})
+
     @server.routes.post("/magi2_home/updates")
     async def look(request):
         if not wanted(request) or server.prompt_queue.get_tasks_remaining():

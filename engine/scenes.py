@@ -164,8 +164,8 @@ def fits(take, scene, before, start):
     return take["after"] == before and take["seconds"] == scene.seconds and take["asked"] == scene.seed and (before != "" or take["start"] == start) and " ".join(take["text"].split()) == " ".join(scene.text.split())     # the texts last: grouped() asks this very often
 
 
-def chosen(scenes, takes, start):
-    """The takes that make the clip, from the first scene on up to the first one that is missing."""
+def chosen(scenes, takes, start, tell=None):
+    """The takes that make the clip, from the first scene on up to the first one that is missing. tell: hears what is done otherwise than asked."""
     found = []
     for i, scene in enumerate(scenes):
         before = found[-1]["id"] if i and not scene.cut else ""
@@ -173,7 +173,7 @@ def chosen(scenes, takes, start):
         if scene.take:
             one = next((t for t in takes if (t["scene"], t.get("last", t["scene"]), t["take"]) == (scene.first, scene.last, scene.take)), None)
             if one is None:
-                changed(f"{scene.name}: there is no take {scene.take}. The newest one is used.")
+                (tell or changed)(f"{scene.name}: there is no take {scene.take}. The newest one is used.")
         if one is None:
             one = next((t for t in reversed(takes) if fits(t, scene, before, start if not i else [*start[:3], ""])), None)
         if one is None:
@@ -187,18 +187,18 @@ def outdated(scenes, takes, found):
     return [s.first for s in scenes[len(found):] if any(t["scene"] == s.first for t in takes)]
 
 
-def choose(scenes, takes, start, run=NEXT, scene=0):
+def choose(scenes, takes, start, run=NEXT, scene=0, tell=None):
     """(place of the scene to make, from 1 on, the takes before it). None: all are there. scene: its number in the text field; those made together are made again together."""
-    found = chosen(scenes, takes, start)
+    found = chosen(scenes, takes, start, tell)
     if run != AGAIN or not found and not scene:
         return (len(found) + 1 if len(found) < len(scenes) else None), found
     if scene > scenes[-1].last:
-        changed(f"scene: {scenes[-1].last} instead of {scene}, because there {'is only 1 scene' if scenes[-1].last == 1 else f'are only {scenes[-1].last} scenes'}.")
+        (tell or changed)(f"scene: {scenes[-1].last} instead of {scene}, because there {'is only 1 scene' if scenes[-1].last == 1 else f'are only {scenes[-1].last} scenes'}.")
         scene = scenes[-1].last
     n = next(i for i, s in enumerate(scenes, 1) if s.last >= scene) if scene else len(found)
     if n > len(found) + 1:
         n = len(found) + 1
-        changed(f"scene: {scenes[n - 1].first} instead of {scene}, which goes on where the one before ends. Scene {scenes[n - 1].first} is not there yet.")
+        (tell or changed)(f"scene: {scenes[n - 1].first} instead of {scene}, which goes on where the one before ends. Scene {scenes[n - 1].first} is not there yet.")
     return n, found[:n - 1]
 
 
@@ -412,6 +412,53 @@ def go_on():
 _queued = []                                                         # runs that have already called the next one: a batch is saved clip by clip
 
 
+# ---- for the page: how far each scene is
+
+_making = {}                                                         # folder of a clip -> number of the first and the last scene that its run makes
+
+
+def running(name):
+    """(first, last) of the scenes of this clip that are being made now, or None"""
+    from server import PromptServer
+    if name in _making:
+        for item in list(PromptServer.instance.prompt_queue.currently_running.values()):
+            for node in item[2].values():
+                called = (node.get("inputs") or {}).get("name") if node.get("class_type") == "MAGI2HomeScenes" else None
+                if called is not None and (not isinstance(called, str) or Project(called).name == name):
+                    return _making.get(name)                         # it may be finished in this moment
+        _making.pop(name, None)                                      # it was stopped
+
+
+def progress(values):
+    """What the page shows beside each scene of the text: [{state, take}]. done, running, next, outdated: made for another text, length or scene before. "": not made yet"""
+    project = Project(values.get("name") or "scenes")
+    start = [int(values["width"]) // 16 * 16, int(values["height"]) // 16 * 16, float(values["fps"]), ""]
+    if values.get("picture"):                                        # the page doesn't know which one it was
+        start[3] = next((t["start"][3] for t in reversed(project.takes) if t["scene"] == 1 and t["start"][:3] == start[:3]), "")
+    scenes = parse(values["scenes"], float(values["seconds"]), values.get("every_scene") or "", float(values.get("together") or 0), project.takes, start)
+    quiet = lambda text: None
+    found, now = chosen(scenes, project.takes, start, quiet), running(project.name)
+    n, _ = choose(scenes, project.takes, start, values.get("run", NEXT), int(values.get("scene") or 0), quiet)
+    late, out = set(outdated(scenes, project.takes, found)), []
+    for i, one in enumerate(scenes):
+        state = "running" if now and one.first <= now[1] and one.last >= now[0] else "next" if n == i + 1 else "done" if i < len(found) else "outdated" if one.first in late else ""
+        out += [dict(state=state, take=found[i]["take"] if i < len(found) else 0)] * (one.last - one.first + 1)
+    return out
+
+
+def routes(server):
+    from aiohttp import web
+
+    @server.routes.post("/magi2_home/scenes")
+    async def look(request):
+        try:
+            return web.json_response({"scenes": progress(await request.json())})
+        except SetupError as e:
+            return web.json_response({"wrong": str(e)})
+        except (KeyError, TypeError, ValueError, OSError) as e:
+            return web.json_response({"wrong": repr(e)}, status=400)
+
+
 # ---- the nodes
 
 class MAGI2HomeScenes:
@@ -430,7 +477,7 @@ class MAGI2HomeScenes:
         return {"required": {
             "scenes": ("STRING", {"multiline": True, "default": "", "tooltip": "A line --- begins the next scene. Say who does what, and name people as they look. A scene can begin with lines such as seconds: 8, seed: 7, take: 1 or cut: yes."}),
             "name": ("STRING", {"default": "scenes", "tooltip": "The folder in output/magi2_scenes. Another name begins a new clip."}),
-            "run": (list(RUNS), {"tooltip": "What the next Run makes. next scene: the first scene that isn't made yet, or whose text, length or seed changed. scene again: one scene once more with another seed; the scenes after it then have to be made again too. all scenes: all that 'next scene' would make, one after the other."}),
+            "run": (list(RUNS), {"tooltip": "What the next Run makes. next scene: the first scene that isn't made yet, or whose text, length or seed changed. scene again: one scene once more with another seed; the scenes after it then have to be made again too, and the next Run goes on with them. all scenes: all that 'next scene' would make, one after the other."}),
             "scene": ("INT", {"default": 0, "min": 0, "max": 10000, "tooltip": "For 'scene again': which one. 0: the last one made."}),
             "width": sizes["width"], "height": sizes["height"],
             "seconds": ("FLOAT", {"default": 5.0, "min": 0.1, "max": 3600.0, "step": 0.1, "tooltip": "Length of a scene that has no 'seconds:' of its own."}),
@@ -465,6 +512,7 @@ class MAGI2HomeScenes:
             film = project.movie(before, _metadata(graph, extra))
             say(f"All {scenes[-1].last} scenes are there: {project.sub}/{film}. For another take of one, set 'run' to '{AGAIN}'.")
             return {"ui": shown(project, film), "result": tuple(ExecutionBlocker(None) for _ in self.RETURN_TYPES)}
+        _making[project.name] = scenes[n - 1].first, scenes[n - 1].last
         one, last = scenes[n - 1], before[-1] if before and not scenes[n - 1].cut else None
         seed = seed_of(one, project.takes, first_seed, last["id"] if last else "")
         W, H, rate = before[0]["made"] if before else start[:3]                      # all scenes of a clip have one size
@@ -483,7 +531,7 @@ class MAGI2HomeScenes:
             latent, = MAGI2HomeEmptyLatent().make(W, H, one.seconds + TAIL, rate, node_id=None, **({"first_frame": first_frame, "vae": vae} if first_frame is not None and n == 1 else {}))
         latent = {**latent, NOTES: [*notes, *latent.get(NOTES, ())]}
         job = dict(project=project.name, scenes=scenes, start=start, number=n, seed=seed, after=last["id"] if last else "", before=[t["id"] for t in before], old=last["end"] if last else 0,
-                   made=[W, H, rate], fps=last["fps"] if last else rate, film=before[0]["fps"] if before else None, keep=max([memory_seconds + seen_seconds, *((s.memory if s.memory is not None else memory_seconds) + (s.overlap if s.overlap is not None else seen_seconds) for s in scenes)]) + SPARE, all=run == ALL)
+                   made=[W, H, rate], fps=last["fps"] if last else rate, film=before[0]["fps"] if before else None, keep=max([memory_seconds + seen_seconds, *((s.memory if s.memory is not None else memory_seconds) + (s.overlap if s.overlap is not None else seen_seconds) for s in scenes)]) + SPARE, all=run == ALL, again=scene if run == AGAIN else None)
         return one.text, latent, seed, job
 
 
@@ -554,6 +602,7 @@ class MAGI2HomeSaveScene:
         write_clip(project.path(take, ".mp4"), new, heard[:, round(job["old"] / fps * rate):round(len(images) / fps * rate)], rate, fps)
         project.takes.append(take)
         project.write()
+        _making.pop(project.name, None)
         by_id = {t["id"]: t for t in project.takes}
         if all(i in by_id for i in job["before"]):
             film = project.movie([*(by_id[i] for i in job["before"]), take], _metadata(graph, extra))
@@ -562,7 +611,8 @@ class MAGI2HomeSaveScene:
         left = len(job["scenes"]) - len(chosen(job["scenes"], project.takes, job["start"]))
         going = left and job["all"] and go_on()
         say(f"{one.name}, take {number}: {len(new) / fps:.2f} s, seed {job['seed']}. " + (f"The next one follows, {left} to go." if going else f"{left} to go: press Run, or set 'run' to '{AGAIN}' for another take." if left else "All scenes are there.") + f" {project.sub}/{film}")
-        return {"ui": shown(project, film), "result": (InputImpl.VideoFromFile(os.path.join(project.folder, film)),)}
+        seen = shown(project, film) if job["again"] is None else {**shown(project, film), "scene_again": [job["again"]]}     # the page then goes back to 'next scene'
+        return {"ui": seen, "result": (InputImpl.VideoFromFile(os.path.join(project.folder, film)),)}
 
 
 def keep_latents(samples, path):

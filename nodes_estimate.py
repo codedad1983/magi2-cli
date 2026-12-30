@@ -592,7 +592,7 @@ def _one(graph, at, wires, me):
                 late.append(spec)
         if "attention" in kind and not attention_seen:
             attention_seen = True  # full explicitly clears any upstream choice
-            method = of(here, "method")[0]
+            method = str(of(here, "method")[0]).partition(" 0")[0]                                # "mamad 0.6" is as fast as "mamad" for the estimate, or faster
             if method in ("mamad", "sol", "spark", "spark adaptive"):
                 more["attention"] = {k: of(here, k)[0] for k in given if k != "model"}
                 also.append(f"{method} attention")

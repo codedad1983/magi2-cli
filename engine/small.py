@@ -242,10 +242,10 @@ def card_gb(vae, T, small, large):
 
 # ---- the plan of a clip
 
-def _slower(clip):
+def _slower(clip, choice):
     """Whether full attention is faster than Mamad-Attn at this size on this card."""
-    from .sparse import SLOWER_BELOW, _card
-    return clip.V < SLOWER_BELOW[_card()]
+    from .sparse import _card, slower_below
+    return clip.V < slower_below(choice, _card())
 
 
 class Small:
@@ -335,7 +335,7 @@ class Small:
             at, k = k, kinds(levels[:s.steps])
             if first > last or first > k or last <= at:                                     # none of it is at this size
                 continue
-            if not choice.first and choice.method == "mamad" and _slower(one):
+            if not choice.first and choice.method == "mamad" and _slower(one, choice):
                 one.attention_note = f"Attention: full in the small steps, because it is faster than Mamad-Attn at {s.width} x {s.height}."
                 continue
             give(one, choice if last <= k and first > at else replace(choice, first=max(first, at + 1), last=min(last, k)), s.levels, *more)

@@ -1,6 +1,7 @@
 // Run with node tests/test_what_now.mjs. Under a node that stopped: one sentence and the buttons that do what the message advises. The messages are read from the Python files, so a new wording there fails here.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
+import { say } from "../web/words.js";
 const root = new URL("../", import.meta.url), read = name => readFileSync(new URL(name, root), "utf8"), module = text => "data:text/javascript," + encodeURIComponent(text);
 class Element {
   constructor() { this.children = []; this.style = {}; }
@@ -20,8 +21,9 @@ const notices = new Map();
 globalThis.app = { graph, registerExtension: e => e.name === "MAGI2Home.WhatNow" && (extension = e), extensionManager: { toast: { add() {}, dismiss: n => notices.delete(n), error: (_, what) => { const n = Math.random(); notices.set(n, what); return n; } } }, queuePrompt: () => runs++, canvas: { centerOnNode: n => shown = n, selectNode() {} }, loadGraphData: async (...all) => loaded = all };
 globalThis.api = { addEventListener: (name, f) => on[name] = f, queuePrompt: async () => { if (refuse) throw refuse; }, fetchApi: async (path, how) => freed = [path, JSON.parse(how.body)] };
 globalThis.LiteGraph = { createNode: type => node(99, type, type === "VAELoader" ? { vae_name: "" } : { file: "" }) };
-const shared = module(read("web/graph.js").replace(/^import .*$/m, "")), row = module(read("web/row.js"));
-const { advice, refused, CASES } = await import(module(read("web/what_now.js").replace(/^import \{ (app|api) \}.*$/gm, "").replace('"./graph.js"', JSON.stringify(shared)).replace('"./row.js"', JSON.stringify(row)).replace('"./messages.js"', JSON.stringify(module(read("web/messages.js").replace(/^import .*$/gm, ""))))));
+globalThis.say = say;
+const shared = module(read("web/graph.js").replace(/^import .*$/m, "")), row = module(read("web/row.js").replace(/^import .*$/m, ""));
+const { advice, refused, CASES } = await import(module(read("web/what_now.js").replace(/^import \{ (app|api|say) \}.*$/gm, "").replace('"./graph.js"', JSON.stringify(shared)).replace('"./row.js"', JSON.stringify(row)).replace('"./messages.js"', JSON.stringify(module(read("web/messages.js").replace(/^import .*$/gm, ""))))));
 extension.setup();
 
 function node(id, type, values = {}, inputs = []) {

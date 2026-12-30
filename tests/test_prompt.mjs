@@ -2,11 +2,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { say } from "../web/words.js";
 const file = name => readFileSync(new URL(`../web/${name}`, import.meta.url), "utf8");
 const examples = JSON.parse(file("prompt_examples.json"));
 let extension, menu, broken = true;
 const app = { canvas: { ds: { scale: 1 } }, registerExtension(e) { extension = e; } };
-const ctx = vm.createContext({ app, console: { warn() {} }, URL, window: { addEventListener() {} }, LiteGraph: { vueNodesMode: false, ContextMenu: class { constructor(values) { menu = values.filter(Boolean); } } },
+const ctx = vm.createContext({ app, say, console: { warn() {} }, URL, window: { addEventListener() {} }, LiteGraph: { vueNodesMode: false, ContextMenu: class { constructor(values) { menu = values.filter(Boolean); } } },
   fetch: async () => broken ? { ok: false } : { ok: true, json: async () => examples } });
 const run = name => vm.runInContext(`{${file(name).replace(/^import .*$/gm, "").replace(/^export /gm, "").replaceAll("import.meta.url", '"http://x/web/a.js"')}}`, ctx);
 

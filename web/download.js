@@ -2,6 +2,7 @@
 // other weights are under "Download weights" in the node's right-click menu. 'Refiner', 'Small Steps' and 'Idea' do the same for their own files.
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
+import { say } from "./words.js";
 
 const LORAS = ["MAGI2HomeLoadLoRA", "MAGI2HomeLoadLoRAModel"];
 const STYLE = `
@@ -37,14 +38,14 @@ export const el = (tag, props = {}, ...inside) => {
 };
 const link = (text, page) => el("a", { textContent: text, href: `https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/${page}`, target: "_blank", rel: "noopener", style: "color:inherit;text-decoration:underline" });
 const gb = bytes => bytes < .95e9 ? Math.round(bytes / 1e6) + " MB" : (bytes >= 99.5e9 ? Math.round(bytes / 1e9) : (bytes / 1e9).toFixed(1)) + " GB";
-const time = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min left` : s >= 90 ? `${Math.round(s / 60)} min left` : `${Math.round(s)} s left`;
+const time = s => s >= 3600 ? say`${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min left` : s >= 90 ? say`${Math.round(s / 60)} min left` : say`${Math.round(s)} s left`;
 const nodes = graph => (graph?.nodes ?? []).flatMap(n => [n, ...(n.subgraph ? nodes(n.subgraph) : [])]);
 
 const needsLora = n => LORAS.includes(n.comfyClass) || n.comfyClass === "MAGI2HomeQuality" && n.widgets?.find(w => w.name === "quality")?.value !== "Best";
 const usesLora = name => nodes(app.rootGraph ?? app.graph).some(n => needsLora(n) && n.widgets?.some(w => String(w.value).replaceAll("\\", "/").split("/").at(-1) === name));
 const LORA = "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors";          // as in engine/download.py, test_download.py compares them
 const UPSCALER = "wan2.2_latent_upscaler_v1_mamad8.safetensors", LAST = "wan2.2_latent_upscaler_v2_mamad8.safetensors";     // as upscaler() there: after the first steps, and when the picture is nearly finished
-const CRISP = UPSCALER;                                              // what `detail` of 'Small Steps' needs beside v2 and later ones, as CRISP there
+const CRISP = UPSCALER, DETAIL = 0.3;                                // what `detail` of 'Small Steps' needs beside v2 and later ones, and its value after LAST in 'Choose Quality', as there
 
 /** The missing files of some kinds of nodes, and their download. name: one of EXTRAS in engine/download.py, "" for 'Load Model'. widget: the input that chooses the file. own: every node shows only the file that it chose. */
 class Files {
@@ -76,17 +77,21 @@ class Files {
   value(node) {
     if (node.subgraph) node = nodes(node.subgraph).find(n => this.types.includes(n.comfyClass)) ?? node;                    // a block: onBlock()
     const of = name => node.widgets?.find(w => w.name === name)?.value;
-    if (node.comfyClass === "MAGI2HomeQuality") {                                      // as recipe() in engine/preset.py
-      const steps = of("steps") > 0 ? of("steps") : of("quality") === "Best" ? 16 : 8, small = Math.min(of("small_steps") >= 0 ? of("small_steps") : of("quality") === "Fast" ? 6 : 0, steps - 1);
-      return small > 0 ? 2 * small > steps ? LAST : UPSCALER : "";
-    }
+    if (node.comfyClass === "MAGI2HomeQuality") return { "0": "", "1": UPSCALER, "2": LAST }[this.place(of)];
     return String(of(this.widget) ?? "");
+  }
+
+  /** Where 'Choose Quality' enlarges, as recipe() in engine/preset.py. 0: nowhere, 1: after the first steps, 2: when the picture is nearly finished. */
+  place(of) {
+    const steps = of("steps") > 0 ? of("steps") : of("quality") === "Best" ? 16 : 8, small = Math.min(of("small_steps") >= 0 ? of("small_steps") : of("quality") === "Fast" ? 6 : 0, steps - 1);
+    return small > 0 ? 2 * small > steps ? 2 : 1 : 0;
   }
 
   /** What this node chose. With `detail` it may need our crisp upscaler too: small_node.py knows it from the kind of network. */
   values(node) {
     const file = this.value(node), inner = node.subgraph ? nodes(node.subgraph).find(n => this.types.includes(n.comfyClass)) ?? node : node;
-    return inner.widgets?.find(w => w.name === "detail")?.value > 0 ? [file, "detail:" + file] : [file];
+    const of = name => inner.widgets?.find(w => w.name === name)?.value;
+    return (inner.comfyClass === "MAGI2HomeQuality" ? this.place(of) === 2 ? DETAIL : 0 : of("detail")) > 0 ? [file, "detail:" + file] : [file];
   }
 
   wish() {
@@ -105,7 +110,7 @@ class Files {
 
   take(a) {
     if (a.gone && !this.answer) return;
-    if (a.gone || a.error) this.answer = { ...(this.answer ?? {}), starting: false, error: a.error ?? "ComfyUI does not answer. If its window is closed, start it again, then reload this page (F5)." };
+    if (a.gone || a.error) this.answer = { ...(this.answer ?? {}), starting: false, error: a.error ?? say("ComfyUI does not answer. If its window is closed, start it again, then reload this page (F5).") };
     else this.answer = a;
     if (this.answer.job?.state === "running") this.watch();
     this.draw();
@@ -157,41 +162,41 @@ class Files {
     if (job?.state === "running") {
       const checking = job.checking != null, share = checking ? job.checking : job.done / job.total;
       return [
-        el("b", { textContent: checking ? "Checking" : "Downloading" }),
+        el("b", { textContent: checking ? say("Checking") : say("Downloading") }),
         el("div", { className: "bar" }, el("i", { style: `width:${100 * share}%` })),
-        el("p", { textContent: a.away ? "ComfyUI does not answer. If its window is closed, start it again, then reload this page (F5)." : checking ? `${job.file}: ${Math.floor(100 * share)} %`
-          : `${job.done >= 9.95e9 ? Math.round(job.done / 1e9) : (job.done / 1e9).toFixed(1)} of ${gb(job.total)}` + (job.speed ? `, ${Math.round(job.speed / 1e6)} MB/s` : "") + (job.left != null ? `, ${time(job.left)}` : "") }),
-        job.waiting && !a.away ? el("p", { className: "bad", textContent: "No connection. It goes on by itself.", title: job.waiting }) : null,
-        el("button", { textContent: a.stopping ? "Stopping" : "Stop", disabled: !!a.stopping, onclick: this.stop }),
-        el("p", { className: "soft", textContent: "You can close this page: it goes on." }),
+        el("p", { textContent: a.away ? say("ComfyUI does not answer. If its window is closed, start it again, then reload this page (F5).") : checking ? `${job.file}: ${Math.floor(100 * share)} %`
+          : say`${job.done >= 9.95e9 ? Math.round(job.done / 1e9) : (job.done / 1e9).toFixed(1)} of ${gb(job.total)}` + (job.speed ? `, ${Math.round(job.speed / 1e6)} MB/s` : "") + (job.left != null ? `, ${time(job.left)}` : "") }),
+        job.waiting && !a.away ? el("p", { className: "bad", textContent: say("No connection. It goes on by itself."), title: job.waiting }) : null,
+        el("button", { textContent: a.stopping ? say("Stopping") : say("Stop"), disabled: !!a.stopping, onclick: this.stop }),
+        el("p", { className: "soft", textContent: say("You can close this page: it goes on.") }),
       ];
     }
     const wants = a.missing || a.error, along = a.missing ? this.along() : [], need = along.reduce((n, f) => n + f.answer.need, a.need), files = [...(a.files ?? []), ...along.flatMap(f => f.answer.files)];
-    if (!wants && !choice.weights && job?.state === "done") return [el("b", { textContent: this.name ? "✓ Downloaded. Press Run." : "✓ All files are there. Press Run." }), el("button", { textContent: "Close", onclick: this.close })];
+    if (!wants && !choice.weights && job?.state === "done") return [el("b", { textContent: this.name ? say("✓ Downloaded. Press Run.") : say("✓ All files are there. Press Run.") }), el("button", { textContent: say("Close"), onclick: this.close })];
     const begun = (a.files ?? []).reduce((n, f) => n + f.begun, 0), other = !a.missing || !this.name && a.have.includes("weights") && a.weights;
-    const weights = a.weights && a.choices.length || !this.name && this.open ? el("select", { title: "Which weights", onchange: e => this.set("weights", e.target.value || null) },
-      ...(a.weights ? [] : [el("option", { value: "", textContent: "Choose weights", selected: true })]),
-      ...(a.choices ?? []).map(c => el("option", { value: c.key, selected: c.key === a.weights, textContent: `${gb(c.size)}: ${c.says}${c.fits ? "" : " (too large)"}` }))) : null;
-    const folder = a.weights && a.folders?.length > 1 ? el("select", { title: "Where the weights go. Your fastest SSD is best", onchange: e => this.set("where", Number(e.target.value)) },
+    const weights = a.weights && a.choices.length || !this.name && this.open ? el("select", { title: say("Which weights"), onchange: e => this.set("weights", e.target.value || null) },
+      ...(a.weights ? [] : [el("option", { value: "", textContent: say("Choose weights"), selected: true })]),
+      ...(a.choices ?? []).map(c => el("option", { value: c.key, selected: c.key === a.weights, textContent: c.fits ? `${gb(c.size)}: ${c.says}` : say`${gb(c.size)}: ${c.says} (too large)` }))) : null;
+    const folder = a.weights && a.folders?.length > 1 ? el("select", { title: say("Where the weights go. Your fastest SSD is best"), onchange: e => this.set("where", Number(e.target.value)) },
       ...a.folders.map((f, i) => el("option", { value: i, selected: i === a.where, textContent: f }))) : null;
-    const lora = this.name || a.have?.includes("lora") ? null : el("label", {}, el("input", { type: "checkbox", checked: this.wish().lora, onchange: e => this.set("lora", e.target.checked) }), `LoRA for 8 instead of 16 steps, ${gb(a.lora?.size ?? 0)}`);
+    const lora = this.name || a.have?.includes("lora") ? null : el("label", {}, el("input", { type: "checkbox", checked: this.wish().lora, onchange: e => this.set("lora", e.target.checked) }), say`LoRA for 8 instead of 16 steps, ${gb(a.lora?.size ?? 0)}`);
     return [
-      el("b", { textContent: other ? "Download weights" : begun ? "Download not finished" : a.offer || "Files are missing" }),
+      el("b", { textContent: other ? say("Download weights") : begun ? say("Download not finished") : a.offer || say("Files are missing") }),
       weights,
       a.why ? el("p", { className: a.lack ? "bad" : "soft", textContent: a.why }) : null,
-      !this.name && !other && !a.lack && files.length > 1 ? el("p", { className: "soft", textContent: "Download fetches them all, also those of the red nodes." }) : null,
-      weights ? el("p", { className: "soft" }, "One file of weights is enough. ", link("Which weights?", "weights.html"), " · ", link("Questions", "faq.html#files")) : null,
+      !this.name && !other && !a.lack && files.length > 1 ? el("p", { className: "soft", textContent: say("Download fetches them all, also those of the red nodes.") }) : null,
+      weights ? el("p", { className: "soft" }, say("One file of weights is enough."), " ", link(say("Which weights?"), "weights.html"), " · ", link(say("Questions"), "faq.html#files")) : null,
       folder,
       lora,
       job?.state === "failed" && job.error !== a.error ? el("p", { className: "bad", textContent: job.error }) : null,
       a.error ? el("p", { className: "bad", textContent: a.error }) : null,
-      ...(a.lack ? a.drives ?? [] : []).map((d, i) => el("button", { className: i ? "" : "main", textContent: `Use ${d.path} (${gb(d.free)} free)`, title: "Makes this folder and adds it to ComfyUI's model folders. Then press Download.", onclick: () => this.use(d.path) })),
-      a.lack ? el("button", { textContent: "Check again", onclick: this.look })
-        : el("button", { className: "main", disabled: !a.missing || !!a.starting, onclick: this.begin, textContent: a.starting ? "Starting" : !a.missing ? "Download" : begun ? `Continue: ${gb(need)} left` : `Download ${gb(need)}` }),
-      files.length ? el("details", { open: this.details, ontoggle: e => { this.details = e.target.open; this.fit(); } }, el("summary", { textContent: `${files.length} ${files.length > 1 ? "files" : "file"}` }),
-        el("table", {}, ...files.map(f => el("tr", { title: f.folder }, el("td", {}, f.name, el("div", { className: "soft", textContent: `${f.does}, in ${f.folder.split(/[\\/]/).slice(-2).join("/")}` })), el("td", { textContent: gb(f.size) }))))) : null,
-      ...(a.left ?? []).map(f => el("p", { className: "soft", textContent: `${f.name} in ${f.folder} holds ${gb(f.size)} of another download. Delete it if you don't need it.` })),
-      !a.missing || other || a.offer ? el("button", { textContent: "Close", onclick: this.close }) : null,
+      ...(a.lack ? a.drives ?? [] : []).map((d, i) => el("button", { className: i ? "" : "main", textContent: say`Use ${d.path} (${gb(d.free)} free)`, title: say("Makes this folder and adds it to ComfyUI's model folders. Then press Download."), onclick: () => this.use(d.path) })),
+      a.lack ? el("button", { textContent: say("Check again"), onclick: this.look })
+        : el("button", { className: "main", disabled: !a.missing || !!a.starting, onclick: this.begin, textContent: a.starting ? say("Starting") : !a.missing ? say("Download") : begun ? say`Continue: ${gb(need)} left` : say`Download ${gb(need)}` }),
+      files.length ? el("details", { open: this.details, ontoggle: e => { this.details = e.target.open; this.fit(); } }, el("summary", { textContent: files.length > 1 ? say`${files.length} files` : say`${files.length} file` }),
+        el("table", {}, ...files.map(f => el("tr", { title: f.folder }, el("td", {}, f.name, el("div", { className: "soft", textContent: say`${f.does}, in ${f.folder.split(/[\\/]/).slice(-2).join("/")}` })), el("td", { textContent: gb(f.size) }))))) : null,
+      ...(a.left ?? []).map(f => el("p", { className: "soft", textContent: say`${f.name} in ${f.folder} holds ${gb(f.size)} of another download. Delete it if you don't need it.` })),
+      !a.missing || other || a.offer ? el("button", { textContent: say("Close"), onclick: this.close }) : null,
     ];
   }
 
@@ -230,7 +235,7 @@ class Files {
     node.onRemoved = function () { panels.delete(node); return onRemoved?.apply(this, arguments); };
     if (!this.name) node.getExtraMenuOptions = (canvas, options) => {
       const result = getExtraMenuOptions?.call(node, canvas, options);
-      options.push({ content: "Download weights", callback: () => { this.open = this.shut = true; look(); } });
+      options.push({ content: say("Download weights"), callback: () => { this.open = this.shut = true; look(); } });
       return result;
     };
     for (const chooser of choosers) {

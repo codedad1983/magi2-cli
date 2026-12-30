@@ -3,6 +3,7 @@ import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { Panel, said, spoken } from "./panel.js";
 import { installActual } from "./actual.js";
+import { say } from "./words.js";
 
 const TYPE = "MAGI2HomeTimeEstimate", MUTED = 2, BYPASSED = 4, WIDTH = 400;
 const UNUSED = ["seed", "noise_seed", "control_after_generate", "what_if", "magi2_advisor"];         // they change often and never the time
@@ -183,7 +184,7 @@ async function call(what, body, wait, signal) {
   try {
     return await (await api.fetchApi(`/magi2_home/${what}`, { method: "POST", headers: { "Content-Type": "application/json" }, body, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(wait)]) : AbortSignal.timeout(wait) })).json();
   } catch {
-    return { error: "ComfyUI does not answer. If its window is closed, start it again, then reload this page (F5)." };
+    return { error: say("ComfyUI does not answer. If its window is closed, start it again, then reload this page (F5).") };
   }
 }
 
@@ -298,7 +299,7 @@ class View {
     if (this.closed) return;
     if (this.dialog && !a.error) {
       const target = request.sampler;
-      if (a.sampler !== target) a.error = "Connect this sampler before estimating.";
+      if (a.sampler !== target) a.error = say("Connect this sampler before estimating.");
       else a.samplers = (a.samplers ?? []).filter(s => s.id === target);
     }
     if (!this.measuring && !this.next) this.show(a);
@@ -306,7 +307,7 @@ class View {
   }
 
   show(a) {
-    this.answer = a.error ? { now: { fits: false, wrong: true, why: `The estimate failed: ${a.error}`, pc: {} }, clip: {} } : a;
+    this.answer = a.error ? { now: { fits: false, wrong: true, why: say`The estimate failed: ${a.error}`, pc: {} }, clip: {} } : a;
     this.answer.note = this.answer.checked || !this.checked?.real ? this.checked?.note : null;                     // the server drops what a run saw when the settings change
     this.panel.draw({ ...this.answer, testResult: this.testResult }, this.state);
   }
@@ -323,7 +324,7 @@ class View {
     const result = await call("test_full_size", JSON.stringify({ ...body, test_id: this.testId }), 600000);
     this.testId = null;
     this.cancelling = false;
-    this.testResult = result.error || result.message || "No test result received.";
+    this.testResult = result.error || result.message || say("No test result received.");
     this.ask();
   }
 
@@ -380,10 +381,11 @@ let opened, pending, running = false;
 const active = () => app.canvas?.graph ?? app.graph ?? workflow();
 
 /** The line says the answer. fix: { text, title, run }, a button beside it for what is wrong. */
+const estimating = say("Estimating the time…"), unconnected = say("Connect model, prompt and latent to see the time");
 function caption(item, text, bad = false, fix = null, title = text) {
-  if (text !== "Estimating the time…") item.time = null;            // while it is computed again, the last one stays
+  if (text !== estimating) item.time = null;            // while it is computed again, the last one stays
   item.button.textContent = text;
-  item.button.title = `${title}\nClick for details.`;
+  item.button.title = `${title}\n${say("Click for details.")}`;
   item.button.style.color = bad ? "#fff" : "var(--input-text, #ddd)";
   item.button.style.background = bad ? "#9b2828" : "var(--comfy-input-bg, #252525)";
   item.fix.style.display = fix ? "" : "none";
@@ -449,28 +451,28 @@ function nameAuto(a, body, node) {
 function summarize(item, a, id) {
   const { node } = item;
   if (a?.error) return caption(item, a.error);
-  if (!a?.now || a.sampler !== id) return caption(item, "Connect model, prompt and latent to see the time");
+  if (!a?.now || a.sampler !== id) return caption(item, unconnected);
   const { now, files, clip } = a;
   const needed = files?.items?.filter(f => !f.optional) ?? [];
   const issue = needed.find(f => f.state === "missing" || f.state === "incomplete") ?? needed.find(f => f.state === "alternative");
   if (issue) {
-    const name = issue.name || issue.role || "a required file", gone = needed.filter(f => f.state === "missing");
-    const text = issue.state === "incomplete" ? `Incomplete: ${name}` : `Missing: ${gone.length > 1 ? `${gone.length} files` : issue.any ? "the model's weights" : name}`;
-    const fix = issue.use ? { text: `Use ${stem(issue.use)}`, title: `Installed. Chooses ${issue.use} instead.`, run: () => useInstalled(node, name, issue.use) }
-      : issue.url ? { text: "Download", title: "Shows the download in 'Load Model'.", run: () => toDownload(node) }
-        : { text: "Files", title: "Shows all files of this workflow.", run: () => openAdvisor(node, "files") };
+    const name = issue.name || issue.role || say("a required file"), gone = needed.filter(f => f.state === "missing");
+    const text = issue.state === "incomplete" ? say`Incomplete: ${name}` : say`Missing: ${gone.length > 1 ? say`${gone.length} files` : issue.any ? say("the model's weights") : name}`;
+    const fix = issue.use ? { text: say`Use ${stem(issue.use)}`, title: say`Installed. Chooses ${issue.use} instead.`, run: () => useInstalled(node, name, issue.use) }
+      : issue.url ? { text: say("Download"), title: say("Shows the download in 'Load Model'."), run: () => toDownload(node) }
+        : { text: say("Files"), title: say("Shows all files of this workflow."), run: () => openAdvisor(node, "files") };
     return caption(item, text, true, fix, [text, ...(gone.length > 1 ? gone.map(f => f.name) : []), issue.note].filter(Boolean).join("\n"));
   }
   const many = a.generations?.length || clip?.clips?.value > 1;
   const seconds = many ? now.total_s : now.per_clip_s;
   if (now.wrong || now.fits !== true || !Number.isFinite(seconds)) {
-    const why = (now.why || "No time estimate.").replace(/^Probably does not fit\. /, ""), size = now.largest?.clip;
-    return caption(item, why, !!now.wrong, size ? { text: `Set ${said(size)}`, title: "The largest that fits. Ctrl+Z undoes it.", run: () => useClip(node, size) } : null, now.why || why);
+    const why = (now.why || say("No time estimate.")).replace(/^Probably does not fit\. /, ""), size = now.largest?.clip;
+    return caption(item, why, !!now.wrong, size ? { text: say`Set ${said(size)}`, title: say("The largest that fits. Ctrl+Z undoes it."), run: () => useClip(node, size) } : null, now.why || why);
   }
   const assumed = !!a.latent || ["width", "height", "seconds", "fps"].some(k => clip?.[k]?.from === "assumed");
-  const takes = `${spoken(now, many ? now.total_s / now.per_clip_s : 1)}${many ? " for all clips" : ""}`, Takes = takes[0].toUpperCase() + takes.slice(1);
-  caption(item, assumed ? `${Takes}, if the size is ${clip?.width?.value} × ${clip?.height?.value}` : files?.ready === true ? `✓ Ready: ${takes}` : `${Takes} · Check the files`);
-  item.time = assumed ? null : spoken(now, many ? now.total_s / now.per_clip_s : 1);
+  const time = spoken(now, many ? now.total_s / now.per_clip_s : 1), takes = many ? say`${time} for all clips` : time, Takes = takes[0].toUpperCase() + takes.slice(1);
+  caption(item, assumed ? say`${Takes}, if the size is ${clip?.width?.value} × ${clip?.height?.value}` : files?.ready === true ? say`✓ Ready: ${takes}` : say`${Takes} · Check the files`);
+  item.time = assumed ? null : time;
 }
 
 function pauseQuick() {
@@ -482,16 +484,16 @@ function openAdvisor(node, part = null) {
   pauseQuick();
   const dialog = document.createElement("dialog"), head = document.createElement("div"), close = document.createElement("button");
   const view = opened = new View(node, dialog);
-  dialog.setAttribute("aria-label", "MAGI-2 time estimate");
+  dialog.setAttribute("aria-label", say("MAGI-2 time estimate"));
   dialog.style.cssText = "width:min(450px,94vw);max-height:88vh;overflow:auto;box-sizing:border-box;padding:0 12px 12px;border:1px solid var(--border-color,#555);border-radius:10px;color:var(--input-text,#ddd);background:var(--comfy-menu-bg,#222)";
   head.style.cssText = "position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;padding:10px 6px;background:inherit;font:600 14px system-ui";
-  close.textContent = "Close";
+  close.textContent = say("Close");
   close.style.cssText = "color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:4px 10px;cursor:pointer";
   close.onclick = () => dialog.close();
-  head.append("MAGI-2 time estimate", close);
+  head.append(say("MAGI-2 time estimate"), close);
   const help = document.createElement("div");
   help.style.cssText = "display:flex;flex-wrap:wrap;gap:4px 14px;padding:10px 6px 0;font:12px system-ui";
-  for (const [text, page] of [["What to take for 8 to 32 GB", "your-pc.html#what-to-take"], ["What makes it faster?", "faq.html#speed"], ["All times", "results.html#clips"]]) {
+  for (const [text, page] of [[say("What to take for 8 to 32 GB"), "your-pc.html#what-to-take"], [say("What makes it faster?"), "faq.html#speed"], [say("All times"), "results.html#clips"]]) {
     const a = document.createElement("a");
     Object.assign(a, { textContent: text, href: `https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/${page}`, target: "_blank", rel: "noopener" });
     a.style.cssText = "color:inherit;text-decoration:underline";
@@ -524,7 +526,7 @@ export function installQuick(node) {
   box.append(button, fix);
   const item = { node, button, fix };
   buttons.set(node, item);
-  caption(item, "Estimating the time…");
+  caption(item, estimating);
   for (const event of ["pointerdown", "mousedown", "dblclick"]) box.addEventListener(event, e => e.stopPropagation());
   button.onclick = () => openAdvisor(node);
   const height = () => node.subgraph && !globalThis.LiteGraph?.vueNodesMode ? 42 : 28;       // a block has no more fields below it: the line would stick out in the classic look
@@ -537,7 +539,7 @@ export function installQuick(node) {
     if (pending?.item === item) pauseQuick();
     item.body = null;
     item.since = null;
-    caption(item, "Estimating the time…");
+    caption(item, estimating);
     return removed?.apply(this, arguments);
   };
 }
@@ -579,13 +581,13 @@ function refreshQuick() {
     const body = quickBody(node);
     if (!body) {
       item.body = null;
-      caption(item, "Connect model, prompt and latent to see the time");
+      caption(item, unconnected);
       continue;
     }
     if (item.body !== body) {
       item.body = body;
       item.checked = null;
-      caption(item, "Estimating the time…");
+      caption(item, estimating);
       continue;
     }
     if (item.checked != null && now - item.checked < 20000) continue;

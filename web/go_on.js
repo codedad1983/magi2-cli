@@ -4,12 +4,13 @@ import { api } from "../../scripts/api.js";
 import { above, all, find, linked, root } from "./graph.js";
 import { Row } from "./row.js";
 import { readable } from "./templates.js";
+import { say } from "./words.js";
 
 const TEXT = "MAGI2HomeTextEncode", PACK = decodeURIComponent(import.meta.url.match(/\/extensions\/([^/]+)\//)?.[1] ?? "ComfyUI-MAGI2-Mamad");
 const NEXT = [                                                      // button, example, its name, whether the clip's own prompt is a good start
-  ["Continue it", "continue_lora_8_steps", "Continue a clip", false, "Adds more seconds. You write what happens next."],
-  ["Change some seconds", "change_seconds", "Change some seconds of a clip", true, "Makes a part again, the rest stays."],
-  ["Improve it", "improve", "Improve a clip, or an area of it", true, "Cleaner detail, or a larger size."],
+  [say("Continue it"), "continue_lora_8_steps", say("Continue a clip"), false, say("Adds more seconds. You write what happens next.")],
+  [say("Change some seconds"), "change_seconds", say("Change some seconds of a clip"), true, say("Makes a part again, the rest stays.")],
+  [say("Improve it"), "improve", say("Improve a clip, or an area of it"), true, say("Cleaner detail, or a larger size.")],
 ];
 const rows = new WeakMap(), finished = new Map();                    // finished: "workflow node" -> its clips, for when one comes back to this tab
 
@@ -30,14 +31,14 @@ async function open(node, files, i, [, example, name, same]) {
     await app.loadGraphData(next, true, true, name);
   } catch (e) {
     console.warn("MAGI-2 Home:", e);
-    app.extensionManager?.toast?.add({ severity: "warn", summary: "MAGI-2 Home", detail: `The example did not open. It is under Templates: ${name}.`, life: 15000 });
+    app.extensionManager?.toast?.add({ severity: "warn", summary: "MAGI-2 Home", detail: say`The example did not open. It is under Templates: ${name}.`, life: 15000 });
   }
 }
 
 function offer(node, files, i = 0) {
   if (!rows.has(node)) rows.set(node, new Row(node, "magi2_go_on"));
-  const many = files.length > 1, more = ["Next clip", () => offer(node, files, (i + 1) % files.length), "Choose another clip of this run."];
-  rows.get(node).say(many ? `What next with clip ${i + 1} of ${files.length}?` : "What next?", ...NEXT.map(next => [next[0], () => open(node, files, i, next), next[4]]), ...many ? [more] : []);
+  const many = files.length > 1, more = [say("Next clip"), () => offer(node, files, (i + 1) % files.length), say("Choose another clip of this run.")];
+  rows.get(node).say(many ? say`What next with clip ${i + 1} of ${files.length}?` : say("What next?"), ...NEXT.map(next => [next[0], () => open(node, files, i, next), next[4]]), ...many ? [more] : []);
 }
 
 app.registerExtension({

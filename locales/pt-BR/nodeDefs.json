@@ -18,7 +18,7 @@
     "tooltip": "O último passo com o método; os seguintes não deixam nada de fora. Mais baixo: mais próximo do clipe sem este nó, mais lento. 10000: até o fim."
    },
    "method": {
-    "tooltip": "Escolha o método, o nó ajusta o resto. O relatório mostra o que ele usou.\nfull: nada fica de fora, como sem este nó.\nmamad: Mamad-Attn, feito para este modelo, a melhor escolha para clipes grandes em RTX 30 e mais novas. Mais lento que full em placas mais antigas. Pontos ou manchas escuras: use full.\nsol: mantém as comparações que mais importam.\nspark: mantém uma parte fixa delas, definida com keep.\nspark adaptive: como spark, e o clipe decide a parte."
+    "tooltip": "Escolha o método, o nó ajusta o resto. O relatório mostra o que ele usou.\nfull: nada fica de fora, como sem este nó.\nmamad 0.7: experimental, nosso Mamad-Attn mais novo, feito para este modelo. Por enquanto para RTX 50; outras placas, clipes muito longos e clipes calculados em partes usam 0.6 sozinhos. Pontos ou manchas escuras: use full.\nmamad: versão 0.5, para clipes que devem ficar como estavam.\nsol: mantém as comparações que mais importam.\nspark: mantém uma parte fixa delas, definida com keep.\nspark adaptive: como spark, e o clipe decide a parte."
    },
    "tau": {
     "tooltip": "Quantas comparações ficam de fora. Mais alto: mais rápido, e mais longe do clipe sem este nó. 0: automático."
@@ -1685,7 +1685,7 @@
     "tooltip": "A pasta em output/magi2_scenes. Outro nome começa um clipe novo."
    },
    "run": {
-    "tooltip": "O que a próxima execução faz. next scene: a primeira cena que ainda não foi feita, ou cujo texto, duração ou seed mudou. scene again: uma cena mais uma vez com outro seed; as cenas depois dela também precisam ser refeitas. all scenes: tudo o que 'next scene' faria, uma depois da outra."
+    "tooltip": "O que a próxima execução faz. next scene: a primeira cena que ainda não foi feita, ou cujo texto, duração ou seed mudou. scene again: uma cena mais uma vez com outro seed; as cenas depois dela também precisam ser refeitas, e o próximo Run continua com elas. all scenes: tudo o que 'next scene' faria, uma depois da outra."
    },
    "scene": {
     "tooltip": "Para 'scene again': qual. 0: a última feita."

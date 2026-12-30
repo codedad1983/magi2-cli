@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import vm from "node:vm";
+import { say } from "../web/words.js";
 
 const reports = JSON.parse(execFileSync(process.env.PYTHON || "python3", ["-B", "discord_reports.py"], { cwd: new URL(".", import.meta.url) }));
 const source = readFileSync(new URL("../web/discord.js", import.meta.url), "utf8");
@@ -16,12 +17,13 @@ class Element {
   setAttribute() {}
 }
 const env = {
+  say,
   app: { registerExtension(e) { extension = e; } },
   document: { createElement: () => new Element() }, Option: Element,
   window: { confirm: () => yes, prompt: (_, s) => manual.push(s) },
   navigator: { clipboard: { writeText: async t => copied.push(t) } },
 };
-vm.runInNewContext(source.replace(/^import .*$/m, ""), env);
+vm.runInNewContext(source.replace(/^import .*$/gm, ""), env);
 const forbidden = /PRIVATE|192\.0\.2\.1|@|[\\]|\.safetensors|home\/|token|Everyone|<script>|NaN|Infinity|secret/i;
 for (const report of reports) assert.doesNotMatch(env.summary(report), forbidden);
 const base = reports[0];

@@ -2,6 +2,7 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { address, clipAt, remember, slotOf, write } from "./clip_source.js";
+import { say } from "./words.js";
 
 const STYLE = `
 .m2r { --ink: var(--input-text, #ddd); --soft: color-mix(in srgb, var(--ink) 72%, transparent); --line: color-mix(in srgb, var(--ink) 18%, transparent); --main: color-mix(in srgb, var(--primary-background, #0b8ce9) 80%, var(--ink));
@@ -45,7 +46,7 @@ export function moved(what, second, start, end, length) {
 /** The line below the clip */
 export function sentence(start, end, length) {
   const [from, to] = part(start, end, length), all = !(end > 0) || end >= length;
-  return `${said(to - from)} s new, from ${said(from)} ${all ? "s to the end" : `to ${said(to)} s`} · clip ${said(length)} s`;
+  return all ? say`${said(to - from)} s new, from ${said(from)} s to the end · clip ${said(length)} s` : say`${said(to - from)} s new, from ${said(from)} to ${said(to)} s · clip ${said(length)} s`;
 }
 
 function el(tag, props = {}, ...children) {
@@ -59,11 +60,11 @@ export class Range {
   constructor(node) {
     this.node = node;
     this.video = el("video", { preload: "auto", playsInline: true });
-    this.chosen = el("div", { className: "part", title: "Drag: moves the whole part" });
+    this.chosen = el("div", { className: "part", title: say("Drag: moves the whole part") });
     this.now = el("div", { className: "now" });
-    this.handles = ["from", "to"].map((name, which) => el("button", { type: "button", role: "slider", "aria-label": name, title: `Drag: ${name}. Arrow keys: 0.1 s, with Shift 1 s.`, onkeydown: e => this.key(e, which), onkeyup: () => this.done() }));
+    this.handles = ["from", "to"].map((name, which) => el("button", { type: "button", role: "slider", "aria-label": name, title: say`Drag: ${name}. Arrow keys: 0.1 s, with Shift 1 s.`, onkeydown: e => this.key(e, which), onkeyup: () => this.done() }));
     this.bar = el("div", { className: "bar" }, this.chosen, this.now, ...this.handles);
-    this.play = el("button", { type: "button", textContent: "Play this part", onclick: () => this.toggle() });
+    this.play = el("button", { type: "button", textContent: say("Play this part"), onclick: () => this.toggle() });
     this.text = el("span", { className: "soft" });
     this.box = el("div", { className: "m2r" }, el("style", { textContent: STYLE }), this.video, this.bar, el("div", { className: "line" }, this.play, this.text));
     this.outer = el("div", {}, this.box);
@@ -108,7 +109,7 @@ export class Range {
     this.video.hidden = !this.url || this.broken;
     this.bar.hidden = this.play.hidden = !n;
     if (!n) {
-      this.text.textContent = !this.url ? "Connect 'Load Video' to see the clip here." : this.broken ? "The browser can't show this clip. Type the seconds." : "Loading the clip…";
+      this.text.textContent = !this.url ? say("Connect 'Load Video' to see the clip here.") : this.broken ? say("The browser can't show this clip. Type the seconds.") : say("Loading the clip…");
       return;
     }
     const at = x => `${100 * x / n}%`;
@@ -119,9 +120,9 @@ export class Range {
       const handle = this.handles[i];
       handle.style.left = at(x);
       handle.disabled = this.wired(i);
-      for (const [key, value] of Object.entries({ min: 0, max: tidy(n), now: tidy(x), text: `${said(x)} s` })) handle.setAttribute(`aria-value${key}`, value);
+      for (const [key, value] of Object.entries({ min: 0, max: tidy(n), now: tidy(x), text: say`${said(x)} s` })) handle.setAttribute(`aria-value${key}`, value);
     });
-    this.play.textContent = this.running ? "Stop" : "Play this part";
+    this.play.textContent = this.running ? say("Stop") : say("Play this part");
     this.text.textContent = sentence(...this.values(), n);
   }
 

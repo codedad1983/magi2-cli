@@ -44,8 +44,8 @@ In ComfyUI, open *Templates* and search for *magi*. Or get one here and drop the
 
 | | Workflow | What it makes | File |
 |---|---|---|---|
-| <img src="../workflows/magi2_home_first_frame.jpg" width="120" alt=""> | **[Start with your picture](workflows/first-picture.md)** | your picture begins to move, 16 steps | [Download](../workflows/magi2_home_first_frame.json) |
-| <img src="../workflows/magi2_home_first_frame_small_steps.jpg" width="120" alt=""> | **[Start with your picture, 1280×720](workflows/first-picture.md#faster-at-1280720)** | the same, larger, 8 steps | [Download](../workflows/magi2_home_first_frame_small_steps.json) |
+| <img src="../workflows/magi2_home_first_frame.jpg" width="120" alt=""> | **[Image to video, from your photo](workflows/first-picture.md)** | your picture begins to move, 16 steps | [Download](../workflows/magi2_home_first_frame.json) |
+| <img src="../workflows/magi2_home_first_frame_small_steps.jpg" width="120" alt=""> | **[Image to video from your photo, 1280×720](workflows/first-picture.md#faster-at-1280720)** | the same, larger, 8 steps | [Download](../workflows/magi2_home_first_frame_small_steps.json) |
 | <img src="../workflows/magi2_home_first_last_frame_lora_8_steps.jpg" width="120" alt=""> | **[Start and end with your pictures](workflows/first-picture.md#the-last-picture)** | the way from one picture to the other, 8 steps. Experimental | [Download](../workflows/magi2_home_first_last_frame_lora_8_steps.json) |
 | <img src="../workflows/magi2_home_guide_audio.jpg" width="120" alt=""> | **[A video for your sound](workflows/your-sound.md)** | your sound stays, the model makes the video | [Download](../workflows/magi2_home_guide_audio.json) |
 | <img src="../workflows/magi2_home_first_frame_guide_audio.jpg" width="120" alt=""> | **[Your picture speaks](workflows/your-sound.md#with-your-picture)** | the person in your picture speaks or sings your sound, 8 steps | [Download](../workflows/magi2_home_first_frame_guide_audio.json) |

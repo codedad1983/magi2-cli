@@ -11,12 +11,17 @@ x86_64-w64-mingw32-gcc -O2 -shared -static-libgcc -s reader.c -o ../engine/reade
 "$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math part.cu -o ../engine/part.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math -DVEC -DTMA -DSHARES experts7.cu -o ../engine/shares.cubin
 # Mamad-Attn, RTX 50
-for n in pick table; do "$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math mamad_$n.cu -o ../engine/mamad_$n.cubin; done
+for n in pick table units; do "$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math mamad_$n.cu -o ../engine/mamad_$n.cubin; done
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math mamad_sort.cu -o ../engine/mamad_sort.cubin
 # near for RTX 50 goes through the code for RTX 40: about 10% faster than built directly, with the same results
 "$NVCC" -ptx -O3 -std=c++20 -arch=sm_89 -use_fast_math mamad_near.cu -o mamad_near.ptx
 "$(dirname "$(command -v "$NVCC")")/ptxas" -m64 --gpu-name sm_120 -O3 mamad_near.ptx -o ../engine/mamad_near.cubin
 rm mamad_near.ptx
+# Mamad-Attn 0.7, RTX 50
+"$NVCC" -ptx -O3 -std=c++20 -arch=sm_89 -use_fast_math mamad_near7.cu -o mamad_near7.ptx
+"$(dirname "$(command -v "$NVCC")")/ptxas" -m64 --gpu-name sm_120 -O3 mamad_near7.ptx -o ../engine/mamad_near7.cubin
+rm mamad_near7.ptx
+"$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math mamad_score.cu -o ../engine/mamad_score.cubin
 # RTX 30 and 40
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 -use_fast_math -DOLDER part.cu -o ../engine/part.sm86.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 -use_fast_math attn_older.cu -o ../engine/attn.sm86.cubin

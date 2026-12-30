@@ -80,12 +80,18 @@ WRITER = {                                                           # for 'MAGI
                        "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors"),
 }
 CRISP = UPSCALER["upscaler_ours"].name                               # what `detail` of 'Small Steps' mixes into the ones after it
+DETAIL = .3                                                          # and how much of it in our examples and in 'Choose Quality', at the last enlargement
 LAST = "upscaler_v2"                                                 # keeps lines clean when the picture is nearly finished. The first one keeps the contrast while it is still a blur
 
 
 def upscaler(small, steps):
     """The name of the network after so many small steps of all. The only place for this choice: 'Choose Quality' asks here, web/download.js and the examples are compared with it in tests/test_download.py."""
     return (UPSCALER[LAST] if 2 * small > steps else next(iter(UPSCALER.values()))).name
+
+
+def detail(small, steps):
+    """The `detail` of 'Small Steps' in the same place."""
+    return DETAIL if 2 * small > steps else 0.
 
 
 # The files of single nodes, offered only there: name -> (files, what the page says about those to choose from)

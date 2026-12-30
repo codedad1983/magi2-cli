@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import * as source from "../web/clip_source.js";
+import * as words from "../web/words.js";
 
 class Element extends EventTarget {
   children = []; style = {}; hidden = false; offsetHeight = 200;
@@ -32,7 +33,7 @@ const app = {
 const api = { apiURL: x => `/api${x}`, fetchApi: async (path, { body }) => { uploads.push(body.name); return { ok: true, json: async () => ({ name: body.name, subfolder: "" }) }; } };
 class FormData { append(_, blob, name) { this.name = name; } }
 const LiteGraph = { createNode: type => { made++; const n = add(null, type, { image: "example.png" }); n.outputs = [{ type: "IMAGE" }, { type: "MASK" }]; n.imgs = [{ naturalWidth: 8 }]; Object.defineProperty(n, "imgs", { get: () => [{ naturalWidth: 8 }], set() {} }); return n; } };
-const ctx = vm.createContext({ app, api, document, ...source, CSS: { escape: x => x }, FormData, window: { LiteGraph, confirm: () => say }, setInterval() {}, setTimeout: f => setImmediate(f), clearTimeout() {}, requestAnimationFrame(f) { ctx.frame = f; }, console, URLSearchParams });
+const ctx = vm.createContext({ app, api, document, ...source, say: words.say, CSS: { escape: x => x }, FormData, window: { LiteGraph, confirm: () => say }, setInterval() {}, setTimeout: f => setImmediate(f), clearTimeout() {}, requestAnimationFrame(f) { ctx.frame = f; }, console, URLSearchParams });
 vm.runInContext("{" + readFileSync(new URL("../web/clip_range.js", import.meta.url), "utf8").replace(/^import .*$|^export /gm, "") + "\nObject.assign(globalThis, { part, moved, sentence, Range, FROM, TO, WHOLE }); }", ctx);
 vm.runInContext("{" + readFileSync(new URL("../web/clip_area.js", import.meta.url), "utf8").replace(/^import .*$|^export /gm, "").replace(/async function frameOf[\s\S]*?\n}\n/, "async function frameOf(url) { if (globalThis.unplayable) throw new Error(); return url; }\n") + "\nObject.assign(globalThis, { paint, caption }); }", ctx);
 
