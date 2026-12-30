@@ -225,3 +225,41 @@ class Sequence:
         video_v = out[: self.V, : video.shape[0]].reshape(T, H, W, -1).permute(3, 0, 1, 2)
         audio_v = out[self.V : self.V + self.A]
         return video_v, audio_v
+
+    def forward_batch(
+        self,
+        model: Magi2Transformer,
+        videos: list[torch.Tensor],
+        video_t: torch.Tensor,
+        audios: list[torch.Tensor],
+        audio_t: float,
+    ) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
+        """Run B clips sharing prompt/refs/schedule through one shared MoE weight stream."""
+        if len(videos) != len(audios) or not videos:
+            raise ValueError("Expected non-empty matching lists of video and audio latents")
+        if len(videos) == 1:
+            vv, av = self.forward(model, videos[0], video_t, audios[0], audio_t)
+            return [vv], [av]
+        raw_t = torch.zeros(self.total, device=self.device)
+        raw_t[: self.V] = video_t.float().to(self.device).repeat_interleave(self.V // video_t.numel())
+        if self.A:
+            raw_t[self.V : self.V + self.A] = audio_t
+        time_features = sinusoidal_embedding_1d(self.cfg.time_channel_dim, raw_t)
+        time_features[self.valid :] = 0
+
+        xs = []
+        for video, audio in zip(videos, audios):
+            x = self.static_x.clone()
+            x[: self.V, : video.shape[0]] = tokens(video).float()
+            if self.A:
+                x[self.V : self.V + self.A, : audio.shape[1]] = audio.float()
+            xs.append(x)
+
+        outs = model.forward_batch(xs, self.text, self.coords, self.modality, time_features, self.valid)
+        T, H, W = self.grid
+        video_vs = [
+            out[: self.V, : video.shape[0]].reshape(T, H, W, -1).permute(3, 0, 1, 2)
+            for out, video in zip(outs, videos)
+        ]
+        audio_vs = [out[self.V : self.V + self.A] for out in outs]
+        return video_vs, audio_vs

@@ -22,16 +22,32 @@ from .grouped import (
     swiglu7_rotate,
 )
 from .magi2_config import load_config
+from .swiglu535 import (
+    can_use_int8_tensor_cores,
+    fused_swiglu53_gate_up_swiglu,
+    fused_swiglu53_gate_up_swiglu_prequant,
+    grouped_mm_int8_w8a8,
+    grouped_mm_int8_w8a8_prequant,
+    rotate256_quant_int8,
+    should_use_fused_gate_up,
+    swiglu7_rot256_quant_int8,
+    unpack_asym_w4a8_to_int8,
+    unpack_lm5_bp_to_int8,
+    unpack_swiglu53_to_int8,
+)
 from .weights import (
     BankReader,
     HostCache,
     Matrix,
     PinnedStaging,
     ShardWarmer,
+    StreamingStats,
     Swap,
     _EVICT_RESERVE_BYTES,
     _GIB,
+    _probe_o_direct_file,
     _readahead_capacity,
+    _stripe_cache_enabled,
     supports_readahead,
     _unified_memory,
     readahead_workers,
@@ -39,8 +55,10 @@ from .weights import (
     to_device,
     inspect_checkpoint,
     is_shared_part,
+    plan_striped_cache,
     rotate,
     uncached_file_ranges,
+    uncached_file_ranges_for_layer,
     unpack,
 )
 
@@ -86,7 +104,7 @@ class Projector(torch.nn.Module):
         return out
 
 
-def _load(handle, module, prefix, device, cache=None, *, source=None):
+def _load(handle, module, prefix, device, cache=None, *, source=None, layer_idx=None):
     """Install small tensors directly. Large projections retain just their file views."""
     for name, old in list(module.named_modules()):
         if not isinstance(old, m.GroupedLinear) or old.weight.dtype != torch.bfloat16:
@@ -101,7 +119,15 @@ def _load(handle, module, prefix, device, cache=None, *, source=None):
         parent, _, attr = name.rpartition(".")
         obj = module.get_submodule(parent)
         if attr in ("W_gate_up", "W_down"):
-            setattr(obj, "source_" + attr, Matrix(handle, prefix + name, param.shape, cache, source=source))
+            num_heads = getattr(obj, "num_heads", 1)
+            setattr(
+                obj,
+                "source_" + attr,
+                Matrix(
+                    handle, prefix + name, param.shape, cache,
+                    source=source, num_heads=num_heads, layer_idx=layer_idx,
+                ),
+            )
             delattr(obj, attr)
             continue
         v = handle.get_tensor(prefix + name)
@@ -148,12 +174,13 @@ def _ffn(x, gate_up, down, sizes, options, add_to=None, *, rotated=False):
     return result
 
 
-def _experts(moe, x, options, interrupt, staging=None, *, on_consumed=None):
+def _experts(moe, x, options, interrupt, staging=None, *, on_consumed=None, reader=None, stats=None):
     """Route experts and stream paired gate/up and down tiles.
 
     Preserves the bounded one-head-at-a-time path for non-INT8 formats and
     low-VRAM devices. Uses continuous cross-head pipelining for INT8 only when
-    ample VRAM headroom is available.
+    ample VRAM headroom is available. Accepts an optional pre-opened ``reader``
+    so Head 0 disk prefetch can start before Attention executes.
     """
     rows, d, E, H = len(x), moe.d_head, moe.num_experts, moe.num_heads
     src = x.view(rows, H, d)
@@ -167,10 +194,14 @@ def _experts(moe, x, options, interrupt, staging=None, *, on_consumed=None):
         and options.fast_grouped_mm and x.is_cuda
         and _cuda_headroom(x.device) >= max(_HIGH_VRAM_INT8_HEADROOM, rows * 96 * 1024 + 2 * _GIB)
     )
-    with BankReader(gate, down, x.device, prefetch, staging=staging, on_consumed=on_consumed) as reader:
+    if reader is not None:
         if high_vram_int8:
-            return _heads_int8_high_vram(moe, options, interrupt, reader, src, out, routing, bias)
-        return _heads(moe, options, interrupt, reader, src, out, routing, bias)
+            return _heads_int8_high_vram(moe, options, interrupt, reader, src, out, routing, bias, stats=stats)
+        return _heads(moe, options, interrupt, reader, src, out, routing, bias, stats=stats)
+    with BankReader(gate, down, x.device, prefetch, staging=staging, on_consumed=on_consumed, stats=stats) as own_reader:
+        if high_vram_int8:
+            return _heads_int8_high_vram(moe, options, interrupt, own_reader, src, out, routing, bias, stats=stats)
+        return _heads(moe, options, interrupt, own_reader, src, out, routing, bias, stats=stats)
 
 
 def _slice_bank(fmt, parts, lo, hi):
@@ -211,16 +242,158 @@ def _expert_chunks(lengths, limit):
 
 
 def _run_expert_batch(head, tokens, weights, begin, end, lengths, gs, ds, gate, down,
-                      options, limit, acc):
+                      options, limit, acc, *, head_q=None, head_s=None, stats=None):
     idx = tokens[begin:end]
+    use_int8_tc = options.fast_grouped_mm and head.is_cuda and can_use_int8_tensor_cores(head.device)
+    use_swiglu535_tc = (
+        use_int8_tc
+        and gate.fmt == "swiglu_53_convrot"
+        and down.fmt == "lm5_bp_convrot"
+    )
+    use_w4a8_tc = (
+        use_int8_tc
+        and gate.fmt == "asym_w4a8_int8"
+        and down.fmt == "asym_w4a8_int8"
+    )
     fuse_gate = (gate.fmt == "int8_tensorwise" and options.fast_grouped_mm
                  and can_use_int8_grouped_mm(head.device, gs))
     fuse_down = (down.fmt == "int8_tensorwise" and options.fast_grouped_mm
                  and can_use_int8_grouped_mm(head.device, ds))
-    fuse_rot = down.fmt == "int8_tensorwise" and down.rotated and options.fast_grouped_mm
+    fuse_rot = down.fmt in ("int8_tensorwise", "asym_w4a8_int8") and down.rotated and options.fast_grouped_mm
     for lo, hi, offset, count, sizes in _expert_chunks(lengths, limit):
         gs_sub = _slice_bank(gate.fmt, gs, lo, hi)
         ds_sub = _slice_bank(down.fmt, ds, lo, hi)
+
+        # Zero-scratch fused INT8 Tensor Core path for SwiGLU-535 (excluded automatically on sm_103 B300).
+        if use_swiglu535_tc:
+            wg_i8 = None
+            wd_i8 = None
+            for sub in range(0, count, limit):
+                start = offset + sub
+                stop = min(start + limit, offset + count)
+                take = idx[start:stop]
+                groups = prepare_groups(sizes if sizes is not None else (stop - start,))
+
+                if head_q is not None:
+                    xq = head_q.index_select(0, take)
+                    xs = head_s.index_select(0, take)
+                    inp = None
+                else:
+                    xq = xs = None
+                    inp = head.index_select(0, take)
+
+                preq = None
+                args_fb = None
+                if should_use_fused_gate_up(groups):
+                    hidden = (
+                        fused_swiglu53_gate_up_swiglu_prequant(xq, xs, gs_sub, groups)
+                        if xq is not None
+                        else fused_swiglu53_gate_up_swiglu(inp, gs_sub, groups)
+                    )
+                    if hidden is not None:
+                        if stats is not None and not stats.moe_kernel:
+                            stats.moe_kernel = "SwiGLU-535 fused INT8 TC"
+                        xq = xs = inp = None
+                        preq = rotate256_quant_int8(hidden)
+                        if preq is None:
+                            args_fb = rotate(hidden) if down.rotated else hidden
+                        del hidden
+
+                if preq is None and args_fb is None:
+                    if wg_i8 is None:
+                        wg_i8 = unpack_swiglu53_to_int8(gs_sub)
+                    pair = None
+                    if wg_i8 is not None:
+                        pair = (
+                            grouped_mm_int8_w8a8_prequant(xq, xs, wg_i8[0], wg_i8[1], groups)
+                            if xq is not None
+                            else grouped_mm_int8_w8a8(inp, wg_i8[0], wg_i8[1], groups)
+                        )
+                        if pair is not None and stats is not None and not stats.moe_kernel:
+                            stats.moe_kernel = "SwiGLU-535 2step INT8 TC"
+                    if pair is None:
+                        if inp is None:
+                            inp = rotate(head.index_select(0, take)) if gate.rotated else head.index_select(0, take)
+                        wg_bf = unpack(gate.fmt, gs_sub)
+                        pair = grouped_mm(inp, wg_bf, groups, fast=options.fast_grouped_mm)
+                        del wg_bf
+                        if stats is not None and not stats.moe_kernel:
+                            stats.moe_kernel = "SwiGLU-535 BF16 fallback"
+                    xq = xs = inp = None
+                    if stop == offset + count:
+                        wg_i8 = None
+                    preq = swiglu7_rot256_quant_int8(pair)
+                    if preq is None:
+                        args_fb = rotate(swiglu7(pair, fast=options.fast_grouped_mm)) if down.rotated else swiglu7(pair, fast=options.fast_grouped_mm)
+                    del pair
+
+                if wd_i8 is None:
+                    wd_i8 = unpack_lm5_bp_to_int8(ds_sub)
+                y = None
+                if wd_i8 is not None:
+                    if preq is not None:
+                        y = grouped_mm_int8_w8a8_prequant(preq[0], preq[1], wd_i8[0], wd_i8[1], groups)
+                    else:
+                        y = grouped_mm_int8_w8a8(args_fb, wd_i8[0], wd_i8[1], groups)
+                if y is None:
+                    if args_fb is None:
+                        args_fb = preq[0].float().mul_(preq[1][:, None]).to(torch.bfloat16)
+                    wd_bf = unpack(down.fmt, ds_sub)
+                    y = grouped_mm(args_fb, wd_bf, groups, fast=options.fast_grouped_mm)
+                    del wd_bf
+
+                scale = weights[begin + start:begin + stop]
+                acc.index_add_(0, take, y.float().mul_(scale[:, None]))
+                del preq, args_fb, y
+            wg_i8 = wd_i8 = None
+            continue
+
+        # Bit-exact W4A8 -> INT8 direct unpack + W8A8 INT8 Tensor Core path.
+        if use_w4a8_tc:
+            wg_i8 = unpack_asym_w4a8_to_int8(gs_sub)
+            if wg_i8 is not None:
+                wd_i8 = None
+                for sub in range(0, count, limit):
+                    start = offset + sub
+                    stop = min(start + limit, offset + count)
+                    take = idx[start:stop]
+                    groups = prepare_groups(sizes if sizes is not None else (stop - start,))
+                    inp = head.index_select(0, take)
+                    pair = grouped_mm_int8_w8a8(inp, wg_i8[0], wg_i8[1], groups)
+                    if pair is None:
+                        wg_bf = unpack(gate.fmt, gs_sub)
+                        pair = grouped_mm(inp, wg_bf, groups, fast=options.fast_grouped_mm)
+                        del wg_bf
+                    elif stats is not None and not stats.moe_kernel:
+                        stats.moe_kernel = "W4A8 INT8 TC"
+                    del inp
+                    if stop == offset + count:
+                        wg_i8 = None
+                    preq = swiglu7_rot256_quant_int8(pair)
+                    args_fb = None
+                    if preq is None:
+                        args_fb = swiglu7_rotate(pair, fast=True) if fuse_rot else rotate(swiglu7(pair, fast=options.fast_grouped_mm))
+                    del pair
+                    if wd_i8 is None:
+                        wd_i8 = unpack_asym_w4a8_to_int8(ds_sub)
+                    y = None
+                    if wd_i8 is not None:
+                        if preq is not None:
+                            y = grouped_mm_int8_w8a8_prequant(preq[0], preq[1], wd_i8[0], wd_i8[1], groups)
+                        else:
+                            y = grouped_mm_int8_w8a8(args_fb, wd_i8[0], wd_i8[1], groups)
+                    if y is None:
+                        if args_fb is None:
+                            args_fb = preq[0].float().mul_(preq[1][:, None]).to(torch.bfloat16)
+                        wd_bf = unpack(down.fmt, ds_sub)
+                        y = grouped_mm(args_fb, wd_bf, groups, fast=options.fast_grouped_mm)
+                        del wd_bf
+                    scale = weights[begin + start:begin + stop]
+                    acc.index_add_(0, take, y.float().mul_(scale[:, None]))
+                    del preq, args_fb, y
+                wg_i8 = wd_i8 = None
+                continue
+
         # One oversized expert can span several token tiles. Unpack it
         # only once. Normal groups can release gate weights before down.
         wg = None if fuse_gate else unpack(gate.fmt, gs_sub)
@@ -233,8 +406,12 @@ def _run_expert_batch(head, tokens, weights, begin, end, lengths, gs, ds, gate, 
             inp = head.index_select(0, take)
             if fuse_gate:
                 pair = grouped_mm_int8(inp, gs_sub[0], gs_sub[1], groups, fast=True)
+                if stats is not None and not stats.moe_kernel:
+                    stats.moe_kernel = "INT8 Triton fused"
             else:
                 pair = grouped_mm(inp, wg, groups, fast=options.fast_grouped_mm)
+                if stats is not None and not stats.moe_kernel:
+                    stats.moe_kernel = f"{gate.fmt} {'Triton BF16' if options.fast_grouped_mm else 'PyTorch BF16'}"
             del inp
             if stop == offset + count:
                 del wg
@@ -257,7 +434,7 @@ def _run_expert_batch(head, tokens, weights, begin, end, lengths, gs, ds, gate, 
         del wd
 
 
-def _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, *, limit):
+def _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, *, limit, stats=None):
     """Upfront all-head routing, in-place rotation, and continuous cross-head BankReader pipelining."""
     rows, H, d = src.shape
     E, batch = moe.num_experts, options.experts_per_batch
@@ -278,8 +455,15 @@ def _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, *
     counts_all = torch.stack(count_rows).tolist()
     del count_rows
 
-    # Rotate src in place in bounded chunks so we never allocate a second full [rows, H, d] tensor.
-    if gate.rotated:
+    prequant_535 = (
+        gate.fmt == "swiglu_53_convrot"
+        and down.fmt == "lm5_bp_convrot"
+        and options.fast_grouped_mm
+        and src.is_cuda
+        and can_use_int8_tensor_cores(src.device)
+    )
+    # Rotate src in place in bounded chunks unless SwiGLU-535 fuses rotate+INT8 quant per head.
+    if gate.rotated and not prequant_535:
         for chunk in src.split(options.token_chunk):
             chunk.copy_(rotate(chunk))
 
@@ -300,24 +484,32 @@ def _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, *
 
     raw_spans = [(lo, hi) for _, lo, hi, _, _, _ in schedule]
     cur_h = -1
-    acc = head = tokens = weights = None
+    acc = head = tokens = weights = head_q = head_s = None
     events = []
     for (h, lo, hi, lengths, begin, end), (gs, ds) in zip(schedule, reader.batches(raw_spans)):
         if h != cur_h:
             if cur_h >= 0:
                 out[:, cur_h].copy_(acc)
                 del acc
+                head_q = head_s = None
                 tokens_by_head[cur_h] = weights_by_head[cur_h] = None
             interrupt()
             cur_h = h
             head = src[:, h]
+            head_q = head_s = None
+            if prequant_535:
+                preq = rotate256_quant_int8(head)
+                if preq is not None:
+                    head_q, head_s = preq
+                else:
+                    head = rotate(head)
             tokens = tokens_by_head[h]
             weights = weights_by_head[h]
             acc = torch.zeros(rows, d, device=src.device, dtype=torch.float32)
         if len(events) >= 2:
             events.pop(0).synchronize()
         _run_expert_batch(head, tokens, weights, begin, end, lengths, gs, ds, gate, down,
-                          options, limit, acc)
+                          options, limit, acc, head_q=head_q, head_s=head_s, stats=stats)
         if reader.pool is not None:
             events.append(torch.cuda.current_stream(src.device).record_event())
         del gs, ds
@@ -327,7 +519,7 @@ def _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, *
     return out.flatten(1)
 
 
-def _heads(moe, options, interrupt, reader, src, out, routing, bias, *, limit=None):
+def _heads(moe, options, interrupt, reader, src, out, routing, bias, *, limit=None, stats=None):
     """Low-VRAM one-head-at-a-time streaming path; pipelines across heads when VRAM headroom allows."""
     rows, H, d = src.shape
     E, batch = moe.num_experts, options.experts_per_batch
@@ -337,9 +529,17 @@ def _heads(moe, options, interrupt, reader, src, out, routing, bias, *, limit=No
         triton_swiglu = can_use_triton_swiglu(src.device, src.dtype)
         eff_limit = (limit if limit is not None
                      else min(16384, max(2048, options.token_chunk * (32 if triton_swiglu else 8))))
-        return _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, limit=eff_limit)
+        return _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias,
+                                limit=eff_limit, stats=stats)
     if limit is None:
         limit = max(2048, options.token_chunk * 8)
+    prequant_535 = (
+        gate.fmt == "swiglu_53_convrot"
+        and down.fmt == "lm5_bp_convrot"
+        and options.fast_grouped_mm
+        and src.is_cuda
+        and can_use_int8_tensor_cores(src.device)
+    )
     sort_dtype = torch.int16 if E <= 32767 else torch.int32
     for h in range(H):
         interrupt()
@@ -352,7 +552,14 @@ def _heads(moe, options, interrupt, reader, src, out, routing, bias, *, limit=No
         counts = torch.bincount(flat, minlength=E).tolist()
         tokens, weights = order // moe.top_k, weights.flatten()[order]
         del scores, flat, ids, order
-        if gate.rotated:
+        head_q = head_s = None
+        if prequant_535:
+            preq = rotate256_quant_int8(head)
+            if preq is not None:
+                head_q, head_s = preq
+            elif gate.rotated:
+                head = rotate(head)
+        elif gate.rotated:
             head = rotate(head)
         acc = torch.zeros(rows, d, device=src.device, dtype=torch.float32)
         spans = [(h*E+i, h*E+min(E, i+batch)) for i in range(0, E, batch) if any(counts[i:i+batch])]
@@ -365,21 +572,21 @@ def _heads(moe, options, interrupt, reader, src, out, routing, bias, *, limit=No
             if len(events) >= 2:
                 events.pop(0).synchronize()
             _run_expert_batch(head, tokens, weights, begin, end, lengths, gs, ds, gate, down,
-                              options, limit, acc)
+                              options, limit, acc, head_q=head_q, head_s=head_s, stats=stats)
             if reader.pool is not None:
                 events.append(torch.cuda.current_stream(src.device).record_event())
             del gs, ds
             begin = end
         out[:, h].copy_(acc)
-        del acc, head
+        del acc, head, head_q, head_s
     return out.flatten(1)
 
 
-def _heads_int8_high_vram(moe, options, interrupt, reader, src, out, routing, bias):
+def _heads_int8_high_vram(moe, options, interrupt, reader, src, out, routing, bias, *, stats=None):
     """High-VRAM INT8 path: upfront all-head routing, in-place rotation, and cross-head pipelining."""
     triton_swiglu = can_use_triton_swiglu(src.device, src.dtype)
     limit = min(16384, max(2048, options.token_chunk * (32 if triton_swiglu else 8)))
-    return _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, limit=limit)
+    return _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, limit=limit, stats=stats)
 
 
 def _norm_modality_inplace(norm, x, sizes, token_chunk):
@@ -400,7 +607,7 @@ def _norm_modality_inplace(norm, x, sizes, token_chunk):
         start += size
 
 
-def _mlp(module, x, ctx, options, interrupt, staging=None, *, on_consumed=None):
+def _mlp(module, x, ctx, options, interrupt, staging=None, *, on_consumed=None, reader=None, stats=None):
     _norm_modality_inplace(module.pre_norm, x, ctx.sizes, options.token_chunk)
     if isinstance(module, m.MLP):
         return _ffn(x, module.gate_up_proj, module.down_proj, ctx.sizes, options)
@@ -412,12 +619,108 @@ def _mlp(module, x, ctx, options, interrupt, staging=None, *, on_consumed=None):
         for sl, _, _ in chunks(ctx.sizes, options.token_chunk):
             x[sl].copy_(rotate(x[sl]))
     routed = _experts(module.moe_mlp, module.split_linear(x, options.token_chunk, rotated=pre_rotated),
-                      options, interrupt, staging=staging, on_consumed=on_consumed)
+                      options, interrupt, staging=staging, on_consumed=on_consumed,
+                      reader=reader, stats=stats)
     routed = module.merge_linear(routed, options.token_chunk)
     shared = _ffn(x, module.shared_gate_up_proj, module.shared_down_proj, [len(x)], options,
                   rotated=pre_rotated)
     _ffn(x, module.modality_gate_up_proj, module.modality_down_proj, ctx.sizes, options,
          add_to=shared, rotated=pre_rotated)
+    return routed.add_(shared)
+
+
+def _mlp_batch(module, x_clips, ctx, options, interrupt, staging=None, *, on_consumed=None,
+               reader=None, stats=None):
+    """Run MLP across B clips [B, N, C] sharing one single weight/expert stream!
+
+    For MoE layers (97% of MAGI-2 weights), all B * N tokens concatenate into a single
+    `_experts` call so every expert weight bank streams from Disk/RAM/VRAM ONCE.
+    """
+    bsz, n_rows, width = x_clips.shape
+    for b in range(bsz):
+        _norm_modality_inplace(module.pre_norm, x_clips[b], ctx.sizes, options.token_chunk)
+    if isinstance(module, m.MLP):
+        out = torch.empty_like(x_clips)
+        g, p = module.gate_up_proj.matrix, module.down_proj.matrix
+        need_rotate = g.rotated
+        fuse_int8_rot = p.fmt == "int8_tensorwise" and p.rotated and options.fast_grouped_mm
+        start = 0
+        for i, size in enumerate(ctx.sizes):
+            if not size:
+                continue
+            sl = slice(start, start + size)
+            n, d = module.gate_up_proj.out_features, module.down_proj.out_features
+            left = g.materialize(i * n, (i + 1) * n, x_clips.device)
+            right = p.materialize(i * d, (i + 1) * d, x_clips.device)
+            for b in range(bsz):
+                for a, dst in zip(x_clips[b, sl].split(options.token_chunk), out[b, sl].split(options.token_chunk)):
+                    pair = F.linear(rotate(a) if need_rotate else a, left)
+                    if fuse_int8_rot:
+                        projected = swiglu7_rotate(pair, fast=True)
+                        del pair
+                    else:
+                        h = swiglu7(pair, fast=options.fast_grouped_mm)
+                        del pair
+                        projected = rotate(h) if p.rotated else h
+                        del h
+                    torch.mm(projected, right.T, out=dst)
+                    del projected
+            del left, right
+            start += size
+        return out
+
+    pre_rotated = all(
+        p.matrix.fmt == "int8_tensorwise" and p.matrix.rotated
+        for p in (module.split_linear, module.shared_gate_up_proj, module.modality_gate_up_proj)
+    )
+    if pre_rotated:
+        for b in range(bsz):
+            for sl, _, _ in chunks(ctx.sizes, options.token_chunk):
+                x_clips[b, sl].copy_(rotate(x_clips[b, sl]))
+
+    x_flat = x_clips.reshape(bsz * n_rows, width)
+    routed_flat = _experts(
+        module.moe_mlp,
+        module.split_linear(x_flat, options.token_chunk, rotated=pre_rotated),
+        options, interrupt, staging=staging, on_consumed=on_consumed,
+        reader=reader, stats=stats,
+    )
+    routed_flat = module.merge_linear(routed_flat, options.token_chunk)
+    shared_flat = _ffn(
+        x_flat, module.shared_gate_up_proj, module.shared_down_proj, [len(x_flat)], options,
+        rotated=pre_rotated,
+    )
+    routed = routed_flat.view(bsz, n_rows, width)
+    shared = shared_flat.view(bsz, n_rows, width)
+
+    # Modality-specific FFN: materialize each modality's weights ONCE across all B clips
+    # and add into `shared` before `routed.add_(shared)` to match `_mlp`'s exact addition order.
+    g, p = module.modality_gate_up_proj.matrix, module.modality_down_proj.matrix
+    need_rotate = g.rotated and not pre_rotated
+    fuse_int8_rot = p.fmt == "int8_tensorwise" and p.rotated and options.fast_grouped_mm
+    start = 0
+    for i, size in enumerate(ctx.sizes):
+        if not size:
+            continue
+        sl = slice(start, start + size)
+        n, d = module.modality_gate_up_proj.out_features, module.modality_down_proj.out_features
+        left = g.materialize(i * n, (i + 1) * n, x_clips.device)
+        right = p.materialize(i * d, (i + 1) * d, x_clips.device)
+        for b in range(bsz):
+            for a, dst in zip(x_clips[b, sl].split(options.token_chunk), shared[b, sl].split(options.token_chunk)):
+                pair = F.linear(rotate(a) if need_rotate else a, left)
+                if fuse_int8_rot:
+                    projected = swiglu7_rotate(pair, fast=True)
+                    del pair
+                else:
+                    h = swiglu7(pair, fast=options.fast_grouped_mm)
+                    del pair
+                    projected = rotate(h) if p.rotated else h
+                    del h
+                dst.add_(torch.mm(projected, right.T))
+                del projected
+        del left, right
+        start += size
     return routed.add_(shared)
 
 
@@ -518,27 +821,103 @@ def _branch_inputs(branch, s, sizes, token_chunk):
     return post, res, x
 
 
+def _open_prefetched_moe_reader(layer, device, options, staging, on_consumed, stats):
+    """Open BankReader and start Head-0 disk/RAM prefetch BEFORE Attention executes."""
+    if not (isinstance(layer.mlp, m.MoELayer) and options.prefetch and device.type == "cuda"):
+        return None
+    moe = layer.mlp.moe_mlp
+    gate, down = moe.source_W_gate_up, moe.source_W_down
+    reader = BankReader(gate, down, device, True, staging=staging, on_consumed=on_consumed, stats=stats)
+    reader.__enter__()
+    # Kick off async Disk/RAM prefetch for head 0's first expert batch while Attention runs!
+    head0_tier = gate.head_tier(0) if hasattr(gate, "head_tier") else "disk"
+    if head0_tier != "vram" and moe.num_experts > 0:
+        span0 = (0, min(moe.num_experts, options.experts_per_batch))
+        reader.prefetch_span(span0)
+    return reader
+
+
 @torch.inference_mode()
 def run_layer(path, i, hidden, rope, ctx, cfg, options=Swap(), interrupt=lambda: None, cache=None,
-              *, staging=None, on_consumed=None):
+              *, staging=None, on_consumed=None, stats=None):
     """Update a contiguous, modality-sorted hidden state in place."""
     with safe_open(path, framework="pt", device="cpu") as f:
         with torch.device("meta"):
             layer = m.TransformerLayer(cfg, i)
-        _load(f, layer, f"block.layers.{i}.", hidden.device, cache, source=path)
+        _load(f, layer, f"block.layers.{i}.", hidden.device, cache, source=path, layer_idx=i)
         s = hidden.view(len(hidden), layer.n, -1)
-        for is_attn, branch in ((True, layer.mhc_attn), (False, layer.mhc_mlp)):
-            interrupt()
-            post, res, x = _branch_inputs(branch, s, ctx.sizes, options.token_chunk)
-            out = (_attention(layer.attention, x, rope, ctx, options) if is_attn
-                   else _mlp(layer.mlp, x, ctx, options, interrupt, staging=staging,
-                             on_consumed=on_consumed))
-            del x
-            if not fast_mhc_post(s, out, post, res):
-                for sl, _, _ in chunks(ctx.sizes, options.token_chunk):
-                    s[sl].copy_(branch.post(s[sl], out[sl], post[sl], res[sl]))
-            del out, res, post
+        moe_reader = _open_prefetched_moe_reader(layer, hidden.device, options, staging, on_consumed, stats)
+        try:
+            for is_attn, branch in ((True, layer.mhc_attn), (False, layer.mhc_mlp)):
+                interrupt()
+                post, res, x = _branch_inputs(branch, s, ctx.sizes, options.token_chunk)
+                out = (_attention(layer.attention, x, rope, ctx, options) if is_attn
+                       else _mlp(layer.mlp, x, ctx, options, interrupt, staging=staging,
+                                 on_consumed=on_consumed, reader=moe_reader, stats=stats))
+                del x
+                if not fast_mhc_post(s, out, post, res):
+                    for sl, _, _ in chunks(ctx.sizes, options.token_chunk):
+                        s[sl].copy_(branch.post(s[sl], out[sl], post[sl], res[sl]))
+                del out, res, post
+        finally:
+            if moe_reader is not None:
+                moe_reader.__exit__(None, None, None)
     return hidden
+
+
+@torch.inference_mode()
+def run_layer_batch(path, i, hiddens, rope, ctx, cfg, options=Swap(), interrupt=lambda: None, cache=None,
+                    *, staging=None, on_consumed=None, stats=None):
+    """Update B contiguous, modality-sorted hidden states [B, N, width] sharing one weight stream.
+
+    Attention runs strictly per clip (zero cross-clip mixing, 1x Attention VRAM), while MoE
+    tokens concatenate across all B clips so every expert bank streams ONCE!
+    """
+    bsz, n_rows, _ = hiddens.shape
+    with safe_open(path, framework="pt", device="cpu") as f:
+        with torch.device("meta"):
+            layer = m.TransformerLayer(cfg, i)
+        _load(f, layer, f"block.layers.{i}.", hiddens.device, cache, source=path, layer_idx=i)
+        s_all = hiddens.view(bsz, n_rows, layer.n, -1)
+        moe_reader = _open_prefetched_moe_reader(layer, hiddens.device, options, staging, on_consumed, stats)
+        try:
+            # 1. Attention branch: strictly per clip (no cross-clip attention).
+            for b in range(bsz):
+                interrupt()
+                sb = s_all[b]
+                post, res, x = _branch_inputs(layer.mhc_attn, sb, ctx.sizes, options.token_chunk)
+                out = _attention(layer.attention, x, rope, ctx, options)
+                del x
+                if not fast_mhc_post(sb, out, post, res):
+                    for sl, _, _ in chunks(ctx.sizes, options.token_chunk):
+                        sb[sl].copy_(layer.mhc_attn.post(sb[sl], out[sl], post[sl], res[sl]))
+                del out, res, post
+
+            # 2. MLP / MoE branch: concatenate across all B clips to share one weight stream.
+            posts, ress = [], []
+            x_clips = hiddens.new_empty((bsz, n_rows, s_all.shape[-1]))
+            for b in range(bsz):
+                interrupt()
+                post, res, x = _branch_inputs(layer.mhc_mlp, s_all[b], ctx.sizes, options.token_chunk)
+                posts.append(post)
+                ress.append(res)
+                x_clips[b].copy_(x)
+                del x
+            outs = _mlp_batch(
+                layer.mlp, x_clips, ctx, options, interrupt,
+                staging=staging, on_consumed=on_consumed, reader=moe_reader, stats=stats,
+            )
+            del x_clips
+            for b in range(bsz):
+                sb, out, post, res = s_all[b], outs[b], posts[b], ress[b]
+                if not fast_mhc_post(sb, out, post, res):
+                    for sl, _, _ in chunks(ctx.sizes, options.token_chunk):
+                        sb[sl].copy_(layer.mhc_mlp.post(sb[sl], out[sl], post[sl], res[sl]))
+            del outs, posts, ress
+        finally:
+            if moe_reader is not None:
+                moe_reader.__exit__(None, None, None)
+    return hiddens
 
 
 class StreamingTransformer:
@@ -556,6 +935,7 @@ class StreamingTransformer:
             self.cache.reserve_dense(self.files[1:])
         self._staging = PinnedStaging() if (options.prefetch and self._device.type == "cuda") else None
         self._disk_plan = None
+        self.last_stats = StreamingStats()
         with safe_open(self.files[0], framework="pt", device="cpu") as f:
             with torch.device("meta"):
                 pre, post = m.PreAdapter(self.cfg), m.PostAdapter(self.cfg)
@@ -567,14 +947,57 @@ class StreamingTransformer:
             self._staging.clear()
             self._staging = None
 
-    def _run_layers(self, hidden, rope, ctx):
+    def _maybe_install_stripe_plan(self, layer_files):
+        """Plan layer-striped per-head 3-tier placement across all MoE layers on step 1."""
+        if (
+            self.cache is None
+            or self.cache.frozen
+            or self.cache.stripe_plan is not None
+            or not _stripe_cache_enabled()
+        ):
+            return
+        moe_cfg = getattr(self.cfg, "moe_config", None)
+        if moe_cfg is None or len(moe_cfg.moe_layers) < 2 or moe_cfg.num_heads <= 1:
+            return
+        plan = plan_striped_cache(
+            layer_files,
+            moe_cfg.moe_layers,
+            moe_cfg.num_heads,
+            self.cache.vram_remaining,
+            self.cache.remaining,
+            self.cache.pinned_remaining,
+            dense_vram_reserved=self.cache.dense_reserved,
+        )
+        if plan is not None and (plan.vram_heads or plan.pinned_heads or plan.ram_heads):
+            self.cache.set_stripe_plan(plan)
+            self.last_stats.stripe_enabled = True
+            self.last_stats.vram_heads = plan.vram_heads
+            self.last_stats.pinned_heads = plan.pinned_heads
+            self.last_stats.ram_heads = plan.ram_heads
+            self.last_stats.disk_heads = plan.disk_heads
+
+    def _run_layers(self, hidden, rope, ctx, *, batched=False):
         layer_files = self.files[1:]
-        # DGX Spark stages with direct reads, which readahead can only slow down.
-        direct = hidden.is_cuda and _unified_memory(hidden.device)
+        self.last_stats.reset_step()
+        if self.cache is not None and self.cache.stripe_plan is not None:
+            plan = self.cache.stripe_plan
+            self.last_stats.stripe_enabled = True
+            self.last_stats.vram_heads = plan.vram_heads
+            self.last_stats.pinned_heads = plan.pinned_heads
+            self.last_stats.ram_heads = plan.ram_heads
+            self.last_stats.disk_heads = plan.disk_heads
+        # Direct O_DIRECT reads bypass the OS page cache, so buffered readahead only adds contention.
+        unified = hidden.is_cuda and _unified_memory(hidden.device)
+        direct = hidden.is_cuda and (
+            unified
+            or (self._staging is not None and bool(layer_files) and _probe_o_direct_file(layer_files[0]))
+        )
         warm_enabled = (self.options.prefetch and hidden.is_cuda and supports_readahead()
                         and not direct)
         workers = readahead_workers(hidden.device, self.cache) if warm_enabled else 1
+        runner = run_layer_batch if batched else run_layer
         if self._disk_plan is None:
+            self._maybe_install_stripe_plan(layer_files)
             step_ranges = [uncached_file_ranges(f) for f in layer_files] if warm_enabled else [[] for _ in layer_files]
             step_bytes = [sum(b - a for a, b in r) for r in step_ranges]
             total_bytes = sum(step_bytes)
@@ -587,20 +1010,26 @@ class StreamingTransformer:
                     warmer.set_current(file, step_bytes[i])
                     if i + 1 < len(layer_files) and step_ranges[i + 1]:
                         warmer.schedule(layer_files[i + 1], step_ranges[i + 1], current_bytes=step_bytes[i])
-                    run_layer(file, i, hidden, rope, ctx, self.cfg, self.options, self.interrupt,
-                              self.cache, staging=self._staging,
-                              on_consumed=warmer.evict_consumed if evict_uncached else None)
+                    runner(file, i, hidden, rope, ctx, self.cfg, self.options, self.interrupt,
+                           self.cache, staging=self._staging,
+                           on_consumed=warmer.evict_consumed if evict_uncached else None,
+                           stats=self.last_stats)
                     # Avoid evicting an uncached tail if there is room for it.
                     fully_cached = (warm_enabled and not evict_uncached and self.cache is not None
-                                    and not uncached_file_ranges(file, self.cache.tensors))
+                                    and not uncached_file_ranges_for_layer(
+                                        file, i, self.cache.tensors, self.cache.stripe_plan))
                     warmer.finish_layer(file, evict=evict_uncached or fully_cached or direct)
                     self.on_layer()
             if self.cache:
                 self.cache.frozen = True
             cached_keys = set(self.cache.tensors) if self.cache else None
+            stripe_plan = self.cache.stripe_plan if self.cache else None
             self._disk_plan = [
                 (r, sum(b - a for a, b in r))
-                for r in (uncached_file_ranges(f, cached_keys) for f in layer_files)
+                for r in (
+                    uncached_file_ranges_for_layer(f, idx, cached_keys, stripe_plan)
+                    for idx, f in enumerate(layer_files)
+                )
             ]
             return
 
@@ -622,21 +1051,18 @@ class StreamingTransformer:
                     u_next = disk_indices[pos + 1]
                     warmer.schedule(layer_files[u_next], self._disk_plan[u_next][0],
                                     current_bytes=self._disk_plan[i][1])
-                run_layer(file, i, hidden, rope, ctx, self.cfg, self.options, self.interrupt,
-                          self.cache, staging=self._staging,
-                          on_consumed=warmer.evict_consumed if (is_disk and evict_uncached) else None)
+                runner(file, i, hidden, rope, ctx, self.cfg, self.options, self.interrupt,
+                       self.cache, staging=self._staging,
+                       on_consumed=warmer.evict_consumed if (is_disk and evict_uncached) else None,
+                       stats=self.last_stats)
                 if is_disk:
-                    warmer.finish_layer(file, evict=evict_uncached)
+                    warmer.finish_layer(file, evict=evict_uncached or direct)
                     pos += 1
                 self.on_layer()
 
-    @torch.inference_mode()
-    def __call__(self, x, text, coords, modality, time_features, valid):
-        ctx = m.ForwardContext(modality, valid)
-        rope = self.pre.rope(coords)
+    def _embed_single(self, x, text, ctx, time_features, text_projection=None):
         size = self.options.token_chunk
         hidden = x.new_empty(len(x), self.pre.width, dtype=torch.bfloat16)
-        text_projection = None
         p = 0
         for sl, kind, sizes in chunks(ctx.sizes, size):
             idx = ctx.perm[sl]
@@ -655,13 +1081,46 @@ class StreamingTransformer:
                 hidden[sl] = emb(x[idx, :emb.in_features].float())
             hidden[sl, :time_features.shape[1]] = time_features[idx]
             p += n
-        del text_projection
-        self._run_layers(hidden, rope, ctx)
-        out = x.new_zeros(len(x), self.post.out_dim)
+        return hidden, text_projection
+
+    def _decode_single(self, hidden, ctx, dtype):
+        size = self.options.token_chunk
+        out = hidden.new_zeros((len(hidden), self.post.out_dim), dtype=dtype)
         for sl, kind, _ in chunks(ctx.sizes, size):
             if kind == m.TEXT:
                 continue
             linear = self.post.final_linear_video if kind == m.VIDEO else self.post.final_linear_audio
             normed = m.rms_norm(hidden[sl], None, [], 1e-6, torch.float32)
-            out[ctx.perm[sl], :linear.out_features] = linear(normed).to(out.dtype)
+            out[ctx.perm[sl], :linear.out_features] = linear(normed).to(dtype)
         return out
+
+    @torch.inference_mode()
+    def __call__(self, x, text, coords, modality, time_features, valid):
+        ctx = m.ForwardContext(modality, valid)
+        rope = self.pre.rope(coords)
+        hidden, text_projection = self._embed_single(x, text, ctx, time_features)
+        del text_projection
+        self._run_layers(hidden, rope, ctx, batched=False)
+        return self._decode_single(hidden, ctx, x.dtype)
+
+    @torch.inference_mode()
+    def forward_batch(self, xs, text, coords, modality, time_features, valid):
+        """Run B clips sharing prompt/layout/conditioning through one shared MoE weight stream."""
+        if not xs:
+            return []
+        if len(xs) == 1:
+            return [self(xs[0], text, coords, modality, time_features, valid)]
+        ctx = m.ForwardContext(modality, valid)
+        rope = self.pre.rope(coords)
+        bsz = len(xs)
+        n_rows = len(xs[0])
+        hiddens = xs[0].new_empty((bsz, n_rows, self.pre.width), dtype=torch.bfloat16)
+        text_projection = None
+        for b, xb in enumerate(xs):
+            tf = time_features[b] if isinstance(time_features, (list, tuple)) else time_features
+            hb, text_projection = self._embed_single(xb, text, ctx, tf, text_projection=text_projection)
+            hiddens[b].copy_(hb)
+            del hb
+        del text_projection
+        self._run_layers(hiddens, rope, ctx, batched=True)
+        return [self._decode_single(hiddens[b], ctx, xs[b].dtype) for b in range(bsz)]

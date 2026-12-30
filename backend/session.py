@@ -16,8 +16,11 @@ def _identity(path):
 def _release_cache(cache):
     # A cancellation traceback can still reference the model. Release only
     # our cache, leaving PyTorch's allocator available to other ComfyUI nodes.
-    cache.tensors.clear()
-    cache.ram_used = cache.vram_used = 0
+    if hasattr(cache, "clear"):
+        cache.clear()
+    else:
+        cache.tensors.clear()
+        cache.ram_used = cache.vram_used = 0
 
 
 class WeightSession:
@@ -74,7 +77,11 @@ class WeightSession:
                 if not completed and model.cache is not None:
                     _release_cache(model.cache)
             # This point is reached only after successful sampling and cleanup.
-            if (model.cache and model.cache.frozen and model.cache.tensors
+            has_cached = (
+                model.cache.has_entries() if (model.cache is not None and hasattr(model.cache, "has_entries"))
+                else bool(model.cache and model.cache.tensors)
+            )
+            if (model.cache and model.cache.frozen and has_cached
                     and model._disk_plan is not None):
                 self._key = key
                 self._packed = (model.cache, model._disk_plan)

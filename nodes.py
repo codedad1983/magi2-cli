@@ -501,6 +501,73 @@ class MAGI2Decode:
         return frames, sound, fps
 
 
+class MAGI2BatchSampler:
+    CATEGORY = "MAGI-2"
+    RETURN_TYPES = ("MAGI2_SAMPLES",)
+    RETURN_NAMES = ("samples",)
+    OUTPUT_IS_LIST = (True,)
+    FUNCTION = "run"
+    DESCRIPTION = "Generate multiple seed variations in one pass sharing a single MoE weight stream (2-3x faster multi-seed rendering on consumer GPUs)."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "model": ("MAGI2_MODEL",),
+            "text": ("MAGI2_TEXT",),
+            **_dimensions(),
+            "seconds": ("FLOAT", {"default": 5.0, "min": 0.1, "max": 30.0, "step": 0.1,
+                "tooltip": "Clip length rounds up to the nearest supported frame count."}),
+            "fps": ("FLOAT", {"default": 12.5, "min": 12.5, "max": 25.0, "step": 12.5, "round": 0.1}),
+            "steps": ("INT", {"default": 16, "min": 1, "max": 100}),
+            "seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True}),
+            "batch_size": ("INT", {"default": 2, "min": 1, "max": 8,
+                "tooltip": "Number of seed variations (seed, seed+1, ...) generated together sharing one disk/RAM weight pass."}),
+        }, "optional": {
+            "first_frame": ("MAGI2_FRAME",),
+            "ref_latents": ("MAGI2_REF_LATENTS", {
+                "tooltip": "Optional encoded R2V references from MAGI-2 Encode References.",
+            }),
+        }}
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, width=None, height=None, fps=None):
+        if fps is not None and fps not in (12.5, 25.0):
+            return "Choose 12.5 or 25 fps."
+        return _check_dimensions(width, height)
+
+    def run(self, model, text, width, height, seconds, fps, steps, seed, batch_size,
+            first_frame=None, ref_latents=None):
+        from comfy.utils import ProgressBar
+        from .backend.references import reference_token_count, validate_reference_latents
+        from .backend.sampler import lengths, sample_batch
+        from .backend.memory import activation_reserve, plan_clip
+
+        root, swap, files = model[:3]
+        session = model[3] if len(model) > 3 else None
+        if fps not in (12.5, 25.0):
+            raise ValueError("Choose 12.5 or 25 fps.")
+        if first_frame is not None and tuple(first_frame.shape[-2:]) != (height // 16, width // 16):
+            h, w = first_frame.shape[-2:]
+            raise ValueError(f"First frame is {16*w} × {16*h}, sampler is {width} × {height}. "
+                             "Use matching dimensions in Encode First Frame and Sampler.")
+        if ref_latents is not None:
+            validate_reference_latents(ref_latents)
+        t, a = lengths(seconds, fps)
+        ref_tokens = reference_token_count(ref_latents)
+        tokens = t * (height // 16) * (width // 16) + a + len(text) + ref_tokens
+        device, interrupt = _prepare(activation_reserve(tokens, batch_size=batch_size))
+        swap = plan_clip(swap, tokens, device, session, batch_size=batch_size)
+        bar = ProgressBar(40 * steps)
+        seeds = [seed + i for i in range(batch_size)]
+        results = sample_batch(
+            root, swap, text, width, height, seconds, fps, steps, seeds, device,
+            first_frame=first_frame, progress=bar.update_absolute, interrupt=interrupt,
+            files=files, session=session, references=ref_latents,
+        )
+        stats_path = root / "audio_latent_stats.safetensors"
+        return ([(video, audio, float(fps), stats_path) for video, audio in results],)
+
+
 _REGISTRY = [
     (MAGI2BlockSwap, "MAGI-2 Block Swap"),
     (MAGI2ModelLoader, "MAGI-2 Load Model"),
@@ -511,6 +578,7 @@ _REGISTRY = [
     (MAGI2ReferenceAudio, "MAGI-2 Reference Audio"),
     (MAGI2EncodeReferences, "MAGI-2 Encode References"),
     (MAGI2Sampler, "MAGI-2 Sampler"),
+    (MAGI2BatchSampler, "MAGI-2 Batch Sampler (Multi-Seed)"),
     (MAGI2Decode, "MAGI-2 Decode Video and Audio"),
 ]
 NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls, _ in _REGISTRY}

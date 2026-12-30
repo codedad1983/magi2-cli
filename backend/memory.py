@@ -37,15 +37,16 @@ def requested_limits(experts=0, chunk=0, prefetch=True, grouped=True, ram=-1, vr
                 512 if ram == -1 else ram, 256 if vram == -1 else vram)
 
 
-def activation_reserve(tokens):
+def activation_reserve(tokens, *, batch_size=1):
     # Keep a conservative allowance for residual streams, attention, the
     # portable fallback and allocator overhead, even when reusing Q.
-    return max(8, math.ceil((4 + tokens * 128 / 1024**2) / _STEP_GIB) * _STEP_GIB)
+    extra = max(0, int(batch_size) - 1) * tokens * 64 / 1024**2
+    return max(8, math.ceil((4 + tokens * 128 / 1024**2 + extra) / _STEP_GIB) * _STEP_GIB)
 
 
-def fit_limits(options, tokens, ram_gib, vram_gib, *, retain=False):
+def fit_limits(options, tokens, ram_gib, vram_gib, *, retain=False, batch_size=1):
     """Choose upper bounds from reclaimable memory, including any reusable cache."""
-    reserve = activation_reserve(tokens) + (4 if retain else 0)
+    reserve = activation_reserve(tokens, batch_size=batch_size) + (4 if retain else 0)
     # Leave space for the desktop, codec and allocator fragmentation. Keep
     # two streamed shards' worth of file cache on machines which can afford it.
     ram = _floor_gib(min(ram_gib * .85, ram_gib - max(12, min(ram_gib / 2, 26))))
@@ -57,13 +58,14 @@ def fit_limits(options, tokens, ram_gib, vram_gib, *, retain=False):
     ram = min(ram, options.ram_cache_gb)
     vram = min(vram, options.vram_cache_gb)
 
-    spare = vram_gib - vram - tokens * 112 / 1024**2
+    extra_spare = max(0, int(batch_size) - 1) * tokens * 64 / 1024**2
+    spare = vram_gib - vram - tokens * 112 / 1024**2 - extra_spare
     experts, chunk = _batch_limits(vram_gib, spare, tokens)
     return replace(options, experts_per_batch=min(experts, options.experts_per_batch),
                    token_chunk=min(chunk, options.token_chunk), ram_cache_gb=ram, vram_cache_gb=vram)
 
 
-def plan_clip(options, tokens, device, session=None):
+def plan_clip(options, tokens, device, session=None, *, batch_size=1):
     target = _canonical_device(device)
     cpu, gpu = session.retained_gib(target) if session else (0, 0)
     ram_gib = _available_ram() / _GIB + cpu
@@ -72,7 +74,7 @@ def plan_clip(options, tokens, device, session=None):
         # RAM and VRAM are one pool. Budget it once, all of it as GPU cache.
         options = replace(options, ram_cache_gb=0)
         vram_gib = max(0, vram_gib - _UNIFIED_RESERVE_GIB)
-    safe = fit_limits(options, tokens, ram_gib, vram_gib, retain=session is not None)
+    safe = fit_limits(options, tokens, ram_gib, vram_gib, retain=session is not None, batch_size=batch_size)
     if session is not None and cpu + gpu > 0:
         # Keep a warm session through small increases in available memory.
         # Shrinking limits always take precedence, even for one 128 MiB step.
