@@ -393,12 +393,12 @@ For two smaller sizes, connect the node twice.
 | `small_steps` | 4 | 0 to 10000 | How many steps are small, counted from the start of the clip, also in a second node. More: faster and a little softer. The last step always has the clip's own size. 0: none |
 | `scale` | 0.75 | 0.01 to 1, steps of 0.05 | Width and height of the small steps, as a part of the clip's own. 0.5 damages fine details if it is used for more than the first step |
 | `vae` | — | wire | `wan2.2_vae.safetensors`, from *Load VAE*. It enlarges the clip |
-| `upscaler` | pixels | pixels, files in `models/latent_upscale_models` | How the clip grows. pixels: decoded, enlarged, encoded again. [wan2.2_latent_resizer_fp16.safetensors](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB): directly in the latents, 0.1 s instead of 6 s for 5 s of video at 1280×720, 0.2 s instead of 34 s for 30 s, but it blurs the borders of people who move |
+| `upscaler` | picture upscaler (mamad8) | picture upscaler (mamad8), pixels, files in `models/latent_upscale_models` | How the clip grows. *picture upscaler (mamad8)*: decoded, enlarged by our network, encoded again. The sharpest, about 7 s for 5 s of video at 1280×720. pixels: the same way with a plain filter. Two files stay in the latents and take 0.1 s, but people who move get less clean edges: [wan2.2_latent_upscaler_v1_mamad8.safetensors](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) (60 MB), LBH's network trained further, and [wan2.2_latent_resizer_fp16.safetensors](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB), LBH's own. Choose one, then press *Download* in the node |
 | `model` | — | wire | From *Load Model*, *Load LoRA*, *Attention* or another *Small Steps* |
 
 ## MAGI-2 Home Refiner
 
-Makes a finished clip about twice as large and gives it twice the frames, in one step. The sound stays. It goes between the sampler and *Decode*, and needs [two files](../workflows/refiner.md#steps).
+Makes a finished clip about twice as large and gives it twice the frames, in one step. The sound stays. It goes between the sampler and *Decode*, and needs [two files](../workflows/refiner.md#download-by-hand): press *Download* in the node.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|

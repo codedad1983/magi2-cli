@@ -1,6 +1,17 @@
 # All workflows
 
-In ComfyUI, they are under *Templates*, *ComfyUI-MAGI2-Mamad*. Or get one here and drop the file into ComfyUI. New here? Take the first one.
+In ComfyUI, they are under *Templates*, *ComfyUI-MAGI2-Mamad*. Or get one here and drop the file into ComfyUI.
+
+## Just tell me what to use
+
+| I want | Workflow | 5 seconds on an RTX 5090 | On a smaller card |
+|---|---|---|---|
+| to try an idea | [8 steps](workflows/lora-8-steps.md) | 1 min 24 s | 8 GB: set 640×368, 1 min 54 s ¹ |
+| a good clip | [Text to video](workflows/text-to-video.md) | 2 min 4 s | from 12 GB. RTX 4090: 3 min 45 s |
+| the best quality | [Text to video](workflows/720p.md#best-quality-16-steps), set to 1280×720 | 5 min 15 s ² | from 12 GB. RTX 4090: 7 min 43 s |
+| 1280×720, sooner | [1280×720](workflows/720p.md#faster) | 2 min 1 s | from 12 GB |
+
+¹ RTX 5090 limited to 8 GB. A slower card takes longer. ² Limited to 24 GB. [Your PC](your-pc.md) shows what fits.
 
 ## From a text
 

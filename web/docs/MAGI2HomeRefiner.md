@@ -1,9 +1,6 @@
 Makes a finished clip about twice as large and gives it twice the frames, in one step: 896×512 at 12.5 fps becomes 1920×1088 at 25 fps. The sound stays. Connect it between the sampler and *Decode*. Example: `magi2_home_refiner.json`.
 
-It needs two files:
-
-- [magi2_refiner_int8_convrot.safetensors](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07/magi2_refiner/magi2_refiner_int8_convrot.safetensors), 7.0 GB, in `models/diffusion_models/magi2_refiner`
-- [adapters.pt](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07/loras/refiner_w1t7_1step_r128/adapters.pt), 1.2 GB, in `models/loras/refiner_w1t7_1step_r128`
+It needs two files: press *Download* in the node (8.2 GB). For the larger, unpacked version, choose BF16 there first.
 
 Settings:
 

@@ -52,5 +52,6 @@ For 5 seconds at 1280×720 there is a [ready workflow](720p.md#faster). In other
 - **More small steps:** faster, and a little softer.
 - **`scale` 0.5:** damages fine details. Use it for the first step only.
 - **Two sizes:** connect the node twice, as in this workflow.
+- **`upscaler`:** *picture upscaler (mamad8)* is the sharpest and lies in these nodes. To save about 6 seconds in a clip of 5 seconds, choose [our network for latents](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) and press *Download* in the node; people who move then get less clean edges.
 
 [All settings](../reference/settings.md#magi-2-home-small-steps)

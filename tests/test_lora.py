@@ -5,6 +5,7 @@ from safetensors.torch import save_file
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from engine import lora as L
 
+torch.set_num_threads(1)
 torch.manual_seed(1)
 path, cpu, layer, special = os.path.join(tempfile.mkdtemp(), "lora.safetensors"), torch.device("cpu"), "block.layers.7.mlp.shared_down_proj", "block.layers.0.attention.linear_qkv"
 

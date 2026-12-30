@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.8.2
+
+**New**
+
+- *Load Model* says when a new version of these nodes is out, shows what it brings and installs it with one click. ComfyUI's settings can switch it off. [How to update](faq.md#how-do-i-update)
+- *Refiner* and *Small Steps* download their own files: press *Download* in the node. [Refiner](workflows/refiner.md)
+- *Small Steps* enlarges with a network of ours, *picture upscaler (mamad8)*: a little sharper than pixels, in about the same time. It comes with the nodes. Saved workflows keep pixels
+- *Small Steps*: `upscaler` also offers LBH's network trained further by us. It takes 0.1 s, and people who move keep cleaner edges than with LBH's
+
+**Better**
+
+- [Just tell me what to use](workflows.md#just-tell-me-what-to-use): four rows, from an idea to 1280×720
+- The *Scenes* and *Continue Clip* examples show in three numbered parts what to do
+- New in the docs: [clips larger than 1280×720](workflows/720p.md#larger-than-1280720), and what helps against [dull sound](faq.md#the-sound-is-dull-what-can-i-do)
+
 ## 2.8.1
 
 **Better**

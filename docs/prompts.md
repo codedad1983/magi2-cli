@@ -17,6 +17,8 @@ Name the speaker by something one sees, then the voice, then the words:
 
 > The older woman with silver glasses says in a calm, low voice: "You changed the second page."
 
+Against room noise around a voice, add: “Close microphone. One clear natural speaking voice in a quiet, dry room.” Put other sounds after the last word.
+
 With two speakers, give each a sentence of their own. In the node, write one line for each: `The older woman (in a calm, low voice): You changed the second page.`
 
 ## No music

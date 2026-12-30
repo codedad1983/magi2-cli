@@ -195,6 +195,48 @@ try:
     for key in ("qtip", "text", "vae", "sound"): f = D.FILES[key]; assert Path(root, f.kind, f.name).read_bytes() == data[f.path]
     print("the page starts, stops and goes on")
 
+    # ---- files of single nodes: only there, beside another download, in the right folders
+    kinds_x, X = ("diffusion_models", "loras", "latent_upscale_models"), {key: f for files, _ in D.EXTRAS.values() for key, f in files.items()}
+    assert not set(X) & set(REAL) and all(len(f.sha) == 64 and len(f.source[1]) == 40 for f in X.values())
+    xroot = str(home / "extras"); free[xroot] = 10**12; two = [f"{xroot}/a", f"{xroot}/b"]
+    state_x = dict(one=["refiner_int8", "refiner_bf16"], others=["refiner_lora"], cut={}, folders={kind: [f"{r}/{kind}" for r in two] for kind in kinds_x}); seen = []
+    D.finders.update(refiner=lambda values: seen.append(values) or state_x, upscaler=lambda values: dict(state_x, one=[], others=["ours"]))
+    plan, got = D.survey_extra("refiner"); assert got["need"] == 7010257912 + 1175556185 and got["weights"] == "refiner_int8" and [c["key"] for c in got["choices"]] == ["refiner_int8", "refiner_bf16"]
+    assert [os.path.join(folder, f.name) for f, folder, _ in plan] == [f"{xroot}/a/diffusion_models/magi2_refiner/magi2_refiner_int8_convrot.safetensors", f"{xroot}/a/loras/refiner_w1t7_1step_r128/adapters.pt"]
+    assert D.survey_extra("refiner", weights="refiner_bf16")[1]["need"] == 13484643144 + 1175556185 and D.gb(102338840) == "102 MB"
+    plan, got = D.survey_extra("upscaler"); assert [(f.name, folder) for f, folder, _ in plan] == [("wan2.2_latent_upscaler_v1_mamad8.safetensors", f"{xroot}/a/latent_upscale_models")] and got["choices"] == []
+    free[xroot] = 3 * 10**9; assert "Not enough space" in D.survey_extra("refiner")[1]["why"] and not D.survey_extra("upscaler")[1]["lack"]; fails(lambda: D.start_extra("refiner"), "Not enough space")
+    free.clear(); free.update({f"{xroot}/a": 10**9, f"{xroot}/b": 10**11, xroot: 10**11, root: 10**12}); assert all(folder.startswith(f"{xroot}/b") for _, folder, _ in D.survey_extra("refiner")[0])          # the first with room
+    free.clear(); free.update({xroot: 10**12, root: 10**12})
+    assert D.survey_extra("refiner", weights=None)[0][0][1] and D.survey_extra("refiner")[1]["missing"]; cut = f"{xroot}/mine"; state_x["cut"] = {"refiner_int8": cut}; assert D.survey_extra("refiner")[0][0][1] == cut; state_x["cut"] = {}
+    for wrong in (("x",), ("",), ("refiner", (), "ours"), ("upscaler", (), "refiner_int8")): fails(lambda: D.survey_extra(*wrong), "not on the list")
+    for there in ((), ("weights", "text", "vae", "sound")): assert not {f["name"] for f in D.survey(pc(*there), lora=True)[1]["files"]} & {f.name for f in X.values()}                        # nobody else is offered them
+    for i, (key, f) in enumerate(X.items()):
+        data[f.path] = random.Random(100 + i).randbytes(400_000)
+        next(files for files, _ in D.EXTRAS.values() if key in files)[key] = f._replace(size=400_000, sha=hashlib.sha256(data[f.path]).hexdigest())
+
+    async def extras():
+        routes = web.RouteTableDef(); D.routes(types.SimpleNamespace(routes=routes), lambda: state); app = web.Application(); app.add_routes(routes)
+        async with TestClient(TestServer(app)) as c:
+            async def ask(path, **body):
+                r = await c.post("/magi2_home/" + path, json=body); return r.status, await r.json()
+            async def job(name): return (await (await c.get("/magi2_home/download?for=" + name)).json())["job"]
+            for path, body in (("files?for=x", {}), ("files?for=refiner", dict(values="auto")), ("files?for=refiner", dict(values=[1])), ("download?for=refiner", dict(weights="../x")), ("download?for=refiner", dict(weights=[1]))):
+                status, a = await ask(path, **body); assert status == 400 and "not on the list" in a["error"], (path, body, a)
+            assert await job("refiner") is None and await job("x") is None and not os.path.exists(xroot)
+            shutil.rmtree(root); reset(slow=.03); await ask("download", weights="qtip"); status, a = await ask("download?for=refiner", values=["auto"]); assert status == 200 and seen[-1] == ["auto"] and a["job"]["state"] == "running"
+            assert D._job.thread.is_alive() and D._extra_jobs["refiner"].thread.is_alive() and D._coming("refiner") and all(x[0].name not in {f.name for f in X.values()} for x in D._coming("refiner"))      # both at once
+            for _ in range(1000):
+                if (await job("refiner"))["done"] > 100_000: break
+                await asyncio.sleep(.01)
+            await c.post("/magi2_home/download/stop?for=refiner"); D._extra_jobs["refiner"].thread.join(5); s = await job("refiner"); assert s["state"] == "stopped" and s["files"] == [X["refiner_int8"].name, "adapters.pt"] and s["total"] == 800_000 and D._job.thread.is_alive()
+            _, a = await ask("files?for=refiner"); assert "are there already" in a["why"] and a["need"] < 700_001, a
+            reset(); await ask("download?for=refiner", values=["auto"]); D._extra_jobs["refiner"].thread.join(20); assert (await job("refiner"))["state"] == "done"; D._job.thread.join(20)
+    asyncio.run(extras())
+    for key in ("refiner_int8", "refiner_lora"): f = D.REFINER[key]; assert Path(xroot, "a", f.kind, f.sub, f.name).read_bytes() == data[f.path]
+    assert sum(len(files) for *_, files in os.walk(xroot)) == 2
+    print("the files of 'Refiner' and 'Small Steps': only there, beside another download, stop and go on, right folders")
+
     # ---- the workflows
     links = {f.name: (D.link(f, D.HUB), f.kind) for f in REAL.values()}
     for path in sorted((ROOT / "workflows").glob("*.json")):
@@ -205,6 +247,7 @@ try:
             assert models == {v: links[v] for v in named}, f"{path.name}, {x['type']}: its links aren't those of engine/download.py"
     page = (ROOT / "web/download.js").read_text("utf-8")
     assert f'LORA = "{REAL["lora"].name}"' in page and f"LoRA for {REAL['lora'].does.replace(' steps', '', 1)}" in page
+    assert all(f'"{name}"' in page for name in D.EXTRAS)
     print("the example workflows link to the same files")
 finally:
     server.shutdown(); shutil.rmtree(home, ignore_errors=True)

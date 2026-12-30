@@ -74,6 +74,7 @@ class Parts:
         self.piece, self.waiting, self.device, self.pieces, self.moved = piece, waiting, torch.device(device), None, []
         self.memory, self.rooms, self.free, self.shapes = memory, [], [], None                         # memory(bytes): locked RAM
         self.copied = self.copy_seconds = self.repeated = 0
+        self._expert_batch_tokens = int(os.environ.get("MAGI2_EXPERTS_BATCH_TOKENS", "122880"))
         self._h2d_stream = self._d2h_stream = self._spare = None
         self._slots, self._slot_state, self._slot_d2h_ev, self._slot_d2h_busy, self._slot_next = [], [], [], [], 0
         self._prefetched, self._active_slot, self._d2h_pending = {}, {}, []
@@ -677,28 +678,64 @@ class Parts:
     def experts(self, model, layer, clips, pieces, plan, loader):
         split, note = getattr(plan, "split", None), getattr(plan, "note", None)
         async_mode = self._use_async()
-        for h in range(HEADS):
-            bank = loader.get((layer.i, h))
-            found = [None] * len(clips)
-            for level, some in split(layer.i - 2, h, bank["level"]) if split and "decode" not in bank else [(bank["level"], range(len(clips)))]:
-                weights = self.safe(lambda: bank["decode"]() if "decode" in bank else experts.decode_planes(bank["data"], bank["where"], level, bank["side"]))
-                for j in some:
-                    calls = []
-                    for p in (p for p in pieces if p.j == j):
-                        calls.append(self.safe(lambda: head(layer, weights, p, h), p))
-                        if not async_mode:
-                            self.look()
-                    found[j] = energies([p for p in pieces if p.j == j], calls, h, clips[j].sizes)
-                    del calls
-                weights = None
-            note(layer.i - 2, h, found) if note else model.note(plan, layer.i, h, found)
-            loader.release()
-            del bank
-            if async_mode:
-                if h % 4 == 3:
-                    self.look(True)
-                else:
-                    self._reap_d2h()
+        megabatch_on = self.device.type == "cuda" and _flag("MAGI2_EXPERTS_MEGABATCH", False)
+        by_clip = [[p for p in pieces if p.j == j] for j in range(len(clips))]
+        clip_groups = [None] * len(clips)
+        grp_now = [None] * len(clips)
+        try:
+            for h in range(HEADS):
+                bank = loader.get((layer.i, h))
+                found = [None] * len(clips)
+                for level, some in split(layer.i - 2, h, bank["level"]) if split and "decode" not in bank else [(bank["level"], range(len(clips)))]:
+                    weights = self.safe(lambda: bank["decode"]() if "decode" in bank else experts.decode_planes(bank["data"], bank["where"], level, bank["side"]))
+                    for j in some:
+                        cp = by_clip[j]
+                        if h % 4 == 0:
+                            use_mb = megabatch_on and len(cp) > 1 and not any(p.raw for p in cp)
+                            clip_groups[j] = _expert_groups(cp, max(self.piece, self._expert_batch_tokens)) if use_mb else [[p] for p in cp]
+                            grp_now[j] = [None] * len(clip_groups[j])
+                        calls = []
+                        g_idx = 0
+                        while g_idx < len(clip_groups[j]):
+                            grp = clip_groups[j][g_idx]
+                            if len(grp) == 1:
+                                p = grp[0]
+                                energy, most = self.safe(lambda: head(layer, weights, p, h), p)
+                                calls.append((energy, most, p.tok[h], p.counts[h], p.a))
+                                if not async_mode:
+                                    self.look()
+                                g_idx += 1
+                            else:
+                                try:
+                                    calls.append(head_group(layer, weights, grp, h, grp_now[j], g_idx))
+                                    g_idx += 1
+                                except torch.cuda.OutOfMemoryError as e:
+                                    traceback.clear_frames(e.__traceback__)
+                                    buf = grp_now[j][g_idx]
+                                    grp_now[j][g_idx] = None
+                                    if buf is not None and h % 4 > 0:
+                                        a0 = grp[0].a
+                                        for p in grp:
+                                            off = p.a - a0
+                                            p.now = buf[off:off + p.n]                # no copy: there is no memory for one
+                                    del buf
+                                    torch.cuda.empty_cache()
+                                    self._expert_batch_tokens = max(self.piece, self._expert_batch_tokens // 2)
+                                    clip_groups[j][g_idx:g_idx + 1] = [[p] for p in grp]
+                                    grp_now[j][g_idx:g_idx + 1] = [None] * len(grp)
+                        found[j] = energies_grouped(calls, clips[j].sizes)
+                        del calls
+                    weights = None
+                note(layer.i - 2, h, found) if note else model.note(plan, layer.i, h, found)
+                loader.release()
+                del bank
+                if async_mode:
+                    if h % 4 == 3:
+                        self.look(True)                              # keeps keep_free_gb free
+                    else:
+                        self._reap_d2h()
+        finally:
+            grp_now.clear()
         for p in pieces:
             p.last = self.safe(lambda: finish(layer, p.hidden, p.sizes, p), p), p.post, p.res
             p.hidden = p.results = p.tok = p.w = p.counts = p.post = p.res = p.raw = p.after = None
@@ -1071,6 +1108,83 @@ def head(layer, weights, p, h):
         p.after = after if p.after is None else p.after.add_(after)
         p.results, p.now, p.inputs[h // 4] = p.results + [q], None, None
     return energy, most
+
+
+def _expert_groups(pieces, max_tokens):
+    """Partitions contiguous pieces into mega-batches of at most max_tokens tokens so experts.apply re-reads weights fewer times."""
+    groups, cur, cur_n = [], [], 0
+    for p in pieces:
+        if cur and (cur_n + p.n > max_tokens or cur[-1].b != p.a):
+            groups.append(cur)
+            cur, cur_n = [], 0
+        cur.append(p)
+        cur_n += p.n
+    if cur:
+        groups.append(cur)
+    return groups
+
+
+def _merge_routed(grp, h):
+    """Merges K contiguous pieces' per-expert routed (tok, w, counts) into one contiguous mega-batch on GPU with zero CPU sync."""
+    dev = grp[0].tok.device
+    a0 = grp[0].a
+    offs = [p.a - a0 for p in grp]
+    n_tok = sum(p.n for p in grp)
+    total_calls = 8 * n_tok
+    c_mat = torch.stack([p.counts[h] for p in grp], 0)
+    counts = c_mat.sum(0)
+    c_flat = c_mat.reshape(-1)
+    src_start = c_flat.cumsum(0) - c_flat
+    global_start = counts.cumsum(0) - counts
+    in_exp_start = c_mat.cumsum(0) - c_mat
+    dst_start = (global_start[None, :] + in_exp_start).reshape(-1)
+    delta = dst_start - src_start
+    pos = torch.arange(total_calls, device=dev) + torch.repeat_interleave(delta, c_flat, output_size=total_calls)
+    src_tok = torch.cat([p.tok[h] + off for p, off in zip(grp, offs)], 0)
+    src_w = torch.cat([p.w[h] for p in grp], 0)
+    tok = torch.empty_like(src_tok)
+    tok[pos] = src_tok
+    w = torch.empty_like(src_w)
+    w[pos] = src_w
+    return tok, w, counts, offs, n_tok
+
+
+def head_group(layer, weights, grp, h, grp_now, g_idx):
+    """Bit-exact mega-batched experts.apply across K contiguous pieces: cuts weight DRAM re-reads and 128-token tail-tile waste."""
+    tok, w, counts, offs, n_tok = _merge_routed(grp, h)
+    dev = tok.device
+    if h % 4 == 0:
+        grp_now[g_idx] = torch.empty((n_tok, 4, 512), dtype=torch.bfloat16, device=dev)
+    buf = grp_now[g_idx]
+    out = buf[:, h % 4]
+    xq = torch.cat([p.inputs[h // 4][h % 4][0] for p in grp], 0)
+    sx = torch.cat([p.inputs[h // 4][h % 4][1] for p in grp], 0)
+    energy = torch.empty((8 * n_tok, 8), device=dev)
+    most = torch.empty(1, device=dev)
+    experts.apply(weights, xq, tok, w, counts, _into=out, _ready=(xq, sx), _most=most, _shares=(k.cuda("shares"), energy))
+    del xq, sx
+    if h % 4 == 3:
+        merge = layer.lora.get("mlp.merge_linear")
+        merge_q = merge and type(merge)([(a[:, h * 512 - 1536:h * 512 + 512], b) for a, b in merge.parts])
+        done = []                                                    # first everything that needs memory: if it runs out here, no piece has its result yet and the caller can start again
+        for p, off in zip(grp, offs):
+            four = buf[off:off + p.n].flatten(1)
+            done.append((merge_q and merge_q.down(four, p.sizes), k.quant_blocks(four)))
+        for p, (after, q) in zip(grp, done):
+            p.after = after if p.after is None else p.after.add_(after)
+            p.results = p.results + [q]
+            p.inputs[h // 4] = None
+        grp_now[g_idx] = None
+    return energy, most, tok, counts, grp[0].a
+
+
+def energies_grouped(calls, sizes):
+    """Bit-exact energies tally across mega-batched (or singleton) piece groups."""
+    most = torch.stack([m for _, m, *_ in calls]).amax(0)
+    total = torch.zeros(768, dtype=torch.int64, device=most.device)
+    for energy, _, tok, counts, a0 in calls:
+        k.cuda("part")("tally", k.cdiv(len(energy), 65536), 256, 0, energy, tok, counts.cumsum(0).int(), most, total, len(energy), sizes[0] - a0, sizes[0] + sizes[1] - a0)
+    return experts.found(total, most)
 
 
 def energies(pieces, calls, h, sizes):

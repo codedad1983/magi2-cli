@@ -40,9 +40,9 @@ Yes: 5 seconds at 1280×720 took 2 min 1 s on an RTX 5090 in [8 steps, the first
 
 At 1.58 bits on average, the default, the error in the picture is the same as with 2 bits for every expert, and in the sound about half. The experts that matter most for your clip get 2 or 4 bits, the others 1. [How it works](reference/how-it-works.md#why-it-is-built-this-way)
 
-### Do more bits make the sound clearer?
+### The sound is dull. What can I do?
 
-No. The dull treble comes from the model or its sound decoder.
+More bits or steps don't help: the dull treble comes from the model or its sound decoder. Describe a [close microphone](prompts.md#speech) in the prompt. With a LoRA, also compare the same seed with `sound_strength` 0 in *Load LoRA*.
 
 ### Can I give the last steps more bits?
 
@@ -81,6 +81,18 @@ Close other programs that use the card, or make the clip smaller or shorter. [Tr
 ### Does it run on Windows?
 
 Yes. [This check](your-pc.md#windows) tests your PC before you download the weights.
+
+## Updates
+
+### How do I update?
+
+When a new version is out, *Load Model* says so. Click the line, press *Update*, then restart ComfyUI.
+
+Or close ComfyUI and start the installer in the folder of these nodes: `install_windows.bat` on Windows, `python3 installer.py` on Linux.
+
+### Can I switch this off?
+
+Yes, in ComfyUI's settings: *Say when a new version is out*. Then the nodes don't ask GitHub for new versions.
 
 ## Files
 

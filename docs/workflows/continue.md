@@ -8,7 +8,7 @@ Experimental: fine textures come out a little sharper after the join.
 
 ## Steps
 
-1. Choose the clip in *Load Video*. It can come from any program, with or without sound.
+1. Choose the clip in *Your clip*. It can come from any program, with or without sound.
 2. In the prompt, say what happens next. Name the people as they look in the clip.
 3. In *Continue Clip*, set `seconds`: how much to add.
 4. Press Run.

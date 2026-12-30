@@ -1,12 +1,16 @@
-"""Two small networks that enlarge the latents of the Wan 2.2 VAE, without the way through the pictures. Each is known by the names in its file:
-LBH's Wan 2.2 resizer (any ratio, every latent frame alone) and DreamX-Creator's Flash upsampler (only twice the size, looks at the latent frame before).
+"""Small networks that enlarge a clip between two sizes, each known by the names in its file. In the latents of the Wan 2.2 VAE, without the way through the pictures:
+LBH's Wan 2.2 resizer (any ratio, every latent frame alone), the same trained further by us (it also sees the frames before) and DreamX-Creator's Flash upsampler (only twice the size, looks at the latent frame before).
+Between decoding and encoding: Pictures, ours (any ratio), in place of the plain filter.
 Rebuilt from the authors' code: github.com/LBH-123-AI/Comfyui-Wan-latent-Resizer and github.com/AMAP-ML/DreamX-Creator, both Apache 2.0."""
+import os
+
 import torch
 import torch.nn.functional as F
 from torch import nn
 
 TOGETHER = 4                                                          # latent frames at once
 LBH, FROM = "wan2.2_latent_resizer_fp16.safetensors", "102 MB, huggingface.co/LBH-123-AI/Wan-latent-Resizer"
+OURS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wan2.2_picture_upscaler_v2_mamad8.safetensors")          # comes with the nodes
 
 
 def norm(n):
@@ -35,29 +39,114 @@ class Block(nn.Module):
         self.out_layers = nn.Sequential(nn.SiLU(), nn.Identity(), nn.Conv2d(n, n, 3, padding=1))
 
     def forward(self, x, told):
-        scale, shift = self.emb_layers(told)[..., None, None].chunk(2, 1)
+        """told: one for each frame, or one for each place of each frame."""
+        told = self.emb_layers(told)
+        scale, shift = (told[..., None, None] if told.ndim == 2 else told.permute(0, 3, 1, 2)).chunk(2, 1)
         return x + self.out_layers(self.out_norm(self.in_layers(x)) * (1 + scale) + shift)
 
 
+class Past(nn.Module):
+    """Adds what the two latent frames before hold at the same place. Untrained it adds nothing."""
+    def __init__(self, n):
+        super().__init__()
+        self.norm, self.conv = norm(n), nn.Conv2d(3 * n, n, 1)
+        nn.init.zeros_(self.conv.weight), nn.init.zeros_(self.conv.bias)
+
+    def forward(self, x, keep, i, clips):
+        h = F.silu(self.norm(x)).unflatten(0, (clips, -1))
+        h = torch.cat([keep[i] if i in keep else h.new_zeros(clips, 2, *h.shape[2:]), h], 1)
+        keep[i] = h[:, -2:].clone()
+        return x + self.conv(torch.cat([h[:, 2:], h[:, 1:-1], h[:, :-2]], 2).flatten(0, 1))
+
+
+class Grow(nn.Module):
+    """The plain filter, and beside it the four small places around each large one, unmixed. It also tells where each large place lies between the small ones: a pattern that repeats, after 4 places at 1.333.
+    Untrained it is the plain filter."""
+    def __init__(self, n, told):
+        super().__init__()
+        self.place = nn.Sequential(nn.Linear(8, told), nn.SiLU(), nn.Linear(told, told))
+        self.four, self.four_norm, self.four_gate = nn.Conv2d(4 * n, n, 1), norm(n), nn.Linear(8, 4 * n)
+        for x in (self.place[2], self.four, self.four_gate):
+            nn.init.zeros_(x.weight), nn.init.zeros_(x.bias)
+
+    def forward(self, x, ratio):
+        """-> (the large x, [H, W, told])"""
+        big = F.interpolate(x, scale_factor=ratio * (1 + 1e-12), mode="bilinear")
+        at = [(torch.arange(n, device=x.device, dtype=torch.float64) + .5) / ratio - .5 for n in big.shape[-2:]]
+        y, z = (torch.stack([(2 * torch.pi * a).sin(), (2 * torch.pi * a).cos(), (4 * torch.pi * a).sin(), (4 * torch.pi * a).cos()], -1).to(x.dtype) for a in at)
+        where = torch.cat([y[:, None].expand(-1, len(z), -1), z[None].expand(len(y), -1, -1)], -1)
+        (top, low), (left, right) = ([(a.floor().long() + i).clamp(0, n - 1) for i in (0, 1)] for a, n in zip(at, x.shape[-2:]))
+        x = self.four_norm(x)
+        four = torch.cat([x[:, :, rows][..., columns] for rows in (top, low) for columns in (left, right)], 1)
+        return big + self.four(four * (1 + self.four_gate(where).permute(2, 0, 1))), self.place(where)
+
+
+class Fine(nn.Module):
+    """A second way beside LBH's, with twice as many places in both directions and m channels: thin lines and the borders of moving things are easier to move there. Untrained it adds nothing."""
+    def __init__(self, n, told, m, blocks=10, small=4):
+        super().__init__()
+        self.open = nn.Sequential(norm(n), nn.SiLU(), nn.Conv2d(n, 4 * m, 3, padding=1), nn.PixelShuffle(2))
+        self.grow, self.norm = Grow(m, told), norm(m)
+        self.blocks, self.past = nn.ModuleList(Block(m, told) for _ in range(blocks)), nn.ModuleList(Past(m) for _ in range(blocks))
+        self.into, self.last, self.small = nn.Conv2d(4 * m, n, 1), nn.Conv2d(4 * m, n, 1), small
+        for x in (self.into, self.last, *(one.out_layers[2] for one in self.blocks)):
+            nn.init.zeros_(x.weight), nn.init.zeros_(x.bias)
+
+    def forward(self, x, told, ratio, keep, clips, size):
+        """-> what is added to LBH's way before and after its blocks at the large size"""
+        x = self.open(x)
+        for i, (one, past) in enumerate(zip(self.blocks, self.past)):
+            if i == self.small:
+                x, where = self.grow(x, ratio)
+                x, told = x[..., :2 * size[0], :2 * size[1]], told[:, None, None] + where[:2 * size[0], :2 * size[1]]
+            x = past(one(x, told), keep, ("fine", i), clips)
+        x = F.pixel_unshuffle(F.silu(self.norm(x)), 2)
+        return self.into(x), self.last(x)
+
+
 class Resizer(nn.Module):
-    """LBH's network: 10 blocks at the small size, a plain filter, 10 blocks at the large one. It is told the ratio."""
-    def __init__(self, channels=48, n=256, blocks=10, told=64):
+    """LBH's network: 10 blocks at the small size, a plain filter, 10 blocks at the large one. It is told the ratio.
+    more: what we added to it. It sees the frames before, and it is told which frame is the first of the clip and where each large place lies between the small ones. fine: the channels of the second way, 0 without it, deep: its blocks."""
+    def __init__(self, channels=48, n=256, blocks=10, told=64, more=False, fine=0, deep=10):
         super().__init__()
         half = lambda: nn.ModuleList(x for i in range(blocks) for x in (*([Look(n)] if i in (1, blocks - 1) else ()), Block(n, told)))
         self.conv_in = nn.Conv2d(channels, n, 3, padding=1)
         self.embed = nn.Sequential(nn.Linear(1, told), nn.SiLU(), nn.Linear(told, told))
         self.in_blocks, self.out_blocks = half(), half()
         self.norm_out, self.conv_out = norm(n), nn.Conv2d(n, channels, 3, padding=1)
+        self.more, self.fine = more, Fine(n, told, fine, deep) if fine else None
+        if more:
+            self.first, self.grow = nn.Embedding(4, told), Grow(n, told)
+            self.in_past, self.out_past = (nn.ModuleList(Past(n) for _ in range(blocks)) for _ in range(2))
+            nn.init.zeros_(self.first.weight)
 
-    def forward(self, x, ratio, keep):
+    def forward(self, x, ratio, keep, clips=1):
+        """x: the frames of one clip, or of several of the same length one after the other. keep: what it saw last, for the next group of frames."""
         told = self.embed(x.new_tensor([[ratio - 1]]))
-        x = self.conv_in(x)
-        for one in self.in_blocks:
+        if self.more:
+            at, n = keep.get("at", 0), len(x) // clips
+            keep["at"] = at + n
+            told = told + self.first(torch.arange(at, at + n, device=x.device).clamp(max=3)).repeat(clips, 1)
+        x = small = self.half(self.in_blocks, self.conv_in(x), told, keep, clips, "in")
+        if self.more:
+            x, where = self.grow(x, ratio)
+            if self.fine:
+                into, last = self.fine(small, told, ratio, keep, clips, x.shape[-2:])
+                x = x + into
+            told = told[:, None, None] + where
+        else:
+            x = F.interpolate(x, scale_factor=ratio * (1 + 1e-12), mode="bilinear")
+        x = self.half(self.out_blocks, x, told, keep, clips, "out")
+        return self.conv_out(F.silu(self.norm_out(x + last if self.fine else x)))
+
+    def half(self, blocks, x, told, keep, clips, name):
+        n = 0
+        for one in blocks:
             x = one(x, told)
-        x = F.interpolate(x, scale_factor=ratio * (1 + 1e-12), mode="bilinear")
-        for one in self.out_blocks:
-            x = one(x, told)
-        return self.conv_out(F.silu(self.norm_out(x)))
+            if self.more and isinstance(one, Block):
+                x = getattr(self, name + "_past")[n](x, keep, (name, n), clips)
+                n += 1
+        return x
 
 
 class Before(nn.Module):
@@ -87,13 +176,70 @@ class Flash(nn.Module):
         return self.final(x)
 
 
+class Part(nn.Module):
+    """Adds to each place what it finds around it. A quarter of what it looks at comes from the picture before."""
+    def __init__(self, n):
+        super().__init__()
+        self.a, self.b = nn.Conv2d(n, n, 3, padding=1), nn.Conv2d(n, n, 3, padding=1)
+        nn.init.zeros_(self.b.weight), nn.init.zeros_(self.b.bias)
+
+    def forward(self, x, keep, i, clips):
+        k = x.shape[1] // 4
+        old = x[:, :k].unflatten(0, (clips, -1))
+        first = keep[i] if i in keep else old[:, :1]
+        keep[i] = old[:, -1:].clone()
+        return x + self.b(F.silu(self.a(torch.cat([torch.cat([first, old[:, :-1]], 1).flatten(0, 1), x[:, k:]], 1))))
+
+
+class Pictures(nn.Module):
+    """Enlarges decoded pictures by any factor: the plain filter, and what a network adds to it. It works on places of 2 x 2 dots, sees the picture before and after, and what it found in the ones before.
+    Untrained it is the plain filter."""
+    def __init__(self, n=96, small=8, large=2):
+        super().__init__()
+        self.open, self.close = nn.Conv2d(36, n, 3, padding=1), nn.Conv2d(n, 12, 3, padding=1)
+        self.small, self.large = (nn.ModuleList(Part(n) for _ in range(k)) for k in (small, large))
+        self.four, self.gate, self.place = nn.Conv2d(4 * n, n, 1), nn.Linear(8, 4 * n), nn.Linear(8, n)
+        for x in (self.close, self.four, self.gate, self.place):
+            nn.init.zeros_(x.weight), nn.init.zeros_(x.bias)
+
+    def wider(self, x, ratio):
+        """The plain filter and the four small places around each large one, weighed by where it lies between them."""
+        big = F.interpolate(x, scale_factor=ratio * (1 + 1e-12), mode="bilinear")
+        at = [(torch.arange(n, device=x.device, dtype=torch.float64) + .5) / ratio - .5 for n in big.shape[-2:]]
+        y, z = (torch.stack([(2 * torch.pi * a).sin(), (2 * torch.pi * a).cos(), (4 * torch.pi * a).sin(), (4 * torch.pi * a).cos()], -1).to(x.dtype) for a in at)
+        where = torch.cat([y[:, None].expand(-1, len(z), -1), z[None].expand(len(y), -1, -1)], -1)
+        (top, low), (left, right) = ([(a.floor().long() + i).clamp(0, n - 1) for i in (0, 1)] for a, n in zip(at, x.shape[-2:]))
+        x = x.permute(0, 2, 3, 1)
+        four = torch.cat([x.index_select(1, rows).index_select(2, columns) for rows in (top, low) for columns in (left, right)], -1)
+        return big + (F.linear(four * (1 + self.gate(where)), self.four.weight.flatten(1), self.four.bias) + self.place(where)).permute(0, 3, 1, 2)
+
+    def forward(self, p, ratio, keep, after=None, clips=1):
+        """p: the pictures of one clip, or of several of the same length, from 0 to 1. after: the picture that follows. keep: what it saw last, for the next group."""
+        v = p.unflatten(0, (clips, -1))
+        first, last = keep.get("last", v[:, :1]), v[:, -1:] if after is None else after
+        keep["last"] = v[:, -1:].clone()
+        x = torch.cat([v, torch.cat([first, v[:, :-1]], 1), torch.cat([v[:, 1:], last], 1)], 2).flatten(0, 1)
+        x = self.open(F.pixel_unshuffle(x - .5, 2).to(self.open.weight.dtype, memory_format=torch.channels_last))
+        for i, one in enumerate(self.small):
+            x = one(x, keep, ("small", i), clips)
+        x = self.wider(x, ratio)
+        for i, one in enumerate(self.large):
+            x = one(x, keep, ("large", i), clips)
+        x = F.pixel_shuffle(self.close(F.silu(x)), 2)
+        plain = F.interpolate(p.float(), scale_factor=ratio, mode="bicubic")
+        H, W = (min(a, b) for a, b in zip(x.shape[-2:], plain.shape[-2:]))
+        return plain[..., :H, :W] + x[..., :H, :W].float()
+
+
 def look(path, ratio=None):
-    """What the names in front of LBH's enlarging network are, or None for DreamX's. Raises if the file can't be used, or not for this ratio."""
-    import os
+    """("latents", what the names in front of LBH's enlarging network are), ("twice", "") for DreamX's or ("pictures", "") for ours between decoding and encoding.
+    Raises if the file can't be used, or not for this ratio."""
     from safetensors import safe_open
     name = os.path.basename(path)
     with safe_open(path, "pt") as f:
         names = list(f.keys())
+        if {"open.weight", "close.weight", "four.weight"} <= set(names):
+            return "pictures", ""
         start = next((n[:-len("conv_in.weight")] for n in names if n.endswith("conv_in.weight") and "downscaler" not in n), None)       # LBH's file holds a second network, which makes clips smaller
         if start is None and "pre_shuffle.0.weight" not in names:
             raise ValueError(f"upscaler: {name} holds no network that this node knows. Choose {LBH} ({FROM}), or pixels.")
@@ -102,19 +248,28 @@ def look(path, ratio=None):
         raise ValueError(f"upscaler: {name} is for latents with {channels} channels. MAGI-2 has 48, those of the Wan 2.2 VAE. Choose {LBH} ({FROM}), or pixels.")
     if start is None and ratio not in (None, 2):
         raise ValueError(f"upscaler: {name} only doubles the size, and here it is {ratio:.3g} times. Set scale to 0.5, or choose {LBH} ({FROM}).")
-    return start
+    return ("twice", "") if start is None else ("latents", start)
+
+
+def parts(state):
+    """What we added to LBH's network, as the names in a file tell it."""
+    return dict(more="first.weight" in state, fine=len(state.get("fine.norm.weight", ())), deep=len({n.split(".")[2] for n in state if n.startswith("fine.blocks.")}))
 
 
 def load(path):
     """The network in a file: (network, whether it can only double the size)."""
     from safetensors import safe_open
-    start = look(path)
+    kind, start = look(path)
     with safe_open(path, "pt") as f:
-        state = {n[len(start or ""):]: f.get_tensor(n) for n in f.keys() if n.startswith(start or "")}
+        state = {n[len(start):]: f.get_tensor(n) for n in f.keys() if n.startswith(start)}
     with torch.device("meta"):
-        net = Flash() if start is None else Resizer()
+        if kind == "pictures":
+            small, large = (len({n.split(".")[1] for n in state if n.startswith(part)}) for part in ("small.", "large."))
+            net = Pictures(len(state["open.weight"]), small, large)
+        else:
+            net = Flash() if kind == "twice" else Resizer(**parts(state))
     net.load_state_dict(state, assign=True)
-    return net.eval().requires_grad_(False), start is None
+    return net.eval().requires_grad_(False), kind == "twice"
 
 
 def by_network(path, device, check=lambda: None, kind=torch.float16):
@@ -131,3 +286,10 @@ def by_network(path, device, check=lambda: None, kind=torch.float16):
             out.append(F.pad(x, (0, 0, 0, H - x.shape[-2]), mode="replicate").transpose(0, 1).cpu())
         return torch.cat(out, 1)
     return enlarge
+
+
+def by_pictures(path, vae, device, check=lambda: None, kind=None):
+    """enlarge(clean [48, T, h, w], H, W) -> [48, T, H, W]: decoded, enlarged by the network, encoded again."""
+    from .small import by_vae
+    kind = kind or (torch.float32 if device.type == "cpu" else torch.float16)
+    return by_vae(vae, device, check, lambda: load(path)[0].to(device, kind).to(memory_format=torch.channels_last))

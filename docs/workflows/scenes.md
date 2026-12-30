@@ -45,7 +45,18 @@ References, LoRAs, *Small Steps* and *Attention* work as in other workflows.
 
 ## Time
 
-Three scenes of 3 seconds at 640×368 take 4 min 35 s on an RTX 5090, from Run to the finished MP4.
+On an RTX 5090 at 640×368, from Run to the finished MP4:
+
+| Scenes of 3 seconds | Time |
+|---|---|
+| 2 | 3 min 37 s |
+| 3 | 4 min 35 s |
+
+## Example
+
+![A woman walks her dog along a harbour wall, crouches beside it, then runs laughing towards the camera](../../samples/harbour_scenes.webp)
+
+The three scenes of the workflow, at 640×368.
 
 ## Files
 

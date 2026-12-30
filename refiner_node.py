@@ -5,7 +5,7 @@ import time
 
 from .engine import download
 from .engine.alisson import Samples
-from .nodes import AUTO, _embeddings, _empty_card, _roots, _samples, _say, _texts, encode_prompts
+from .nodes import AUTO, _embeddings, _empty_card, _places, _roots, _samples, _say, _texts, encode_prompts
 
 log = logging.getLogger("MAGI-2 Home")
 FILES = [download.REFINER[key] for key in ("refiner_bf16", "refiner_int8")]                    # auto takes the first that is there
@@ -27,32 +27,61 @@ def _installed():
     return {name: path for name, path in found.items() if path and "1step" not in name}
 
 
-def _where(file, kind):
-    import folder_paths
-    return os.path.join(folder_paths.get_folder_paths(kind)[0], *file.path.split("/")[-2:])
+def _leaf(name):
+    return name.replace("\\", "/").split("/")[-1]
+
+
+def _usable():
+    """(name -> path without files that are cut off, key -> folder of those)"""
+    found, cut, keys = _installed(), {}, {f.name: key for key, f in download.REFINER.items()}
+    for name, path in list(found.items()):
+        key = keys.get(_leaf(name))
+        if key and not download.whole(path, download.REFINER[key].size):
+            cut[key] = os.path.dirname(found.pop(name))
+    return found, {key: folder for key, folder in cut.items() if download.REFINER[key].name not in map(_leaf, found)}
+
+
+def _pick(name, found):
+    """The path of the chosen file, also if it lies in another folder now, or None."""
+    if name in found:
+        return found[name]
+    known = {_leaf(n): path for n, path in found.items()}
+    if name != AUTO:
+        return known.get(_leaf(name))
+    return next((known[f.name] for f in FILES if f.name in known), None) or next(iter(found.values()), None)
+
+
+def missing(values):
+    """For engine/download.py: what the chosen refiners need."""
+    found, cut = _usable()
+    keys = {f.name: key for key, f in download.REFINER.items()}
+    lost = [v for v in values or [AUTO] if _pick(v, found) is None]
+    named = [keys[_leaf(v)] for v in lost if _leaf(v) in keys]
+    kinds = {f.kind for f in download.REFINER.values()}
+    return dict(one=named[:1] or (["refiner_int8", "refiner_bf16"] if AUTO in lost else []), others=[] if _lora_path() else ["refiner_lora"], cut=cut,
+                folders={kind: _places(kind) for kind in kinds})
+
+
+download.finders["refiner"] = missing
 
 
 def _model(name):
-    found = _installed()
-    if name != AUTO:
-        if name in found:
-            return found[name]
-        raise FileNotFoundError(f"{name} was not found. Refresh the page and choose again.")
-    known = {name.split("/")[-1]: path for name, path in found.items()}
-    best = next((known[n] for n in (f.name for f in FILES) if n in known), None) or next(iter(found.values()), None)
-    if best is None:
-        small, large = FILES[1], FILES[0]
-        raise FileNotFoundError(f"The refiner was not found. Download it ({download.gb(small.size)}) from {download.link(small)} and save it as {_where(small, 'diffusion_models')}, then refresh the page. "
-                                f"Its unpacked version: {download.link(large)} ({download.gb(large.size)}).")
-    return best
+    path = _pick(name, _usable()[0])
+    if path is None:
+        raise FileNotFoundError(f"{FILES[1].name if name == AUTO else name} is missing. Press Download in 'MAGI-2 Home Refiner'." if name == AUTO or _leaf(name) in [f.name for f in FILES] else f"{name} was not found. Choose another file in 'MAGI-2 Home Refiner'.")
+    return path
+
+
+def _lora_path():
+    import folder_paths
+    names = [n for n in folder_paths.get_filename_list("loras") if "refiner" in n.lower() and "1step" in n.lower()]
+    return next((folder_paths.get_full_path("loras", n) for n in names), None) or next((str(p) for root in _roots() for p in sorted(root.glob("**/refiner*1step*/adapters.pt"))), None)
 
 
 def _lora():
-    import folder_paths
-    names = [n for n in folder_paths.get_filename_list("loras") if "refiner" in n.lower() and "1step" in n.lower()]
-    path = next((folder_paths.get_full_path("loras", n) for n in names), None) or next((str(p) for root in _roots() for p in sorted(root.glob("**/refiner*1step*/adapters.pt"))), None)
+    path = _lora_path()
     if path is None:
-        raise FileNotFoundError(f"The refiner's LoRA for one step was not found. Download it ({download.gb(LORA.size)}) from {download.link(LORA)} and save it as {_where(LORA, 'loras')}, then refresh the page.")
+        raise FileNotFoundError(f"The refiner's LoRA, {LORA.sub}/{LORA.name}, is missing. Press Download in 'MAGI-2 Home Refiner'.")
     return path
 
 

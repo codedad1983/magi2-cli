@@ -70,4 +70,24 @@ with torch.inference_mode():
     X._on_card = lambda *a: None
     b = X.by_vae(vae, torch.device("cpu"))(clean, 18, 24)
     assert (a - b).abs().max() < 1e-4 * b.abs().max(), (a - b).abs().max()
+    # a network for the pictures: untrained it is the plain filter, and it gives the same latent frame after latent frame as in groups of 8
+    from engine import upscale as U
+    net = U.Pictures(16, 2, 1).eval()
+    c = X.by_vae(vae, torch.device("cpu"), load=lambda: net)(clean, 18, 24)
+    assert (c - b).abs().max() < 1e-4 * b.abs().max(), (c - b).abs().max()
+    for p in net.parameters(): p.copy_(torch.randn_like(p) * .1)
+    c = X.by_vae(vae, torch.device("cpu"), load=lambda: net)(clean, 18, 24)
+    X._on_card = lambda *a: ways.append(whole(*a)) or ways[-1]
+    d = X.by_vae(vae, torch.device("cpu"), load=lambda: net)(clean, 18, 24)
+    assert ways[0] is not None and (c - d).abs().max() < 1e-3 * c.abs().max() and (c - b).abs().max() > .05 * b.abs().max(), ((c - d).abs().max(), (c - b).abs().max())
+    X._on_card, real, tries = lambda *a: None, U.Pictures.forward, []                             # a full card: fewer pictures at once, then the plain filter
+    def full(self, p, *a, **k):
+        tries.append(len(p))
+        if len(p) > most: raise torch.cuda.OutOfMemoryError("out of memory")
+        return real(self, p, *a, **k)
+    U.Pictures.forward, mm.get_free_memory = full, lambda *a, **k: 1e15
+    most = 1; d = X.by_vae(vae, torch.device("cpu"), load=lambda: net)(clean, 18, 24)
+    assert tries[:2] == [8, 1] and (c - d).abs().max() < 1e-3 * c.abs().max(), tries
+    most, tries = 0, []; d = X.by_vae(vae, torch.device("cpu"), load=lambda: net)(clean, 18, 24)
+    assert tries == [8, 1] and torch.equal(d, b), tries
 print("the same bits as ComfyUI's decoding; tiles, a full card and little RAM work")

@@ -75,6 +75,18 @@ def _value(graph, at, name):
     return None, None, None
 
 
+def _in_latents(name):
+    """Whether this upscaler enlarges without decoding. A network for pictures takes as long as pixels."""
+    if not str(name).endswith(".safetensors"):
+        return False
+    try:
+        from .engine.upscale import look
+        from .small_node import _file
+        return look(_file(name))[0] != "pictures"
+    except Exception:                                                                             # the file is not there yet
+        return True
+
+
 def _number(value):
     try:
         return float(value)
@@ -579,7 +591,7 @@ def _one(graph, at, wires, me):
             few = min(int(4 if few is None else few), steps - 1)
             scale = .75 if scale is None else scale
             if few > 0 and scale < 1:
-                more["small"] = [*(more.get("small") or ()), (few, scale, str(of(here, "upscaler")[0]).endswith(".safetensors"))]
+                more["small"] = [*(more.get("small") or ()), (few, scale, _in_latents(of(here, "upscaler")[0]))]
                 also.append(f"{few} small step{'s' if few > 1 else ''}")
         ways.append(_source(graph, graph[here], "model"))
     if loras:

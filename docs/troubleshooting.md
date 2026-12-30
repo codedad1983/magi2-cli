@@ -233,6 +233,10 @@ The node with more `small_steps` needs the larger `scale`, as in [30 seconds at 
 
 With two samplers in a row, connect *Small Steps* to the first one.
 
+### CHANGED: Small steps: pixels instead of the picture upscaler (mamad8), because its file in these nodes is ….
+
+Install the nodes again. [How to update](faq.md#how-do-i-update)
+
 ### This version of comfy_kitchen has no Sol-Attn and Spark-Attn for this card. Update ComfyUI.
 
 If the message stays after the update, set `method` in *Attention* to `full`.

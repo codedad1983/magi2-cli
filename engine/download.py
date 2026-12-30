@@ -1,7 +1,7 @@
 """Fetches the files of MAGI-2: which there are, which weights fit the disk, and the download. For the node 'Load Model' and for download.py.
 
 A file comes in pieces over several connections into NAME.part. NAME.part.json notes how far every piece is, so a download goes on after a stop, a lost connection or a
-restart. It gets its name when its size and its SHA-256 are right. Only the files in FILES are ever fetched. Needs neither torch nor ComfyUI.
+restart. It gets its name when its size and its SHA-256 are right. Only the files in FILES and EXTRAS are ever fetched. Needs neither torch nor ComfyUI.
 
 Not with huggingface_hub: it deletes an unfinished file (version 2.8), and 16 connections are nearly as fast as its hf_xet: 0.9 and 1.1 GB/s on the same line."""
 import contextlib
@@ -36,10 +36,11 @@ class File(NamedTuple):
     source: tuple                                                    # repository and revision
     path: str                                                        # its name there
     does: str
+    sub: str = ""                                                    # a folder in ComfyUI's folder
 
 
-def _file(name, kind, size, sha, source, does, path=None):
-    return File(name, kind, size, sha, source, path or name, does)
+def _file(name, kind, size, sha, source, does, path=None, sub=""):
+    return File(name, kind, size, sha, source, path or name, does, sub)
 
 
 _LORA = "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors"
@@ -61,10 +62,19 @@ FILES = {
 }
 _REFINER = ALISSON[0], "4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07"
 REFINER = {                                                          # for 'MAGI-2 Home Refiner'. Never part of a download that nobody asked for
-    "refiner_int8": _file("magi2_refiner_int8_convrot.safetensors", "diffusion_models", 7010257912, "e215a61656fee506b52c2ab89ced424d2d208f49ffb8c102f04ae177f3c0aa8d", _REFINER, "the refiner", "magi2_refiner/magi2_refiner_int8_convrot.safetensors"),
-    "refiner_bf16": _file("magi2_refiner_bf16.safetensors", "diffusion_models", 13484643144, "0669f701131a813840d0ee6e98880baf9a5e4927fbdef2d6e0c1382d5ddec8e7", _REFINER, "the refiner, unpacked", "magi2_refiner/magi2_refiner_bf16.safetensors"),
-    "refiner_lora": _file("adapters.pt", "loras", 1175556185, "9ae700190bd8655c24c66ffc08b13ad44cd4dda4303c74493d131570d0d63e5b", _REFINER, "the refiner in one step", "loras/refiner_w1t7_1step_r128/adapters.pt"),
+    "refiner_int8": _file("magi2_refiner_int8_convrot.safetensors", "diffusion_models", 7010257912, "e215a61656fee506b52c2ab89ced424d2d208f49ffb8c102f04ae177f3c0aa8d", _REFINER, "the refiner", "magi2_refiner/magi2_refiner_int8_convrot.safetensors", "magi2_refiner"),
+    "refiner_bf16": _file("magi2_refiner_bf16.safetensors", "diffusion_models", 13484643144, "0669f701131a813840d0ee6e98880baf9a5e4927fbdef2d6e0c1382d5ddec8e7", _REFINER, "the refiner, unpacked", "magi2_refiner/magi2_refiner_bf16.safetensors", "magi2_refiner"),
+    "refiner_lora": _file("adapters.pt", "loras", 1175556185, "9ae700190bd8655c24c66ffc08b13ad44cd4dda4303c74493d131570d0d63e5b", _REFINER, "the refiner in one step", "loras/refiner_w1t7_1step_r128/adapters.pt", "refiner_w1t7_1step_r128"),
 }
+UPSCALER = {                                                         # for 'MAGI-2 Home Small Steps': its list shows them in this order. One more needs only its line here
+    "ours": _file("wan2.2_latent_upscaler_v1_mamad8.safetensors", "latent_upscale_models", 59622288, "810303a9159c5db57260d40a30e6bfea2adf41825d1fe9220c41cd17119f3882", ("Mamad8/Wan2.2-Latent-Upscaler", "ac3fbb555cff89b1295449986b9150e3cd97f369"),
+                  "enlarges the clip after the small steps"),
+    "lbh": _file("wan2.2_latent_resizer_fp16.safetensors", "latent_upscale_models", 102338840, "396dfdae0f5f004d88430aad220725f18d68e62f5b63080e9fd4f03d20f7a0df", ("LBH-123-AI/Wan-latent-Resizer", "668d5d6c9fda3f5606c11a690e3a19912cda3d21"),
+                      "enlarges the clip after the small steps"),
+}
+# The files of single nodes, offered only there: name -> (files, what the page says about those to choose from)
+EXTRAS = {"refiner": (REFINER, {"refiner_int8": "INT8", "refiner_bf16": "BF16, unpacked"}), "upscaler": (UPSCALER, {})}
+finders = {}                                                         # name -> its node's function: (what is chosen there) -> dict(one=keys of which one is needed, others=keys, folders=as in installed(), cut={key: folder})
 # From the best to the smallest: files, what the page says, and whether we propose them by ourselves
 WEIGHTS = {
     "ours": (("ours",), "ours, 1 to 4 bits", True),
@@ -85,7 +95,7 @@ def link(file, host=None):
 
 def gb(size):
     size /= 1e9
-    return f"{size:.0f} GB" if size >= 99.5 else f"{size:.1f} GB"
+    return f"{size:.0f} GB" if size >= 99.5 else f"{size:.1f} GB" if size >= .95 else f"{size * 1000:.0f} MB"
 
 
 class Stopped(Exception):
@@ -160,9 +170,15 @@ def _place(keys, folders, broken, where):
     return result
 
 
-def _lack(plan):
+def _coming(but):
+    """[(file, folder, bytes)] that the other downloads still write."""
+    return [x for name, job in {"": _job, **_extra_jobs}.items() if name != but and job and job.thread.is_alive() for x in job.rest()]
+
+
+def _lack(plan, name=""):
     """How many bytes are missing on the disk that is worst off, below 0 if all fits, and the bytes that are free there"""
-    disks = {}
+    disks, mine = {}, {_disk(folder)[0] for _, folder, _ in plan}
+    plan = [*plan, *(x for x in _coming(name) if _disk(x[1])[0] in mine)]
     for _, folder, size in plan:
         disk, free = _disk(folder)
         disks[disk] = disks.get(disk, (0, 0))[0] + size, free
@@ -213,6 +229,35 @@ def survey(there, weights=None, where=None, lora=False):
         files=[dict(name=f.name, does=f.does, size=f.size, begun=f.size - n, folder=folder) for f, folder, n in plan], left=left,
         choices=[dict(key=key, says=says, size=size(key), fits=fits[key][1][0] <= 0) for key, (_, says, _) in WEIGHTS.items()],
         folders=folders["diffusion_models"], where=next((folders["diffusion_models"].index(folder) for f, folder, _ in plan if f.kind == "diffusion_models"), None))
+
+
+def survey_extra(name, values=(), weights=None):
+    """The same for the files of one node. values: what is chosen in the nodes of this kind."""
+    if name not in EXTRAS or name not in finders:
+        raise Failed("These files are not on the list.")
+    (files, says), there = EXTRAS[name], finders[name](values)
+    if weights is not None and weights not in says:
+        raise Failed("These weights are not on the list.")
+
+    def place(keys):
+        plan = []
+        for key in keys:
+            file = files[key]
+            some = [os.path.join(f, file.sub) if file.sub else f for f in _reachable(there["folders"][file.kind])]
+            folder = there["cut"].get(key) or max(some, key=lambda f: _begun(file, f))
+            if key not in there["cut"] and not _begun(file, folder):
+                folder = next((f for f in some if _disk(f)[1] >= file.size + RESERVE), some[0])
+            plan.append((file, folder, file.size - _begun(file, folder)))
+        return plan
+    one = there["one"]
+    chosen = weights if weights in one else next((key for key in one if place([key])[0][2] < files[key].size), one[0] if one else None)       # one that is begun goes first
+    plan = place([*([chosen] if chosen else []), *there["others"]])
+    lack, free = _lack(plan, name)
+    begun = sum(f.size - n for f, _, n in plan)
+    return plan, dict(
+        missing=bool(plan), weights=chosen, why=f"Not enough space: {gb(free)} free. Free {gb(lack)} more." if lack > 0 else f"{gb(begun)} are there already." if begun else "", lack=max(0, lack),
+        need=sum(n for *_, n in plan), total=sum(f.size for f, *_ in plan), files=[dict(name=f.name, does=f.does, size=f.size, begun=f.size - n, folder=folder) for f, folder, n in plan],
+        choices=[dict(key=key, says=says[key], size=files[key].size, fits=_lack(place([key, *there["others"]]), name)[0] <= 0) for key in one if key in says])
 
 
 # ---- one file
@@ -476,6 +521,11 @@ class Job:
         now = self.part and self.part.file.name
         return sum(self.done.get(f.name, self.part.done if f.name == now else self.begun[f.name]) for f, _ in self.plan)
 
+    def rest(self):
+        """[(file, folder, bytes)] that are still to come."""
+        now = self.part and self.part.file.name
+        return [(f, folder, f.size - self.done.get(f.name, self.part.done if f.name == now else self.begun[f.name])) for f, folder in self.plan]
+
     def _tick(self):
         now = time.monotonic()
         if not self.speeds or now - self.speeds[-1][0] >= .5:
@@ -490,10 +540,10 @@ class Job:
         checking = part.checked if part and self.state == "running" else None
         waiting = part.trouble if part and checking is None and self.state == "running" and time.monotonic() - part.heard > 3 else ""
         return dict(state=self.state, done=done, total=total, speed=0 if waiting else round(speed), left=round((total - done) / speed) if speed and not waiting else None, file=part.file.name if part else "",
-                    checking=None if checking is None else round(checking / part.file.size, 3), waiting=waiting, error=self.error)
+                    checking=None if checking is None else round(checking / part.file.size, 3), waiting=waiting, error=self.error, files=[f.name for f, _ in self.plan])
 
 
-_job, _starting = None, threading.Lock()
+_job, _extra_jobs, _starting = None, {}, threading.Lock()                # _job: the files of 'Load Model'. _extra_jobs: those of EXTRAS, which can come at the same time
 
 
 def start(there, **choice):
@@ -510,14 +560,38 @@ def start(there, **choice):
         return _job
 
 
+def start_extra(name, values=(), weights=None):
+    with _starting:
+        job = _extra_jobs.get(name)
+        if job is None or not job.thread.is_alive():
+            plan, answer = survey_extra(name, values, weights)
+            if answer["lack"]:
+                raise Failed(answer["why"])
+            job = Job(plan)
+            job.thread.start()
+            _extra_jobs[name] = job
+        return job
+
+
+def job_of(name):
+    return _extra_jobs.get(name) if name else _job
+
+
 def routes(server, look):
-    """For the page. look: nodes.installed. A request names only keys of WEIGHTS and the number of a folder, never a link or a path."""
+    """For the page. look: nodes.installed. A request names only keys of WEIGHTS and EXTRAS and the number of a folder, never a link or a path. ?for= names one of EXTRAS."""
     import asyncio
     from aiohttp import web
 
-    def answer(body, begin=False):
+    def answer(body, begin=False, name=""):
         if not isinstance(body, dict):
             raise Failed("The request holds no JSON object.")
+        if name:
+            values, weights = body.get("values", []), body.get("weights")
+            if not (isinstance(values, list) and all(isinstance(v, str) for v in values) and isinstance(weights, (str, type(None)))):
+                raise Failed("These files are not on the list.")
+            if begin:
+                start_extra(name, values, weights)
+            return {**survey_extra(name, values, weights)[1], "job": status(name)}
         choice, there = dict(weights=body.get("weights"), where=body.get("where"), lora=body.get("lora") is True), look()
         if not isinstance(choice["weights"], (str, type(None))):
             raise Failed("These weights are not on the list.")
@@ -525,10 +599,14 @@ def routes(server, look):
             start(there, **choice)
         return {**survey(there, **choice)[1], "job": _job and _job.status()}
 
+    def status(name):
+        job = job_of(name)
+        return job and job.status()
+
     async def reply(request, begin):
         try:
             body = await request.json()
-            return web.json_response(await asyncio.get_running_loop().run_in_executor(None, answer, body, begin))
+            return web.json_response(await asyncio.get_running_loop().run_in_executor(None, answer, body, begin, request.query.get("for", "")))
         except (Failed, ValueError) as e:
             return web.json_response({"error": str(e)}, status=400)
         except Exception as e:
@@ -545,10 +623,11 @@ def routes(server, look):
 
     @server.routes.get("/magi2_home/download")
     async def progress(request):
-        return web.json_response({"job": _job and _job.status()})
+        return web.json_response({"job": status(request.query.get("for", ""))})
 
     @server.routes.post("/magi2_home/download/stop")
     async def stop(request):
-        if _job:
-            _job.stop.set()
-        return web.json_response({"job": _job and _job.status()})
+        job = job_of(request.query.get("for", ""))
+        if job:
+            job.stop.set()
+        return web.json_response({"job": job and job.status()})

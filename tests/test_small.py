@@ -225,5 +225,38 @@ with tempfile.TemporaryDirectory() as d:                                        
         try: X.Small(X.Choice(2, scale, None, network=path), 2, 4, 1280, 720, X.small_levels(steps.schedule(4, 7.)[0], scale), cpu, 3)
         except ValueError as e: assert "Choose wan2.2_latent_resizer" in str(e) or "scale to 0.5" in str(e), e
         else: raise AssertionError(path)
-print("the networks that enlarge latents: sizes, and a wrong file is found before the first step")
+with tempfile.TemporaryDirectory() as d:                                                    # LBH's network trained further: it looks back, so it has to remember the frames before
+    ours, lbh, net, clean = os.path.join(d, "ours.safetensors"), os.path.join(d, "lbh.safetensors"), U.Resizer(more=True, fine=64), torch.randn(48, 9, 6, 9)
+    def ask(path, clean=clean, together=4):
+        U.TOGETHER, keep = together, U.TOGETHER
+        try: return U.by_network(path, cpu, kind=torch.float32)(clean, 8, 12)
+        finally: U.TOGETHER = keep
+    save_file({k: v.contiguous() for k, v in net.state_dict().items()}, ours); save_file({k: v.contiguous() for k, v in net.state_dict().items() if not k.startswith(("first", "grow", "fine", "in_past", "out_past"))}, lbh)
+    assert torch.allclose(ask(ours), ask(lbh), atol=1e-5), "untrained, our additions must change nothing"
+    for name, v in net.named_parameters():
+        if name.startswith(("first", "grow", "fine", "in_past", "out_past")) and not v.any(): torch.nn.init.normal_(v, std=.02)
+    save_file({k: v.contiguous() for k, v in net.state_dict().items()}, ours)
+    whole, later = ask(ours, together=100), clean.clone(); later[:, 5:] += 1
+    assert not torch.allclose(whole, ask(lbh), atol=1e-2) and all(torch.allclose(whole, ask(ours, together=n), atol=1e-4) for n in (1, 2, 4, 5)), "the result depends on how the frames are grouped"
+    assert torch.allclose(ask(ours, later)[:, :5], whole[:, :5], atol=1e-4) and not torch.allclose(ask(ours, later)[:, 5:], whole[:, 5:], atol=1e-2), "a frame sees a later one"
+    two = torch.cat([clean.transpose(0, 1), later.transpose(0, 1)])
+    with torch.no_grad(): both = U.load(ours)[0](two, 4 / 3, {}, clips=2)
+    assert torch.allclose(both[:9].transpose(0, 1), whole, atol=1e-4) and torch.allclose(both[9:].transpose(0, 1), ask(ours, later), atol=1e-4), "two clips at once, as in training"
+with tempfile.TemporaryDirectory() as d:                                                    # a network for the pictures between decoding and encoding
+    path, net = os.path.join(d, "pictures.safetensors"), U.Pictures(16, 3, 1)
+    save = lambda: save_file({k: v.contiguous() for k, v in net.state_dict().items()}, path)
+    save(); same, twice = U.load(path)
+    assert U.look(path, 4 / 3) == ("pictures", "") and not twice and (len(same.small), len(same.large), same.open.out_channels) == (3, 1, 16)
+    x = torch.rand(9, 3, 48, 80); own, _ = U.load(U.OURS)
+    assert U.look(U.OURS)[0] == "pictures" and own.float()(x, 4 / 3, {}).isfinite().all(), "the network that comes with the nodes"
+    for H, W, ratio in ((64, 106, 4 / 3), (72, 120, 1.5), (96, 160, 2.)):                    # untrained: the plain filter
+        out = same(x, ratio, {}); assert torch.allclose(out, torch.nn.functional.interpolate(x, scale_factor=ratio, mode="bicubic")[..., :out.shape[-2], :out.shape[-1]], atol=1e-6) and out.shape[-2:] == (H, W), out.shape
+    for v in net.parameters(): torch.nn.init.normal_(v, std=.05)
+    save(); same, _ = U.load(path); whole = same(x, 1.5, {})
+    for n in (1, 2, 4):                                                                        # in groups, each with the picture that follows
+        keep = {}; parts = [same(some, 1.5, keep, after) for some, after in X._with_next(x.split(n))]
+        assert torch.allclose(torch.cat(parts), whole, atol=1e-5), n
+    vae = N(patcher=None); plain = [X.Small(X.Choice(2, .75, vae, network=n), 2, 4, 1280, 720, X.small_levels(steps.schedule(4, 7.)[0], .75), cpu, 3, into=into) for n in (None, path) for into in (None, (960, 544))]
+    assert [s.way for s in plain] == ["through the pictures", "in the latents", "through the pictures, pictures.safetensors", "in the latents"] and plain[2].gb == plain[0].gb, [s.way for s in plain]
+print("the networks that enlarge latents: sizes, a wrong file is found before the first step, and the one that looks back gives the same in groups of any size")
 print("the node is right without a card")

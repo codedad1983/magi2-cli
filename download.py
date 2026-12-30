@@ -3,6 +3,8 @@
     python custom_nodes/ComfyUI-MAGI2-Mamad/download.py             shows what is missing, asks once, downloads
     python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --yes       without the question
     python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --dry-run   only shows what is missing
+    python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --refiner   only the files of the Refiner
+    python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --upscaler  only the small network for Small Steps
     python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --help      other weights, another folder
 
 If you start ComfyUI with --base-directory, --models-directory or --extra-model-paths-config, add the same here."""
@@ -27,6 +29,8 @@ def options(download):
     p.add_argument("--weights", choices=list(download.WEIGHTS), help="default: the best that fit the disk")
     p.add_argument("--folder", help="where the weights go, also on another drive")
     p.add_argument("--lora", action="store_true", help="also Alissonerdx's LoRA for 8 steps")
+    p.add_argument("--refiner", nargs="?", const="int8", choices=("int8", "bf16"), help="only the files of 'Refiner'. bf16: its unpacked version")
+    p.add_argument("--upscaler", action="store_true", help="only the small network for 'Small Steps'")
     p.add_argument("--yes", action="store_true", help="don't ask")
     p.add_argument("--dry-run", action="store_true", help="only show what is missing")
     p.add_argument("--comfyui", help="ComfyUI's folder, if these nodes aren't in its custom_nodes")
@@ -110,6 +114,48 @@ def index(there, folder):
     return next((i for i, f in enumerate(there["folders"]["diffusion_models"]) if os.path.normcase(os.path.realpath(f)) == os.path.normcase(os.path.realpath(folder))), None)
 
 
+def show(download, a):
+    print(f"Missing: {download.gb(a['need'])}. {a['why']}")
+    for f in a["files"]:
+        print(f"  {download.gb(f['size']):>7}  {f['name']}  ->  {f['folder']}" + (f"  ({download.gb(f['begun'])} are there)" if f["begun"] else ""))
+
+
+def follow(download, job):
+    """Shows how far it is, until it ends."""
+    wide, told, live = 0, 0, sys.stdout.isatty()
+    try:
+        while job.thread.is_alive():
+            job.thread.join(.5 if live else 1)
+            if live or time.monotonic() - told > 30:                 # into a log: every 30 seconds
+                text, told = line(download, job.status()), time.monotonic()
+                print(f"\r{text:{wide}}" if live else text, end="" if live else "\n", flush=True)
+                wide = len(text)
+    except KeyboardInterrupt:
+        job.stop.set()
+        job.thread.join(60)                                          # the last seconds go onto the disk
+        print("\nStopped. The same command goes on from here.")
+        sys.exit(130)
+    print()
+    if job.state != "done":
+        sys.exit(job.error or "Stopped.")
+
+
+def extra(download, name, values, weights, given):
+    """The files of one node, which no other download brings along."""
+    plan, a = download.survey_extra(name, values, weights)
+    if not plan:
+        print("The files are there.")
+        return
+    show(download, a)
+    if given.dry_run:
+        return
+    if a["lack"]:
+        sys.exit(1)
+    if given.yes or reply("\nDownload? [Y/n] ").lower() in ("", "y", "yes"):
+        follow(download, download.start_extra(name, values, weights))
+        print("The files are there. Refresh ComfyUI's page and press Run.")
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -124,6 +170,17 @@ def main():
         nodes = importlib.import_module("magi2_pack.nodes")
     except ImportError as e:
         sys.exit(f"{e}. Use the Python that runs ComfyUI.")
+    if given.refiner or given.upscaler:
+        try:
+            if given.refiner:
+                node = importlib.import_module("magi2_pack.refiner_node")
+                extra(download, "refiner", [node.AUTO if given.refiner == "int8" else download.REFINER["refiner_bf16"].name], None, given)
+            if given.upscaler:
+                node = importlib.import_module("magi2_pack.small_node")
+                extra(download, "upscaler", [download.UPSCALER["ours"].name], None, given)
+        except download.Failed as e:
+            sys.exit(str(e))
+        return
     there, folder, weights = nodes.installed(), given.folder, given.weights
     while True:
         where = None
@@ -140,9 +197,7 @@ def main():
         if not plan:
             print("All files are there.")
             return
-        print(f"Missing: {download.gb(a['need'])}. {a['why']}")
-        for f in a["files"]:
-            print(f"  {download.gb(f['size']):>7}  {f['name']}  ->  {f['folder']}" + (f"  ({download.gb(f['begun'])} are there)" if f["begun"] else ""))
+        show(download, a)
         if given.dry_run:
             return
         if a["lack"] and (given.yes or not sys.stdin.isatty()):
@@ -170,22 +225,7 @@ def main():
                 folder = os.path.join(folder, "MAGI-2")
         else:
             print(f"{said} is neither one of these weights nor a folder.")
-    job, wide, told, live = download.start(there, **choice), 0, 0, sys.stdout.isatty()
-    try:
-        while job.thread.is_alive():
-            job.thread.join(.5 if live else 1)
-            if live or time.monotonic() - told > 30:                 # into a log: every 30 seconds
-                text, told = line(download, job.status()), time.monotonic()
-                print(f"\r{text:{wide}}" if live else text, end="" if live else "\n", flush=True)
-                wide = len(text)
-    except KeyboardInterrupt:
-        job.stop.set()
-        job.thread.join(60)                                      # the last seconds go onto the disk
-        print("\nStopped. The same command goes on from here.")
-        sys.exit(130)
-    print()
-    if job.state != "done":
-        sys.exit(job.error or "Stopped.")
+    follow(download, download.start(there, **choice))
     print("Everything is there. Start ComfyUI, or refresh its page, and press Run.")
 
 

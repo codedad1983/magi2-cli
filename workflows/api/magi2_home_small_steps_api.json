@@ -207,7 +207,7 @@
       ],
       "small_steps": 1,
       "scale": 0.5,
-      "upscaler": "pixels"
+      "upscaler": "picture upscaler (mamad8)"
     },
     "_meta": {
       "title": "MAGI-2 Home Small Steps"
@@ -226,7 +226,7 @@
       ],
       "small_steps": 6,
       "scale": 0.75,
-      "upscaler": "pixels"
+      "upscaler": "picture upscaler (mamad8)"
     },
     "_meta": {
       "title": "MAGI-2 Home Small Steps"

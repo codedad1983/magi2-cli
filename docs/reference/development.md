@@ -31,6 +31,7 @@
 | `engine/generations.py`, `engine/together.py` | clips with different settings in one run |
 | `engine/selftest.py`, `engine/report.py`, `engine/system.py` | self-test, report, differences between Linux and Windows |
 | `engine/download.py`, `web/download.js`, `download.py`, `download_windows.bat` | the list of all files with links and SHA-256, and their download |
+| `engine/updates.py`, `web/updates.js` | says when a new version is out and installs it. `MAGI2_HOME_CHANGELOG` makes it read another changelog: a file or an address, for a look |
 | `web/messages.js` | messages on the page |
 | `web/discord.js` | *Copy for Discord* |
 | `web/fold.js`, `web/templates.js`, `workflows/*.jpg` | *More settings* on every node; the order and the pictures of the example workflows |
@@ -48,6 +49,7 @@ Run them in the folder of the pack, with ComfyUI's Python. `test_sound.py` needs
 | `python tests/test_estimate_node.py` | |
 | `python tests/test_find.py` | |
 | `python tests/test_download.py` | |
+| `python tests/test_updates.py` | |
 | `python tests/test_qtip_mix.py` | |
 | `python tests/test_workflows.py` | |
 | `node tests/test_discord.mjs` | Node.js instead of Python |

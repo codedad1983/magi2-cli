@@ -6,9 +6,9 @@ The refiner redraws a finished clip in one more step, about twice as large and w
 
 ## Steps
 
-1. Download [magi2_refiner_int8_convrot.safetensors](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07/magi2_refiner/magi2_refiner_int8_convrot.safetensors) (7.0 GB) into `models/diffusion_models/magi2_refiner`.
-2. Download [adapters.pt](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07/loras/refiner_w1t7_1step_r128/adapters.pt) (1.2 GB) into `models/loras/refiner_w1t7_1step_r128`.
-3. Open the workflow and press Run.
+1. Open the workflow.
+2. In *Refiner*, press *Download* (8.2 GB).
+3. Press Run.
 
 In your own workflow, connect *MAGI-2 Home Refiner* between the sampler and *Decode*, and the text to its `positive`.
 
@@ -27,9 +27,18 @@ Start from 896×512 at 12.5 fps. A clip at 25 fps becomes 50 fps. [All settings]
 
 5 seconds take 2 min 42 s on an RTX 5090, from Run to the finished MP4: 8 steps, the refiner (39 s) and the decoding (32 s). The refiner uses 10.4 GB of the card. Limited to 7.2 GB, it took 54 s: the clip's data then waits in RAM.
 
+## Download by hand
+
+- [magi2_refiner_int8_convrot.safetensors](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07/magi2_refiner/magi2_refiner_int8_convrot.safetensors), 7.0 GB, into `models/diffusion_models/magi2_refiner`
+- [adapters.pt](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07/loras/refiner_w1t7_1step_r128/adapters.pt), 1.2 GB, into `models/loras/refiner_w1t7_1step_r128`
+
+Then refresh the page. [magi2_refiner_bf16.safetensors](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07/magi2_refiner/magi2_refiner_bf16.safetensors) (13.5 GB) is the unpacked version of the first file.
+
+Without a browser: `python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --refiner`
+
 ## Problems
 
 - **A face changes.** The refiner redraws small and smeared faces. Lower `noise`, or start from a larger clip.
-- **"The refiner was not found"** The files must lie in the folders of steps 1 and 2. Then refresh the page.
+- **"… is missing"** Press *Download* in *Refiner*.
 
 The refiner is a model by Sand.ai, the LoRA is by [gc558](https://huggingface.co/gc558/MAGI-2-preview-F1-Distill-RL-LoRAs). Alissonerdx converted the weights.

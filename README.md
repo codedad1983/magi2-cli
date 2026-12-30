@@ -11,11 +11,11 @@
 | 8 GB ¹ | 32 GB | 640×368 | 8 | **1 min 54 s** |
 | 12 GB ¹ | 32 GB | 640×368 | 8 | **1 min 46 s** |
 | 16 GB ¹ | 32 GB | 640×368 | 8 | **1 min 43 s** |
-| 20 GB, RTX 4000 Ada | 71 GB | 896×512 | 16 | **9 min 26 s** |
-| 24 GB, RTX PRO 4000 | 24 GB | 896×512 | 16 | **5 min 54 s** |
-| 24 GB, RTX 4090 | 61 GB | 896×512 | 16 | **3 min 45 s** |
-| 32 GB, RTX 5090 | 60 GB | 896×512 | 16 | **2 min 4 s** |
-| 32 GB, RTX 5090 | 60 GB | 896×512 | 8 | **1 min 24 s** |
+| RTX 4000 Ada | 71 GB | 896×512 | 16 | **9 min 26 s** |
+| RTX PRO 4000 | 24 GB | 896×512 | 16 | **5 min 54 s** |
+| RTX 4090 | 61 GB | 896×512 | 16 | **3 min 45 s** |
+| RTX 5090 | 60 GB | 896×512 | 16 | **2 min 4 s** |
+| RTX 5090 | 60 GB | 896×512 | 8 | **1 min 24 s** |
 
 SSD at 6.4 to 10.3 GB/s; a slower one takes longer. 16 steps give the best quality, 8 need [Alissonerdx's LoRA](docs/workflows/lora-8-steps.md). [Your PC](docs/your-pc.md), [all times](docs/results.md)
 
@@ -61,7 +61,7 @@ Next, write [your own prompt](docs/prompts.md). If a message stops you, look it 
 
 ## I want to …
 
-[All workflows](docs/workflows.md) shows every example with a picture. Or look for what you want:
+Not sure? [Just tell me what to use](docs/workflows.md#just-tell-me-what-to-use). [All workflows](docs/workflows.md) shows every example with a picture.
 
 | Make a clip | |
 |---|---|

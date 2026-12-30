@@ -4,6 +4,8 @@ After the last small step, the model's clean idea of the clip is enlarged. The c
 All sizes start from the same noise: a small one is made of its coarsest waves. There can be several small sizes in a row. The sound has one size and goes through all steps untouched."""
 import logging
 import math
+import os
+import time
 from dataclasses import dataclass, field, replace
 
 import torch
@@ -14,6 +16,7 @@ from .settings import changed, not_tested, note
 from .steps import schedule
 
 log = logging.getLogger("MAGI-2 Home")
+ROOM = 600                                                            # bytes per large pixel that the network for pictures takes for one picture
 BEHIND = 454e3, 150e3                                                 # numbers per latent pixel that the VAE's decoder and encoder keep from the pictures before
 TOGETHER = 8                                                          # pictures enlarged at once
 
@@ -78,7 +81,27 @@ def factor(clean, H, W):
     return f if int(w * f) == W and int(16 * w * f) == 16 * W and int(16 * h * f) >= 16 * H else f * (1 + 1e-12)
 
 
-def _on_card(vae, clean, H, W, check):
+def _grower(clean, H, W, net=None):
+    """grow(pictures [n, 3, h, w] from 0 to 1, the one that follows) -> the same at the large size, one group after the other. net: a network for pictures instead of the plain filter, see upscale.py."""
+    ratio, keep = factor(clean, H, W), {}
+
+    def grow(x, after=None):
+        x = F.interpolate(x, scale_factor=ratio, mode="bicubic") if net is None else net(x, ratio, keep, after)
+        return x.clamp(0, 1)[:, :, :H * 16, :W * 16]
+    return grow
+
+
+def _with_next(pieces):
+    """Each piece with the first picture of the one after it, or None: a network for pictures looks one ahead."""
+    last = None
+    for piece in pieces:
+        if last is not None:
+            yield last, piece[:1][None]
+        last = piece
+    yield last, None
+
+
+def _on_card(vae, clean, H, W, check, net=None):
     """The change of size without a way through RAM: every latent frame is decoded, enlarged and encoded before the next one. The same numbers as through RAM.
     None if this is another VAE, or if the card has no room for both halves of it at once."""
     from comfy import model_management as mm
@@ -99,34 +122,55 @@ def _on_card(vae, clean, H, W, check):
                 return None
             model, out = vae.first_stage_model, []
             known = [None] * count_conv3d(model.encoder)
-            for piece in stream(model, z.to(vae.device, vae.vae_dtype)):
+            grow = _grower(clean, H, W, net)
+            for piece, after in _with_next(vae.process_output(x[0].float()).transpose(0, 1) for x in stream(model, z.to(vae.device, vae.vae_dtype))):
                 check()
-                x = vae.process_output(piece[0].float()).transpose(0, 1)
-                x = F.interpolate(x, scale_factor=factor(clean, H, W), mode="bicubic").clamp(0, 1)[:, :, :H * 16, :W * 16]
-                x = vae.process_input(x).to(vae.vae_dtype).transpose(0, 1)[None]
+                x = vae.process_input(grow(piece, after)).to(vae.vae_dtype).transpose(0, 1)[None]
                 out.append(model.encoder(patchify(x, patch_size=model.patch_size), feat_cache=known, feat_idx=[0]))
             latent = model.conv1(torch.cat(out, 2)).chunk(2, dim=1)[0]
             return Wan22().process_in(latent.cpu().float())[0]
     except Exception as e:
         mm.raise_non_oom(e)
-    piece = x = out = known = None
+    piece = after = x = out = known = grow = None
     mm.soft_empty_cache()
     return None
 
 
-def by_vae(vae, device, check=lambda: None):
-    """enlarge(clean [48, T, h, w], H, W) -> [48, T, H, W], both normalised: through the pictures. A network that does the same in the latents can take its place."""
+def _in_ram(small, clean, H, W, device, check, net=None):
+    """The decoded pictures [n, h, w, 3], enlarged: as many at once as the card has room for. If it is too full for the network even with one, the plain filter does it."""
+    from comfy import model_management as mm
+    big, most = torch.empty(len(small), H * 16, W * 16, 3), TOGETHER
+    if net is not None:
+        most = max(1, min(TOGETHER, int(.8 * mm.get_free_memory(device) / (ROOM * 256 * H * W))))
+    for own, n in ((net, most), *(((net, 1),) if most > 1 else ()), (None, TOGETHER)) if net is not None else ((None, TOGETHER),):
+        there = lambda at, n: small[at:at + n].to(device).float().permute(0, 3, 1, 2)
+        try:
+            grow = _grower(clean, H, W, own)
+            for at in range(0, len(small), n):
+                check()
+                big[at:at + n] = grow(there(at, n), there(at + n, 1)[None] if at + n < len(small) else None).permute(0, 2, 3, 1).cpu()
+            return big
+        except Exception as e:
+            mm.raise_non_oom(e)
+            if own is None:
+                raise
+        grow = None                                                   # outside of `except`: the error held the tensors
+        mm.soft_empty_cache()
+        if n == 1:
+            log.info("The card is too full for the network that enlarges the clip: the plain filter does it, as with upscaler at pixels.")
+
+
+def by_vae(vae, device, check=lambda: None, load=lambda: None):
+    """enlarge(clean [48, T, h, w], H, W) -> [48, T, H, W], both normalised: through the pictures. A network that does the same in the latents can take its place.
+    load: gives a network that enlarges the pictures instead of the plain filter."""
     def enlarge(clean, H, W):
-        done = _on_card(vae, clean, H, W, check)
+        net = load()
+        done = _on_card(vae, clean, H, W, check, net)
         if done is not None:
             return done
         small = _decode(vae, clean, check)
-        big = torch.empty(len(small), H * 16, W * 16, 3)
-        for at in range(0, len(small), TOGETHER):
-            check()
-            x = small[at:at + TOGETHER].to(device).float().permute(0, 3, 1, 2)
-            big[at:at + TOGETHER] = F.interpolate(x, scale_factor=factor(clean, H, W), mode="bicubic").clamp(0, 1)[:, :, :H * 16, :W * 16].permute(0, 2, 3, 1).cpu()
-        del small
+        big = _in_ram(small, clean, H, W, device, check, net)
+        del small, net
         check()
         return _encode(vae, big)
     return enlarge
@@ -198,12 +242,14 @@ class Small:
         w, h = into or (width, height)
         self.full, self.grid, self.seconds, self.stayed, self.network = (h // 16, w // 16), (T, self.height // 16, self.width // 16), 0., None, choice.network
         self.whole, self.states, self.noise, self.frames, self.device = width, None, None, {}, device
-        own = choice.enlarge or (by_latents(device) if into else None)
+        own, for_pictures = choice.enlarge or (by_latents(device) if into else None), False
         if choice.network and not choice.enlarge:
-            from .upscale import by_network, look
-            look(choice.network, self.full[1] / self.grid[2])                                # a wrong file is found before the first step
-            own = by_network(choice.network, device, check)
-        self.enlarge = own or by_vae(choice.vae, device, check)
+            from .upscale import by_network, by_pictures, look
+            for_pictures = look(choice.network, self.full[1] / self.grid[2])[0] == "pictures"  # a wrong file is found before the first step
+            own = own if for_pictures else by_network(choice.network, device, check)
+        self.enlarge = own or (by_pictures(choice.network, choice.vae, device, check) if for_pictures else by_vae(choice.vae, device, check))
+        self.way = "in the latents" if own else "through the pictures"
+        self.way += f", {os.path.basename(choice.network)}" if choice.network and not choice.enlarge and (for_pictures or own) and not (for_pictures and own) else ""
         self.gb = 2. if own else card_gb(choice.vae, T, self.grid[1:], self.full)
         self.rest = lambda: None if own or choice.vae is None else leave_card(choice.vae)
 
@@ -213,8 +259,10 @@ class Small:
 
     def finish(self, clean):
         """The clean idea [48, T, h, w] -> the same at the clip's own size, an ordinary tensor."""
+        began = time.perf_counter()
         with torch.inference_mode():
             out = self.enlarge(clean, *self.full)
+        log.info("Enlarged in %.1f s: %s", time.perf_counter() - began, self.way)
         if out.shape[-3:] != (self.grid[0], *self.full):
             raise RuntimeError(f"The enlarged clip has the shape {tuple(out.shape)}, not {(48, self.grid[0], *self.full)}.")
         return out.detach().to("cpu", torch.float32, copy=True)

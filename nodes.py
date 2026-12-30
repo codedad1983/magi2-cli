@@ -379,14 +379,17 @@ def _texts():
     return sorted(names, key=lambda n: ("w4a8" not in n.lower(), n)) or [QWEN]
 
 
+def _places(kind):
+    """Where a file of this kind may go, the usual place first."""
+    import folder_paths
+    some = [str(p) for p in folder_paths.get_folder_paths(kind)]
+    output = str(getattr(folder_paths, "output_directory", None) or "-")                    # ComfyUI also looks at what its own nodes saved there
+    return [p for p in some if Path(p).name not in ("unet", "clip") and not p.startswith(output)] or some                # their older names
+
+
 def installed():
     """For engine/download.py. have: which kinds of files are there. broken: paths of files with empty parts. folders: where each kind may go, the usual place first."""
     import folder_paths
-
-    def places(kind):
-        some = [str(p) for p in folder_paths.get_folder_paths(kind)]
-        output = str(getattr(folder_paths, "output_directory", None) or "-")                # ComfyUI also looks at what its own nodes saved there
-        return [p for p in some if Path(p).name not in ("unet", "clip") and not p.startswith(output)] or some            # their older names
 
     def path(kind, name):
         return folder_paths.get_full_path(kind, name) or ""
@@ -408,7 +411,7 @@ def installed():
         pass
     if any(Path(_plain(name)).name == download.FILES["lora"].name for name in _loras()):
         have.add("lora")
-    return dict(have=have, broken=broken, folders={**{kind: places(kind) for kind in ("diffusion_models", "text_encoders", "vae", "loras")}, "magi2": [str(p) for p in reversed(_roots())]})
+    return dict(have=have, broken=broken, folders={**{kind: _places(kind) for kind in ("diffusion_models", "text_encoders", "vae", "loras")}, "magi2": [str(p) for p in reversed(_roots())]})
 
 
 DIRECT_BYTES = 2_000_000_000                     # text encoder (~1 GB plus references) or audio VAE, outside load_models_gpu

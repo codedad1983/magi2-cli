@@ -50,3 +50,64 @@ used(["1", 1]), used(["2", 2]), used("1")
 try: used(["1", 2]); raise SystemExit("no error for the audio_vae")
 except FileNotFoundError as e: assert "ear_vae.pyt was not found" in str(e)
 print("a missing VAE or sound decoder is told before the clip; other decoders and workflows without one run as before")
+
+# ---- 'Refiner' and 'Small Steps' say themselves which of their files are missing: engine/download.py offers these
+D = importlib.import_module("magi2_pack.engine.download")
+models = Path(tempfile.mkdtemp()); kinds = {kind: [models / kind, models / "second" / kind] for kind in ("diffusion_models", "loras", "latent_upscale_models")}
+
+
+def listed(kind): return sorted({p.relative_to(root).as_posix() for root in kinds[kind] for p in root.rglob("*") if p.is_file()})
+def full(kind, name): return next((str(root / name) for root in kinds[kind] if (root / name).is_file()), None)
+
+
+vars(sys.modules["folder_paths"]).update(models_dir=str(models), get_folder_paths=lambda kind: [str(p) for p in kinds[kind]], get_filename_list=listed, get_full_path=full)
+P._roots = lambda: [models / "magi2"]
+R, S = importlib.import_module("magi2_pack.refiner_node"), importlib.import_module("magi2_pack.small_node")
+int8, bf16, lora = (D.REFINER[key] for key in ("refiner_int8", "refiner_bf16", "refiner_lora"))
+
+
+def put(path, file, share=1.):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f: f.truncate(int(file.size * share))      # takes no space
+    return path
+
+
+def fails(work, *words):
+    try: work()
+    except FileNotFoundError as e: assert all(w in str(e) for w in words) and str(e).count(". ") <= 1 and "http" not in str(e), e
+    else: raise AssertionError("no error")
+
+
+offer = lambda name, *values: [(f.name, folder) for f, folder, _ in D.survey_extra(name, list(values))[0]]
+D._disk = lambda folder: (1, 10**13)
+place = lambda file: (file.name, str(models / file.kind / file.sub) if file.sub else str(models / file.kind))
+fails(lambda: R._model("auto"), int8.name, "Press Download in 'MAGI-2 Home Refiner'"); fails(R._lora, lora.name, "Press Download"); assert "Press Download" in R.MAGI2HomeRefiner.VALIDATE_INPUTS(["auto"])
+assert offer("refiner", "auto") == offer("refiner") == [place(int8), place(lora)] and offer("refiner", "magi2_refiner/" + bf16.name) == [place(bf16), place(lora)]
+half = put(models / "second/diffusion_models/mine" / int8.name, int8, .5); assert offer("refiner", "auto")[0] == (int8.name, str(half.parent))                  # cut off: replaced where it lies
+fails(lambda: R._model("auto"), int8.name)
+put(half, int8); assert offer("refiner", "auto") == offer("refiner", "magi2_refiner/" + int8.name) == [place(lora)] and R._model("magi2_refiner/" + int8.name) == R._model("auto") == str(half)       # in another place
+fails(lambda: R._model("magi2_refiner/" + bf16.name), bf16.name, "Press Download"); fails(lambda: R._model("my_magi2_refiner.safetensors"), "Choose another file")
+assert offer("refiner", "auto", bf16.name) == [place(bf16), place(lora)]
+mine = put(models / "magi2/loras" / lora.sub / lora.name, lora); assert offer("refiner", "auto") == [] and R._lora() == str(mine) and R.MAGI2HomeRefiner.VALIDATE_INPUTS("auto") is True
+best = put(models / bf16.kind / bf16.sub / bf16.name, bf16); assert R._model("auto") == str(best) and offer("refiner", "auto", "magi2_refiner\\" + bf16.name) == []
+net, lbh, first = D.UPSCALER["ours"], D.UPSCALER["lbh"], [S.OWN, "pixels"]
+assert S._upscalers() == [*first, net.name, lbh.name] and offer("upscaler") == offer("upscaler", *first, "", "x.safetensors") == [] and offer("upscaler", "pixels", net.name) == [place(net)] and offer("upscaler", lbh.name, net.name) == [place(net), place(lbh)]
+assert S._file("pixels") is None is S._file(None) and S.MAGI2HomeSmallSteps.VALIDATE_INPUTS(upscaler=net.name) is True; fails(lambda: S._file("x.safetensors"), "Choose another")
+for one in (net, lbh):
+    try: S._file(one.name); raise SystemExit("no error")
+    except FileNotFoundError as e: assert one.name in str(e) and "Press Download in 'MAGI-2 Home Small Steps'" in str(e) and D.link(one) in str(e)
+other = put(models / "latent_upscale_models/other.safetensors", net, .1)
+file = put(models / "second/latent_upscale_models/lbh" / net.name, net); assert S._file(net.name) == S._file("lbh/" + net.name) == str(file) and offer("upscaler", net.name) == [] and S._upscalers() == [*first, "lbh/" + net.name, lbh.name, "other.safetensors"] and S._file("other.safetensors") == str(other)
+put(file, net, .5); assert offer("upscaler", net.name, lbh.name) == [(net.name, str(file.parent)), place(lbh)]
+kinds.pop("latent_upscale_models"); assert offer("upscaler", net.name) == [place(net)] and S._upscalers() == [*first, net.name, lbh.name]                                          # an older ComfyUI
+
+# the network inside the pack: the default of new nodes. Without 'upscaler' it stays pixels, and a damaged file ends in pixels with a note
+G, small = importlib.import_module("magi2_pack.engine.settings"), S.MAGI2HomeSmallSteps()
+network = lambda *a: small.set({}, None, 4, .75, *a)[0]["small"][0].network
+G.told(); assert S.MAGI2HomeSmallSteps.INPUT_TYPES()["optional"]["upscaler"][1]["default"] == S.OWN and network(S.OWN) == network(os.path.basename(S.INSIDE)) == S.INSIDE and network() is None is network("pixels") and not G.told()
+assert importlib.import_module("magi2_pack.engine.upscale").look(S.INSIDE)[0] == "pictures"
+real = S.INSIDE
+for S.INSIDE, word in ((str(models / "gone"), "missing"), (str(other), "damaged")): assert network(S.OWN) is None and word in " ".join(G.told())
+S.INSIDE = real
+import shutil; shutil.rmtree(models)
+print("'Refiner' and 'Small Steps' offer their own files, and find them in other places")

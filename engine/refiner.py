@@ -170,9 +170,11 @@ class Room:
         try:
             self.held.append(Memory(math.prod(shape) * dtype.itemsize, self.device))
         except (MemoryError, OSError, RuntimeError) as e:
-            log.info("The refiner's tokens wait in RAM that is not locked, which is slower: %s", e)
-            return torch.empty(shape, dtype=dtype)
-        return self.held[-1].data.view(dtype).view(shape)
+            log.info("The refiner's tokens wait in RAM that is not locked, which is slower: %s", str(e))
+        else:
+            return self.held[-1].data.view(dtype).view(shape)
+        # The traceback can hold the failed buffer until the exception handler exits.
+        return torch.empty(shape, dtype=dtype)
 
     def close(self):
         for one in self.held:

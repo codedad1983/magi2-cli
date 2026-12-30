@@ -51,5 +51,12 @@ if __package__:                                     # ComfyUI imports a package;
         watch_memory(mm)
     except Exception as e:
         logging.getLogger("MAGI-2 Home").warning("Expert weights will not stay on the card between clips: %r", e)
+    try:
+        from server import PromptServer
+        from .engine import updates
+        if getattr(PromptServer, "instance", None):
+            updates.routes(PromptServer.instance)
+    except Exception as e:                          # clips are made without it
+        logging.getLogger("MAGI-2 Home").warning("New versions will not be announced: %r", e)
     WEB_DIRECTORY = "./web"
     __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
