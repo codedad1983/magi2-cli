@@ -2146,9 +2146,9 @@ class PinnedStaging:
     def __init__(self):
         self._slabs = [None, None]
         self._events = [None, None]
-        # Device buffers reused the same way, on DGX Spark only. cudaMallocAsync
-        # never reuses a buffer that was allocated on the copy stream and freed on
-        # the compute stream, and there its pool grows until system RAM runs out.
+        # Two reusable device transfer slabs across all CUDA devices: ComfyUI enables
+        # cudaMallocAsync by default, which never reuses buffers allocated on the copy
+        # stream and freed on the compute stream (causing multi-GiB pool leaks & OOM).
         self._gpu_slabs = [None, None]
         self._gpu_events = [None, None]
         self._next = 0
@@ -2209,6 +2209,14 @@ class PinnedStaging:
             if ev is ready and self._gpu_slabs[slot] is not None:
                 self._gpu_events[slot] = stream.record_event()
 
+    def gpu_slab_ptr(self, ready):
+        """Return the active reusable GPU slab storage address for `ready`, or None."""
+        for slot, ev in enumerate(self._events):
+            if ev is ready:
+                slab = self._gpu_slabs[slot]
+                return slab.untyped_storage().data_ptr() if slab is not None else None
+        return None
+
     def stage_to(self, groups, device, stream, *, file_specs=None, fds=None, direct=False,
                  readers=None, reuse_gpu_slabs=None, stats=None):
         slot = self._next & 1
@@ -2219,7 +2227,7 @@ class PinnedStaging:
             self._events[slot] = None
         target_dev = torch.device(device)
         if reuse_gpu_slabs is None:
-            reuse_gpu_slabs = bool(direct and _unified_memory(target_dev))
+            reuse_gpu_slabs = target_dev.type == "cuda"
         pad_direct = direct or (readers is not None and any(r.direct_active for r in readers.values()))
         total = 0
         for group in groups:
@@ -2373,22 +2381,52 @@ class PinnedStaging:
         for off, t in fallback_copies:
             slab[off:off + t.nbytes].view(t.dtype).view(t.shape).copy_(t)
         with torch.cuda.device(device), torch.cuda.stream(stream):
-            if reuse_gpu_slabs and offset:
-                gpu_slab = self._gpu_slab(slot, offset, device, stream)
-                gpu_slab.copy_(slab[:offset], non_blocking=True)
+            if reuse_gpu_slabs:
+                gpu_off = offset
+                pinned_offsets = []
+                for gplan in plan:
+                    for kind, off, nb, dtype, shape, t in gplan:
+                        if kind == "pinned" and nb:
+                            gpu_off = (gpu_off + 255) & ~255
+                            pinned_offsets.append(gpu_off)
+                            gpu_off += nb
+                gpu_slab = self._gpu_slab(slot, gpu_off, device, stream) if gpu_off else None
+                if offset:
+                    gpu_slab[:offset].copy_(slab[:offset], non_blocking=True)
+                pin_iter = iter(pinned_offsets)
+                out_groups = []
+                for gplan in plan:
+                    g_out = []
+                    for kind, off, nb, dtype, shape, t in gplan:
+                        if kind == "slab":
+                            g_out.append(gpu_slab[off:off + nb].view(dtype).view(shape))
+                        elif kind == "pinned":
+                            if nb:
+                                poff = next(pin_iter)
+                                dst = gpu_slab[poff:poff + nb].view(dtype).view(shape)
+                                dst.copy_(t, non_blocking=True)
+                                g_out.append(dst)
+                            else:
+                                g_out.append(t.to(device, non_blocking=True))
+                        elif kind == "device":
+                            g_out.append(t)
+                        else:
+                            g_out.append(t.to(device, non_blocking=False))
+                    out_groups.append(g_out)
+                out = tuple(out_groups)
             else:
                 gpu_slab = slab[:offset].to(device, non_blocking=True) if offset else None
-            out = tuple(
-                [
-                    gpu_slab[off:off + nb].view(dtype).view(shape) if kind == "slab"
-                    else (
-                        t.to(device, non_blocking=True) if kind == "pinned"
-                        else (t if kind == "device" else t.to(device, non_blocking=False))
-                    )
-                    for kind, off, nb, dtype, shape, t in gplan
-                ]
-                for gplan in plan
-            )
+                out = tuple(
+                    [
+                        gpu_slab[off:off + nb].view(dtype).view(shape) if kind == "slab"
+                        else (
+                            t.to(device, non_blocking=True) if kind == "pinned"
+                            else (t if kind == "device" else t.to(device, non_blocking=False))
+                        )
+                        for kind, off, nb, dtype, shape, t in gplan
+                    ]
+                    for gplan in plan
+                )
             ready = stream.record_event()
         self._events[slot] = ready
         return out, ready
@@ -2618,9 +2656,10 @@ class BankReader:
                     self._pending = self.pool.submit(self._stage, spans[i+1])
                 if ready is not None:
                     consumer.wait_event(ready)
+                    slab_ptr = self._staging.gpu_slab_ptr(ready)
                     for group in batch:
                         for t in group:
-                            if t.is_cuda:
+                            if t.is_cuda and (slab_ptr is None or t.untyped_storage().data_ptr() != slab_ptr):
                                 t.record_stream(consumer)
                 try:
                     yield batch

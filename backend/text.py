@@ -16,12 +16,13 @@ from __future__ import annotations
 from collections import defaultdict
 from contextlib import ExitStack
 from functools import partial
+import gc
 import json
 import logging
 import math
 from pathlib import Path
 
-from .weights import to_device
+from .weights import evict_file, to_device
 
 RULES = (
     "以下是本次请求的参考素材。ref_N 是全局槽位编号；figure_N、video_N、\n"
@@ -519,6 +520,20 @@ def _reader(path, config):
     return _Weights(path)
 
 
+def _evict_encoder_files(path):
+    """Drop Qwen3.5-27B file pages from the OS page cache once prompt encoding finishes.
+
+    Prevents a 28-55 GB text encoder from staying pinned in Linux cgroup active_file
+    and shrinking MAGI-2's available RAM cache budget immediately afterward.
+    """
+    path = Path(path)
+    if path.is_file():
+        evict_file(path)
+    elif path.is_dir():
+        for shard in sorted(path.glob("*.safetensors")):
+            evict_file(shard)
+
+
 def encode_text(path, prompt, device, interrupt=lambda: None, *, progress=None, roots=(), references=None):
     """Return CPU bfloat16 conditioning [tokens, 5120] from Qwen3.5-27B.
 
@@ -564,7 +579,12 @@ def encode_text(path, prompt, device, interrupt=lambda: None, *, progress=None, 
         tokenizer = AutoTokenizer.from_pretrained(assets, local_files_only=True, trust_remote_code=False)
         token_ids, start = _tokens(tokenizer, prompt, groups)
         del tokenizer
-        return _stream(config, weights, token_ids, start, device, interrupt, progress=progress)
+        try:
+            return _stream(config, weights, token_ids, start, device, interrupt, progress=progress)
+        finally:
+            del weights
+            gc.collect()
+            _evict_encoder_files(path)
 
     vision_dir = vision_directory(path, roots, need_video=has_video)
     full_config = Qwen3_5Config.from_pretrained(vision_dir, local_files_only=True)
@@ -581,19 +601,26 @@ def encode_text(path, prompt, device, interrupt=lambda: None, *, progress=None, 
     inputs, start = _multimodal_inputs(processor, prompt, groups)
     del processor
 
-    with torch.inference_mode():
-        visual = _load_vision_model(vision_dir, full_config, device)
-        try:
-            embeds, positions = _embed_multimodal(full_config, visual, weights, inputs, device, interrupt)
-        finally:
-            del visual
-            if torch.device(device).type == "cuda":
-                torch.cuda.empty_cache()
+    try:
+        with torch.inference_mode():
+            visual = _load_vision_model(vision_dir, full_config, device)
+            try:
+                embeds, positions = _embed_multimodal(full_config, visual, weights, inputs, device, interrupt)
+            finally:
+                del visual
+                if torch.device(device).type == "cuda":
+                    torch.cuda.empty_cache()
 
-    mask = inputs["attention_mask"].to(device)
-    token_ids = inputs["input_ids"]
-    del inputs
-    return _stream(
-        text_config, weights, token_ids, start, device, interrupt, progress=progress,
-        inputs_embeds=embeds, position_ids=positions, attention_mask=mask,
-    )
+        mask = inputs["attention_mask"].to(device)
+        token_ids = inputs["input_ids"]
+        del inputs
+        return _stream(
+            text_config, weights, token_ids, start, device, interrupt, progress=progress,
+            inputs_embeds=embeds, position_ids=positions, attention_mask=mask,
+        )
+    finally:
+        del weights
+        gc.collect()
+        _evict_encoder_files(path)
+        if vision_dir != path:
+            _evict_encoder_files(vision_dir)

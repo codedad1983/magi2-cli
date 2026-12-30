@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import torch
 from safetensors.torch import save_file
@@ -39,6 +39,25 @@ class TextTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "16384"):
             text._tokens(tokenizer, "x" * 17000)
         tokenizer.apply_chat_template.assert_not_called()
+
+    def test_evict_encoder_files_drops_single_file_and_sharded_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gguf_file = root / "Qwen3.5-27B-Q8_0.gguf"
+            gguf_file.write_bytes(b"GGUF")
+            shard_dir = root / "qwen_shards"
+            shard_dir.mkdir()
+            s1 = shard_dir / "model-00001.safetensors"
+            s2 = shard_dir / "model-00002.safetensors"
+            (shard_dir / "config.json").write_text("{}")
+            s1.write_bytes(b"a")
+            s2.write_bytes(b"b")
+            with patch.object(text, "evict_file") as evict:
+                text._evict_encoder_files(gguf_file)
+                evict.assert_called_once_with(gguf_file)
+            with patch.object(text, "evict_file") as evict:
+                text._evict_encoder_files(shard_dir)
+                self.assertEqual([c.args[0] for c in evict.call_args_list], [s1, s2])
 
     @unittest.skipUnless(has_qwen, "Requires MAGI-2's optional Qwen dependencies")
     def test_stream_matches_dense_and_drops_layers(self):

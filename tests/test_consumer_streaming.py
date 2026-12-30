@@ -446,18 +446,24 @@ class PinnedHostCacheTests(unittest.TestCase):
             self.assertGreater(pg, 0.0)
             self.assertEqual(rg, 0.0)
 
-            # PinnedStaging must stream already-pinned tensors directly with ZERO slab allocation or memcpy!
+            # PinnedStaging must stream already-pinned tensors directly with ZERO host slab allocation or memcpy,
+            # and reuse <= 2 GPU slabs across all discrete CUDA batches (avoiding cudaMallocAsync leaks).
             staging = PinnedStaging()
             stats = StreamingStats()
             copy_stream = torch.cuda.Stream()
+            ptrs = set()
             try:
                 with patch("backend.weights._LIBC_MEMCPY") as mc:
-                    out, ev = staging.stage_to(([cached],), torch.device("cuda"), copy_stream, stats=stats)
-                    ev.synchronize()
+                    for _ in range(6):
+                        out, ev = staging.stage_to(([cached],), torch.device("cuda"), copy_stream, stats=stats)
+                        ev.synchronize()
+                        ptrs.add(out[0][0].untyped_storage().data_ptr())
+                        staging.consumed(ev, torch.cuda.current_stream())
                     mc.assert_not_called()
                 self.assertEqual(staging._slabs, [None, None])
+                self.assertLessEqual(len(ptrs), 2)
                 self.assertTrue(torch.equal(out[0][0].cpu(), src))
-                self.assertEqual(stats.pinned_bytes, cached.nbytes)
+                self.assertEqual(stats.pinned_bytes, 6 * cached.nbytes)
             finally:
                 staging.clear()
 
