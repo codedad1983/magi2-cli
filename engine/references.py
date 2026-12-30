@@ -73,6 +73,7 @@ class Latents(dict):
     audios, images, videos, audio_parents, video_fps = (property(lambda self, key=key: self[key]) for key in ("ref_audios", "ref_images", "ref_videos", "audio_parents", "video_fps"))
     keep = property(lambda self: self.get("ref_keep"))     # of every picture, then of every video: the numbers of the tokens that stay, or None for all. alike.py
     audio_normalized = True
+    soft = 0.                                              # with before: the noise level of what a continued clip sees of the old one, continued.py
     before = None                                          # seconds from the start of the last video to the start of the clip, if that video is what came before it: see layout.rope()
 
 
@@ -393,5 +394,5 @@ def ready(refs, stats, device):
         s = load_file(stats)
         audios = [(a - s["mean"].float().view(1, 64).to(device)) / s["std"].float().view(1, 64).to(device) for a in audios]
     out = Latents(audios, [put(x) for x in refs.images], [put(x) for x in refs.videos], list(refs.audio_parents), fps, keep)
-    out.before = getattr(refs, "before", None)
+    out.before, out.soft = getattr(refs, "before", None), getattr(refs, "soft", 0.)
     return out

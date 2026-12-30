@@ -471,7 +471,7 @@ class Session:
                     s.frames = {i: put(x) for i, x in s.frames.items()}
             tries, broke, self.saved, finished = 0, 0, None, False                        # saved: what a clip needs to go on after its last finished step
             self.keeper = None if drive else resume.open_for(c.options["resume"], experts=experts, trunk=trunk, loras=c.loras, small=small, size=(width, height, seconds, fps), levels=c.levels, bits=bits, quality=quality,
-                                                             min_bits=min_bits, attention=c.options["attention"], texts=texts, seeds=seeds, noise=noise, frames=frames, sound=sound, refs=refs)
+                                                             min_bits=min_bits, attention=c.options["attention"], texts=texts, seeds=seeds, noise=noise, frames=frames, sound=sound, refs=refs, **({"soft": refs.soft} if getattr(refs, "soft", 0.) else {}))
             if self.keeper:
                 self.saved, some = self.keeper.find(c, lambda a, b: make_plan(c.index, c.budget[a:b], c.least[a:b]))
                 made += some

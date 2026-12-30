@@ -172,7 +172,7 @@ def with_past(refs, latent):
     old = refs or R.Latents()
     out = R.Latents([*old.audios, *past.audios], old.images, [*old.videos, *past.videos], [*old.audio_parents, *(len(old.videos) for _ in past.audios)], [*(old.video_fps or [12.5] * len(old.videos)), *past.video_fps],
                     [*old.keep, *(None for _ in past.videos)] if getattr(old, "keep", None) else None)
-    out.audio_normalized, out.before = getattr(old, "audio_normalized", True), past.before
+    out.audio_normalized, out.before, out.soft = getattr(old, "audio_normalized", True), past.before, past.soft
     return out
 
 
@@ -295,9 +295,10 @@ class MAGI2HomeContinue:
         }, "optional": {
             "audio": ("AUDIO", {"tooltip": "The sound of a clip that comes as frames. Beside a video, it replaces the video's own."}),
             "fps": ("FLOAT", {"default": 12.5, "min": 1.0, "max": 240.0, "step": 0.01, "advanced": True, "tooltip": "Only for a clip that comes as frames."}),
+            "memory_noise": ("FLOAT", {"default": 0.08, "min": 0.0, "max": 1.0, "step": 0.01, "round": 0.0001, "advanced": True, "tooltip": "A little noise on what the model sees of the old clip, so that brightness and contrast don't climb in the new part. 0: none. Needs memory_seconds."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
 
-    def make(self, video, vae, seconds, seen_seconds=0., width=0, height=0, model_fps=0., frame_fit="crop", batch_size=1, match_colors=True, memory_seconds=5., memory_scale=.5, audio=None, fps=12.5, node_id=None):
+    def make(self, video, vae, seconds, seen_seconds=0., width=0, height=0, model_fps=0., frame_fit="crop", batch_size=1, match_colors=True, memory_seconds=5., memory_scale=.5, audio=None, fps=12.5, memory_noise=.08, node_id=None):
         from comfy.latent_formats import Wan22
         from comfy.nested_tensor import NestedTensor
         from . import official
@@ -334,6 +335,7 @@ class MAGI2HomeContinue:
         line = f"Continues a clip of {count / own_fps:.2f} s: the model sees {' and the '.join(sees)}{'' if sound else ', without sound,'} and adds {new / rate:.2f} s at {rate:g} frames per second.{change}"
         known = {AFTER: hashlib.sha256(seen[-1].float().mul(255).round().byte().cpu().contiguous().numpy().tobytes()).hexdigest()}
         if past is not None:
+            past.soft = memory_noise
             known[PAST] = past
             _past[:] = [(video[:, :, :1].clone(), past), *_past[:7]]
         say(line)

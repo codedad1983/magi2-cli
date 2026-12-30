@@ -393,6 +393,10 @@ def test_static_zero_sync_and_no_forbidden_imports() -> None:
         "_launch",
         "_launch_build_lut_batch",
         "_launch_decode_int8_batch",
+        "_launch_decode_pack_fused",
+        "_launch_pack_boundary",
+        "_fused_shared_bytes",
+        "_slab_supports_fused",
         "_get_scratch",
         "_resolve_scratch",
         "_marshal_arg",
@@ -518,6 +522,159 @@ def test_batched_kernel_abi_mock() -> None:
 
     # Ensure realistic 64E gate/down shapes validate cleanly
     assert w_g0.num_tiles == 4600 and w_g1.num_tiles == 4610 and max(w.num_tiles for w in w_d) == 2321
+
+
+def test_fused_kernel_abi_and_boundary_math_cpu() -> None:
+    """Verify 21c fused kernel ABIs, tile-boundary partition exactness, and int16 H256 parity on CPU."""
+    calls: list[tuple] = []
+
+    def fake_mod(name, grid, threads, smem, *args):
+        calls.append((name, grid, threads, smem, args))
+
+    # 1. Mock ABI check for ep_decode_pack_{gate,down}_fused (34 args) and ep_pack_boundary_{gate,down} (18 args)
+    g_whats = tuple(
+        epd.read(_pack_header(_make_lattice_meta(4096, 512, num_tiles=70 + i, payload_words=64, freq_len=150 + i)))
+        for i in range(4)
+    )
+    d_whats = tuple(
+        epd.read(_pack_header(_make_lattice_meta(512, 2048, num_tiles=35 + i, payload_words=64, freq_len=180 + i)))
+        for i in range(4)
+    )
+    g_slabs = tuple(torch.zeros(w.total_bytes, dtype=torch.uint8) for w in g_whats)
+    d_slabs = tuple(torch.zeros(w.total_bytes, dtype=torch.uint8) for w in d_whats)
+    scratch = torch.zeros(epd.SCRATCH_BYTES, dtype=torch.uint8)
+    batch_buf = scratch.narrow(0, epd.BATCH_SCRATCH_OFFSET, epd.BATCH_SCRATCH_BYTES)
+    err = scratch.narrow(0, epd.ERROR_OFFSET, 4).view(torch.int32)
+    g_bank = torch.zeros((4, 4096, 512), dtype=torch.int8)
+    g_scales = torch.zeros((4, 4096), dtype=torch.float32)
+    d_bank = torch.zeros((4, 512, 2048), dtype=torch.int8)
+    d_scales = torch.zeros((4, 512), dtype=torch.float32)
+    b_buf = torch.zeros(4 * 72 * 2048, dtype=torch.int8)
+
+    epd._launch_decode_pack_fused(fake_mod, False, g_slabs, g_whats, batch_buf, 0, g_bank, g_scales, b_buf, 72, 1, 0, err)
+    name, grid, threads, smem, args = calls.pop()
+    assert name == "ep_decode_pack_gate_fused" and grid == (epd._cdiv(73, 8), 4) and threads == 256
+    assert smem == epd._aligned(17 * 2048 + 153 * 4) + 8 * 1024 <= epd.MAX_FUSED_GATE_SHARED
+    assert len(args) == 34 and args[25] == 0 and args[29] == 72 and args[30] == 1 and args[32] == 4
+
+    epd._launch_pack_boundary(fake_mod, False, b_buf, 72, g_slabs, g_whats, batch_buf, 0, g_bank, g_scales, 1, 0, err)
+    name, grid, threads, smem, args = calls.pop()
+    assert name == "ep_pack_boundary_gate" and grid == (epd._cdiv(72, 8), 4) and threads == 256 and smem == 0
+    assert len(args) == 18 and args[1] == 72 and args[11] == 0 and args[14] == 1 and args[16] == 4
+
+    epd._launch_decode_pack_fused(fake_mod, True, d_slabs[:2], d_whats[:2], batch_buf, 4, d_bank, d_scales, b_buf, 37, 1, 0, err)
+    name, grid, threads, smem, args = calls.pop()
+    assert name == "ep_decode_pack_down_fused" and grid == (epd._cdiv(36, 8), 2) and threads == 256
+    assert smem == epd._aligned(17 * 2048 + 181 * 4) + 8 * 4096 <= epd.MAX_FUSED_DOWN_SHARED
+    assert len(args) == 34 and args[12:18] == (None, None, None, None, None, 0) and args[25] == 4 and args[32] == 2
+
+    epd._launch_pack_boundary(fake_mod, True, b_buf, 37, d_slabs[:2], d_whats[:2], batch_buf, 4, d_bank, d_scales, 1, 0, err)
+    name, grid, threads, smem, args = calls.pop()
+    assert name == "ep_pack_boundary_down" and grid == (epd._cdiv(35, 8), 2) and threads == 256 and smem == 0
+    assert len(args) == 18 and args[6:10] == (None, 0, None, 0) and args[11] == 4 and args[16] == 2
+    assert not calls
+
+    # Verify _slab_supports_fused rejects tiny tiles where tile_vectors < vecs_per_row
+    w_tiny_tile = epd.read(_pack_header(_make_lattice_meta(512, 2048, num_tiles=2000, payload_words=64, freq_len=150)))
+    assert not epd._slab_supports_fused(w_tiny_tile)
+    w_real_gate = epd.read(_pack_header(_make_lattice_meta(64 * 4096, 512, num_tiles=4610, payload_words=64, freq_len=400)))
+    w_real_down = epd.read(_pack_header(_make_lattice_meta(64 * 512, 2048, num_tiles=2305, payload_words=64, freq_len=400)))
+    assert epd._slab_supports_fused(w_real_gate) and epd._slab_supports_fused(w_real_down)
+
+    # 2. Exact tile-boundary coverage simulation matching ep_decode_step_fused + ep_pack_boundary_body
+    for rows, vpr, tile_vectors in (
+        (64 * 4096, 64, 3640),   # real 64E gate_up
+        (64 * 512, 256, 3640),   # real 64E down
+        (512, 64, 3640),         # single/few tiles, short tail
+        (17, 256, 3640),         # short final tile with tile_count < vpr (17*256=4352 -> tail=712, or 15*256=3840 -> tail=200 < 256)
+        (15, 256, 3640),         # final tile_count = 200 < 256
+        (32, 64, 256),           # exact row-aligned tile_vectors
+        (30, 64, 1001),          # prime tile_vectors
+        (10, 64, 640),           # num_tiles == 1
+    ):
+        vpr_shift = 6 if vpr == 64 else 8
+        num_vectors = rows * vpr
+        num_tiles = epd._cdiv(num_vectors, tile_vectors)
+        interior_count = [0] * rows
+        b_row_vecs: dict[int, int] = {}
+
+        for tile in range(num_tiles):
+            tile_begin = tile * tile_vectors
+            tile_end = min(num_vectors, tile_begin + tile_vectors)
+            tile_count = tile_end - tile_begin
+            first_full = (tile_begin + vpr - 1) >> vpr_shift
+            last_full_excl = tile_end >> vpr_shift
+
+            # Walk backward steps identically to ep_decode_pack_tile
+            rem = tile_count & 31
+            out_off = tile_count - rem
+            steps = []
+            if rem != 0:
+                steps.append((tile_begin + out_off, rem, False))
+            while out_off > 0:
+                out_off -= 32
+                steps.append((tile_begin + out_off, 32, True))
+
+            active_row_vecs: dict[int, int] = {}
+            for vec0, step_len, full_warp in steps:
+                vec_last = vec0 + step_len - 1
+                row_lo = vec0 >> vpr_shift
+                row_hi = vec_last >> vpr_shift
+                assert row_hi - row_lo <= 1
+
+                # Phase A: row_hi
+                hi_vecs = [vec0 + ln for ln in range(step_len) if ((vec0 + ln) >> vpr_shift) == row_hi]
+                if row_hi >= last_full_excl:
+                    for v in hi_vecs:
+                        b_row_vecs[tile] = b_row_vecs.get(tile, 0) + 1
+                elif row_hi < first_full:
+                    for v in hi_vecs:
+                        b_row_vecs[tile - 1] = b_row_vecs.get(tile - 1, 0) + 1
+                else:
+                    active_row_vecs[row_hi] = active_row_vecs.get(row_hi, 0) + len(hi_vecs)
+                    if full_warp and (row_hi << vpr_shift) >= vec0:
+                        assert active_row_vecs.pop(row_hi) == vpr
+                        interior_count[row_hi] += 1
+                    else:
+                        assert not ((row_hi << vpr_shift) >= vec0), "Remainder step unexpectedly completed full row"
+
+                # Phase B: row_lo
+                if row_lo != row_hi:
+                    lo_vecs = [vec0 + ln for ln in range(step_len) if ((vec0 + ln) >> vpr_shift) == row_lo]
+                    if row_lo < first_full:
+                        for v in lo_vecs:
+                            b_row_vecs[tile - 1] = b_row_vecs.get(tile - 1, 0) + 1
+                    else:
+                        active_row_vecs[row_lo] = active_row_vecs.get(row_lo, 0) + len(lo_vecs)
+
+            assert not active_row_vecs, f"Unflushed interior rows left in tile {tile}: {active_row_vecs}"
+
+        # Boundary pack pass
+        for b in range(num_tiles - 1):
+            cut = (b + 1) * tile_vectors
+            if (cut & (vpr - 1)) == 0:
+                assert b not in b_row_vecs
+                continue
+            assert b_row_vecs.pop(b) == vpr
+            r = cut >> vpr_shift
+            interior_count[r] += 1
+        assert not b_row_vecs
+        assert all(c == 1 for c in interior_count), f"Coverage failure for {(rows, vpr, tile_vectors)}"
+
+    # 3. Exact lossless int16 H256 parity vs float32 H256 on [-127, 127] + worst-case adversarial +/-127
+    h4 = torch.full((4, 4), 1, dtype=torch.int32) - 2 * torch.eye(4, dtype=torch.int32).flip(1)
+    h16 = torch.kron(h4, h4)
+    h256_i = torch.kron(h16, h16)
+    gen = torch.Generator().manual_seed(123)
+    x_rand = torch.randint(-127, 128, (64, 256), generator=gen, dtype=torch.int32)
+    # Row 0 maximizes |h256 @ x| = 127 * 256 = 32,512 < 32,767
+    x_rand[0] = h256_i[0] * 127
+    x_rand[1] = -h256_i[0] * 127
+    y_i32 = x_rand @ h256_i
+    assert int(y_i32.abs().max().item()) == 127 * 256 == 32_512 < 32_767
+    y_i16 = y_i32.to(torch.int16).to(torch.float32)
+    y_f32 = x_rand.to(torch.float32) @ h256_i.to(torch.float32)
+    assert torch.equal(y_i16, y_f32), "int16 H256 did not match float32 H256 bit-for-bit!"
 
 
 # ---------------------------------------------------------------------------
@@ -780,6 +937,103 @@ def test_gpu_batched_vs_legacy(fixtures_dir: str, bench_iters: int = 10) -> None
         f"(speedup={ms_legacy_bf/ms_fast:.2f}x)"
     )
     assert max(g_qdiff, d_qdiff) <= 1, f"Unexpectedly large INT8 vs BF16 stage qdiff: gate={g_qdiff}, down={d_qdiff}"
+
+
+def test_gpu_fused_vs_21b(fixtures_dir: str, bench_iters: int = 10) -> None:
+    """Compare Task 21c fused rANS->int16 H256->bank pack vs 21b batched INT8 (parity, VRAM, cold & warm timing)."""
+    if not _cubin_available():
+        print("[SKIP] test_gpu_fused_vs_21b (no CUDA or entropack cubin)")
+        return
+    picked = _pick_expert_slabs(fixtures_dir, prefer_17b=True)
+    if picked is None:
+        print(f"[SKIP] test_gpu_fused_vs_21b (no 64E gate/down slabs in {fixtures_dir})")
+        return
+
+    g_slabs, d_slabs, g_whats, d_whats, (g_names, d_names) = picked
+    dev = torch.device("cuda")
+    epd.warmup(dev)
+
+    # 1. Exact parity: fused=True vs 21b batched (fused=False)
+    fused_bank = epd.decode_experts(g_slabs, d_slabs, g_whats, d_whats, fused=True)
+    torch.cuda.synchronize(dev)
+    assert epd.last_error(dev) == 0, f"Fused decode_experts error={epd.last_error(dev)}"
+
+    batched_bank = epd.decode_experts(g_slabs, d_slabs, g_whats, d_whats, fused=False)
+    torch.cuda.synchronize(dev)
+    assert epd.last_error(dev) == 0, f"21b batched decode_experts error={epd.last_error(dev)}"
+
+    # Also verify 21b low-VRAM fallback when fused=False
+    with patch.object(torch.cuda, "mem_get_info", return_value=(1_000_000_000, 8_000_000_000)):
+        low_vram_21b = epd.decode_experts(g_slabs, d_slabs, g_whats, d_whats, fused=False)
+    torch.cuda.synchronize(dev)
+    for idx, label in ((0, "gate_bank"), (1, "gate_scales"), (2, "down_bank"), (3, "down_scales")):
+        assert torch.equal(low_vram_21b[idx], batched_bank[idx]), f"21b low-VRAM fallback mismatch on {label}"
+    del low_vram_21b
+
+    g_qdiff = int((fused_bank[0].int() - batched_bank[0].int()).abs().max().item())
+    d_qdiff = int((fused_bank[2].int() - batched_bank[2].int()).abs().max().item())
+    g_srel = float(((fused_bank[1] - batched_bank[1]).abs() / batched_bank[1].abs().clamp_min(1e-30)).max().item())
+    d_srel = float(((fused_bank[3] - batched_bank[3]).abs() / batched_bank[3].abs().clamp_min(1e-30)).max().item())
+    bit_exact = all(torch.equal(fused_bank[i], batched_bank[i]) for i in range(4))
+    del fused_bank, batched_bank
+    torch.cuda.empty_cache()
+
+    assert max(g_qdiff, d_qdiff) <= 1, f"Fused vs 21b max_qdiff too high: gate={g_qdiff}, down={d_qdiff}"
+    assert max(g_srel, d_srel) < 1e-5, f"Fused vs 21b scale_rel too high: gate={g_srel}, down={d_srel}"
+
+    # 2. Peak transient VRAM delta (output bank is 768 MiB + ~4.5 MiB scales; transient = peak - base - bank)
+    def _measure_transient_mb(fused_flag: bool) -> float:
+        torch.cuda.empty_cache()
+        torch.cuda.synchronize(dev)
+        base = torch.cuda.memory_allocated(dev)
+        torch.cuda.reset_peak_memory_stats(dev)
+        b = epd.decode_experts(g_slabs, d_slabs, g_whats, d_whats, fused=fused_flag)
+        torch.cuda.synchronize(dev)
+        peak = torch.cuda.max_memory_allocated(dev)
+        bank_bytes = sum(t.numel() * t.element_size() for t in b)
+        del b
+        return (peak - base - bank_bytes) / (1024 ** 2)
+
+    vram_fused_mb = _measure_transient_mb(True)
+    vram_21b_mb = _measure_transient_mb(False)
+    vram_saved_mb = vram_21b_mb - vram_fused_mb
+
+    # 3. Warm L2 and Cold L2 timing side-by-side
+    l2_flush = torch.empty(128 * 1024 * 1024, dtype=torch.uint8, device=dev)
+
+    def _time_mode(fused_flag: bool, cold: bool) -> float:
+        _ = epd.decode_experts(g_slabs, d_slabs, g_whats, d_whats, fused=fused_flag)
+        torch.cuda.synchronize(dev)
+        ev0, ev1 = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        total_ms = 0.0
+        for _ in range(bench_iters):
+            if cold:
+                l2_flush.zero_()
+            ev0.record()
+            b = epd.decode_experts(g_slabs, d_slabs, g_whats, d_whats, fused=fused_flag)
+            ev1.record()
+            torch.cuda.synchronize(dev)
+            total_ms += ev0.elapsed_time(ev1)
+            del b
+        return total_ms / bench_iters
+
+    warm_fused = _time_mode(True, cold=False)
+    warm_21b = _time_mode(False, cold=False)
+    cold_fused = _time_mode(True, cold=True)
+    cold_21b = _time_mode(False, cold=True)
+    del l2_flush
+    torch.cuda.empty_cache()
+
+    print(
+        f"[PASS] Fused 21c vs 21b ({g_names[0]} / {d_names[0]}): "
+        f"bit_exact={bit_exact} max_qdiff=(g:{g_qdiff}, d:{d_qdiff}) scale_rel=(g:{g_srel:.2e}, d:{d_srel:.2e}) | "
+        f"transient_VRAM: fused={vram_fused_mb:.1f} MiB vs 21b={vram_21b_mb:.1f} MiB (saved {vram_saved_mb:.1f} MiB) | "
+        f"warm: fused={warm_fused:.3f} ms vs 21b={warm_21b:.3f} ms ({warm_21b/warm_fused:.2f}x) | "
+        f"cold: fused={cold_fused:.3f} ms ({cold_fused*576/1e3:.2f} s/step) vs 21b={cold_21b:.3f} ms ({cold_21b*576/1e3:.2f} s/step) "
+        f"({cold_21b/cold_fused:.2f}x)"
+    )
+    assert vram_fused_mb < 64.0, f"Fused transient VRAM unexpectedly high: {vram_fused_mb:.1f} MiB"
+    assert vram_saved_mb > 180.0, f"Expected >180 MiB transient VRAM savings vs 21b, got {vram_saved_mb:.1f} MiB"
 
 
 def test_gpu_oracle_fixtures(fixtures_dir: str, bench_iters: int = 20) -> None:
@@ -1128,6 +1382,7 @@ def run_cpu_tests() -> None:
     test_static_zero_sync_and_no_forbidden_imports()
     test_arg_marshaling_grid_and_experts_wrapper()
     test_batched_kernel_abi_mock()
+    test_fused_kernel_abi_and_boundary_math_cpu()
     print("[PASS] All EntroPack CPU unit tests passed")
 
 
@@ -1157,6 +1412,7 @@ def main(argv: list[str] | None = None) -> int:
     test_gpu_h256_pack_and_experts_apply()
     test_gpu_zero_cpu_sync(args.fixtures)
     test_gpu_batched_vs_legacy(args.fixtures, bench_iters=min(args.bench_iters, 10))
+    test_gpu_fused_vs_21b(args.fixtures, bench_iters=min(args.bench_iters, 10))
     if args.bench_overlap:
         bench_gpu_overlap(args.fixtures)
     test_gpu_oracle_fixtures(args.fixtures, bench_iters=args.bench_iters)

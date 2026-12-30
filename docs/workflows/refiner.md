@@ -25,7 +25,7 @@ Start from 896×512 at 12.5 fps. A clip at 25 fps becomes 50 fps. [All settings]
 
 ## Time
 
-5 seconds take 2 min 42 s on an RTX 5090, from Run to the finished MP4: 8 steps, the refiner (39 s) and the decoding (32 s). The refiner used 11.7 GB of the card. On a smaller card, the clip's data waits in RAM.
+5 seconds take 2 min 42 s on an RTX 5090, from Run to the finished MP4: 8 steps, the refiner (39 s) and the decoding (32 s). The refiner uses 10.4 GB of the card. Limited to 7.2 GB, it took 54 s: the clip's data then waits in RAM.
 
 ## Problems
 

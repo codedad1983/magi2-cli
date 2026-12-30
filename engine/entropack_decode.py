@@ -72,6 +72,10 @@ BATCH_SCRATCH_BYTES = BATCH_SLOTS * BATCH_SLOT_BYTES  # 377,856 B
 SMALL_SCRATCH_BYTES = 47_232                     # 47,168 + 64 B (shlut8-only, max_wide_entries=0, error at 47,168)
 SCRATCH_BYTES = 4_881_536                        # 4,503,680 + 377,856 B (4.66 MiB persistent per device)
 MAX_SHLUT_SHARED = 47_104                        # 17 * 2048 + 3072 * 4 (< 48 KiB default cap)
+FUSED_GATE_WARP_BYTES = 1024                     # 512 int16 per warp (1 KB)
+FUSED_DOWN_WARP_BYTES = 4096                     # 2048 int16 per warp (4 KB)
+MAX_FUSED_GATE_SHARED = MAX_SHLUT_SHARED + 8 * FUSED_GATE_WARP_BYTES  # 55,296 B
+MAX_FUSED_DOWN_SHARED = MAX_SHLUT_SHARED + 8 * FUSED_DOWN_WARP_BYTES  # 79,872 B
 
 AUTO_INT8_MAX_BPP = 4.5
 BATCH_MIN_FREE_VRAM = 2_000_000_000              # 2 GB free VRAM threshold for 256 MiB batched stage
@@ -517,6 +521,8 @@ def _module(device: torch.device | int | str | None) -> Module:
             mod.smem("ep_decode_bf16", MAX_SHLUT_SHARED)
             mod.smem("ep_decode_int8", MAX_SHLUT_SHARED)
             mod.smem("ep_decode_int8_batch", MAX_SHLUT_SHARED)
+            mod.smem("ep_decode_pack_gate_fused", MAX_FUSED_GATE_SHARED)
+            mod.smem("ep_decode_pack_down_fused", MAX_FUSED_DOWN_SHARED)
             _modules[idx] = mod
     return mod
 
@@ -1041,6 +1047,115 @@ def _launch_decode_int8_batch(
     _launch(mod, "ep_decode_int8_batch", (_cdiv(max_tiles, 8), num_slabs), 256, MAX_SHLUT_SHARED, *args)
 
 
+def _fused_shared_bytes(whats: tuple[SlabInfo, ...], down: bool) -> int:
+    max_pb = max((11 if w.prob_bits is None else w.prob_bits) for w in whats)
+    max_fl = max(w.freq_len for w in whats)
+    shlut_bytes = _aligned(NUM_STREAMS * (1 << max_pb) + max_fl * 4)
+    warp_bytes = FUSED_DOWN_WARP_BYTES if down else FUSED_GATE_WARP_BYTES
+    return shlut_bytes + 8 * warp_bytes
+
+
+def _slab_supports_fused(w: SlabInfo) -> bool:
+    return (
+        w.compress_method == "lattice_rans"
+        and w.freq_len <= SHLUT_MAX_FREQ_LEN
+        and w.prob_bits in (None, 9, 10, 11)
+        and w.num_tiles > 0
+        and (w.num_tiles == 1 or _cdiv(w.num_vectors, w.num_tiles) >= w.vecs_per_row)
+    )
+
+
+def _launch_decode_pack_fused(
+    mod: Any,
+    down: bool,
+    slabs: tuple[torch.Tensor, ...],
+    whats: tuple[SlabInfo, ...],
+    batch_buf: torch.Tensor,
+    slot_offset: int,
+    out_bank: torch.Tensor,
+    out_scales: torch.Tensor,
+    boundary_buf: torch.Tensor | None,
+    bstride_rows: int,
+    experts_per_slab: int,
+    expert_offset: int,
+    err: torch.Tensor,
+) -> None:
+    num_slabs = len(slabs)
+    max_tiles = max(w.num_tiles for w in whats)
+    if max_tiles <= 0:
+        return
+    args: list[Any] = []
+    for k in range(4):
+        if k < num_slabs:
+            s, w = slabs[k], whats[k]
+            offs = w.offsets
+            args.extend((
+                s.narrow(0, *offs["payload"]),
+                s.narrow(0, *offs["offsets"]),
+                s.narrow(0, *offs["states"]),
+                s.narrow(0, *offs["stream_meta"]),
+                s.narrow(0, *offs["scales"]),
+                w.num_tiles,
+            ))
+        else:
+            args.extend((None, None, None, None, None, 0))
+    args.extend((
+        batch_buf,
+        slot_offset,
+        out_bank,
+        out_scales,
+        boundary_buf,
+        bstride_rows,
+        experts_per_slab,
+        expert_offset,
+        num_slabs,
+        err,
+    ))
+    kname = "ep_decode_pack_down_fused" if down else "ep_decode_pack_gate_fused"
+    smem = _fused_shared_bytes(whats, down)
+    _launch(mod, kname, (_cdiv(max_tiles, 8), num_slabs), 256, smem, *args)
+
+
+def _launch_pack_boundary(
+    mod: Any,
+    down: bool,
+    boundary_buf: torch.Tensor,
+    bstride_rows: int,
+    slabs: tuple[torch.Tensor, ...],
+    whats: tuple[SlabInfo, ...],
+    batch_buf: torch.Tensor,
+    slot_offset: int,
+    out_bank: torch.Tensor,
+    out_scales: torch.Tensor,
+    experts_per_slab: int,
+    expert_offset: int,
+    err: torch.Tensor,
+) -> None:
+    num_slabs = len(slabs)
+    max_brows = max(0, max(w.num_tiles for w in whats) - 1)
+    if max_brows <= 0:
+        return
+    args: list[Any] = [boundary_buf, bstride_rows]
+    for k in range(4):
+        if k < num_slabs:
+            s, w = slabs[k], whats[k]
+            args.extend((s.narrow(0, *w.offsets["scales"]), w.num_tiles))
+        else:
+            args.extend((None, 0))
+    args.extend((
+        batch_buf,
+        slot_offset,
+        out_bank,
+        out_scales,
+        experts_per_slab,
+        expert_offset,
+        num_slabs,
+        err,
+    ))
+    kname = "ep_pack_boundary_down" if down else "ep_pack_boundary_gate"
+    _launch(mod, kname, (_cdiv(max_brows, 8), num_slabs), 256, 0, *args)
+
+
 @torch.inference_mode()
 def decode_experts(
     gate_slabs,
@@ -1049,15 +1164,16 @@ def decode_experts(
     down_whats,
     *,
     use_int8_stage: bool | str = "auto",
+    fused: bool | str = "auto",
     scratch: torch.Tensor | None = None,
 ) -> list[torch.Tensor]:
     """Decode one head's EntroPack expert slabs into the H256-rotated INT8 bank for ``experts.apply``.
 
-    With default ``use_int8_stage="auto"`` on standard 256-expert heads (4×64E gate/up +
-    4×64E down at <= 4.5 bpp and >= 2 GB free VRAM), takes the 7-launch batched INT8 path
-    with a single transient 256 MiB stage buffer and zero CPU synchronization. Gracefully
-    falls back to single-slab 134 MiB INT8 or 268 MiB BF16 staging on low-VRAM cards or
-    high-bitrate / non-standard slabs.
+    With default ``use_int8_stage="auto"`` and ``fused="auto"`` on standard shlut8 <= 4.5 bpp
+    slabs, runs the 5-launch fused ``rANS -> int16 H256 -> swizzled bank-pack`` path using only
+    a ~19 MB L2-resident boundary buffer (eliminating the 256 MiB intermediate stage and 1.6 GB/head
+    HBM traffic) with zero CPU synchronization. Pass ``fused=False`` to select the 21b batched INT8
+    path; falls back cleanly to single-slab INT8 or BF16 staging for high-bitrate or non-standard slabs.
     """
     gate_slabs = tuple(gate_slabs)
     down_slabs = tuple(down_slabs)
@@ -1067,6 +1183,8 @@ def decode_experts(
         raise ValueError("decode_experts requires at least one gate slab and one down slab")
     if len(gate_slabs) != len(gate_whats) or len(down_slabs) != len(down_whats):
         raise ValueError("slab and SlabInfo counts must match for both gate and down")
+    if not isinstance(fused, bool) and fused != "auto":
+        raise ValueError(f"fused must be bool or 'auto', got {fused!r}")
 
     gate_counts = []
     for w in gate_whats:
@@ -1100,6 +1218,63 @@ def decode_experts(
         gate_scales = torch.empty((total_experts, 4096), dtype=torch.float32, device=dev)
         down_bank = torch.empty((total_experts, 512, 2048), dtype=torch.int8, device=dev)
         down_scales = torch.empty((total_experts, 512), dtype=torch.float32, device=dev)
+
+        can_fuse = (
+            int8_stage
+            and 1 <= len(gate_slabs) <= 4
+            and 1 <= len(down_slabs) <= 4
+            and len(set(gate_counts)) == 1
+            and len(set(down_counts)) == 1
+            and work_scratch.numel() >= SCRATCH_BYTES
+            and all(_slab_supports_fused(w) for w in all_whats)
+        )
+        if fused is True and not can_fuse:
+            raise ValueError(
+                "Requested fused=True, but slabs or options do not satisfy fused shlut8 INT8 preconditions"
+            )
+        use_fused = can_fuse if fused == "auto" else bool(fused)
+
+        if use_fused:
+            g_slabs = tuple(_prepare_slab(s, w) for s, w in zip(gate_slabs, gate_whats))
+            d_slabs = tuple(_prepare_slab(s, w) for s, w in zip(down_slabs, down_whats))
+            all_slabs = (*g_slabs, *d_slabs)
+            batch_buf = work_scratch.narrow(0, BATCH_SCRATCH_OFFSET, BATCH_SCRATCH_BYTES)
+            err = work_scratch.narrow(0, ERROR_OFFSET, 4).view(torch.int32)
+            _last_errors[_device_index(dev)] = err
+            mod = _module(dev)
+
+            # 1) Build all shlut8 tables in one launch (clears err[0] = 0 internally)
+            _launch_build_lut_batch(mod, all_slabs, all_whats, batch_buf, err)
+
+            # Single L2-resident boundary buffer (~18.9 MB for 4x64E vs 256 MiB stage_i8)
+            gate_brows = max(0, max(w.num_tiles for w in gate_whats) - 1)
+            down_brows = max(0, max(w.num_tiles for w in down_whats) - 1)
+            max_bbytes = max(len(g_slabs) * gate_brows * 512, len(d_slabs) * down_brows * 2048)
+            boundary_buf = torch.empty(max_bbytes, dtype=torch.int8, device=dev) if max_bbytes > 0 else None
+
+            # 2-3) All gate slabs fused rANS -> int16 H256 -> gate_bank + boundary rows
+            _launch_decode_pack_fused(
+                mod, False, g_slabs, gate_whats, batch_buf, 0,
+                gate_bank, gate_scales, boundary_buf, gate_brows, gate_counts[0], 0, err,
+            )
+            if gate_brows > 0 and boundary_buf is not None:
+                _launch_pack_boundary(
+                    mod, False, boundary_buf, gate_brows, g_slabs, gate_whats, batch_buf, 0,
+                    gate_bank, gate_scales, gate_counts[0], 0, err,
+                )
+
+            # 4-5) All down slabs fused rANS -> int16 H256 -> down_bank + boundary rows
+            down_slot_offset = len(g_slabs)
+            _launch_decode_pack_fused(
+                mod, True, d_slabs, down_whats, batch_buf, down_slot_offset,
+                down_bank, down_scales, boundary_buf, down_brows, down_counts[0], 0, err,
+            )
+            if down_brows > 0 and boundary_buf is not None:
+                _launch_pack_boundary(
+                    mod, True, boundary_buf, down_brows, d_slabs, down_whats, batch_buf, down_slot_offset,
+                    down_bank, down_scales, down_counts[0], 0, err,
+                )
+            return [gate_bank, gate_scales, down_bank, down_scales]
 
         can_batch = (
             int8_stage

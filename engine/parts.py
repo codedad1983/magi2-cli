@@ -592,6 +592,8 @@ class Parts:
             c.sparse.begin(tv)
         times = torch.zeros(c.T, device=self.device)
         times[:c.V], times[c.S:c.S + c.A] = tv, ta
+        if getattr(c, "soft", 0.):
+            times[c.S - c.past:c.S] = c.soft
         def make(p):
             s = torch.empty((p.n, STREAMS * WIDTH), device=self.device, dtype=torch.bfloat16)
             for name, rows, more, first in (("video", tokens(video), c.refs[0], 0), ("audio", audio, c.refs[1], c.S)):

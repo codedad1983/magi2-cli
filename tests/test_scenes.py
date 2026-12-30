@@ -130,23 +130,23 @@ with tempfile.TemporaryDirectory() as folder:
     film = lambda got: InputImpl.VideoFromFile(os.path.join(folder, "magi2_scenes/My film", got["ui"]["images"][0]["filename"])).get_components()
     states = [S.MAGI2HomeScenes.IS_CHANGED("My film")]
     first, second, third = [(run(), states.append(S.MAGI2HomeScenes.IS_CHANGED("My film")))[0] for _ in range(3)]
-    assert [x[:2] for x in (first, second, third)] == [(1, 42), (2, 43), (3, 44)] and len(set(states)) == 4 and second[2] == 27 and third[2] == 65, [x[:3] for x in (first, second, third)]
+    assert [x[:2] for x in (first, second, third)] == [(1, 42), (2, 43), (3, 44)] and len(set(states)) == 4 and second[2] == 25 and third[2] == 63, [x[:3] for x in (first, second, third)]
     clip = film(third[3])
-    assert clip.images.shape == (27 + 38 + 13, 128, 192, 3) and float(clip.frame_rate) == 12.5, (clip.images.shape, clip.frame_rate)
+    assert clip.images.shape == (25 + 38 + 13, 128, 192, 3) and float(clip.frame_rate) == 12.5, (clip.images.shape, clip.frame_rate)
     grey = clip.images[:, 64, 96, 0] * 255
-    wanted = torch.cat([10 + 2 * torch.arange(27.), 20 + 2 * torch.arange(1, 39.), 30 + 2 * torch.arange(1, 14.)])
-    assert (grey - wanted).abs().max() <= 1.6 and all((x.diff() > 0).all() for x in (grey[:27], grey[27:65], grey[65:])), ("a picture twice or missing", grey - wanted)
+    wanted = torch.cat([10 + 2 * torch.arange(25.), 20 + 2 * torch.arange(1, 39.), 30 + 2 * torch.arange(1, 14.)])
+    assert (grey - wanted).abs().max() <= 1.6 and all((x.diff() > 0).all() for x in (grey[:25], grey[25:63], grey[63:])), ("a picture twice or missing", grey - wanted)
     alone = film(first[3])                                           # the pictures of a scene stay exactly as they were coded
-    assert torch.equal(alone.images, clip.images[:27])
-    assert abs(clip.audio["waveform"].shape[-1] / 44100 - 78 / 12.5) < .05
+    assert torch.equal(alone.images, clip.images[:25])
+    assert abs(clip.audio["waveform"].shape[-1] / 44100 - 76 / 12.5) < .05
     base = os.path.join(folder, "magi2_scenes/My film/scenes/")
     end = S.read_end(base + "scene_02_take_1.end.mkv", 12.5)
     heard = []
     images = torch.cat(list(K.pieces(end, heard)))
-    assert len(images) == 65 and end.get_frame_rate() == 12.5 and torch.allclose(images[:27, 0, 0, 0] * 255, wanted[:27], atol=.01), "the end is not lossless"
-    assert heard[0].shape == (2, round(65 / 12.5 * 44100)), heard[0].shape
+    assert len(images) == 63 and end.get_frame_rate() == 12.5 and torch.allclose(images[:25, 0, 0, 0] * 255, wanted[:25], atol=.01), "the end is not lossless"
+    assert heard[0].shape == (2, round(63 / 12.5 * 44100)), heard[0].shape
     os.rename(base + "scene_02_take_1.latent", os.path.join(folder, "latents", "MAGI-2_x.latent"))
-    assert len(Decode.decode([Load.load("MAGI-2_x.latent")[0]], [Vae])[0][0]) == 38
+    assert 41 <= len(Decode.decode([Load.load("MAGI-2_x.latent")[0]], [Vae])[0][0]) < 45           # with the seconds that were cut off
 
     done = run()                                                     # nothing left: the finished clip, and nothing is computed
     assert done["ui"]["images"] == third[3]["ui"]["images"] and all(type(x).__name__ == "ExecutionBlocker" for x in done["result"])
@@ -166,7 +166,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert job["film"] is None and S.Project("Refined").takes[0]["fps"] == 25
     job, got = twice("A.\n---\nB.", 2)                              # Decode gives 25 already, here doubled once more
     clip = film({"ui": {"images": [{"filename": "../Refined/" + got["ui"]["images"][0]["filename"]}]}})
-    assert job["fps"] == job["film"] == 25 and float(clip.frame_rate) == 25 and len(clip.images) == sum(t["frames"] for t in S.Project("Refined").takes) and len(clip.images) == 2 * 15 + 2 * 13, len(clip.images)
+    assert job["fps"] == job["film"] == 25 and float(clip.frame_rate) == 25 and len(clip.images) == sum(t["frames"] for t in S.Project("Refined").takes) and len(clip.images) == 2 * 25, len(clip.images)
     assert S.rate_in(63, 5.04, 12.5) == 12.5 and S.rate_in(126, 5.04, 12.5) == 25 and S.rate_in(150, 5., 12.5) == 30
 
     # all scenes: the next run goes into the queue, once for every run, also without a browser

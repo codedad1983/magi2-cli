@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import uuid
@@ -27,6 +28,7 @@ YES, NO = ("yes", "true", "on", "1"), ("no", "false", "off", "0")
 NAMES = {"memory_seconds": "memory", "seen_seconds": "overlap"}
 RETAKE = 1000                                                        # how much the seed grows from take to take: the scenes themselves are 1 apart
 SPARE = 1.                                                           # seconds more than asked for that lie ready for the next scene
+TAIL = .24                                                           # seconds made in addition and cut off: at the end of a clip, the model lets the sound die away and the movement stop
 SOFT = .004                                                          # seconds over which a step in the sound at a join fades
 
 
@@ -350,13 +352,14 @@ class MAGI2HomeScenes:
             "memory_seconds": more["memory_seconds"], "memory_scale": more["memory_scale"], "seen_seconds": more["seen_seconds"],
         }, "optional": {
             "first_frame": INPUTS["first_frame"],
+            "memory_noise": MAGI2HomeContinue.INPUT_TYPES()["optional"]["memory_noise"],
         }, "hidden": {"node_id": "UNIQUE_ID", "graph": "PROMPT", "extra": "EXTRA_PNGINFO"}}
 
     @classmethod
     def IS_CHANGED(cls, name=None, **others):
         return Project(name).state() if name is not None else float("nan")
 
-    def make(self, scenes, name, run, scene, width, height, seconds, vae, every_scene="", first_seed=42, fps=12.5, memory_seconds=5., memory_scale=.5, seen_seconds=0., first_frame=None, node_id=None, graph=None, extra=None):
+    def make(self, scenes, name, run, scene, width, height, seconds, vae, every_scene="", first_seed=42, fps=12.5, memory_seconds=5., memory_scale=.5, seen_seconds=0., first_frame=None, memory_noise=.08, node_id=None, graph=None, extra=None):
         from .continued import MAGI2HomeContinue
         from .official import MAGI2HomeEmptyLatent
         say, project, scenes, fps = _say(node_id), Project(name), parse(scenes, seconds, every_scene), float(fps)
@@ -374,9 +377,9 @@ class MAGI2HomeScenes:
         late = [i for i in outdated(scenes, project.takes, before) if i > n]
         say(f"Scene {n} of {len(scenes)}, {one.seconds:g} s, seed {seed}" + (f", goes on after take {last['take']} of scene {n - 1}" if last else "") + (f". Outdated: {', '.join(map(str, late))}" if late else ""))
         if last:
-            latent, = MAGI2HomeContinue().make(read_end(project.path(last, ".end.mkv"), last["fps"]), vae, one.seconds, seen_seconds=overlap, width=W, height=H, model_fps=rate, memory_seconds=memory, memory_scale=memory_scale, node_id=None)
+            latent, = MAGI2HomeContinue().make(read_end(project.path(last, ".end.mkv"), last["fps"]), vae, one.seconds + TAIL, seen_seconds=overlap, width=W, height=H, model_fps=rate, memory_seconds=memory, memory_scale=memory_scale, memory_noise=memory_noise, node_id=None)
         else:
-            latent, = MAGI2HomeEmptyLatent().make(W, H, one.seconds, rate, node_id=None, **({"first_frame": first_frame, "vae": vae} if first_frame is not None and n == 1 else {}))
+            latent, = MAGI2HomeEmptyLatent().make(W, H, one.seconds + TAIL, rate, node_id=None, **({"first_frame": first_frame, "vae": vae} if first_frame is not None and n == 1 else {}))
         job = dict(project=project.name, scenes=scenes, start=start, number=n, seed=seed, after=last["id"] if last else "", before=[t["id"] for t in before], old=last["end"] if last else 0,
                    made=[W, H, rate], fps=last["fps"] if last else rate, film=before[0]["fps"] if before else None, keep=max([memory_seconds + seen_seconds, *((s.memory if s.memory is not None else memory_seconds) + (s.overlap if s.overlap is not None else seen_seconds) for s in scenes)]) + SPARE, all=run == ALL)
         return one.text, latent, seed, job
@@ -431,6 +434,7 @@ class MAGI2HomeSaveScene:
             images = images[at_rate(len(images), real, fps)]
         if len(images) <= job["old"]:
             raise SetupError("The new scene is missing in these pictures. Use 'MAGI-2 Home Decode' with drop_last_frames on.")
+        images = images[:job["old"] + max(1, math.ceil(one.seconds * fps - 1e-6))]                   # without the TAIL
         new = images[job["old"]:]
         heard = torch.nn.functional.pad(heard, (0, max(0, round(len(images) / fps * rate) - heard.shape[-1])))
         number = 1 + max((t["take"] for t in project.takes if t["scene"] == n), default=0)

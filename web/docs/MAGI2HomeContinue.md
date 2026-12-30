@@ -13,5 +13,6 @@ Continues a clip with its movement, light and voice. Takes the place of *Empty L
 - **`memory_scale`** (advanced, default 0.5): the size at which it sees them
 - **`audio`** (wire): the sound of a clip that comes as frames. Beside a video, it replaces the video's own
 - **`fps`** (advanced, default 12.5): only for a clip that comes as frames
+- **`memory_noise`** (advanced, default 0.08): a little noise on what the model sees of the old clip, so that brightness and contrast don't climb in the new part. 0: none
 
 In the prompt, say what happens next.

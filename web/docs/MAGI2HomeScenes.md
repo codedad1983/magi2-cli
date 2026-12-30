@@ -14,5 +14,6 @@ Several scenes, one after the other. Each goes on where the last one ends. Every
 - **`memory_seconds`** (advanced, default 5): how much of the clip before the model sees at a smaller size
 - **`memory_scale`** (advanced, default 0.5): the size at which it sees them
 - **`seen_seconds`** (advanced, default 0): how much it sees at full size. 0: only the last picture
+- **`memory_noise`** (advanced, default 0.08): a little noise on what it sees, so that brightness and contrast don't climb from scene to scene. 0: none
 
 Connect all four outputs: `prompt` to *Text Encode*, `latent` and `seed` to the sampler, `scene` to *Save Scene*.

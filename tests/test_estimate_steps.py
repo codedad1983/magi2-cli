@@ -11,6 +11,7 @@ pack.__path__ = [str(ROOT)]
 sys.modules[pack.__name__] = pack
 from step_pack import nodes_estimate as N
 from step_pack.engine import estimate as E
+from step_pack.engine import lora, steps, when
 
 PC = dict(card="RTX 5090", card_free_gb=32., ram_free_gb=100., ssd_gb_s=10.)
 
@@ -31,6 +32,8 @@ def plan(clip):
 
 def test_lora():
     g = graph("lora_8_steps")
+    assert plan(wish(g))["bits"] == [1, 1.58, 1.58, 1.58, 2, 2, 2, 2]             # the LoRA works from step 5 on
+    g["5"]["inputs"]["first_step"] = 1
     assert plan(wish(g))["bits"] == [2] * 8
     g["5"]["inputs"].update(first_step=4, last_step=5, skip_layers="0-1,39")
     with patch.object(N, "_lora", return_value=None) as header:
@@ -52,6 +55,49 @@ def test_lora():
     p = E.plan(c, pc)
     no_lora = E.read_clip(dict(clip, loras=0))
     assert [E.work(c, pc, p, i) > E.work(no_lora, pc, p, i) for i in range(8)] == [False, False, False, True, True, False, False, False]
+
+
+def test_sound_only_lora():
+    g = graph("references_lora_prompts")
+    load = g["23"]["inputs"]
+    load.update(strength_model=0., sound_strength="0.8", first_step=5)
+    with patch.object(N, "_media", return_value=None), patch.object(N, "_lora_path", return_value=""), \
+            patch.object(N, "_lora", return_value=dict(rank=32, matrices=152)) as header:
+        clip = wish(g)
+        header.assert_called_once_with("", .8, (0, 1))
+        spec = lora.spec_of("", 0., "0.8", first=5)
+        c = E.read_clip(clip)
+        assert c.short == when.short_steps([spec]) == 4
+        assert tuple(c.levels) == steps.schedule(8, short=4)[0]
+        assert c.least == E.S.least_bits(None, c.levels, [spec]) == [1] * 4 + [2] * 4
+        result = plan(clip)
+        assert result["bits"] == [1, 1.58, 1.58, 1.58, 2, 2, 2, 2]
+        assert [(r["first"], r["last"]) for r in result["spans"] if r["loras"]] == [(5, 8)]
+        header.reset_mock()
+        for sound in ("same", "", "0", "0,0", None):
+            load["sound_strength"] = sound
+            off = E.read_clip(wish(g))
+            assert not off.loras and not off.short and off.least == [1] * 8
+        header.assert_not_called()
+        load["sound_strength"] = "-0,8"
+        assert wish(g)["loras"][0]["strength"] == -.8
+        load.update(strength_model=.4, sound_strength="0")
+        assert wish(g)["loras"][0]["strength"] == .4
+        load["sound_strength"] = "invalid"
+        assert wish(g)["provisional"]
+        g["dynamic"] = dict(class_type="Maths", inputs=dict(a=1, b=2))
+        for slot in ("sound_strength", "strength_model"):
+            load.update(strength_model=0., sound_strength="same")
+            load[slot] = ["dynamic", 0]
+            dynamic = wish(g)
+            assert dynamic["provisional"] and dynamic["short"] == 4
+        native = graph("ksampler")
+        load.update(model=["2", 0], strength_model=0., sound_strength="0.8")
+        native["23"] = dict(class_type="MAGI2HomeLoadLoRAModel", inputs=load)
+        native["5"]["inputs"]["model"] = ["23", 0]
+        assert wish(native)["short"] == 4
+        load["sound_strength"] = "0"
+        assert not wish(native).get("loras")
 
 
 def test_advanced():
@@ -88,6 +134,7 @@ def test_custom():
 
 if __name__ == "__main__":
     test_lora()
+    test_sound_only_lora()
     test_advanced()
     test_custom()
     print("ok   step plans")

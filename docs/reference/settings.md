@@ -220,6 +220,7 @@ Continues a clip with its movement, light and voice. Takes the place of *Empty L
 | `memory_scale` ᴬ | 0.5 | 0.05 to 1, steps of 0.05 | The size at which it sees them |
 | `audio` | — | wire | The sound of a clip that comes as frames. Beside a video, it replaces the video's own |
 | `fps` ᴬ | 12.5 | 1 to 240 | Only for a clip that comes as frames |
+| `memory_noise` ᴬ | 0.08 | 0 to 1, steps of 0.01 | A little noise on what the model sees of the old clip, so that brightness and contrast don't climb in the new part. 0: none. Needs `memory_seconds` |
 
 ## MAGI-2 Home Scenes
 
@@ -238,7 +239,7 @@ Several scenes, one after the other. Each goes on where the last one ends. [Seve
 | `every_scene` ᴬ | — | text | Stands before the text of every scene |
 | `first_seed` ᴬ | 42 | 0 to 2⁶⁴ − 1 | The second scene gets the next one, and so on |
 | `fps` ᴬ | 12.5 | 0.01 to 1000 | Frames per second |
-| `memory_seconds`, `memory_scale`, `seen_seconds` ᴬ | 5, 0.5, 0 | | As in [*Continue Clip*](#magi-2-home-continue-clip) |
+| `memory_seconds`, `memory_scale`, `seen_seconds`, `memory_noise` ᴬ | 5, 0.5, 0, 0.08 | | As in [*Continue Clip*](#magi-2-home-continue-clip) |
 
 ## MAGI-2 Home Save Scene
 

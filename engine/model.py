@@ -168,6 +168,12 @@ class Clip:
             if tuple(self.video.shape) != (48, *self.grid) or tuple(self.audio.shape) != (a, 64):
                 raise ValueError(f"The noise must have the shapes {(48, *self.grid)} and {(a, 64)}, not {tuple(self.video.shape)} and {tuple(self.audio.shape)}.")
         self.frames, self.sound = frames or {}, sound
+        self.soft, self.past = getattr(refs, "soft", 0.) if getattr(refs, "before", None) is not None else 0., 0
+        if self.soft:                                              # the old clip's memory is the last video, the given frames follow in steps.py: with a little noise, contrast doesn't climb in the new part
+            self.past = refs.videos[-1][0].numel()
+            rows = self.refs[0][-self.past:]
+            rows.mul_(1 - self.soft).add_(noise((48, self.past), seed, "memory_video", rows.device).T.to(rows), alpha=self.soft)
+            self.rough = {i: x * (1 - self.soft) + noise(tuple(x.shape), seed, f"given_video_{i}", x.device).to(x) * self.soft for i, x in self.frames.items()}
 
 
 class Model:
@@ -218,7 +224,7 @@ class Model:
 
     def embed_state(self, c, video, audio, tv, ta):
         """The four residual streams [T, 4 * 6144] at the start of a step. tv, ta: the noise levels, one number or one per token.
-        References are clean, at time 0, in every step."""
+        References are clean, at time 0, in every step. Only a continued clip's memory may have a little noise."""
         if c.sparse:
             c.sparse.begin(tv)
         s = torch.empty((c.T, STREAMS * WIDTH), device=self.device, dtype=torch.bfloat16)
@@ -230,6 +236,8 @@ class Model:
         s[c.T - len(c.text):] = c.text
         times = torch.zeros(c.T, device=self.device)
         times[:c.V], times[c.S:c.S + c.A] = tv, ta
+        if getattr(c, "soft", 0.):
+            times[c.S - c.past:c.S] = c.soft
         s[:, :64] = time_features(64, times).bfloat16()
         return s
 

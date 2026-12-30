@@ -43,6 +43,10 @@ Write these above its text, each on its own line:
 
 References, LoRAs, *Small Steps* and *Attention* work as in other workflows.
 
+## Time
+
+Three scenes of 3 seconds at 640×368 take 4 min 35 s on an RTX 5090, from Run to the finished MP4.
+
 ## Files
 
 Everything lies in `output/magi2_scenes/NAME`: the finished clips, and in `scenes` every take with its sound and latents. No take is ever replaced.

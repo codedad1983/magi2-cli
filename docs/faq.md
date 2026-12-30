@@ -12,7 +12,7 @@
 
 ### Why do people appear twice or look wrong with Alissonerdx's LoRA?
 
-Set `steps` to 8, `strength_model` to 0.8 and `skip_layers` to `0,1`. If a clip still fails, try another seed, or 16 steps without the LoRA.
+Set `steps` to 8, `strength_model` to 0.8, `skip_layers` to `0,1` and `first_step` to 5. If a clip still fails, try another seed, or 16 steps without the LoRA.
 
 ### Why does a 20-second clip take hardly longer than a 10-second one?
 

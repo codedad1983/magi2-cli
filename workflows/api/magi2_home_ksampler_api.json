@@ -96,18 +96,6 @@
       "title": "KSampler"
     }
   },
-  "6": {
-    "class_type": "LTXVSeparateAVLatent",
-    "inputs": {
-      "av_latent": [
-        "5",
-        0
-      ]
-    },
-    "_meta": {
-      "title": "Separate AV Latent"
-    }
-  },
   "7": {
     "class_type": "VAELoader",
     "inputs": {
@@ -118,35 +106,21 @@
     }
   },
   "10": {
-    "class_type": "VAEDecode",
+    "class_type": "MAGI2HomeDecode",
     "inputs": {
       "samples": [
-        "6",
+        "5",
         0
       ],
       "vae": [
         "7",
         0
-      ]
-    },
-    "_meta": {
-      "title": "VAE Decode"
-    }
-  },
-  "11": {
-    "class_type": "VAEDecodeAudio",
-    "inputs": {
-      "samples": [
-        "6",
-        1
       ],
-      "vae": [
-        "2",
-        2
-      ]
+      "video": "all",
+      "drop_last_frames": true
     },
     "_meta": {
-      "title": "VAE Decode Audio"
+      "title": "MAGI-2 Home Decode"
     }
   },
   "12": {
@@ -156,10 +130,13 @@
         "10",
         0
       ],
-      "fps": 12.5,
+      "fps": [
+        "10",
+        2
+      ],
       "audio": [
-        "11",
-        0
+        "10",
+        1
       ],
       "bit_depth": "auto",
       "color_space": "sRGB",

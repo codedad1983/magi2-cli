@@ -539,7 +539,22 @@ def _one(graph, at, wires, me):
         seen.add(here)
         kind, given = graph[here]["class_type"].lower(), graph[here]["inputs"]
         if "lora" in kind:
-            strength = next((x for x in (_number(of(here, n)[0]) for n in given if n.startswith("strength")) if x is not None), 1.)
+            if kind in ("magi2homeloadlora", "magi2homeloadloramodel"):
+                from .engine.lora import spec_of
+                picture = _number(of(here, "strength_model")[0])
+                sound = of(here, "sound_strength")[0] if given.get("sound_strength") is not None else "same"
+                # Count a possible LoRA when the graph cannot tell whether it is on.
+                if picture is None or sound is None:
+                    more["provisional"] = True
+                    strength = 1.
+                else:
+                    try:
+                        strength = spec_of("", picture, sound)["strength"]
+                    except ValueError:
+                        more["provisional"] = True
+                        strength = picture
+            else:
+                strength = next((x for x in (_number(of(here, n)[0]) for n in given if n.startswith("strength")) if x is not None), 1.)
             if strength:
                 name = of(here, "lora_name")[0] or next((v for v in given.values() if isinstance(v, str) and v.endswith(".safetensors")), None)
                 loras.append((name, strength))

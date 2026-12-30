@@ -38,7 +38,9 @@
  "MAGI2HomeReferences": {"2.8.0": ["refs", "video_sound", "too_long", "too_long=whole", "too_long=cut", "several_pictures", "several_pictures=one video", "several_pictures=one reference each", "fps", "references", "detail", "detail=all", "detail=leave out what looks alike", "leave_out"]},
  "MAGI2HomePrompt": {"2.8.0": ["scene", "what_happens", "camera", "speech", "sounds", "music", "music=none", "music=quiet", "music=described in sounds", "style", "from_assistant", "layout", "layout=sentences", "layout=headings"]},
  "MAGI2HomeRefiner": {"2.8.0": ["samples", "positive", "refiner", "refiner=auto", "size", "size=about 2.1 times", "size=2 times", "seed", "noise", "text", "text=plain prompt", "text=as in the sampler", "seconds_at_once"]},
- "MAGI2HomeContinue": {"2.8.0": ["video", "vae", "seconds", "seen_seconds", "width", "height", "model_fps", "frame_fit", "frame_fit=crop", "frame_fit=pad", "frame_fit=stretch", "batch_size", "match_colors", "memory_seconds", "memory_scale", "audio", "fps"]},
- "MAGI2HomeScenes": {"2.8.0": ["scenes", "name", "run", "run=next scene", "run=scene again", "run=all scenes", "scene", "width", "height", "seconds", "vae", "every_scene", "first_seed", "fps", "memory_seconds", "memory_scale", "seen_seconds", "first_frame"]},
+ "MAGI2HomeContinue": {"2.8.0": ["video", "vae", "seconds", "seen_seconds", "width", "height", "model_fps", "frame_fit", "frame_fit=crop", "frame_fit=pad", "frame_fit=stretch", "batch_size", "match_colors", "memory_seconds", "memory_scale", "audio", "fps"],
+  "2.8.1": ["memory_noise"]},
+ "MAGI2HomeScenes": {"2.8.0": ["scenes", "name", "run", "run=next scene", "run=scene again", "run=all scenes", "scene", "width", "height", "seconds", "vae", "every_scene", "first_seed", "fps", "memory_seconds", "memory_scale", "seen_seconds", "first_frame"],
+  "2.8.1": ["memory_noise"]},
  "MAGI2HomeSaveScene": {"2.8.0": ["scene", "images", "audio", "samples"]}
 }

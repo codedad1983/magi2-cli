@@ -77,7 +77,8 @@
       ],
       "lora_name": "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
       "strength_model": 0.8,
-      "skip_layers": "0,1"
+      "skip_layers": "0,1",
+      "first_step": 5
     },
     "_meta": {
       "title": "MAGI-2 Home Load LoRA"

@@ -269,4 +269,26 @@ check("the last second at full size alone", clip(63, 256, 384), tone(5.04), 12.5
 assert Session.refs is None
 check("the same with a shorter clip", clip(9, 256, 384), tone(.72), 12.5, seen_seconds=0., memory_seconds=5.)
 check("the same without sound, 24 fps", clip(96, 256, 384), None, 24., seen_seconds=1., memory_seconds=2.)
+# a little noise on what the model sees of the old clip, and the model is told so
+from types import SimpleNamespace
+M, Steps = (importlib.import_module(O.__package__ + "." + name) for name in ("model", "steps"))
+fake = SimpleNamespace(device=torch.device("cpu"), project=lambda text: text)
+past = I.R.Latents(videos=[torch.ones(48, 2, 1, 2)], video_fps=[12.5]); past.before = .64
+found = []
+for soft in (0., .25):
+    past.soft = soft
+    refs = I.R.ready(K.with_past(I.R.Latents(images=[torch.ones(48, 1, 2, 2)]), {K.PAST: past}), None, "cpu")
+    assert refs.soft == soft
+    clips = [M.Clip(fake, torch.zeros(3, 8), 64, 32, 1., seed, 12.5, refs=refs, frames={0: torch.ones(48, 1, 2, 4)}) for seed in (1, 1, 2)]
+    c = clips[0]
+    assert (c.refs[0][:4] == 1).all() and (c.refs[0][-4:] == 1).all() == (not soft) and torch.equal(c.refs[0], clips[1].refs[0]) and c.past == (4 if soft else 0)
+    class Look:
+        def step(self, some, states, tv, ta, *rest):
+            found.append((states[0][0][:, 0].clone(), tv.clone()))
+            return [[torch.zeros_like(x) for x in state] for state in states]
+    done = Steps.sample(Look(), None, None, clips, ((1., .5, 0.), (1., .5, 0.)))
+    seen, level = found[-1]
+    assert (level[:8] == soft).all() and (level[8:] == .5).all() and (seen == 1).all() == (not soft) and torch.equal(found[-2][0], seen)
+    assert all((video[:, 0] == 1).all() for video, _ in done)       # the finished clip has the given frame without noise
+
 print("a continued clip has every frame once, and the old part is unchanged")

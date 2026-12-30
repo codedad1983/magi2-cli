@@ -10,6 +10,7 @@ The model is by Sand.ai, the LoRA for one step by gc558. How its layers compute 
 import contextlib
 import gc
 import logging
+import math
 import re
 from collections import defaultdict
 
@@ -157,17 +158,57 @@ def windows(size, block):
     return [(a, min(size, a + block), max(0, a - REACH * block), min(size, a + (REACH + 1) * block)) for a in range(0, size, block)]
 
 
+class Room:
+    """Tensors in RAM that the card reads and writes directly, without a stop in between. In plain RAM where the system doesn't lock that much. close() gives it back."""
+    def __init__(self, device):
+        self.device, self.held = device, []
+
+    def empty(self, shape, dtype, where):
+        if where != "cpu" or torch.device(self.device).type != "cuda":
+            return torch.empty(shape, dtype=dtype, device=where)
+        from .loader import Memory
+        try:
+            self.held.append(Memory(math.prod(shape) * dtype.itemsize, self.device))
+        except (MemoryError, OSError, RuntimeError) as e:
+            log.info("The refiner's tokens wait in RAM that is not locked, which is slower: %s", e)
+            return torch.empty(shape, dtype=dtype)
+        return self.held[-1].data.view(dtype).view(shape)
+
+    def close(self):
+        for one in self.held:
+            one.close()
+        self.held = []
+
+
+def fetch(x, times, rows, device):
+    """x[times, rows] on the card. Moment by moment, because only pieces without gaps go there directly."""
+    if x.device == torch.device(device) or x.device.type == torch.device(device).type:
+        return x[times, rows]
+    out = torch.empty(x[times, rows].shape, dtype=x.dtype, device=device)
+    for i, one in enumerate(range(*times.indices(len(x)))):
+        out[i].copy_(x[one, rows], non_blocking=True)                # the card does its copies in their order, so nobody has to wait for them
+    return out
+
+
+def store(x, times, rows, new):
+    if x.device.type == new.device.type:
+        x[times, rows] = new
+        return
+    for i, one in enumerate(range(*times.indices(len(x)))):
+        x[one, rows].copy_(new[i], non_blocking=True)
+
+
 class Work:
-    """The tokens of one clip on their way through the layers. store: where the video's tokens wait and in which precision, keys: where their keys and values wait, the card or "cpu".
+    """The tokens of one clip on their way through the layers. tokens: where the video's tokens wait and in which precision, keys: where their keys and values wait, the card or "cpu".
     columns: how many blocks are computed at once, piece: how many tokens."""
-    def __init__(self, x, text, ends, device, store, keys, columns=8, piece=4096, check=lambda: None):
+    def __init__(self, x, text, ends, device, room, tokens, keys, columns=8, piece=4096, check=lambda: None):
         self.device, self.columns, self.piece, self.check, self.size = device, columns, piece, check, x.shape[1:]
         t, h, w = self.size
-        self.video = torch.empty(t, h, w, WIDTH, device=store[0], dtype=store[1])
+        self.video = room.empty((t, h, w, WIDTH), tokens[1], tokens[0])
         for i in range(t):
-            self.video[i] = F.linear(x[:, i].movedim(0, -1).to(device).float(), ends["pre_adapter.video_embedder.weight"], ends["pre_adapter.video_embedder.bias"])
+            store(self.video, slice(i, i + 1), slice(None), F.linear(x[:, i].movedim(0, -1).to(device).float(), ends["pre_adapter.video_embedder.weight"], ends["pre_adapter.video_embedder.bias"])[None])
         self.text = F.linear(text.to(device).float(), ends["pre_adapter.text_embedder.weight"], ends["pre_adapter.text_embedder.bias"])
-        self.k, self.v = (torch.empty(t, h, w, SHARED, DIM, device=keys, dtype=torch.bfloat16) for _ in range(2))
+        self.k, self.v = (room.empty((t, h, w, SHARED, DIM), torch.bfloat16, keys) for _ in range(2))
         middle = lambda n: torch.arange(n, device=device) - (n - 1) / 2
         self.angles = [at.float()[:, None] * ends["pre_adapter.rope.bands"] for at in (torch.arange(t, device=device), middle(h), middle(w))]
         self.blocks = [windows(n, b) for n, b in zip(self.size, BLOCK)]
@@ -182,10 +223,8 @@ class Work:
         return torch.cat((a[:, None, None].expand(size), b[None, :, None].expand(size), c[None, None].expand(size)), -1)
 
     def layer(self, layer):
-        self.attention(*layer.of)
-        self.feed(*layer.of)
-
-    def attention(self, w, for_text):
+        """All keys first, from the tokens as they are before this layer. Then every row of blocks gets what it saw and what the layer makes of it, in one go."""
+        w, for_text = layer.of
         name, (t, h, _) = "attention.", self.size
 
         def keys(x, w, angle=None):
@@ -204,39 +243,45 @@ class Work:
             self.check()
             for j in range(0, h, rows):
                 at = slice(i, i + 1), slice(j, j + rows)
-                self.k[at], self.v[at] = keys(self.video[at].to(self.device), w, self.angle(*at))
+                for x, new in zip((self.k, self.v), keys(fetch(self.video, *at, self.device), w, self.angle(*at))):
+                    store(x, *at, new)
         text_k, text_v = keys(self.text, for_text)
         for a, b, first, last in self.blocks[0]:
             near = [x[first:last].to(self.device) for x in (self.k, self.v)]
             for c, d, up, down in self.blocks[1]:
                 self.check()
                 at = slice(a, b), slice(c, d)
-                q, gate = ask(self.video[at].to(self.device), w, self.angle(*at))
+                x = fetch(self.video, *at, self.device)
+                q, gate = ask(x, w, self.angle(*at))
                 y = torch.empty_like(q)
                 for some in self.together:
                     ask_ = torch.stack([q[:, :, l:r].flatten(0, 2) for l, r, _, _ in some])                      # [blocks, tokens, 32, 128]
                     n, m = ask_.shape[:2]
                     ask_ = ask_.view(n, m, SHARED, -1, DIM).transpose(1, 2).flatten(2, 3)                        # the four heads as more queries of one
-                    k, v = (torch.stack([torch.cat((x[:, up:down, l:r].flatten(0, 2), words)) for _, _, l, r in some]).transpose(1, 2) for x, words in zip(near, (text_k, text_v)))
+                    k, v = (torch.stack([torch.cat((all_[:, up:down, l:r].flatten(0, 2), words)) for _, _, l, r in some]).transpose(1, 2) for all_, words in zip(near, (text_k, text_v)))
                     got = F.scaled_dot_product_attention(ask_, k, v).view(n, SHARED, m, -1, DIM).transpose(1, 2).flatten(2, 3)
                     for (l, r, _, _), one in zip(some, got):
                         y[:, :, l:r] = one.view(b - a, d - c, r - l, HEADS, DIM)
                     del ask_, k, v, got
-                self.video[at] += answer(y, gate, w).to(self.video.device)          # adds in 32 bits, also to tokens in 16
+                x = x + answer(y, gate, w)
+                store(self.video, *at, self.feed(x, w))
             del near
+        if self.k.device.type == "cpu" and self.text.is_cuda:
+            torch.cuda.synchronize()                                 # the processor picks out the heads, so the card's copies must have arrived
         q, gate = ask(self.text, for_text)                           # the text sees everything
         q, y = q.view(len(q), SHARED, -1, DIM), []
         for s in range(SHARED):
             k, v = (torch.cat((x[..., s, :].flatten(0, 2).to(self.device), words[:, s])) for x, words in ((self.k, text_k), (self.v, text_v)))
             y.append(F.scaled_dot_product_attention(q[:, s].flatten(0, 1)[None, None], k[None, None], v[None, None]).view(len(q), -1, DIM))
-        self.text += answer(torch.cat(y, 1), gate, for_text)
+        self.text = self.feed(self.text + answer(torch.cat(y, 1), gate, for_text), for_text)
 
-    def feed(self, *of):
-        for x, w in zip((self.video.view(-1, WIDTH), self.text), of):
-            for part in x.split(self.piece):
-                gate, line = F.linear(norm(part.to(self.device), w["mlp.pre_norm"]).bfloat16(), w["mlp.up_gate_proj"]).float().unflatten(-1, (-1, 2)).unbind(-1)
-                gate = gate.clamp(max=7)
-                part += F.linear((gate * (1.702 * gate).sigmoid() * (line.clamp(-7, 7) + 1)).bfloat16(), w["mlp.down_proj"]).to(part.device, part.dtype)
+    def feed(self, x, w):
+        """x with the layer's second half, which looks at one token at a time. Changes x."""
+        for part in x.flatten(0, -2).split(self.piece):
+            gate, line = F.linear(norm(part, w["mlp.pre_norm"]).bfloat16(), w["mlp.up_gate_proj"]).float().unflatten(-1, (-1, 2)).unbind(-1)
+            gate = gate.clamp(max=7)
+            part += F.linear((gate * (1.702 * gate).sigmoid() * (line.clamp(-7, 7) + 1)).bfloat16(), w["mlp.down_proj"])
+        return x
 
     def end(self, ends):
         out = [F.linear(norm(x.to(self.device), ends["post_adapter.final_norm_video.weight"] + 1), ends["post_adapter.final_linear_video.weight"]) for x in self.video]
@@ -306,15 +351,17 @@ def free_card(device):
 @torch.inference_mode()
 def predict(x, text, weights, device, way, check=lambda: None, progress=lambda layer: None):
     """x [48, T, h, w], text [tokens, 5120] -> what the model wants to take away from x."""
-    store, keys, columns, piece = way
-    ends = weights.ends(device)
-    work = Work(x, text, ends, device, (device if store[0] == "card" else "cpu", store[1]), device if keys == "card" else "cpu", columns, piece, check)
-    with contextlib.closing(weights.layers(device, check)) as layers:
+    tokens, keys, columns, piece = way
+    ends, room = weights.ends(device), Room(device)
+    with contextlib.closing(room), contextlib.closing(weights.layers(device, check)) as layers:
+        work = Work(x, text, ends, device, room, (device if tokens[0] == "card" else "cpu", tokens[1]), device if keys == "card" else "cpu", columns, piece, check)
         for i, layer in enumerate(layers):
             work.layer(layer)
             del layer
             progress(i + 1)
-    return work.end(ends)
+        out = work.end(ends)
+        del work
+        return out
 
 
 @torch.inference_mode()

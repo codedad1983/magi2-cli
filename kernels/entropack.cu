@@ -33,6 +33,11 @@
 //     8. ep_h256_pack_down_i8 : down INT8+4-slab-scale H256 packer (grid E*4, block 128, 34 KB smem).
 //     9. ep_h256_pack_gate_bf16 : gate/up BF16 H256 packer (grid E*8, block 256, 16 KB smem).
 //    10. ep_h256_pack_down_bf16 : down BF16 H256 packer (grid E*4, block 128, 34 KB smem).
+//   Fused rANS -> int16 H256 -> swizzled bank-pack fast path (Task 21c, eliminates 256 MiB stage_i8):
+//    11. ep_decode_pack_gate_fused : 4-slab gate/up fused rANS + int16 H256 + bank pack (block 256).
+//    12. ep_decode_pack_down_fused : 4-slab down fused rANS + int16 H256 + bank pack (block 256).
+//    13. ep_pack_boundary_gate     : finishes <=4*4609 boundary rows for gate/up (block 256, 8 KB smem).
+//    14. ep_pack_boundary_down     : finishes <=4*2304 boundary rows for down (block 256, 32 KB smem).
 
 #include <cuda_bf16.h>
 #include <cstddef>
@@ -1290,6 +1295,649 @@ __device__ __forceinline__ const float* select_slab_scales(
   return s0;
 }
 
+// Exact integer H4 / H16 for lossless int16 H256 rotation on INT8 lattice codes (2*z+c in [-127, 127]).
+// Every entry of H256 = H16 (x) H16 is +/-1, so max |H256 @ x| <= 127 * 256 = 32,512 < 32,767:
+// fits losslessly in int16 SMEM and matches float H256 bit-for-bit (exact integers <= 32,512).
+__device__ __forceinline__ void h4_i32(int32_t& a, int32_t& b, int32_t& c, int32_t& d) {
+  const int32_t s = (a + b) + (c + d);
+  const int32_t A = s - (d + d);
+  const int32_t B = s - (c + c);
+  const int32_t C = s - (b + b);
+  const int32_t D = s - (a + a);
+  a = A;
+  b = B;
+  c = C;
+  d = D;
+}
+
+__device__ __forceinline__ void h16_i32(int32_t* v) {
+#pragma unroll
+  for (int32_t i = 0; i < 4; ++i) h4_i32(v[i], v[i + 4], v[i + 8], v[i + 12]);
+#pragma unroll
+  for (int32_t i = 0; i < 4; ++i) h4_i32(v[4 * i], v[4 * i + 1], v[4 * i + 2], v[4 * i + 3]);
+}
+
+// Warp-collaborative int16 H256 + quant + swizzled bank-pack for one full row r of a slab.
+// Safe whether src_row == wsmem (in-place fused interior row) or src_row == boundary_buf (boundary row).
+// Required wsmem size (16-byte aligned):
+//   IS_DOWN == false (K=512)  : 1,024 B (512 int16)
+//   IS_DOWN == true  (K=2048) : 4,096 B (2048 int16; backward p=3..0 in-place rotation, forward p=0..3 quant)
+template <bool IS_DOWN>
+__device__ __forceinline__ void ep_h256_pack_i16_row(
+    const int8_t* __restrict__ src_row,
+    const float* __restrict__ slab_scales,
+    int8_t* __restrict__ out_bank,
+    float* __restrict__ out_scales,
+    uint8_t* __restrict__ wsmem,
+    int64_t r,
+    int64_t dst_expert_base) {
+  constexpr int32_t kRowsPerExpert = IS_DOWN ? 512 : 4096;
+  constexpr int32_t kRowExpShift = IS_DOWN ? 9 : 12;
+  constexpr int64_t kExpertElems = IS_DOWN ? (512LL * 2048LL) : (4096LL * 512LL);
+
+  const int32_t lane = threadIdx.x & 31;
+  const int32_t g = lane >> 4;
+  const int32_t h = lane & 15;
+
+  const int32_t e_in_slab = static_cast<int32_t>(r >> kRowExpShift);
+  const int32_t r_in_expert = static_cast<int32_t>(r & (kRowsPerExpert - 1));
+  const int64_t dst_expert = dst_expert_base + e_in_slab;
+  int8_t* expert_bank = out_bank + dst_expert * kExpertElems;
+
+  if constexpr (!IS_DOWN) {
+    int32_t v[16];
+    {
+      union {
+        uint4 u4;
+        int8_t s8[16];
+      } packed;
+      packed.u4 = *reinterpret_cast<const uint4*>(src_row + g * 256 + h * 16);
+#pragma unroll
+      for (int32_t i = 0; i < 16; ++i) v[i] = static_cast<int32_t>(packed.s8[i]);
+    }
+    __syncwarp();
+
+    h16_i32(v);
+    int16_t* hbuf = reinterpret_cast<int16_t*>(wsmem);
+#pragma unroll
+    for (int32_t i = 0; i < 16; ++i) {
+      hbuf[g * 256 + i * 16 + h] = static_cast<int16_t>(v[i]);
+    }
+    __syncwarp();
+#pragma unroll
+    for (int32_t i = 0; i < 16; ++i) {
+      v[i] = static_cast<int32_t>(hbuf[g * 256 + h * 16 + i]);
+    }
+    __syncwarp();
+
+    h16_i32(v);
+    int32_t m_i32 = 0;
+#pragma unroll
+    for (int32_t i = 0; i < 16; ++i) {
+      const int32_t av = (v[i] < 0) ? -v[i] : v[i];
+      if (av > m_i32) m_i32 = av;
+    }
+#pragma unroll
+    for (int32_t o = 1; o < 32; o <<= 1) {
+      const int32_t other = __shfl_xor_sync(0xFFFFFFFFu, m_i32, o);
+      if (other > m_i32) m_i32 = other;
+    }
+
+    const float m = (m_i32 == 0) ? 1e-30f : static_cast<float>(m_i32);
+    if (lane == 0) {
+      const float row_scale = __fmul_rn(slab_scales[r], 0.5f);
+      out_scales[dst_expert * kRowsPerExpert + r_in_expert] =
+          __fdiv_rn(__fmul_rn(row_scale, m), 127.0f * 16.0f);
+    }
+
+    const float inv = __fdiv_rn(127.0f, m);
+    int8_t* qbuf = reinterpret_cast<int8_t*>(wsmem);
+#pragma unroll
+    for (int32_t i = 0; i < 16; ++i) {
+      int32_t q = __float2int_rn(static_cast<float>(v[i]) * inv);
+      if (q < -127) q = -127;
+      else if (q > 127) q = 127;
+      qbuf[g * 256 + i * 16 + h] = static_cast<int8_t>(q);
+    }
+    __syncwarp();
+    *reinterpret_cast<uint4*>(expert_bank + at(false, r_in_expert, lane * 16)) =
+        reinterpret_cast<const uint4*>(qbuf)[lane];
+    __syncwarp();
+  } else {
+    int16_t* rot_all = reinterpret_cast<int16_t*>(wsmem);  // 4,096 B
+    int32_t m_i32 = 0;
+
+    // Reverse chunk order p=3..0 allows in-place expansion from bytes [0..2047] -> [0..4095].
+#pragma unroll
+    for (int32_t p = 3; p >= 0; --p) {
+      int32_t v[16];
+      {
+        union {
+          uint4 u4;
+          int8_t s8[16];
+        } packed;
+        packed.u4 = *reinterpret_cast<const uint4*>(src_row + p * 512 + g * 256 + h * 16);
+#pragma unroll
+        for (int32_t i = 0; i < 16; ++i) v[i] = static_cast<int32_t>(packed.s8[i]);
+      }
+      __syncwarp();
+
+      h16_i32(v);
+      int16_t* chunk_rot = rot_all + p * 512;
+#pragma unroll
+      for (int32_t i = 0; i < 16; ++i) {
+        chunk_rot[g * 256 + i * 16 + h] = static_cast<int16_t>(v[i]);
+      }
+      __syncwarp();
+#pragma unroll
+      for (int32_t i = 0; i < 16; ++i) {
+        v[i] = static_cast<int32_t>(chunk_rot[g * 256 + h * 16 + i]);
+      }
+      __syncwarp();
+
+      h16_i32(v);
+#pragma unroll
+      for (int32_t i = 0; i < 16; ++i) {
+        const int32_t av = (v[i] < 0) ? -v[i] : v[i];
+        if (av > m_i32) m_i32 = av;
+        chunk_rot[i * 32 + lane] = static_cast<int16_t>(v[i]);
+      }
+    }
+
+#pragma unroll
+    for (int32_t o = 1; o < 32; o <<= 1) {
+      const int32_t other = __shfl_xor_sync(0xFFFFFFFFu, m_i32, o);
+      if (other > m_i32) m_i32 = other;
+    }
+
+    const float m = (m_i32 == 0) ? 1e-30f : static_cast<float>(m_i32);
+    if (lane == 0) {
+      const float row_scale = __fmul_rn(slab_scales[r], 0.5f);
+      out_scales[dst_expert * kRowsPerExpert + r_in_expert] =
+          __fdiv_rn(__fmul_rn(row_scale, m), 127.0f * 16.0f);
+    }
+
+    const float inv = __fdiv_rn(127.0f, m);
+    int8_t* qbuf = reinterpret_cast<int8_t*>(wsmem);  // reuses bytes [0..511] after p=0 load
+#pragma unroll
+    for (int32_t p = 0; p < 4; ++p) {
+      const int16_t* chunk_rot = rot_all + p * 512;
+      int32_t qv[16];
+#pragma unroll
+      for (int32_t i = 0; i < 16; ++i) {
+        int32_t q = __float2int_rn(static_cast<float>(chunk_rot[i * 32 + lane]) * inv);
+        if (q < -127) q = -127;
+        else if (q > 127) q = 127;
+        qv[i] = q;
+      }
+      if (p == 0) __syncwarp();
+#pragma unroll
+      for (int32_t i = 0; i < 16; ++i) {
+        qbuf[g * 256 + i * 16 + h] = static_cast<int8_t>(qv[i]);
+      }
+      __syncwarp();
+      *reinterpret_cast<uint4*>(expert_bank + at(true, r_in_expert, (p * 32 + lane) * 16)) =
+          reinterpret_cast<const uint4*>(qbuf)[lane];
+      __syncwarp();
+    }
+  }
+}
+
+// Single warp step of fused rANS decode -> per-warp SMEM row buffer / boundary buffer -> int16 H256 bank pack.
+// Vectors are decoded backwards from tile_end toward tile_begin; a full interior row completes
+// whenever its vec_in_row == 0 arrives (strictly impossible on FULL_WARP == false remainder step
+// since remainder <= 31 < kVpr).
+template <int32_t PB, bool IS_DOWN, bool GUARANTEED_I8, bool FULL_WARP>
+__device__ __forceinline__ void ep_decode_step_fused(
+    const uint16_t* __restrict__ payload,
+    const uint16_t* __restrict__ input_begin,
+    const uint16_t*& input,
+    uint32_t& state,
+    const float* __restrict__ slab_scales,
+    const uint8_t* __restrict__ sym_sh,
+    const uint32_t* __restrict__ fb_sh,
+    const int32_t* __restrict__ meta_sh,
+    int8_t* __restrict__ out_bank,
+    float* __restrict__ out_scales,
+    int8_t* __restrict__ slab_b_buf,
+    uint8_t* __restrict__ wsmem,
+    int32_t prob_bits,
+    uint32_t table_size,
+    uint32_t state_mask,
+    uint32_t coset_freq0,
+    int64_t vec0,
+    int32_t step_len,
+    int64_t first_full_row,
+    int64_t last_full_row_excl,
+    int32_t tile,
+    int64_t dst_expert_base,
+    int32_t lane,
+    uint32_t mask_ge,
+    int32_t* __restrict__ error) {
+  constexpr int32_t kCols = IS_DOWN ? 2048 : 512;
+  constexpr int32_t kVpr = IS_DOWN ? 256 : 64;
+  constexpr int32_t kVprShift = IS_DOWN ? 8 : 6;
+
+  if (lane < 4 && payload != nullptr && input > input_begin) {
+    const size_t dist_words = static_cast<size_t>(input - payload);
+    const size_t step_words = static_cast<size_t>(64 * (lane + 1));
+    if (dist_words >= step_words) {
+      const char* p = reinterpret_cast<const char*>(input - step_words);
+      asm volatile("prefetch.global.L2 [%0];" :: "l"(p));
+    }
+  }
+
+  const bool valid = FULL_WARP || (lane < step_len);
+  int32_t c = 0;
+  int32_t value[8];
+  if (valid) {
+    c = static_cast<int32_t>(
+        ep_decode_coset<PB>(state, coset_freq0, prob_bits, state_mask, table_size));
+  }
+  rans_renormalize_unchecked<FULL_WARP>(valid, state, input, mask_ge);
+
+  const uint32_t cTS = (PB == 11) ? (static_cast<uint32_t>(c) << 11)
+                                  : (static_cast<uint32_t>(c) * table_size);
+#pragma unroll
+  for (int32_t field = 0; field < 8; ++field) {
+    if (valid) {
+      const int32_t table = (2 * field + 1) + c;
+      uint32_t sym;
+      if constexpr (PB == 11) {
+        const uint32_t slot = state & 2047u;
+        sym = static_cast<uint32_t>(
+            sym_sh[(static_cast<uint32_t>(2 * field + 1) << 11) + cTS + slot]);
+        const uint32_t fb = fb_sh[meta_sh[table] + sym];
+        const uint32_t begin = fb & 0xFFFFu;
+        const uint32_t freq = fb >> 16;
+        state = freq * (state >> 11) + (slot - begin);
+      } else {
+        const uint32_t slot = state & state_mask;
+        sym = static_cast<uint32_t>(
+            sym_sh[static_cast<uint32_t>(2 * field + 1) * table_size + cTS + slot]);
+        const uint32_t fb = fb_sh[meta_sh[table] + sym];
+        const uint32_t begin = fb & 0xFFFFu;
+        const uint32_t freq = fb >> 16;
+        state = freq * (state >> prob_bits) + (slot - begin);
+      }
+      value[field] = static_cast<int32_t>(sym) + meta_sh[table + kNumStreams];
+    }
+    rans_renormalize_unchecked<FULL_WARP>(valid, state, input, mask_ge);
+  }
+
+  uint2 packed = make_uint2(0u, 0u);
+  if (valid) {
+    int32_t parity = 0;
+#pragma unroll
+    for (int32_t field = 0; field < 7; ++field) parity += value[field];
+    value[7] = 2 * value[7] + (parity & 1);
+
+    if constexpr (GUARANTEED_I8) {
+      const uint32_t cu = static_cast<uint32_t>(c);
+      const uint32_t b0 = ((static_cast<uint32_t>(value[0]) << 1) + cu) & 0xFFu;
+      const uint32_t b1 = ((static_cast<uint32_t>(value[1]) << 1) + cu) & 0xFFu;
+      const uint32_t b2 = ((static_cast<uint32_t>(value[2]) << 1) + cu) & 0xFFu;
+      const uint32_t b3 = ((static_cast<uint32_t>(value[3]) << 1) + cu) & 0xFFu;
+      const uint32_t b4 = ((static_cast<uint32_t>(value[4]) << 1) + cu) & 0xFFu;
+      const uint32_t b5 = ((static_cast<uint32_t>(value[5]) << 1) + cu) & 0xFFu;
+      const uint32_t b6 = ((static_cast<uint32_t>(value[6]) << 1) + cu) & 0xFFu;
+      const uint32_t b7 = ((static_cast<uint32_t>(value[7]) << 1) + cu) & 0xFFu;
+      packed = make_uint2(
+          b0 | (b1 << 8) | (b2 << 16) | (b3 << 24),
+          b4 | (b5 << 8) | (b6 << 16) | (b7 << 24));
+    } else {
+      uint32_t w0 = 0u;
+      uint32_t w1 = 0u;
+      bool overflow = false;
+#pragma unroll
+      for (int32_t j = 0; j < 8; ++j) {
+        int64_t code64 = 2LL * static_cast<int64_t>(value[j]) + static_cast<int64_t>(c);
+        if (code64 < -127LL || code64 > 127LL) {
+          overflow = true;
+          code64 = (code64 < -127LL) ? -127LL : 127LL;
+        }
+        const uint32_t byte = static_cast<uint32_t>(
+            static_cast<uint8_t>(static_cast<int8_t>(code64)));
+        if (j < 4) w0 |= byte << (j * 8);
+        else w1 |= byte << ((j - 4) * 8);
+      }
+      if (overflow) set_error(error, 4);
+      packed = make_uint2(w0, w1);
+    }
+  }
+
+  // Uniform warp-level row routing (step touches at most two consecutive rows: row_lo, row_hi).
+  const int64_t vec_last = vec0 + static_cast<int64_t>(step_len - 1);
+  const int64_t row_lo = vec0 >> kVprShift;
+  const int64_t row_hi = vec_last >> kVprShift;
+  const int64_t my_vec = vec0 + lane;
+  const int64_t my_row = my_vec >> kVprShift;
+  const int32_t my_col0 = static_cast<int32_t>(my_vec & (kVpr - 1)) << 3;
+  int8_t* row_i8 = reinterpret_cast<int8_t*>(wsmem);
+
+  // Phase A: handle row_hi (higher row in backward sweep; may complete now).
+  if (row_hi >= last_full_row_excl) {
+    if (valid && my_row == row_hi) {
+      *reinterpret_cast<uint2*>(
+          slab_b_buf + static_cast<int64_t>(tile) * kCols + my_col0) = packed;
+    }
+  } else if (row_hi < first_full_row) {
+    if (valid && my_row == row_hi) {
+      *reinterpret_cast<uint2*>(
+          slab_b_buf + static_cast<int64_t>(tile - 1) * kCols + my_col0) = packed;
+    }
+  } else {
+    if (valid && my_row == row_hi) {
+      *reinterpret_cast<uint2*>(row_i8 + my_col0) = packed;
+    }
+    if constexpr (FULL_WARP) {
+      if ((row_hi << kVprShift) >= vec0) {
+        __syncwarp();
+        ep_h256_pack_i16_row<IS_DOWN>(
+            row_i8, slab_scales, out_bank, out_scales, wsmem, row_hi, dst_expert_base);
+      }
+    }
+  }
+
+  // Phase B: handle row_lo when this step straddles two rows (can never complete in same step since kVpr >= 64 > 32).
+  if (row_lo != row_hi) {
+    if (row_lo < first_full_row) {
+      if (valid && my_row == row_lo) {
+        *reinterpret_cast<uint2*>(
+            slab_b_buf + static_cast<int64_t>(tile - 1) * kCols + my_col0) = packed;
+      }
+    } else {
+      if (valid && my_row == row_lo) {
+        *reinterpret_cast<uint2*>(row_i8 + my_col0) = packed;
+      }
+    }
+  }
+}
+
+template <int32_t PB, bool IS_DOWN, bool GUARANTEED_I8>
+__device__ __forceinline__ void ep_decode_pack_tile(
+    const uint16_t* __restrict__ payload,
+    const uint32_t* __restrict__ offsets,
+    const uint32_t* __restrict__ states,
+    const float* __restrict__ slab_scales,
+    const uint8_t* __restrict__ sym_sh,
+    const uint32_t* __restrict__ fb_sh,
+    const int32_t* __restrict__ meta_sh,
+    int8_t* __restrict__ out_bank,
+    float* __restrict__ out_scales,
+    int8_t* __restrict__ slab_b_buf,
+    uint8_t* __restrict__ wsmem,
+    int32_t prob_bits,
+    uint32_t table_size,
+    uint32_t state_mask,
+    uint32_t coset_freq0,
+    int64_t num_vectors,
+    int32_t tile_vectors,
+    int32_t tile,
+    int64_t dst_expert_base,
+    int32_t* __restrict__ error) {
+  constexpr int32_t kVpr = IS_DOWN ? 256 : 64;
+  constexpr int32_t kVprShift = IS_DOWN ? 8 : 6;
+
+  const int32_t lane = threadIdx.x & 31;
+  const uint32_t mask_ge = lane_mask_ge();
+  const int64_t tile_begin = static_cast<int64_t>(tile) * tile_vectors;
+  const int64_t rem_vecs = num_vectors - tile_begin;
+  if (rem_vecs <= 0) return;
+  const int32_t tile_count = static_cast<int32_t>(
+      rem_vecs < tile_vectors ? rem_vecs : tile_vectors);
+  const int64_t tile_end = tile_begin + tile_count;
+
+  const uint32_t off_begin = offsets[tile];
+  const uint32_t off_end = offsets[tile + 1];
+  if (off_end < off_begin) {
+    set_error(error, 1);
+    return;
+  }
+  const uint16_t* input_begin = payload + off_begin;
+  const uint16_t* input = payload + off_end;
+  uint32_t state = states[static_cast<int64_t>(tile) * kNumStates + lane];
+
+  const int64_t first_full_row = (tile_begin + (kVpr - 1)) >> kVprShift;
+  const int64_t last_full_row_excl = tile_end >> kVprShift;
+
+  const int32_t remainder = tile_count & (kNumStates - 1);
+  int32_t output_offset = tile_count - remainder;
+
+  if (remainder != 0) {
+    ep_decode_step_fused<PB, IS_DOWN, GUARANTEED_I8, false>(
+        payload, input_begin, input, state,
+        slab_scales, sym_sh, fb_sh, meta_sh,
+        out_bank, out_scales, slab_b_buf, wsmem,
+        prob_bits, table_size, state_mask, coset_freq0,
+        tile_begin + output_offset, remainder,
+        first_full_row, last_full_row_excl, tile, dst_expert_base,
+        lane, mask_ge, error);
+  }
+  while (output_offset > 0) {
+    output_offset -= kNumStates;
+    ep_decode_step_fused<PB, IS_DOWN, GUARANTEED_I8, true>(
+        payload, input_begin, input, state,
+        slab_scales, sym_sh, fb_sh, meta_sh,
+        out_bank, out_scales, slab_b_buf, wsmem,
+        prob_bits, table_size, state_mask, coset_freq0,
+        tile_begin + output_offset, kNumStates,
+        first_full_row, last_full_row_excl, tile, dst_expert_base,
+        lane, mask_ge, error);
+  }
+
+  if (input != input_begin || state != kStateMin) {
+    set_error(error, 3);
+  }
+}
+
+template <bool IS_DOWN>
+__device__ __forceinline__ void ep_decode_pack_fused_body(
+    const uint16_t* p0, const uint32_t* o0, const uint32_t* st0, const int32_t* m0, const float* sc0, int32_t nt0,
+    const uint16_t* p1, const uint32_t* o1, const uint32_t* st1, const int32_t* m1, const float* sc1, int32_t nt1,
+    const uint16_t* p2, const uint32_t* o2, const uint32_t* st2, const int32_t* m2, const float* sc2, int32_t nt2,
+    const uint16_t* p3, const uint32_t* o3, const uint32_t* st3, const int32_t* m3, const float* sc3, int32_t nt3,
+    const uint8_t* __restrict__ batch_buf, int32_t slot_offset,
+    int8_t* __restrict__ out_bank, float* __restrict__ out_scales,
+    int8_t* __restrict__ boundary_buf, int32_t bstride_rows,
+    int32_t experts_per_slab, int32_t expert_offset,
+    int32_t num_slabs, int32_t* __restrict__ error,
+    uint4* shmem_raw) {
+  constexpr int32_t kCols = IS_DOWN ? 2048 : 512;
+  constexpr int32_t kVpr = IS_DOWN ? 256 : 64;
+  constexpr int32_t kRowsPerExpert = IS_DOWN ? 512 : 4096;
+  constexpr int32_t kWarpSmemBytes = IS_DOWN ? 4096 : 1024;
+
+  __shared__ int32_t hdr_sh[9];
+  __shared__ int32_t meta_sh[34];
+  __shared__ int32_t abort_sh;
+
+  const int32_t s = static_cast<int32_t>(blockIdx.y);
+  if (s < 0 || s >= num_slabs || s >= 4) return;
+
+  const uint16_t* payload = nullptr;
+  const uint32_t* offsets = nullptr;
+  const uint32_t* states = nullptr;
+  const int32_t* stream_meta = nullptr;
+  const float* slab_scales = nullptr;
+  int32_t num_tiles = 0;
+  switch (s) {
+    case 0: payload = p0; offsets = o0; states = st0; stream_meta = m0; slab_scales = sc0; num_tiles = nt0; break;
+    case 1: payload = p1; offsets = o1; states = st1; stream_meta = m1; slab_scales = sc1; num_tiles = nt1; break;
+    case 2: payload = p2; offsets = o2; states = st2; stream_meta = m2; slab_scales = sc2; num_tiles = nt2; break;
+    default: payload = p3; offsets = o3; states = st3; stream_meta = m3; slab_scales = sc3; num_tiles = nt3; break;
+  }
+
+  const int32_t warps_per_block = blockDim.x >> 5;
+  if (blockIdx.x > 0 && static_cast<int32_t>(blockIdx.x) * warps_per_block >= num_tiles) {
+    return;
+  }
+
+  const uint8_t* slot_base =
+      batch_buf + static_cast<int64_t>(slot_offset + s) * kBatchSlotBytes;
+  const int32_t* plan_hdr = reinterpret_cast<const int32_t*>(slot_base + kBatchPlanOff);
+  const uint8_t* sym_lut = slot_base + kBatchSymOff;
+  const uint32_t* fb_lut = reinterpret_cast<const uint32_t*>(slot_base + kBatchFbOff);
+
+  if (threadIdx.x < 9) {
+    hdr_sh[threadIdx.x] = plan_hdr[threadIdx.x];
+  }
+  if (threadIdx.x < kNumStreams) {
+    meta_sh[threadIdx.x] = stream_meta[threadIdx.x * kMetaStride + kMetaFreqOff];
+    meta_sh[threadIdx.x + kNumStreams] =
+        stream_meta[threadIdx.x * kMetaStride + kMetaSymMin];
+  }
+  __syncthreads();
+
+  if (threadIdx.x == 0) {
+    const int32_t pe = hdr_sh[7];
+    if (pe != 0) {
+      set_error(error, pe);
+    }
+    int32_t bad = 0;
+    if (pe == 0) {
+      if (hdr_sh[5] == 0 || hdr_sh[3] < kVpr) {
+        set_error(error, 5);
+        bad = 1;
+      } else if (experts_per_slab <= 0 || hdr_sh[0] < 9 || hdr_sh[0] > 11 ||
+                 (num_tiles > 1 && (boundary_buf == nullptr || bstride_rows < num_tiles - 1))) {
+        set_error(error, 1);
+        bad = 1;
+      }
+    }
+    abort_sh = (pe != 0 || bad != 0 || num_tiles <= 0 || error[0] != 0) ? 1 : 0;
+  }
+  __syncthreads();
+  if (abort_sh != 0) return;
+
+  const int32_t prob_bits = hdr_sh[0];
+  const uint32_t table_size = static_cast<uint32_t>(hdr_sh[1]);
+  const uint32_t state_mask = static_cast<uint32_t>(hdr_sh[2]);
+  const int32_t tile_vectors = hdr_sh[3];
+  const uint32_t coset_freq0 = static_cast<uint32_t>(hdr_sh[4]);
+  const int32_t fb_entries = hdr_sh[6];
+  const bool guaranteed_i8 = (hdr_sh[8] != 0);
+
+  uint8_t* sym_sh = reinterpret_cast<uint8_t*>(shmem_raw);
+  const size_t sym_bytes = static_cast<size_t>(kNumStreams) * table_size;
+  uint32_t* fb_sh = reinterpret_cast<uint32_t*>(sym_sh + sym_bytes);
+  ep_stage_shlut(sym_lut, fb_lut, shmem_raw, sym_sh, fb_sh, table_size, fb_entries);
+
+  const int32_t warp_in_block = threadIdx.x >> 5;
+  const int32_t tile = static_cast<int32_t>(blockIdx.x) * warps_per_block + warp_in_block;
+  if (tile >= num_tiles) return;
+
+  const size_t warp_base = (sym_bytes + static_cast<size_t>(fb_entries) * 4u + 15u) & ~static_cast<size_t>(15u);
+  uint8_t* wsmem = sym_sh + warp_base + static_cast<size_t>(warp_in_block) * kWarpSmemBytes;
+
+  const int64_t num_vectors =
+      static_cast<int64_t>(experts_per_slab) * kRowsPerExpert * kVpr;
+  const int64_t dst_expert_base =
+      static_cast<int64_t>(expert_offset) + static_cast<int64_t>(s) * experts_per_slab;
+  int8_t* slab_b_buf =
+      (boundary_buf != nullptr)
+          ? (boundary_buf + static_cast<int64_t>(s) * bstride_rows * kCols)
+          : nullptr;
+
+  if (prob_bits == 11) {
+    if (guaranteed_i8) {
+      ep_decode_pack_tile<11, IS_DOWN, true>(
+          payload, offsets, states, slab_scales, sym_sh, fb_sh, meta_sh,
+          out_bank, out_scales, slab_b_buf, wsmem,
+          11, 2048u, 2047u, coset_freq0,
+          num_vectors, tile_vectors, tile, dst_expert_base, error);
+    } else {
+      ep_decode_pack_tile<11, IS_DOWN, false>(
+          payload, offsets, states, slab_scales, sym_sh, fb_sh, meta_sh,
+          out_bank, out_scales, slab_b_buf, wsmem,
+          11, 2048u, 2047u, coset_freq0,
+          num_vectors, tile_vectors, tile, dst_expert_base, error);
+    }
+  } else {
+    if (guaranteed_i8) {
+      ep_decode_pack_tile<0, IS_DOWN, true>(
+          payload, offsets, states, slab_scales, sym_sh, fb_sh, meta_sh,
+          out_bank, out_scales, slab_b_buf, wsmem,
+          prob_bits, table_size, state_mask, coset_freq0,
+          num_vectors, tile_vectors, tile, dst_expert_base, error);
+    } else {
+      ep_decode_pack_tile<0, IS_DOWN, false>(
+          payload, offsets, states, slab_scales, sym_sh, fb_sh, meta_sh,
+          out_bank, out_scales, slab_b_buf, wsmem,
+          prob_bits, table_size, state_mask, coset_freq0,
+          num_vectors, tile_vectors, tile, dst_expert_base, error);
+    }
+  }
+}
+
+template <bool IS_DOWN>
+__device__ __forceinline__ void ep_pack_boundary_body(
+    const int8_t* __restrict__ boundary_buf, int32_t bstride_rows,
+    const float* sc0, int32_t nt0,
+    const float* sc1, int32_t nt1,
+    const float* sc2, int32_t nt2,
+    const float* sc3, int32_t nt3,
+    const uint8_t* __restrict__ batch_buf, int32_t slot_offset,
+    int8_t* __restrict__ out_bank, float* __restrict__ out_scales,
+    int32_t experts_per_slab, int32_t expert_offset,
+    int32_t num_slabs, int32_t* __restrict__ error,
+    uint8_t* wsmem_all) {
+  constexpr int32_t kCols = IS_DOWN ? 2048 : 512;
+  constexpr int32_t kVpr = IS_DOWN ? 256 : 64;
+  constexpr int32_t kVprShift = IS_DOWN ? 8 : 6;
+  constexpr int32_t kWarpSmemBytes = IS_DOWN ? 4096 : 1024;
+
+  __shared__ int32_t tile_vectors_sh;
+  __shared__ int32_t abort_sh;
+
+  const int32_t s = static_cast<int32_t>(blockIdx.y);
+  if (s < 0 || s >= num_slabs || s >= 4) return;
+
+  const float* slab_scales = nullptr;
+  int32_t num_tiles = 0;
+  switch (s) {
+    case 0: slab_scales = sc0; num_tiles = nt0; break;
+    case 1: slab_scales = sc1; num_tiles = nt1; break;
+    case 2: slab_scales = sc2; num_tiles = nt2; break;
+    default: slab_scales = sc3; num_tiles = nt3; break;
+  }
+
+  const int32_t warps_per_block = blockDim.x >> 5;
+  const int32_t num_brows = num_tiles - 1;
+  if (num_brows <= 0 || static_cast<int32_t>(blockIdx.x) * warps_per_block >= num_brows) {
+    return;
+  }
+
+  if (threadIdx.x == 0) {
+    const uint8_t* slot_base =
+        batch_buf + static_cast<int64_t>(slot_offset + s) * kBatchSlotBytes;
+    const int32_t* plan_hdr = reinterpret_cast<const int32_t*>(slot_base + kBatchPlanOff);
+    const int32_t tv = plan_hdr[3];
+    const int32_t pe = plan_hdr[7];
+    tile_vectors_sh = tv;
+    abort_sh = (pe != 0 || tv < kVpr || (error != nullptr && error[0] != 0)) ? 1 : 0;
+  }
+  __syncthreads();
+  if (abort_sh != 0) return;
+
+  const int32_t warp_in_block = threadIdx.x >> 5;
+  const int32_t b = static_cast<int32_t>(blockIdx.x) * warps_per_block + warp_in_block;
+  if (b >= num_brows) return;
+
+  const int64_t cut = static_cast<int64_t>(b + 1) * tile_vectors_sh;
+  if ((cut & (kVpr - 1)) == 0) return;
+
+  const int64_t r = cut >> kVprShift;
+  const int64_t dst_expert_base =
+      static_cast<int64_t>(expert_offset) + static_cast<int64_t>(s) * experts_per_slab;
+  const int8_t* src_row =
+      boundary_buf + (static_cast<int64_t>(s) * bstride_rows + b) * kCols;
+  uint8_t* wsmem = wsmem_all + static_cast<size_t>(warp_in_block) * kWarpSmemBytes;
+
+  ep_h256_pack_i16_row<IS_DOWN>(
+      src_row, slab_scales, out_bank, out_scales, wsmem, r, dst_expert_base);
+}
+
 }  // namespace
 
 // -----------------------------------------------------------------------------
@@ -1738,4 +2386,100 @@ extern "C" __global__ void ep_h256_pack_down_bf16(
         src, nullptr, 1.0f, expert_bank, out_scales, rot[w], qbuf[w],
         src_row, 0, dst_scale_idx, r);
   }
+}
+
+// -----------------------------------------------------------------------------
+// Kernel 11: ep_decode_pack_gate_fused
+// Launch: grid (cdiv(max_num_tiles, 8), num_slabs), block (256,),
+//         dynamic shared = aligned16(17*table_size + max_freq_len*4) + 8*1024 (<= 55,296 B).
+// -----------------------------------------------------------------------------
+extern "C" __global__ void ep_decode_pack_gate_fused(
+    const uint16_t* p0, const uint32_t* o0, const uint32_t* st0, const int32_t* m0, const float* sc0, int32_t nt0,
+    const uint16_t* p1, const uint32_t* o1, const uint32_t* st1, const int32_t* m1, const float* sc1, int32_t nt1,
+    const uint16_t* p2, const uint32_t* o2, const uint32_t* st2, const int32_t* m2, const float* sc2, int32_t nt2,
+    const uint16_t* p3, const uint32_t* o3, const uint32_t* st3, const int32_t* m3, const float* sc3, int32_t nt3,
+    const uint8_t* __restrict__ batch_buf, int32_t slot_offset,
+    int8_t* __restrict__ out_bank, float* __restrict__ out_scales,
+    int8_t* __restrict__ boundary_buf, int32_t bstride_rows,
+    int32_t experts_per_slab, int32_t expert_offset,
+    int32_t num_slabs, int32_t* __restrict__ error) {
+  extern __shared__ uint4 shmem_raw[];
+  ep_decode_pack_fused_body<false>(
+      p0, o0, st0, m0, sc0, nt0,
+      p1, o1, st1, m1, sc1, nt1,
+      p2, o2, st2, m2, sc2, nt2,
+      p3, o3, st3, m3, sc3, nt3,
+      batch_buf, slot_offset, out_bank, out_scales,
+      boundary_buf, bstride_rows, experts_per_slab, expert_offset,
+      num_slabs, error, shmem_raw);
+}
+
+// -----------------------------------------------------------------------------
+// Kernel 12: ep_decode_pack_down_fused
+// Launch: grid (cdiv(max_num_tiles, 8), num_slabs), block (256,),
+//         dynamic shared = aligned16(17*table_size + max_freq_len*4) + 8*4096 (<= 79,872 B).
+// -----------------------------------------------------------------------------
+extern "C" __global__ void ep_decode_pack_down_fused(
+    const uint16_t* p0, const uint32_t* o0, const uint32_t* st0, const int32_t* m0, const float* sc0, int32_t nt0,
+    const uint16_t* p1, const uint32_t* o1, const uint32_t* st1, const int32_t* m1, const float* sc1, int32_t nt1,
+    const uint16_t* p2, const uint32_t* o2, const uint32_t* st2, const int32_t* m2, const float* sc2, int32_t nt2,
+    const uint16_t* p3, const uint32_t* o3, const uint32_t* st3, const int32_t* m3, const float* sc3, int32_t nt3,
+    const uint8_t* __restrict__ batch_buf, int32_t slot_offset,
+    int8_t* __restrict__ out_bank, float* __restrict__ out_scales,
+    int8_t* __restrict__ boundary_buf, int32_t bstride_rows,
+    int32_t experts_per_slab, int32_t expert_offset,
+    int32_t num_slabs, int32_t* __restrict__ error) {
+  extern __shared__ uint4 shmem_raw[];
+  ep_decode_pack_fused_body<true>(
+      p0, o0, st0, m0, sc0, nt0,
+      p1, o1, st1, m1, sc1, nt1,
+      p2, o2, st2, m2, sc2, nt2,
+      p3, o3, st3, m3, sc3, nt3,
+      batch_buf, slot_offset, out_bank, out_scales,
+      boundary_buf, bstride_rows, experts_per_slab, expert_offset,
+      num_slabs, error, shmem_raw);
+}
+
+// -----------------------------------------------------------------------------
+// Kernel 13: ep_pack_boundary_gate
+// Launch: grid (cdiv(max_brows, 8), num_slabs), block (256,), 8 KB static smem.
+// -----------------------------------------------------------------------------
+extern "C" __global__ void ep_pack_boundary_gate(
+    const int8_t* __restrict__ boundary_buf, int32_t bstride_rows,
+    const float* sc0, int32_t nt0,
+    const float* sc1, int32_t nt1,
+    const float* sc2, int32_t nt2,
+    const float* sc3, int32_t nt3,
+    const uint8_t* __restrict__ batch_buf, int32_t slot_offset,
+    int8_t* __restrict__ out_bank, float* __restrict__ out_scales,
+    int32_t experts_per_slab, int32_t expert_offset,
+    int32_t num_slabs, int32_t* __restrict__ error) {
+  __shared__ __align__(16) uint8_t wsmem_all[8 * 1024];
+  ep_pack_boundary_body<false>(
+      boundary_buf, bstride_rows,
+      sc0, nt0, sc1, nt1, sc2, nt2, sc3, nt3,
+      batch_buf, slot_offset, out_bank, out_scales,
+      experts_per_slab, expert_offset, num_slabs, error, wsmem_all);
+}
+
+// -----------------------------------------------------------------------------
+// Kernel 14: ep_pack_boundary_down
+// Launch: grid (cdiv(max_brows, 8), num_slabs), block (256,), 32 KB static smem.
+// -----------------------------------------------------------------------------
+extern "C" __global__ void ep_pack_boundary_down(
+    const int8_t* __restrict__ boundary_buf, int32_t bstride_rows,
+    const float* sc0, int32_t nt0,
+    const float* sc1, int32_t nt1,
+    const float* sc2, int32_t nt2,
+    const float* sc3, int32_t nt3,
+    const uint8_t* __restrict__ batch_buf, int32_t slot_offset,
+    int8_t* __restrict__ out_bank, float* __restrict__ out_scales,
+    int32_t experts_per_slab, int32_t expert_offset,
+    int32_t num_slabs, int32_t* __restrict__ error) {
+  __shared__ __align__(16) uint8_t wsmem_all[8 * 4096];
+  ep_pack_boundary_body<true>(
+      boundary_buf, bstride_rows,
+      sc0, nt0, sc1, nt1, sc2, nt2, sc3, nt3,
+      batch_buf, slot_offset, out_bank, out_scales,
+      experts_per_slab, expert_offset, num_slabs, error, wsmem_all);
 }

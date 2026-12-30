@@ -54,7 +54,8 @@
       "match_colors": true,
       "memory_seconds": 5.0,
       "memory_scale": 0.5,
-      "fps": 12.5
+      "fps": 12.5,
+      "memory_noise": 0.08
     },
     "_meta": {
       "title": "MAGI-2 Home Continue Clip"

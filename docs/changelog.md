@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.8.1
+
+**Better**
+
+- *Continue Clip* and *Scenes*: brightness and contrast climb less in the new part. `memory_noise` sets how much is done against it
+- The plain 8-step examples keep the scene of the 16 steps: the LoRA works from step 5 on. [8 steps](workflows/lora-8-steps.md)
+- *Refiner* on small cards: 5 seconds in 54 s instead of 185 s with 7.2 GB of the card. [Refiner](workflows/refiner.md)
+- EntroPack weights unpack faster on the card and need 220 MB less of its memory
+
+**Fixed**
+
+- *Scenes*: the sound no longer stops for a moment between two scenes, and every scene has exactly the length you asked for. [Several scenes](workflows/scenes.md)
+- The *KSampler* example follows the frame rate of the clip and no longer stands still at the end
+- *Time Estimate* counts LoRAs that change only the sound
+
 ## 2.8.0
 
 **New**

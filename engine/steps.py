@@ -24,10 +24,11 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
     at time 0, in every step; all clips have been given the same. `tick` runs after every layer, `after` after every step with the model's current idea
     of the clips. Clean estimates D = x - t v are kept, not velocities. begin: (step, states) to go on from; keep gets the same before every step but the first."""
     x, grid, frames, sound = [[clip.video, clip.audio] for clip in clips], clips[0].grid, clips[0].frames, clips[0].sound
-    n = 0 if sound is None else len(sound)
+    n, soft = 0 if sound is None else len(sound), getattr(clips[0], "soft", 0.)
+    rough = [clip.rough if soft else frames for clip in clips]       # what the model sees of the given frames: with a little noise if a clip is continued
 
-    def hold(states):
-        for video, audio in states:
+    def hold(states, given):
+        for (video, audio), frames in zip(states, given):
             for i, frame in frames.items():
                 video[:, i:i + 1] = frame
             if n:
@@ -38,17 +39,17 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
     for i in range(begin[0] if begin else 0, len(levels[0]) - 1):
         t = [level[i] for level in levels]
         times = list(t)
-        hold(x)
+        hold(x, rough)
         if frames:
             times[0] = torch.full((grid[0],), t[0], device=x[0][0].device)
-            times[0][list(frames)] = 0
+            times[0][list(frames)] = soft
             times[0] = times[0].repeat_interleave(grid[1] * grid[2])
         if n:
             times[1] = torch.full((len(x[0][1]),), t[1], device=x[0][1].device)
             times[1][:n] = 0
         v = model.step(clips, x, *times, plan, loader, tick)
         clean = [[a - b * c for a, b, c in zip(*pair, t)] for pair in zip(x, v)]
-        hold(clean)                                                  # so they also stay in the update below
+        hold(clean, [frames] * len(clips))                                                  # so they also stay in the update below
         if not all((torch.isfinite(d[0]).all() & torch.isfinite(d[1]).all()).item() for d in clean):
             raise FloatingPointError(f"Step {i + 1} gave values that are not numbers. Check the model files.")
         for j, level in enumerate(levels):

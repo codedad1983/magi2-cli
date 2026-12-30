@@ -19,6 +19,7 @@ In a workflow of your own, *MAGI-2 Home Load LoRA* goes between *Load Model* and
 |---|---|---|
 | `strength_model` | *Load LoRA* | 0.8. If the picture gets too dark or people change, lower it |
 | `skip_layers` | *Load LoRA* | `0,1`: these layers of the model stay unchanged |
+| `first_step` | *Load LoRA*, advanced | 5: the model makes the first four steps without the LoRA, so the clip keeps the scene of the 16 steps |
 | `steps` | *Sampler* | 8, with *euler*. With fewer, movement and detail suffer |
 | `min_bits` | *Load Model*, advanced | `auto` gives every expert at least 2 bits; with 1, coloured streaks lay over the people. If you type `bits` yourself, set it to 2 |
 
@@ -37,9 +38,7 @@ In a workflow of your own, *MAGI-2 Home Load LoRA* goes between *Load Model* and
 
 [Several clips in one run](several-clips.md) share the reading from the SSD and take less time each.
 
-## Start the LoRA later
-
-The first steps decide what happens in the clip. With `first_step` 4 or 5 in *Load LoRA*, the model makes them without the LoRA. In one scene of 30 seconds, this brought more detail in the same time.
+## Two LoRAs in turn
 
 `last_step` ends a LoRA early, so two can take turns: one with strength 0.4 up to step 3, the next with 0.8 from step 4.
 
