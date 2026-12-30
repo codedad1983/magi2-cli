@@ -19,11 +19,12 @@ TOGETHER = 8                                                          # pictures
 
 @dataclass(frozen=True)
 class Choice:
-    """What the node says. enlarge: another way to change the size, enlarge(clean, h, w), see by_vae()."""
+    """What the node says. network: the file of a network that enlarges the latents, see upscale.py. enlarge: another way to change the size, enlarge(clean, h, w), see by_vae()."""
     steps: int
     scale: float
     vae: object = field(compare=False, repr=False)
     enlarge: object = field(default=None, compare=False, repr=False)
+    network: str = None
 
 
 def size_for(width, height, scale):
@@ -69,6 +70,13 @@ def _encode(vae, pictures):
     return Wan22().process_in(vae.encode(pictures).float())[0]
 
 
+def factor(clean, H, W):
+    """How many times larger the width becomes. Some ratios, such as 62 / 47, round to one line too few: those get a hair more."""
+    h, w = clean.shape[-2:]
+    f = W / w
+    return f if int(w * f) == W and int(16 * w * f) == 16 * W and int(16 * h * f) >= 16 * H else f * (1 + 1e-12)
+
+
 def by_vae(vae, device, check=lambda: None):
     """enlarge(clean [48, T, h, w], H, W) -> [48, T, H, W], both normalised: through the pictures. A network that does the same in the latents can take its place."""
     def enlarge(clean, H, W):
@@ -77,7 +85,7 @@ def by_vae(vae, device, check=lambda: None):
         for at in range(0, len(small), TOGETHER):
             check()
             x = small[at:at + TOGETHER].to(device).float().permute(0, 3, 1, 2)
-            big[at:at + TOGETHER] = F.interpolate(x, scale_factor=W / clean.shape[-1], mode="bicubic").clamp(0, 1)[:, :, :H * 16, :W * 16].permute(0, 2, 3, 1).cpu()
+            big[at:at + TOGETHER] = F.interpolate(x, scale_factor=factor(clean, H, W), mode="bicubic").clamp(0, 1)[:, :, :H * 16, :W * 16].permute(0, 2, 3, 1).cpu()
         del small
         check()
         return _encode(vae, big)
@@ -87,7 +95,7 @@ def by_vae(vae, device, check=lambda: None):
 def by_latents(device):
     """The same without the pictures, for a change between two small sizes: so early, nearly all of the clip is still noise."""
     def enlarge(clean, H, W):
-        x = F.interpolate(clean.to(device).float().transpose(0, 1), scale_factor=W / clean.shape[-1], mode="bicubic")[..., :H, :W].transpose(0, 1)
+        x = F.interpolate(clean.to(device).float().transpose(0, 1), scale_factor=factor(clean, H, W), mode="bicubic")[..., :H, :W].transpose(0, 1)
         return x if x.shape[-2] == H else torch.cat([x, x[..., -1:, :].expand(-1, -1, H - x.shape[-2], -1)], -2)
     return enlarge
 
@@ -151,6 +159,10 @@ class Small:
         self.full, self.grid, self.seconds, self.stayed = (h // 16, w // 16), (T, self.height // 16, self.width // 16), 0., None
         self.whole, self.states, self.noise, self.frames, self.device = width, None, None, {}, device
         own = choice.enlarge or (by_latents(device) if into else None)
+        if choice.network and not choice.enlarge:
+            from .upscale import by_network, look
+            look(choice.network, self.full[1] / self.grid[2])                                # a wrong file is found before the first step
+            own = by_network(choice.network, device, check)
         self.enlarge = own or by_vae(choice.vae, device, check)
         self.gb = 2. if own else card_gb(choice.vae, T, self.grid[1:], self.full)
         self.rest = lambda: None if own or choice.vae is None else leave_card(choice.vae)

@@ -12,6 +12,8 @@ part = lambda r, key: next((p["s"] for p in r["parts"] if p["key"] == key), 0)
 plain, six, all_, none = ask(), ask(small_steps=6), ask(small_steps=99), ask(small_steps=6, small_scale=1.)
 assert part(plain, "steps") > part(six, "steps") > part(all_, "steps") and part(six, "change") > 0 and not part(plain, "change") and none["total_s"] == plain["total_s"]
 assert "at 960 × 544, " in six["sentence"] and "at 1280 × 720." in six["sentence"] and not six["exact"] and six["low_s"] < six["total_s"] < six["high_s"], six
+direct = E.estimate({"clip": dict(width=1280, height=720, seconds=5., steps=8, quality="balanced", small=[(6, .75, True)]), "pc": pc})
+assert part(direct, "change") < 1 and part(direct, "steps") == part(six, "steps"), direct["parts"]                    # a network enlarges the latents
 several = E.estimate({"clip": dict(width=1280, height=720, seconds=5., steps=8), "generations": [dict(small_steps=6), dict()], "pc": pc})
 assert several["fits"] and part(several, "change") > 0
 print("time estimate, 5 s at 1280 x 720, 8 steps:", plain["total_s"], "s; 6 of them small:", six["total_s"], "s. Steps", part(plain, "steps"), "and", part(six, "steps"), "s, change", part(six, "change"), "s")
@@ -28,6 +30,10 @@ for w, h in ((1280, 720), (720, 1280), (896, 512), (640, 368), (1920, 1088), (64
     for scale in (.1, .333, .5, .6, .75, .9, 1.):
         a, b = X.size_for(w, h, scale)
         assert a % 16 == b % 16 == 0 and 16 <= a <= w and 16 <= b <= h and int(b * w / a + 1e-6) >= h, (w, h, scale, a, b)
+for w, h, scale in ((992, 560, .75), (752, 416, .75), (2016, 1136, .75), (2352, 1568, .45), (1280, 720, .75)):         # ratios such as 62 / 47 once lost a column
+    a, b = X.size_for(w, h, scale)
+    small = torch.zeros(48, 1, b // 16, a // 16)
+    assert X.by_latents(cpu)(small, h // 16, w // 16).shape[-2:] == (h // 16, w // 16) and int(a * X.factor(small, h // 16, w // 16)) == w and int(b * X.factor(small, h // 16, w // 16)) >= h, (w, h, scale)
 large = steps.schedule(8, 7.)
 assert X.small_levels(large[0], .75) == steps.schedule(8, 5.25)[0]
 other = [1., .8, .33, 0.]
@@ -205,4 +211,19 @@ for V, want in ((999, [("large", 3, 3, 4)]), (99999, [("tiny", 2, 2, 4), ("large
     calls.clear()
     small.dress(N(name="large"), tiny := N(name="tiny", sparse=None, V=V), sparse.Choice("mamad", first=0), levels3, give)
     assert calls == want and hasattr(tiny, "attention_note") == (V == 999), (V, calls)
+from engine import upscale as U
+import tempfile
+from safetensors.torch import save_file
+with tempfile.TemporaryDirectory() as d:                                                    # made-up networks in the authors' forms
+    torch.manual_seed(3); lbh, twice, wrong = (os.path.join(d, n) for n in ("lbh.safetensors", "twice.safetensors", "wrong.safetensors"))
+    save_file({"upscaler." + k: v.contiguous() for k, v in U.Resizer().state_dict().items()}, lbh); save_file({k: v.contiguous() for k, v in U.Flash().state_dict().items()}, twice); save_file({"a": torch.zeros(2)}, wrong)
+    for path, scale, w, h in ((lbh, .75, 1280, 720), (lbh, .5, 896, 512), (twice, .5, 896, 512)):
+        s = X.Small(X.Choice(2, scale, None, network=path), 2, 4, w, h, X.small_levels(steps.schedule(4, 7.)[0], scale), cpu, 3)
+        out = s.finish(torch.randn(48, 3, *s.grid[1:]))
+        assert out.shape == (48, 3, h // 16, w // 16) and torch.isfinite(out).all(), (path, out.shape)
+    for path, scale in ((wrong, .5), (twice, .75)):
+        try: X.Small(X.Choice(2, scale, None, network=path), 2, 4, 1280, 720, X.small_levels(steps.schedule(4, 7.)[0], scale), cpu, 3)
+        except ValueError as e: assert "Choose wan2.2_latent_resizer" in str(e) or "scale to 0.5" in str(e), e
+        else: raise AssertionError(path)
+print("the networks that enlarge latents: sizes, and a wrong file is found before the first step")
 print("the node is right without a card")

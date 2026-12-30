@@ -654,7 +654,7 @@ class Session:
                                side=S.L.HEADS * c.index["side_bytes"] / 1e9, away_gb=c.away_gb, threads=THREADS, reader=S.L.library().name, torch_threads=(torch.get_num_threads(), torch.get_num_threads() == S.L.processor_limit()), direct=loader.direct, budget=c.budget, read_ahead=c.read_ahead, tries=c.tries, notes=c.notes,
                                kernels=kernels.cards(), ram_whole=S.whole_ram_gb(), rows=[(b, n / 1e9, z[0] - a[0], z[1] - a[1]) for b, n, a, z in zip(means, read, clock, clock[1:])], **c.asked,
                                **({"small": [dict(steps=s.steps, width=s.width, height=s.height, tokens=clips[0].T - clips[0].V + s.grid[0] * s.grid[1] * s.grid[2], change_seconds=s.seconds, stayed=s.stayed) for s in chain]} if small else {}))
-        r["lora_strengths"] = [float(l["strength"]) for l in c.loras if l["strength"]]
+        r["lora_strengths"] = [l.get("kinds") or float(l["strength"]) for l in c.loras if l["strength"]]
         self.reports.append(r)
         log.info(which + ("Done: " if count > 1 else "Clip done: ") + "%.0f s to load, %.1f s per step (%.1f s of it the card waited for the SSD). Read per step: %s GB. Card: PyTorch took %.1f GB, at least %.1f GB "
                  "stayed free; its pool was emptied %d times, %.1f s in all. RAM of this process: %.1f GB, of which this pack %.1f GB; %.2f GB more pinned by PyTorch. Kernels for %s.", r["load_seconds"], r["step_seconds"],
@@ -679,7 +679,7 @@ def given_parts(frames, sound, width, height, seconds, fps):
 
 
 def _named(loras):
-    return tuple((str(l["path"]), float(l["strength"]), tuple(l.get("skip", ())), *when.span(l)) for l in loras)
+    return tuple((str(l["path"]), float(l["strength"]), tuple(l.get("skip", ())), *when.span(l), l.get("kinds"), l.get("shares")) for l in loras)
 
 
 @S.L.fewer_threads()

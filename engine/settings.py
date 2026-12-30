@@ -431,7 +431,9 @@ speeds_file = None                                 # where they are remembered, 
 
 
 def _experts_file(index):
-    path = os.path.realpath(max(filter(None, index["files"]), key=os.path.getsize))
+    file = max(filter(None, index["files"]), key=os.path.getsize)
+    path = os.path.realpath(file)
+    path = path if os.path.exists(path) else file                    # a link to a file that lies only in RAM has no real name
     return path, f"{zlib.crc32(path.encode()):08x}"                  # the file with the speeds holds no file names
 
 

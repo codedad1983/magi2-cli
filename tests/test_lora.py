@@ -59,10 +59,11 @@ heads = load({name + ".lora_A": torch.ones(4, 2048), name + ".lora_B": torch.one
 assert list(heads) == [3] and heads[3][0] == [9]
 
 # skip_layers
-assert L.layer_numbers("") == () and L.layer_numbers(" 0,1, 38-39") == L.layer_numbers("0-1 38 39") == (0, 1, 38, 39)
-for text in ("40", "-1", "3-1", "a", "1-", "0.5"):
+assert L.layer_shares("") == ((), ()) and L.layer_shares(" 0,1, 38-39") == L.layer_shares("0-1 38 39") == ((0, 1, 38, 39), ())
+assert L.layer_shares("0,1,38:0.5") == ((0, 1), ((38, .5),)) and L.layer_shares("2-4: .5, 3, 4:1, 7:0") == ((3, 7), ((2, .5),))          # the last word counts
+for text in ("40", "-1", "3-1", "a", "1-", "0.5", "38:", "38:x", "autos"):
     try:
-        L.layer_numbers(text)
+        L.layer_shares(text)
     except ValueError as e:
         assert "skip_layers" in str(e)
     else:
@@ -87,7 +88,94 @@ save_file({**part(3), "block.layers.3.attention.linear_proj.dora_scale": torch.o
 assert list(get()) == [3]
 rest = S.told()
 assert len(rest) == 1 and "1 matrices for other layers and 1 tensors of other kinds are not used, such as text.q" in rest[0], rest
-os.remove(path)
+
+# a strength of its own for the sound, and a share for single layers
+spec_of, sizes = L.spec_of, [50, 30, 10]
+assert spec_of("x", .8) == spec_of("x", .8, "Same ") == spec_of("x", .8, "0.8") == spec_of("x", .8, "") == dict(path="x", strength=.8, skip=())
+assert spec_of("x", .5, "1") == dict(path="x", strength=.5, skip=(), kinds=(.5, 1.)) and spec_of("x", 0., "0,7")["strength"] == .7 and not spec_of("x", 0.)["strength"]
+for text in ("loud", "101", "nan", "1 2"):
+    try:
+        L.sound_number(text)
+    except ValueError as e:
+        assert "sound_strength" in str(e) and text in str(e)
+    else:
+        raise AssertionError(text)
+plain, wide, three = "block.layers.7.mlp.shared_down_proj", "block.layers.7.attention.linear_qkv", "block.layers.0.attention.linear_qkv"
+
+
+class All:
+    at = {plain + ".weight": ("I8", [6144, 2048], 0, 0), wide + ".weight": ("I8", [10240, 6144], 0, 0), three + ".weight": ("I8", [30720, 6144], 0, 0)}
+
+
+files = [path, path + "2"]
+for file, rank in zip(files, (8, 4)):                                 # two LoRAs of different rank
+    save_file({plain + ".lora_A": torch.randn(rank, 2048).bfloat16(), plain + ".lora_B": torch.randn(6144, rank).bfloat16(), wide + ".lora_A": torch.randn(rank, 6144).bfloat16(),
+               wide + ".lora_B": torch.randn(10240, rank).bfloat16(), three + ".lora_A": torch.randn(3, rank, 6144).bfloat16(), three + ".lora_B": torch.randn(3, 10240, rank).bfloat16()}, file)
+inputs = {plain: torch.randn(90, 2048), wide: torch.randn(90, 6144), three: torch.randn(90, 6144)}
+
+
+def adds(specs, name):
+    """What all tokens get, on the two ways of the engine: down() and up(), and for the queries down() and the one B for all tokens."""
+    _, _, i, part = name.split(".", 3)
+    lora, x = L.load(specs, All, cpu)[int(i)][part], inputs[name]
+    rows, h = 6144 if name == plain else 10240, lora.down(x, sizes)
+    out = lora.up(h, torch.zeros(90, rows), sizes)
+    if name == wide:
+        assert torch.equal(out, L.k.lora_out(h, lora.part()[1], torch.zeros(90, rows)))
+    if name == plain:                                                # a long clip computes the first half in pieces that don't know their kind of token
+        assert torch.equal(h, torch.cat([lora.down(x[a:a + 45], [45, 0, 0]) for a in (0, 45)]))
+    one = torch.cat([L.k.lora_out(L.k.lora_in(y, lora.part(j)[0]), lora.part(j)[1], torch.zeros(len(y), rows)) for j, y in enumerate(x.split(sizes))])          # the way of the feed-forward matrices
+    assert near(one, out)
+    return out
+
+
+for name in inputs:
+    alone = [adds([dict(path=file, strength=1.)], name) for file in files]
+    old, new = adds([dict(path=files[0], strength=.8, skip=()), dict(path=files[1], strength=.3, skip=())], name), adds([spec_of(files[0], .8), spec_of(files[1], .3, "0.3")], name)
+    assert torch.equal(old, new)                                    # the default: the same bits as before
+    for (p, s), (q, t) in (((.55, 1.), (.3, .3)), ((0., 1.), (.3, -.5)), ((.8, 0.), (0., .5)), ((0., .7), (0., 0.))):
+        got = adds([spec_of(files[0], p, str(s)), spec_of(files[1], q, str(t))], name).split(sizes)
+        for kind, (a, b) in enumerate(((p, q), (s, t), (p, q))):
+            want = [y.split(sizes)[kind] for y in alone]
+            want = a * want[0] + b * want[1]
+            assert near(got[kind], want) if a or b else not got[kind].any(), (name, p, s, q, t, kind)
+    video, sound, text = adds([spec_of(files[0], .8, "1")], name).split(sizes)
+    same = adds([spec_of(files[0], .8)], name).split(sizes)
+    assert torch.equal(video, same[0]) and torch.equal(text, same[2]) and near(sound, 1.25 * same[1])          # only the sound changes
+    half = adds([spec_of(files[0], .8, "1", "7:0.5,0:0.5")], name)
+    assert near(half, .5 * torch.cat((video, sound, text)))
+assert sorted(L.load([spec_of(files[0], .8, "same", "0")], All, cpu)) == [7]
+one, two = L.size_gb([spec_of(files[0], .8)]), L.size_gb([spec_of(files[0], .8, "1")])
+assert one < two < 2 * one and L.size_gb([spec_of(files[0], 0.)]) == 0 < L.size_gb([spec_of(files[0], 0., "1")])
+
+# auto, by the file's own words or its name
+assert spec_of(files[0], 1., layers="auto")["skip"] == ()
+for name, meta, skip in (("magi2_dmd2_v3_4-6step_WIP_g0042.safetensors", None, (0, 1)), ("my.safetensors", {"method": "dmd2_4step", "version": "v4"}, (0, 1)), ("magi2_dmd2_v30.safetensors", None, ())):
+    file = os.path.join(os.path.dirname(path), name)
+    save_file({"a": torch.ones(1)}, file, metadata=meta)
+    spec = spec_of(file, .5, "1", "auto, 38:0.5")
+    assert spec["skip"] == skip and spec["shares"] == ((38, .5),), name
+    files.append(file)
+from engine import when
+from engine.steps import schedule
+say = lambda *a: when.lines([spec_of(*a)], schedule(6)[0])
+name = os.path.basename(files[2])
+assert say(files[2], .55, "1", "auto,38:0.5") == [f"{name}: strength 0.55 for the picture, 1 for the sound; without layers 0-1; layers 38 at 0.5 times the strength."]
+assert say(files[2], .8) == say(files[2], .8, "same", "0,1") == say(files[2], 0.) == [] and "no harmful layers" in say(files[4], 1., "same", "auto")[0]
+assert when.working([spec_of(files[2], 0., "1")], schedule(6)[0]) == [True] * 6          # for the sound only: it works
+
+# experts have one strength
+save_file({**part(3), "block.layers.9.mlp.moe_mlp.W_down.777.lora_A": torch.ones(4, 2048), "block.layers.9.mlp.moe_mlp.W_down.777.lora_B": torch.ones(512, 4)}, path)
+S.told()
+assert sorted(L.load([spec_of(path, .5, "1")], Two, cpu)) == [3, 9] and "also changes experts" in S.told()[0]
+assert sorted(L.load([spec_of(path, 0., "1")], Two, cpu)) == [3] and S.told()
+L.load([spec_of(path, .5)], Two, cpu)
+assert not S.told()
+from engine import session
+keys = {session._named([spec_of(path, *a)]) for a in ((.5,), (.5, "1"), (.5, "2"), (.5, "same", "3:0.5"), (.5, "same", "3:0.7"))}
+assert len(keys) == 5                                                # a changed value loads the LoRA again
+for file in files:
+    os.remove(file)
 
 # the fewest bits per expert
 from engine import settings as S

@@ -257,7 +257,8 @@ class OneSizeLoader(Loader):
         k = (key[0] - 2) * 16 + key[1]
         region = self.regions.get(k)
         start = region.start if region and region.on_card else self.held
-        bank["decode"] = lambda: decode(bank["data"], start, self.index["segments"][k], self.index["forms"][k], bank["side"])
+        data, side, segments, forms = bank["data"], bank["side"], self.index["segments"][k], self.index["forms"][k]
+        bank["decode"] = lambda: decode(data, start, segments, forms, side)                # must not name `bank`: it would keep itself, and the card's memory, alive
         return bank
 
 

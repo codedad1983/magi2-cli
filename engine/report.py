@@ -4,7 +4,7 @@ import os
 import re
 import time
 
-VERSION = "2.6.0"                                # as in pyproject.toml
+VERSION = "2.7.0"                                # as in pyproject.toml
 parts = dict(text_seconds=None, file=None)       # what the text encoder took since the last clip; where the last clip's timings went, None if keep_timings is off
 
 
@@ -54,8 +54,9 @@ def hardware(r):
         attention = "unknown"
     strengths = r.get("lora_strengths")
     lora = "unknown"
-    if isinstance(strengths, (tuple, list)) and all(type(x) in (float, int) and -100 <= x <= 100 for x in strengths):
-        values = ", ".join(f"{x:.3f}".rstrip("0").rstrip(".") for x in strengths if x)
+    if isinstance(strengths, (tuple, list)) and all(type(y) in (float, int) and -100 <= y <= 100 for x in strengths for y in (x if isinstance(x, tuple) else [x])):
+        number = lambda x: f"{x:.3f}".rstrip("0").rstrip(".")
+        values = ", ".join(f"{number(x[0])} (sound {number(x[1])})" if isinstance(x, tuple) else number(x) for x in strengths if x)
         lora = values or "off"
     return f"GPU: {gpu}. Weights: {weights}. Attention: {attention}. LoRA: {lora}."
 

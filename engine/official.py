@@ -827,11 +827,11 @@ class MAGI2HomeLoadLoRAModel:
 
     VALIDATE_INPUTS = MAGI2HomeLoadLoRA.VALIDATE_INPUTS
 
-    def load(self, model, lora_name, strength_model, skip_layers="", first_step=1, last_step=10000):
+    def load(self, model, lora_name, strength_model, skip_layers="", first_step=1, last_step=10000, sound_strength="same"):
         if not hasattr(model.model, "home"):
             _refuse("This MODEL is not MAGI-2 Home: connect 'MAGI-2 Home for KSampler'. For other models, use ComfyUI's own 'Load LoRA'.")
         model = model.clone()
-        model.model_options[LORAS] = _with_lora(model.model_options.get(LORAS, ()), lora_name, strength_model, skip_layers, first_step, last_step)
+        model.model_options[LORAS] = _with_lora(model.model_options.get(LORAS, ()), lora_name, strength_model, skip_layers, first_step, last_step, sound_strength)
         return (model,)
 
 

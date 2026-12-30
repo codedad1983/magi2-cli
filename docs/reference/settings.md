@@ -53,10 +53,11 @@ Below 10 steps, every expert gets at least 2 bits (`min_bits` in *Load Model*), 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
 | `lora_name` | — | installed files | A file from `models/loras` or `models/magi2/loras`. It costs 0.2 s per step at 896×512 and 0.4 s at 1280×720 (rank 32, 5 s, RTX 5090) |
-| `strength_model` | 1 | -100 to 100 | How strongly it works. 0 switches it off |
-| `skip_layers` ᴬ | empty | text | Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as `0,1,38,39` or `0-1,38-39` |
+| `strength_model` | 1 | -100 to 100 | How strongly it works. 0 switches it off, unless `sound_strength` is a number |
+| `skip_layers` ᴬ | empty | text | Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as `0,1,38,39` or `0-1,38-39`. `38:0.5` gives layer 38 half of the strength. `auto` leaves out the layers known to do harm: 0 and 1 in Alissonerdx's DMD2 v3 and v4, none in other files. The report names them |
 | `first_step` ᴬ | 1 | 1 to 10000 | The LoRA works from this step on. The steps before it run without it and are as long as in a clip of 16 steps. Only the scheduler *simple* changes the length of the steps |
 | `last_step` ᴬ | 10000 | 1 to 10000 | The LoRA works up to this step. 10000: to the end |
+| `sound_strength` ᴬ | same | same, or -100 to 100 | How strongly the LoRA changes the sound: voices, noises, music. same: as `strength_model`. Sound good, picture too harsh: lower `strength_model` and write the old number here. With `strength_model` 0, only the sound changes. Experts always use `strength_model` |
 | `model` | — | wire | From *Load Model* or another *Load LoRA* |
 
 ## MAGI-2 Home Load LoRA (KSampler)
@@ -66,10 +67,11 @@ The same as [MAGI-2 Home Load LoRA](#magi-2-home-load-lora). This node is for th
 | Setting | Default | Range | What it does |
 |---|---|---|---|
 | `lora_name` | — | installed files | A file from `models/loras` or `models/magi2/loras` |
-| `strength_model` | 1 | -100 to 100 | How strongly it works. 0 switches it off |
-| `skip_layers` ᴬ | empty | text | Layers of the model, 0 to 39, that this LoRA leaves unchanged |
+| `strength_model` | 1 | -100 to 100 | How strongly it works. 0 switches it off, unless `sound_strength` is a number |
+| `skip_layers` ᴬ | empty | text | Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as `0,1`. `38:0.5`: half of the strength. `auto`: without the layers known to do harm |
 | `first_step` ᴬ | 1 | 1 to 10000 | The LoRA works from this step on. ComfyUI's scheduler sets the length of the steps |
 | `last_step` ᴬ | 10000 | 1 to 10000 | The LoRA works up to this step. 10000: to the end |
+| `sound_strength` ᴬ | same | same, or -100 to 100 | How strongly the LoRA changes the sound. same: as `strength_model` |
 | `model` | — | wire | From *for KSampler* or another node of this kind |
 
 ## MAGI-2 Home Text Encode
@@ -323,6 +325,7 @@ For two smaller sizes, connect the node twice.
 | `small_steps` | 4 | 0 to 10000 | How many steps are small, counted from the start of the clip, also in a second node. More: faster and a little softer. The last step always has the clip's own size. 0: none |
 | `scale` | 0.75 | 0.05 to 1, steps of 0.05 | Width and height of the small steps, as a part of the clip's own. In our test, 0.5 damaged fine details |
 | `vae` | — | wire | `wan2.2_vae.safetensors`, from *Load VAE*. It enlarges the clip |
+| `upscaler` | pixels | pixels, files in `models/latent_upscale_models` | How the clip grows. pixels: decoded, enlarged, encoded again. [wan2.2_latent_resizer_fp16.safetensors](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB): directly in the latents, 0.1 s instead of 6 s for 5 s of video at 1280×720, 0.2 s instead of 34 s for 30 s; softer where things move |
 | `model` | — | wire | From *Load Model*, *Load LoRA*, *Attention* or another *Small Steps* |
 
 ## MAGI-2 Home Decode

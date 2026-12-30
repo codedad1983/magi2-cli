@@ -3,7 +3,8 @@
   "2.2.0": ["piece_tokens", "waiting_tokens", "trunk_from_ssd", "trunk_from_ssd=auto", "trunk_from_ssd=off"],
   "2.6.0": ["experts=auto"]},
  "MAGI2HomeLoadLoRA": {"2.1.0": ["model", "lora_name", "strength_model", "skip_layers"],
-  "2.5.0": ["first_step", "last_step"]},
+  "2.5.0": ["first_step", "last_step"],
+  "2.7.0": ["sound_strength"]},
  "MAGI2HomeTextEncode": {"2.1.0": ["text_encoder", "prompt", "references"]},
  "MAGI2HomeSampler": {"2.1.0": ["model", "text", "width", "height", "seconds", "fps", "fps=12.5", "fps=25.0", "steps", "seed", "quality", "quality=fast", "quality=balanced", "quality=best", "bits", "video_shift", "audio_shift", "first_frame", "vae", "sigmas"]},
  "MAGI2HomeDecode": {"2.1.0": ["samples", "vae", "video", "video=all", "video=1", "video=2", "video=3", "video=4", "video=5", "video=6", "video=7", "video=8", "video=9", "video=10", "video=11", "video=12", "video=13", "video=14", "video=15", "video=16", "drop_last_frames"]},
@@ -13,7 +14,8 @@
  "MAGI2HomeKSamplerAdvanced": {"2.1.0": ["model", "add_noise", "add_noise=enable", "add_noise=disable", "noise_seed", "steps", "cfg", "sampler_name", "scheduler", "positive", "latent_image", "start_at_step", "end_at_step", "return_with_leftover_noise", "return_with_leftover_noise=disable", "return_with_leftover_noise=enable", "quality", "quality=fast", "quality=balanced", "quality=best", "bits", "video_shift", "audio_shift", "negative", "noise", "sampler", "sigmas", "ref_latents"]},
  "MAGI2HomeForKSampler": {"2.1.0": ["model", "text_encoder", "quality", "quality=fast", "quality=balanced", "quality=best", "bits", "audio_shift", "ref_latents"]},
  "MAGI2HomeLoadLoRAModel": {"2.1.0": ["model", "lora_name", "strength_model", "skip_layers"],
-  "2.5.0": ["first_step", "last_step"]},
+  "2.5.0": ["first_step", "last_step"],
+  "2.7.0": ["sound_strength"]},
  "MAGI2HomeEmptyLatent": {"2.1.0": ["width", "height", "seconds", "fps", "fps=12.5", "fps=25.0", "first_frame", "guide_audio", "vae", "frame_fit", "frame_fit=crop", "frame_fit=pad", "frame_fit=stretch", "batch_size"],
   "2.2.0": ["last_frame"]},
  "MAGI2HomeTextEncodeSeveral": {"2.1.0": ["text_encoder", "prompts", "references"]},
@@ -27,5 +29,6 @@
  "MAGI2HomeAttention": {"2.2.0": ["model", "method", "method=full", "method=sol", "method=spark", "method=spark adaptive", "tau", "tau_noise", "keep", "extra_tokens", "extra_tokens=256", "extra_tokens=192", "extra_tokens=128", "extra_tokens=64", "extra_tokens=0", "first_step", "last_step", "full_layers"],
   "2.3.0": ["method=mamad"],
   "2.3.2": ["extra_tokens=auto"]},
- "MAGI2HomeSmallSteps": {"2.4.0": ["model", "vae", "small_steps", "scale"]}
+ "MAGI2HomeSmallSteps": {"2.4.0": ["model", "vae", "small_steps", "scale"],
+  "2.7.0": ["upscaler", "upscaler=pixels", "upscaler=wan2.2_latent_resizer_fp16.safetensors"]}
 }

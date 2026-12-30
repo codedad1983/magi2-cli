@@ -89,9 +89,11 @@ def timed(stages, levels):
 
 
 def lines(specs, levels):
-    """What the report says about LoRAs that leave out steps."""
+    """What the report says about LoRAs that leave out steps, or whose sound or layers have a strength of their own."""
+    from .lora import line
     count, out = len(distinct(levels[:-1])), []
     for s in specs or ():
+        out += [line(s)] if line(s) else []
         (a, b), n, name = span(s), count, os.path.basename(str(s["path"]))
         if "typed" in s:
             a, b, n = s["typed"]

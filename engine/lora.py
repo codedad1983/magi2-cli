@@ -5,7 +5,9 @@ File: <layer>.lora_A and <layer>.lora_B with layer names such as block.layers.5.
 (without it, alpha = rank). Some matrices have one part for video, one for sound and one for text: all of the two first and the two last layers, and mlp.modality_*.
 
 Experts: <layer> = block.layers.5.mlp.moe_mlp.W_gate_up or W_down with one more dimension in front for all 4096 experts of the layer (head * 256 + expert),
-or .W_gate_up.1234 for one of them. They wait in RAM, and only the experts that have one cost time."""
+or .W_gate_up.1234 for one of them. They wait in RAM, and only the experts that have one cost time.
+
+The sound can have a strength of its own. Text follows the picture. For the experts there is one strength: they don't know which kind of token they get."""
 import json
 import os
 import re
@@ -194,16 +196,74 @@ def _number(key):
     return int(found[1]) if found else None
 
 
-def layer_numbers(text):
-    """'0, 1, 38-39' -> (0, 1, 38, 39)"""
-    found = set()
-    for word in str(text).replace(",", " ").split():
-        ends = re.fullmatch(r"(\d+)(?:-(\d+))?", word)
-        first, last = (int(ends[1]), int(ends[2] or ends[1])) if ends else (1, 0)
+def known_harm(path):
+    """The layers that 'auto' leaves out of this file. Seen with Alissonerdx's DMD2 v3: with its layers 0 and 1, clips of 6 steps failed."""
+    if not path:
+        return ()
+    meta = _open(path)[1]                                            # it names itself, also after somebody renamed it
+    said = f"{meta.get('method', '')}".startswith("dmd2") and meta.get("version") in ("v3", "v4")
+    return (0, 1) if said or re.search(r"dmd2_v[34](?!\d)", os.path.basename(str(path)).lower()) else ()
+
+
+def layer_shares(text, path=""):
+    """What skip_layers says: '0-1, 38:0.5' -> ((0, 1), ((38, 0.5),)), the layers left out and those with a share of the strength. A later word counts more. path: for 'auto'."""
+    found = {}
+    for word in re.sub(r"\s*:\s*", ":", str(text)).replace(",", " ").split():
+        if word.lower() == "auto":
+            found.update(dict.fromkeys(known_harm(path), 0.))
+            continue
+        parts = re.fullmatch(r"(\d+)(?:-(\d+))?(?::(-?(?:\d+\.?\d*|\.\d+)))?", word)
+        first, last, share = (int(parts[1]), int(parts[2] or parts[1]), float(parts[3] or 0)) if parts else (1, 0, 0.)
         if not first <= last < LAYERS:
-            raise ValueError(f"skip_layers: write layers from 0 to {LAYERS - 1} such as 0,1,38,39 or 0-1,38-39, not '{word}'.")
-        found.update(range(first, last + 1))
-    return tuple(sorted(found))
+            raise ValueError(f"skip_layers: write layers from 0 to {LAYERS - 1} such as 0,1 or 0-1, with a share of the strength such as 38:0.5, or auto, not '{word}'.")
+        found.update(dict.fromkeys(range(first, last + 1), share))
+    return tuple(sorted(i for i, share in found.items() if not share)), tuple(sorted((i, share) for i, share in found.items() if share not in (0, 1)))
+
+
+def sound_number(text):
+    """What sound_strength says: a number, or None for the same as strength_model."""
+    word = str(text).strip().lower()
+    if word in ("", "same"):
+        return None
+    try:
+        value = float(word.replace(",", "."))
+    except ValueError:
+        value = float("nan")
+    if not -100 <= value <= 100:
+        raise ValueError(f"sound_strength: write same, or a number from -100 to 100 such as 0.8, not '{text}'.")
+    return value
+
+
+def spec_of(path, strength, sound="same", layers="", **steps):
+    """One LoRA as load() takes it. "strength" is what it does to the picture, or to the sound if it leaves the picture alone, so 0 always means: switched off."""
+    (skip, shares), own = layer_shares(layers, path), sound_number(sound)
+    spec = dict(path=path, strength=strength, skip=skip, **steps)
+    if own is not None and own != strength:
+        spec.update(strength=strength or own, kinds=(float(strength), own))
+    if shares:
+        spec["shares"] = shares
+    if "auto" in str(layers).lower():
+        spec["auto"] = True
+    return spec
+
+
+def strengths(spec):
+    """(for picture and text, for the sound)"""
+    return spec.get("kinds") or (float(spec["strength"]),) * 2
+
+
+def line(spec):
+    """What the report says about a LoRA whose sound or layers have a strength of their own, or None."""
+    if not float(spec["strength"]) or not any(x in spec for x in ("kinds", "shares", "auto")):
+        return None
+    (picture, sound), by = strengths(spec), {}
+    for i, share in spec.get("shares", ()):
+        by.setdefault(share, set()).add(i)
+    skip = set(spec.get("skip", ()))
+    some = [f"strength {picture:g} for picture and sound" if picture == sound else f"strength {picture:g} for the picture, {sound:g} for the sound"]
+    some += [f"without layers {_ranges(skip)}"] if skip else ["skip_layers auto knows no harmful layers in this file"] if "auto" in spec else []
+    some += [f"layers {_ranges(numbers)} at {share:g} times the strength" for share, numbers in sorted(by.items())]
+    return f"{os.path.basename(str(spec['path']))}: " + "; ".join(some) + "."
 
 
 def _ranges(numbers):
@@ -223,21 +283,37 @@ def stages(specs, trunk, device, log=lambda line: None):
     return out
 
 
+def _together(pairs, part, device):
+    """The Lora of one matrix. pairs: [(A [1 or 3, rank, in], B, strength for picture and text, for the sound)], one for every LoRA that changes it."""
+    kinds = max(len(a) for a, *_ in pairs)
+    make = lambda rows: (torch.cat([a for a, _ in rows]).bfloat16().to(device), torch.cat([b for _, b in rows], 1).bfloat16().to(device))
+    if kinds == 1 and any(p != s for *_, p, s in pairs):             # one matrix for all tokens: the sound gets a copy of A or B with its strength
+        if part == "attention.linear_qkv":                           # the kernels take one B for all tokens here
+            pairs = [(a, b * (p or s), p / (p or s), s / (p or s)) for a, b, p, s in pairs]
+            lora = Lora([make([(a[0] * x[i], b[0]) for a, b, *x in pairs]) for i in (0, 1)])
+        else:
+            lora = Lora([make([(a[0], b[0] * x[i]) for a, b, *x in pairs]) for i in (0, 1)])
+        lora.parts.append(lora.parts[0])                             # text
+        return lora
+    return Lora([make([(a[k % len(a)], b[k % len(b)] * (s if k == 1 else p)) for a, b, p, s in pairs]) for k in range(kinds)])
+
+
 def load(specs, trunk, device, log=lambda line: None):
-    """specs: [{"path", "strength", "skip": layers left out}, ...]. trunk: its SafeFile. Returns {layer number: {part: Lora}} on the card. Several LoRAs become one of a higher rank."""
+    """specs: [{"path", "strength", "skip": layers left out}, ...], see spec_of(). trunk: its SafeFile. Returns {layer number: {part: Lora}} on the card. Several LoRAs become one of a higher rank."""
     sums, routed = {}, {}
     for spec in specs:
         name, strength = os.path.basename(str(spec["path"])), float(spec["strength"])
         if not strength:
             continue
         fits, others, skip, skipped, wrong = 0, [], set(spec.get("skip", ())), 0, []
+        (picture, sound), shares, routes = strengths(spec), dict(spec.get("shares", ())), 0
         layers, unknown = _read(str(spec["path"]))
         unknown = [key for key in unknown if _number(key) not in skip]
         for layer, (a, b, scale) in layers.items():
             if _number(layer) in skip:
                 skipped += 1
                 continue
-            words = layer.split(".", 3)
+            words, scale = layer.split(".", 3), shares.get(_number(layer), 1.) * scale
             try:
                 expert = _expert(layer, a, b)
             except ValueError as e:
@@ -245,9 +321,9 @@ def load(specs, trunk, device, log=lambda line: None):
                 continue
             if expert:
                 i, part, found = expert
-                for key, a, b in found:
-                    routed.setdefault(i, {}).setdefault(key, {}).setdefault(part, []).append((a, b * (strength * scale)))
-                fits += 1
+                for key, a, b in found if picture else ():
+                    routed.setdefault(i, {}).setdefault(key, {}).setdefault(part, []).append((a, b * (picture * scale)))
+                fits, routes = fits + 1, routes + 1
                 continue
             if len(words) < 4 or words[3] not in PARTS or layer + ".weight" not in trunk.at:
                 others.append(layer)
@@ -262,7 +338,9 @@ def load(specs, trunk, device, log=lambda line: None):
                 continue
             fits += 1
             if b.any():                                                                     # one of zeros changes nothing
-                sums.setdefault((int(words[2]), words[3]), []).append((a, b * (strength * scale)))
+                sums.setdefault((int(words[2]), words[3]), []).append((a, b, picture * scale, sound * scale))
+        if routes and picture != sound:
+            note(f"{name} also changes experts. They use strength_model for the sound, too: sound_strength works in the other matrices only.")
         if skipped and not fits:
             note(f"skip_layers leaves nothing of {name}, so this LoRA changes nothing.")
             continue
@@ -274,12 +352,10 @@ def load(specs, trunk, device, log=lambda line: None):
             raise ValueError(f"{name} has no LoRA for MAGI-2" + (f": its layers have names like {others[0]}." if others else "."))
         if others or unknown:
             changed(f"{name}: {len(others)} matrices for other layers and {len(unknown)} tensors of other kinds are not used, such as {(others or unknown)[0]}.")
-        log(f"{name}: {fits} matrices, strength {strength:g}" + (f", {skipped} left out in the layers {_ranges(skip)}" if skip else "") + (f". {len(others)} others are NOT used, such as {others[0]}" if others else ""))
+        log(f"{name}: {fits} matrices, strength {picture:g}" + (f", sound {sound:g}" if sound != picture else "") + (f", {skipped} left out in the layers {_ranges(skip)}" if skip else "") + (f". {len(others)} others are NOT used, such as {others[0]}" if others else ""))
     result = {}
     for (i, part), pairs in sums.items():
-        kinds = max(len(a) for a, _ in pairs)
-        parts = [(torch.cat([a[k % len(a)] for a, _ in pairs]).bfloat16().to(device), torch.cat([b[k % len(b)] for _, b in pairs], 1).bfloat16().to(device)) for k in range(kinds)]
-        result.setdefault(i, {})[part] = Lora(parts)
+        result.setdefault(i, {})[part] = _together(pairs, part, device)
     for i, pairs in routed.items():
         result.setdefault(i, {})["experts"] = ExpertLora({key: {part: (torch.cat([a for a, _ in l]).bfloat16(), torch.cat([b for _, b in l], 1).bfloat16()) for part, l in parts.items()}
                                                           for key, parts in pairs.items()})
@@ -297,5 +373,6 @@ def check(path):
 def size_gb(specs, experts=False):
     """GB on the card for the LoRAs of the trunk, or in RAM for those of the experts, before anything is loaded."""
     held = {some for _, some in when.sets(specs)}                    # each set of LoRAs that work together holds its own copy
-    return sum(size * sum(i in some for some in held) for i, s in enumerate(specs) if s["strength"] for key, (_, _, _, size) in SafeFile(s["path"]).at.items()
+    twice = lambda s, key: 1 + ("kinds" in s and not experts and any(ending in key for ending in ((".lora_A", ".lora_down") if ".linear_qkv." in key else (".lora_B", ".lora_up"))))      # the sound's copy
+    return sum(size * twice(s, key) * sum(i in some for some in held) for i, s in enumerate(specs) if s["strength"] for key, (_, _, _, size) in SafeFile(s["path"]).at.items()
                if (".moe_mlp.W_" in key) == experts and _number(key) not in s.get("skip", ())) / 1e9

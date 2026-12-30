@@ -1,6 +1,8 @@
 """Fixed-rate and mixed QTIP. Only tensor shapes, no model files or GPU."""
+import gc
 import math
 import sys
+import weakref
 from pathlib import Path
 from unittest.mock import patch
 
@@ -74,4 +76,14 @@ for bad_part in ("weight_codebook_qtip", "weight_s_rel", "weight_s_channel"):
     bad = layout(mix)
     del bad[O._name(34, "W_gate_up", bad_part)]
     rejected(bad, "layer 34")
-print("QTIP Mix and QTIP 2-bit shapes, layer boundaries, decoder selection and invalid layers passed")
+# When the loader stops, the card's memory is free at once: Small Steps then starts it again with the same share.
+gc.disable()
+loader, data = O.OneSizeLoader.__new__(O.OneSizeLoader), torch.empty(1)
+loader.regions, loader.held, loader.index = {}, 0, index
+with patch.object(O.Loader, "get", lambda self, key, check=None: dict(data=data, side=None)):
+    bank = loader.get((2, 0))
+alive = weakref.ref(data)
+del bank, data
+assert alive() is None, "a head keeps itself alive"
+gc.enable()
+print("QTIP Mix and QTIP 2-bit shapes, layer boundaries, decoder selection, invalid layers and the card's memory passed")

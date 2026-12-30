@@ -559,9 +559,9 @@ def _loras():
     return result
 
 
-def _with_lora(loras, lora_name, strength_model, skip_layers="", first_step=1, last_step=10000):
+def _with_lora(loras, lora_name, strength_model, skip_layers="", first_step=1, last_step=10000, sound_strength="same"):
     """The list of LoRAs with one more."""
-    from .engine.lora import check, layer_numbers
+    from .engine.lora import check, spec_of
     path = _loras().get(lora_name)
     if path is None:
         raise FileNotFoundError(NO_LORA.format(lora_name))
@@ -569,7 +569,7 @@ def _with_lora(loras, lora_name, strength_model, skip_layers="", first_step=1, l
     steps = dict(first=int(first_step)) if first_step > 1 else {}
     if last_step < 10000:
         steps["last"] = int(last_step)
-    return [*loras, dict(path=path, strength=strength_model, skip=layer_numbers(skip_layers), **steps)]
+    return [*loras, spec_of(path, strength_model, sound_strength, skip_layers, **steps)]
 
 
 class MAGI2HomeLoadLoRA:
@@ -585,20 +585,29 @@ class MAGI2HomeLoadLoRA:
         return {"required": {
             "model": ("MAGI2_HOME_MODEL",),
             "lora_name": (list(_loras()), {"tooltip": "From models/loras or models/magi2/loras."}),
-            "strength_model": ("FLOAT", {"default": 1.0, "min": -100.0, "max": 100.0, "step": 0.01, "tooltip": "How strongly the LoRA changes the model. 0 switches it off."}),
+            "strength_model": ("FLOAT", {"default": 1.0, "min": -100.0, "max": 100.0, "step": 0.01, "tooltip": "How strongly the LoRA changes the model. 0 switches it off. To give the sound another strength, see sound_strength."}),
         }, "optional": {
-            "skip_layers": ("STRING", {"advanced": True, "default": "", "tooltip": "Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as 0,1,38,39 or 0-1,38-39. Empty: it changes all it was made for."}),
+            "skip_layers": ("STRING", {"advanced": True, "default": "", "tooltip": "Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as 0,1,38,39 or 0-1,38-39. 38:0.5 gives layer 38 half of the strength. "
+                                       "auto: leaves out the layers known to do harm, 0 and 1 in Alissonerdx's DMD2 v3 and v4, none in other files. Empty: it changes all it was made for."}),
             "first_step": ("INT", {"advanced": True, "default": 1, "min": 1, "max": 10000, "tooltip": "The LoRA works from this step on. The steps before it run without it and are as long as in a clip of 16 steps. "
                                    "With a LoRA for few steps, 5 of 10 steps kept the cuts hard that 1 of 8 made soft. Only the scheduler 'simple' changes the length of the steps. 1: from the start."}),
             "last_step": ("INT", {"advanced": True, "default": 10000, "min": 1, "max": 10000, "tooltip": "The LoRA works up to this step. The steps after it run without it. 10000: to the end."}),
+            "sound_strength": ("STRING", {"advanced": True, "default": "same", "tooltip": "How strongly the LoRA changes the sound: voices, noises, music. same: as strength_model. "
+                                          "Or a number: if the sound is good but the picture too harsh, lower strength_model and write the old number here."}),
         }}
 
     @classmethod
-    def VALIDATE_INPUTS(cls, lora_name):
-        return lora_name is None or lora_name in _loras() or NO_LORA.format(lora_name)        # None: a wire
+    def VALIDATE_INPUTS(cls, lora_name, skip_layers="", sound_strength="same"):
+        from .engine.lora import layer_shares, sound_number
+        try:                                                         # None: a wire
+            layer_shares(skip_layers or "")
+            sound_number("same" if sound_strength is None else sound_strength)
+        except ValueError as e:
+            return str(e)
+        return lora_name is None or lora_name in _loras() or NO_LORA.format(lora_name)
 
-    def load(self, model, lora_name, strength_model, skip_layers="", first_step=1, last_step=10000):
-        return (dict(model, loras=_with_lora(model.get("loras", ()), lora_name, strength_model, skip_layers, first_step, last_step)),)
+    def load(self, model, lora_name, strength_model, skip_layers="", first_step=1, last_step=10000, sound_strength="same"):
+        return (dict(model, loras=_with_lora(model.get("loras", ()), lora_name, strength_model, skip_layers, first_step, last_step, sound_strength)),)
 
 
 class MAGI2HomeTextEncode:

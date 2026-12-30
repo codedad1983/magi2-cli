@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.7.0
+
+**New**
+
+- *Small Steps*: `upscaler` enlarges the clip directly in the latents with [LBH's small network](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB), in 0.1 s instead of 6 s for 5 s of video
+- *Load LoRA*: `sound_strength` gives the sound another strength than the picture. `skip_layers` can also weaken single layers, such as `38:0.5`, and `auto` leaves out the layers that are known to do harm. [Settings](reference/settings.md#magi-2-home-load-lora)
+
+**Fixed**
+
+- *Small Steps*: some sizes, such as 992 wide with scale 0.75, stopped the run
+- *Small Steps* with Alissonerdx's QTIP files: the clip could start again from the first step after the change of size, mostly on cards with much memory
+
 ## 2.6.0
 
 **New**

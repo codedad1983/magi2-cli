@@ -445,7 +445,7 @@ def _tokens(c):
     own = c.video + lengths(c.frames / c.fps, c.fps)[1] + int(c.reference_tokens or 0)
     c.tokens, c.work = own + S.TEXT, own + int(S.TEXT if c.text_tokens is None else c.text_tokens)
     c.pixels, c.sizes = c.width * c.height * c.frames / 1e6, []
-    for few, scale in sorted(((int(k), float(x)) for k, x in c.wanted if k and k > 0), key=lambda some: some[0]):        # as small.choose()
+    for few, scale, network in sorted(((int(k), float(x), any(net)) for k, x, *net in c.wanted if k and k > 0), key=lambda some: some[0]):        # as small.choose()
         from .small import size_for
         (w, h), few = size_for(c.width, c.height, scale), min(few, c.steps - 1)
         if few < 1 or (w, h) == (c.width, c.height) or c.sizes and (few == c.sizes[-1].steps or w < c.sizes[-1].width):
@@ -453,7 +453,7 @@ def _tokens(c):
         if c.sizes and (w, h) == (c.sizes[-1].width, c.sizes[-1].height):
             c.sizes.pop()
         video = first * (w // 16) * (h // 16)
-        c.sizes.append(SimpleNamespace(steps=few, width=w, height=h, video=video, work=c.work - c.video + video, pixels=w * h * c.frames / 1e6))
+        c.sizes.append(SimpleNamespace(steps=few, width=w, height=h, video=video, work=c.work - c.video + video, pixels=w * h * c.frames / 1e6, network=network))
     c.last = c.sizes[-1] if c.sizes else None                                                 # the last small size: from there the VAE enlarges the clip
     return c
 
@@ -490,7 +490,7 @@ def read_clip(wish):
         if getattr(c, key) is not None:
             _number(key, getattr(c, key), 1, high)
     c.width, c.height, c.steps, c.clips = int(c.width), int(c.height), int(c.steps), int(c.clips)
-    c.wanted = [tuple(some) for some in (c.small if c.small is not None else [(c.small_steps or 0, c.small_scale)])]        # (steps from the start of the clip, scale) of every Small Steps node
+    c.wanted = [tuple(some) for some in (c.small if c.small is not None else [(c.small_steps or 0, c.small_scale)])]        # (steps from the start of the clip, scale, whether a network enlarges the latents) of every Small Steps node
     if c.width % 16 or c.height % 16:
         raise S.SetupError(f"Width and height must be multiples of 16, not {c.width} x {c.height}.")
     if c.quality not in S.QUALITY:
@@ -761,6 +761,8 @@ def resizing(c, pc, p):
     """Seconds between the small and the large steps: decoding, enlarging, encoding, and moving the model off the card and back if there is no room beside it."""
     if not c.last:
         return 0.
+    if c.last.network:
+        return .3 * len(c.sizes)
     need = max(8.4 * c.last.width * c.last.height / (960 * 544), 6.1 * c.width * c.height / (1280 * 720)) + VAE_GB + 1          # U's clip, ComfyUI's own numbers
     held = p.share + sum(SIZES) / 1e9 - p.away_gb - getattr(p, "disk_gb", 0.) + .53 + (S.KEEP if c.keep_free_gb is None else c.keep_free_gb)          # what the card keeps between two steps
     speed = p.own["decode"] * (p.decode or DECODE.get(p.card, p.slow ** .45))

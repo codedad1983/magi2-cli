@@ -491,7 +491,7 @@ def _one(graph, at, wires, me):
             few = min(int(4 if few is None else few), steps - 1)
             scale = .75 if scale is None else scale
             if few > 0 and scale < 1:
-                more["small"] = [*(more.get("small") or ()), (few, scale)]
+                more["small"] = [*(more.get("small") or ()), (few, scale, str(of(here, "upscaler")[0]).endswith(".safetensors"))]
                 also.append(f"{few} small step{'s' if few > 1 else ''}")
         ways.append(_source(graph, graph[here], "model"))
     if loras:
