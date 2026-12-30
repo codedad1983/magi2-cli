@@ -22,6 +22,18 @@ from .grouped import (
     swiglu7_rotate,
 )
 from .magi2_config import load_config
+from .sn_qtip import (
+    dequant_sn_qtip_down_bf16,
+    dequant_sn_qtip_gate_up_bf16,
+    fused_sn_qtip_gate_up_swiglu,
+    fused_sn_qtip_gate_up_swiglu_prequant,
+    rotate256_quant_int8_tiers,
+    should_use_fused_sn_qtip_gate_up,
+    sn_qtip_down_mm,
+    swiglu7_rot256_quant_int8_tiers,
+    unpack_sn_qtip_down_to_int8,
+    unpack_sn_qtip_gate_up_to_int8,
+)
 from .swiglu535 import (
     can_use_int8_tensor_cores,
     fused_swiglu53_gate_up_swiglu,
@@ -174,18 +186,21 @@ def _ffn(x, gate_up, down, sizes, options, add_to=None, *, rotated=False):
     return result
 
 
-def _experts(moe, x, options, interrupt, staging=None, *, on_consumed=None, reader=None, stats=None):
+def _experts(moe, x, options, interrupt, staging=None, *, on_consumed=None, reader=None, stats=None,
+             reuse_input=False):
     """Route experts and stream paired gate/up and down tiles.
 
     Preserves the bounded one-head-at-a-time path for non-INT8 formats and
     low-VRAM devices. Uses continuous cross-head pipelining for INT8 only when
     ample VRAM headroom is available. Accepts an optional pre-opened ``reader``
-    so Head 0 disk prefetch can start before Attention executes.
+    so Head 0 disk prefetch can start before Attention executes. When
+    ``reuse_input=True`` and ``x`` is privately owned, writes each finished head
+    back into ``x`` in place (saving 5.5 GiB peak VRAM at 720p 15s).
     """
     rows, d, E, H = len(x), moe.d_head, moe.num_experts, moe.num_heads
     src = x.view(rows, H, d)
     gate, down = moe.source_W_gate_up, moe.source_W_down
-    out = torch.empty_like(src)
+    out = src if (reuse_input and src.is_contiguous()) else torch.empty_like(src)
     prefetch = options.prefetch and x.is_cuda
     routing = moe.router.weight.view(H, E, d)
     bias = moe.router.expert_bias.view(H, E)
@@ -245,6 +260,10 @@ def _run_expert_batch(head, tokens, weights, begin, end, lengths, gs, ds, gate, 
                       options, limit, acc, *, head_q=None, head_s=None, stats=None):
     idx = tokens[begin:end]
     use_int8_tc = options.fast_grouped_mm and head.is_cuda and can_use_int8_tensor_cores(head.device)
+    use_sn_qtip = (
+        gate.fmt == "sn_qtip_l12"
+        and down.fmt == "sn_qtip_l12"
+    )
     use_swiglu535_tc = (
         use_int8_tc
         and gate.fmt == "swiglu_53_convrot"
@@ -263,6 +282,121 @@ def _run_expert_batch(head, tokens, weights, begin, end, lengths, gs, ds, gate, 
     for lo, hi, offset, count, sizes in _expert_chunks(lengths, limit):
         gs_sub = _slice_bank(gate.fmt, gs, lo, hi)
         ds_sub = _slice_bank(down.fmt, ds, lo, hi)
+
+        # Dedicated Super-Neuron QTIP-L12 path (INT8 TC with zero-spill multi-tier down + exact BF16 fallback).
+        if use_sn_qtip:
+            gu_spec, dn_spec = gate.spec, down.spec
+            if use_int8_tc:
+                # Hoist unpacked wg_i8 / wd_i8 outside the sub-chunk loop so oversized experts
+                # (e.g. at 720p 15s) NEVER unpack twice, releasing wg_i8 on the final sub-chunk.
+                wg_i8 = None
+                wd_i8 = None
+                for sub in range(0, count, limit):
+                    start = offset + sub
+                    stop = min(start + limit, offset + count)
+                    take = idx[start:stop]
+                    groups = prepare_groups(sizes if sizes is not None else (stop - start,))
+
+                    if head_q is not None:
+                        xq = head_q.index_select(0, take)
+                        xs = head_s.index_select(0, take)
+                        inp = None
+                    else:
+                        xq = xs = None
+                        inp = head.index_select(0, take)
+
+                    preq = None
+                    args_fb = None
+                    if wg_i8 is None and count <= limit and should_use_fused_sn_qtip_gate_up(groups):
+                        hidden = (
+                            fused_sn_qtip_gate_up_swiglu_prequant(xq, xs, gs_sub, gu_spec, groups)
+                            if xq is not None
+                            else fused_sn_qtip_gate_up_swiglu(inp, gs_sub, gu_spec, groups)
+                        )
+                        if hidden is not None:
+                            if stats is not None and not stats.moe_kernel:
+                                stats.moe_kernel = "SN-QTIP-L12 INT8 TC"
+                            xq = xs = inp = None
+                            preq = rotate256_quant_int8_tiers(hidden, dn_spec["tier_widths"])
+                            if preq is None:
+                                args_fb = rotate(hidden) if down.rotated else hidden
+                            del hidden
+
+                    if preq is None and args_fb is None:
+                        if wg_i8 is None:
+                            wg_i8 = unpack_sn_qtip_gate_up_to_int8(gs_sub, gu_spec)
+                        pair = None
+                        if wg_i8 is not None:
+                            pair = (
+                                grouped_mm_int8_w8a8_prequant(xq, xs, wg_i8[0], wg_i8[1], groups)
+                                if xq is not None
+                                else grouped_mm_int8_w8a8(inp, wg_i8[0], wg_i8[1], groups)
+                            )
+                            if pair is not None and stats is not None and not stats.moe_kernel:
+                                stats.moe_kernel = "SN-QTIP-L12 INT8 TC"
+                        if pair is None:
+                            if inp is None:
+                                inp = rotate(head.index_select(0, take)) if gate.rotated else head.index_select(0, take)
+                            wg_bf = dequant_sn_qtip_gate_up_bf16(gs_sub, gu_spec)
+                            pair = grouped_mm(inp, wg_bf, groups, fast=options.fast_grouped_mm)
+                            del wg_bf
+                            if stats is not None and not stats.moe_kernel:
+                                stats.moe_kernel = "SN-QTIP-L12 BF16 fallback"
+                        xq = xs = inp = None
+                        if stop == offset + count:
+                            wg_i8 = None
+                        preq = swiglu7_rot256_quant_int8_tiers(pair, dn_spec["tier_widths"])
+                        if preq is None:
+                            h_tmp = swiglu7(pair, fast=options.fast_grouped_mm)
+                            args_fb = rotate(h_tmp) if down.rotated else h_tmp
+                            del h_tmp
+                        del pair
+
+                    if wd_i8 is None:
+                        wd_i8 = unpack_sn_qtip_down_to_int8(ds_sub, dn_spec)
+                    if preq is not None:
+                        y = sn_qtip_down_mm(
+                            preq[0], ds_sub, dn_spec, groups,
+                            xs=preq[1], apply_convrot=False, wd_i8_cached=wd_i8,
+                        )
+                    else:
+                        y = sn_qtip_down_mm(
+                            args_fb, ds_sub, dn_spec, groups,
+                            apply_convrot=False, wd_i8_cached=wd_i8,
+                        )
+                    scale = weights[begin + start:begin + stop]
+                    acc.index_add_(0, take, y.float().mul_(scale[:, None]))
+                    del preq, args_fb, y
+                wg_i8 = wd_i8 = None
+                continue
+
+            # Exact BF16 fallback (CPU, sm_103 B300, MAGI2_INT8_TC=0, or fast_grouped_mm=False).
+            wg = dequant_sn_qtip_gate_up_bf16(gs_sub, gu_spec)
+            wd = None
+            for sub in range(0, count, limit):
+                start = offset + sub
+                stop = min(start + limit, offset + count)
+                take = idx[start:stop]
+                groups = prepare_groups(sizes if sizes is not None else (stop - start,))
+                inp = head.index_select(0, take)
+                pair = grouped_mm(inp, wg, groups, fast=options.fast_grouped_mm)
+                if stats is not None and not stats.moe_kernel:
+                    stats.moe_kernel = "SN-QTIP-L12 BF16 fallback"
+                del inp
+                if stop == offset + count:
+                    wg = None
+                hidden = swiglu7(pair, fast=options.fast_grouped_mm)
+                del pair
+                args = rotate(hidden) if down.rotated else hidden
+                del hidden
+                if wd is None:
+                    wd = dequant_sn_qtip_down_bf16(ds_sub, dn_spec)
+                y = grouped_mm(args, wd, groups, fast=options.fast_grouped_mm)
+                scale = weights[begin + start:begin + stop]
+                acc.index_add_(0, take, y.float().mul_(scale[:, None]))
+                del args, y
+            wd = None
+            continue
 
         # Zero-scratch fused INT8 Tensor Core path for SwiGLU-535 (excluded automatically on sm_103 B300).
         if use_swiglu535_tc:
@@ -455,15 +589,17 @@ def _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, *
     counts_all = torch.stack(count_rows).tolist()
     del count_rows
 
-    prequant_535 = (
-        gate.fmt == "swiglu_53_convrot"
-        and down.fmt == "lm5_bp_convrot"
+    prequant_head = (
+        (
+            (gate.fmt == "swiglu_53_convrot" and down.fmt == "lm5_bp_convrot")
+            or (gate.fmt == "sn_qtip_l12" and down.fmt == "sn_qtip_l12")
+        )
         and options.fast_grouped_mm
         and src.is_cuda
         and can_use_int8_tensor_cores(src.device)
     )
-    # Rotate src in place in bounded chunks unless SwiGLU-535 fuses rotate+INT8 quant per head.
-    if gate.rotated and not prequant_535:
+    # Rotate src in place in bounded chunks unless SwiGLU-535 / SN-QTIP-L12 fuses rotate+INT8 quant per head.
+    if gate.rotated and not prequant_head:
         for chunk in src.split(options.token_chunk):
             chunk.copy_(rotate(chunk))
 
@@ -497,7 +633,7 @@ def _heads_pipelined(moe, options, interrupt, reader, src, out, routing, bias, *
             cur_h = h
             head = src[:, h]
             head_q = head_s = None
-            if prequant_535:
+            if prequant_head:
                 preq = rotate256_quant_int8(head)
                 if preq is not None:
                     head_q, head_s = preq
@@ -533,9 +669,11 @@ def _heads(moe, options, interrupt, reader, src, out, routing, bias, *, limit=No
                                 limit=eff_limit, stats=stats)
     if limit is None:
         limit = max(2048, options.token_chunk * 8)
-    prequant_535 = (
-        gate.fmt == "swiglu_53_convrot"
-        and down.fmt == "lm5_bp_convrot"
+    prequant_head = (
+        (
+            (gate.fmt == "swiglu_53_convrot" and down.fmt == "lm5_bp_convrot")
+            or (gate.fmt == "sn_qtip_l12" and down.fmt == "sn_qtip_l12")
+        )
         and options.fast_grouped_mm
         and src.is_cuda
         and can_use_int8_tensor_cores(src.device)
@@ -550,10 +688,10 @@ def _heads(moe, options, interrupt, reader, src, out, routing, bias, *, limit=No
         flat = ids.flatten()
         order = flat.to(sort_dtype).argsort(stable=True)
         counts = torch.bincount(flat, minlength=E).tolist()
-        tokens, weights = order // moe.top_k, weights.flatten()[order]
+        tokens, weights = (order // moe.top_k).to(torch.int32), weights.flatten()[order]
         del scores, flat, ids, order
         head_q = head_s = None
-        if prequant_535:
+        if prequant_head:
             preq = rotate256_quant_int8(head)
             if preq is not None:
                 head_q, head_s = preq
@@ -620,7 +758,7 @@ def _mlp(module, x, ctx, options, interrupt, staging=None, *, on_consumed=None, 
             x[sl].copy_(rotate(x[sl]))
     routed = _experts(module.moe_mlp, module.split_linear(x, options.token_chunk, rotated=pre_rotated),
                       options, interrupt, staging=staging, on_consumed=on_consumed,
-                      reader=reader, stats=stats)
+                      reader=reader, stats=stats, reuse_input=True)
     routed = module.merge_linear(routed, options.token_chunk)
     shared = _ffn(x, module.shared_gate_up_proj, module.shared_down_proj, [len(x)], options,
                   rotated=pre_rotated)
@@ -683,7 +821,7 @@ def _mlp_batch(module, x_clips, ctx, options, interrupt, staging=None, *, on_con
         module.moe_mlp,
         module.split_linear(x_flat, options.token_chunk, rotated=pre_rotated),
         options, interrupt, staging=staging, on_consumed=on_consumed,
-        reader=reader, stats=stats,
+        reader=reader, stats=stats, reuse_input=True,
     )
     routed_flat = module.merge_linear(routed_flat, options.token_chunk)
     shared_flat = _ffn(

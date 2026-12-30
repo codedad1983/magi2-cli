@@ -557,6 +557,7 @@ def _is_moe_bank_key(key):
 def _is_bank_shared_aux_key(key):
     return key.endswith((
         ".comfy_quant", ".weight_codebook", ".weight_lut5", ".weight_lut3",
+        ".weight_lut_v1", ".weight_lut_v2",
     ))
 
 
@@ -651,36 +652,49 @@ def plan_striped_cache(
     ram_for_moe = max(0, ram_avail - dense_ram_reserve)
     pinned_for_moe = max(0, min(int(pinned_bytes), ram_for_moe))
 
-    # Determine average per-head size (all MAGI-2 MoE layers have identical shapes/formats).
+    # Determine average per-head size (layers can vary in size across Super-Neuron Clusters A/B/C).
     avg_hb = max(1, sum(head_bytes[i] for i in moe_list) // len(moe_list))
     m_layers = len(moe_list)
     total_slots = m_layers * num_heads
     max_vram_heads = min(total_slots, vram_for_moe // avg_hb)
     max_ram_heads = min(total_slots - max_vram_heads, ram_for_moe // avg_hb)
+
+    def _trim_balanced(counts, budget, *, tie_totals=None):
+        """Trim counts to fit within `budget` while preserving balanced per-layer spread."""
+        while sum(counts[k] * head_bytes[moe_list[k]] for k in range(m_layers)) > budget:
+            best_k = -1
+            best_key = None
+            for k in range(m_layers):
+                if counts[k] <= 0:
+                    continue
+                hb_k = head_bytes[moe_list[k]]
+                key = (
+                    (tie_totals[k] if tie_totals is not None else counts[k]),
+                    counts[k],
+                    hb_k,
+                    k,
+                )
+                if best_key is None or key > best_key:
+                    best_key = key
+                    best_k = k
+            if best_k < 0:
+                break
+            counts[best_k] -= 1
+            if tie_totals is not None:
+                tie_totals[best_k] -= 1
+
     # Distribute total cached heads (VRAM + RAM) evenly FIRST so Disk head counts
     # across all MoE layers NEVER differ by more than 1 (no constructive wave interference!).
     total_cached = _distribute_counts(max_vram_heads + max_ram_heads, [num_heads] * m_layers)
     vram_counts = _distribute_counts(max_vram_heads, total_cached)
-    while sum(vram_counts[k] * head_bytes[moe_list[k]] for k in range(m_layers)) > vram_for_moe:
-        for k in range(m_layers - 1, -1, -1):
-            if vram_counts[k] > 0:
-                vram_counts[k] -= 1
-                break
+    _trim_balanced(vram_counts, vram_for_moe)
 
     ram_counts = [total_cached[k] - vram_counts[k] for k in range(m_layers)]
-    while sum(ram_counts[k] * head_bytes[moe_list[k]] for k in range(m_layers)) > ram_for_moe:
-        for k in range(m_layers - 1, -1, -1):
-            if ram_counts[k] > 0:
-                ram_counts[k] -= 1
-                break
+    _trim_balanced(ram_counts, ram_for_moe, tie_totals=[vram_counts[k] + ram_counts[k] for k in range(m_layers)])
 
     max_pinned_heads = min(sum(ram_counts), pinned_for_moe // avg_hb)
     pinned_counts = _distribute_counts(max_pinned_heads, ram_counts)
-    while sum(pinned_counts[k] * head_bytes[moe_list[k]] for k in range(m_layers)) > pinned_for_moe:
-        for k in range(m_layers - 1, -1, -1):
-            if pinned_counts[k] > 0:
-                pinned_counts[k] -= 1
-                break
+    _trim_balanced(pinned_counts, pinned_for_moe)
 
     layer_tiers = {}
     tot_v = tot_p = tot_r = tot_d = 0
@@ -891,6 +905,7 @@ AUX = {
     "asym_w4a8_int8": ("weight_s_rel", "weight_s_channel", "weight_codebook"),
     "swiglu_53_convrot": ("weight_scale", "weight_lut5", "weight_lut3"),
     "lm5_bp_convrot": ("weight_hi", "weight_scale", "weight_lut5"),
+    "sn_qtip_l12": ("weight_scale", "weight_lut_v1", "weight_lut_v2"),
     "nvfp4": ("weight_scale", "weight_scale_2"),
     "bf16": (),
 }
@@ -904,16 +919,28 @@ def is_shared_part(fmt, part_idx, is_bank=True):
         return True
     if fmt == "lm5_bp_convrot" and part_idx == 3:
         return True
+    if fmt == "sn_qtip_l12" and part_idx in (2, 3):
+        return True
     if fmt == "nvfp4" and part_idx == 2 and not is_bank:
         return True
     return False
 
 
-def unpack(fmt, data):
+def unpack(fmt, data, spec=None):
     """Return dense BF16 in the stored basis. Expert dimensions are preserved."""
     q, *aux = data
     if fmt == "bf16":
         return q
+    if fmt == "sn_qtip_l12":
+        if spec is None:
+            raise ValueError("sn_qtip_l12 unpack requires .comfy_quant spec metadata")
+        from .sn_qtip import dequant_sn_qtip_down_bf16, dequant_sn_qtip_gate_up_bf16
+        role = spec.get("role")
+        if role == "gate_up":
+            return dequant_sn_qtip_gate_up_bf16(data, spec)
+        if role == "down":
+            return dequant_sn_qtip_down_bf16(data, spec)
+        raise ValueError(f"Unknown sn_qtip_l12 role {role!r}")
     fused = fast_unpack(fmt, data)
     if fused is not None:
         return fused
@@ -1252,8 +1279,10 @@ class Matrix:
         self._head_file_parts = None
         prefix = key if self.bank else key.removesuffix(".weight")
         meta = prefix + ".comfy_quant"
+        self.spec = None
         if meta in handle.keys():
             cfg = json.loads(bytes(handle.get_tensor(meta).tolist()))
+            self.spec = cfg
             self.fmt = cfg["format"]
             if self.fmt not in AUX or cfg.get("convrot_groupsize", 256) != 256:
                 raise ValueError(f"Unknown MAGI-2 quantization for {key}: {cfg}")
@@ -1318,7 +1347,7 @@ class Matrix:
 
         self.rotated = self.fmt in (
             "convrot_w4a4", "int8_tensorwise", "asym_w4a8_int8",
-            "swiglu_53_convrot", "lm5_bp_convrot",
+            "swiglu_53_convrot", "lm5_bp_convrot", "sn_qtip_l12",
         )
         self._file_parts = None
         if self._head_file_parts is not None:
@@ -1350,7 +1379,11 @@ class Matrix:
                 self._file_parts = tuple(specs)
 
     def _validate_primary_shape(self, key):
-        if self.fmt == "swiglu_53_convrot":
+        if self.fmt == "sn_qtip_l12":
+            if not self.spec or "bytes_per_expert" not in self.spec:
+                raise ValueError(f"Missing bytes_per_expert in sn_qtip_l12 metadata for {key}")
+            expected = (self.shape[0], int(self.spec["bytes_per_expert"]))
+        elif self.fmt == "swiglu_53_convrot":
             expected = (*self.shape[:-2], self.shape[-2] // 2, self.shape[-1])
         else:
             packed = self.fmt in ("nvfp4", "convrot_w4a4", "asym_w4a8_int8", "lm5_bp_convrot")
@@ -1558,12 +1591,12 @@ class Matrix:
         rows = max(128, (16 * 1024**2 // k // 128) * 128)
         if end - start <= rows:
             data = [to_device(v, device) for v in self.read(start, end)]
-            return unpack(self.fmt, data)
+            return unpack(self.fmt, data, spec=self.spec)
         out = torch.empty((end - start, k), device=device, dtype=torch.bfloat16)
         for pos in range(start, end, rows):
             stop = min(end, pos + rows)
             data = [to_device(v, device) for v in self.read(pos, stop)]
-            out[pos-start:stop-start].copy_(unpack(self.fmt, data))
+            out[pos-start:stop-start].copy_(unpack(self.fmt, data, spec=self.spec))
         return out
 
     def apply(self, x, start, end):
@@ -1783,9 +1816,9 @@ def _shard_layout(path_str, size, mtime_ns):
             gate_w = (a, b)
         elif key.endswith((".W_down.weight", ".W_down")):
             down_w = (a, b)
-        elif ".W_gate_up." in key and not key.endswith((".comfy_quant", ".weight_codebook", ".weight_scale_2", ".weight_lut5", ".weight_lut3")):
+        elif ".W_gate_up." in key and not key.endswith((".comfy_quant", ".weight_codebook", ".weight_scale_2", ".weight_lut5", ".weight_lut3", ".weight_lut_v1", ".weight_lut_v2")):
             gate_aux.append((a, b))
-        elif ".W_down." in key and not key.endswith((".comfy_quant", ".weight_codebook", ".weight_scale_2", ".weight_lut5", ".weight_lut3")):
+        elif ".W_down." in key and not key.endswith((".comfy_quant", ".weight_codebook", ".weight_scale_2", ".weight_lut5", ".weight_lut3", ".weight_lut_v1", ".weight_lut_v2")):
             down_aux.append((a, b))
         elif ".mlp.merge_linear" in key or ".mlp.shared_" in key or ".mlp.modality_" in key:
             post_spans.append((a, b))
@@ -2237,6 +2270,7 @@ class PinnedStaging:
         slab = self._slabs[slot]
         if total and not self._pageable and (slab is None or slab.numel() < total):
             try:
+                self._slabs[slot] = slab = None
                 slab = torch.empty(total, dtype=torch.uint8, device='cpu', pin_memory=True)
                 self._slabs[slot] = slab
             except (RuntimeError, MemoryError) as error:
@@ -2281,7 +2315,9 @@ class PinnedStaging:
                     fd = fds.get(spec[0]) if (spec is not None and fds is not None) else None
                     lead = spec[1] % _DIRECT_BLOCK if spec is not None else 0
                     if reader is not None and spec[2] == nb:
-                        if reader.direct_active and nb >= 65536 and lead % t.element_size() == 0:
+                        # Require 4-byte alignment (in addition to element_size) so uint8 packed
+                        # banks (sn_qtip_l12, lm5_bp_convrot) stay valid for uint32 Triton views.
+                        if reader.direct_active and nb >= 65536 and lead % max(4, t.element_size()) == 0:
                             window = -(-(slab_ptr + offset) // _DIRECT_BLOCK) * _DIRECT_BLOCK
                             offset = window - slab_ptr + lead
                             try:
@@ -2303,7 +2339,7 @@ class PinnedStaging:
                         offset += nb
                         continue
                     if (direct and fd is not None and spec[2] == nb and nb >= 65536
-                            and lead % t.element_size() == 0):
+                            and lead % max(4, t.element_size()) == 0):
                         # Read whole blocks into a block-aligned window. The
                         # tensor starts `lead` bytes into it.
                         window = -(-(slab_ptr + offset) // _DIRECT_BLOCK) * _DIRECT_BLOCK

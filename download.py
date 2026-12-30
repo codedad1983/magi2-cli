@@ -23,6 +23,8 @@ GGUF = ("q4_k_m", "q5_k_m", "q6_k", "q8_0")
 
 
 VARIANTS = {
+    "ldlq258": "MAGI-2-SN-QTIP-LDLQ-258",
+    "qtip282": "MAGI-2-SN-QTIP-282",
     "int4": "MAGI-2-INT4-ConvRot",
     "nvfp4": "MAGI-2-NVFP4",
     "w4a8": "MAGI-2-W4A8-ConvRot",
