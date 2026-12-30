@@ -2,7 +2,7 @@
 
 The first frame of the clip is your picture; the model makes the rest.
 
-**File:** `magi2_home_first_frame.json`
+**In *Templates*:** *MAGI-2 Start with your picture*, or the file `magi2_home_first_frame.json`
 
 ## Steps
 
@@ -26,7 +26,7 @@ As for [text to video](text-to-video.md#time).
 
 ## Faster, at 1280×720
 
-**File:** `magi2_home_first_frame_small_steps.json`
+**In *Templates*:** *MAGI-2 1280x720, start with your picture*, or the file `magi2_home_first_frame_small_steps.json`
 
 8 steps with [Alissonerdx's LoRA](lora-8-steps.md), the first six at a smaller size. For an upright picture, set 720 and 1280.
 
@@ -34,7 +34,7 @@ As for [text to video](text-to-video.md#time).
 
 **Experimental:** the model was not made for it. 2 of our 5 test clips came out right, so make several seeds, for example with `batch_size`, and keep the best.
 
-**File:** `magi2_home_first_last_frame_lora_8_steps.json`
+**In *Templates*:** *MAGI-2 Start and end with your pictures*, or the file `magi2_home_first_last_frame_lora_8_steps.json`
 
 1. Press *Download* in *Load Model*, if the [LoRA for 8 steps](lora-8-steps.md) is missing.
 2. Choose your pictures in *First picture* and *Last picture*. Without a first picture, the model often shows the last one at the beginning too.

@@ -560,7 +560,10 @@
     "tooltip": "first picture: o clipe começa com ela. ref_1: uma referência, várias imagens são ref_1, ref_2 … only for the idea: o MAGI-2 não a recebe, então o prompt a descreve. Conecte a imagem também ao MAGI-2, menos no último caso."
    },
    "prompt": {
-    "tooltip": "O que você muda aqui é usado até você mudar a ideia ou uma configuração. Um campo vazio recebe de volta o prompt escrito."
+    "tooltip": "O que você muda aqui é mantido quando você muda uma configuração. Uma nova ideia ou o botão abaixo escreve um novo prompt. Um campo vazio recebe de volta o prompt escrito."
+   },
+   "scenes": {
+    "tooltip": "1: um clipe. Mais: um filme com esse número de cenas, cada uma com a duração de 'seconds'. Conecte a saída a 'scenes' de 'MAGI-2 Home Scenes'."
    },
    "seconds": {
     "tooltip": "A duração do clipe, para as ações e as palavras caberem nele. A mesma que em 'MAGI-2 Home Empty Latent'."
@@ -1724,6 +1727,9 @@
  "MAGI2HomeSmallSteps": {
   "description": "Experimental. Faz os primeiros passos em um tamanho menor, o que é mais rápido. Depois o clipe é ampliado e terminado no seu próprio tamanho. Conecte um segundo para outro tamanho no meio.",
   "inputs": {
+   "detail": {
+    "tooltip": "Nitidez do clipe ampliado, com v2. 0: como o v2 faz. 1: tão nítido quanto com v1. 0.3 é o que mais se parece com um clipe feito em tamanho total. Também precisa do arquivo do v1."
+   },
    "scale": {
     "tooltip": "Tamanho dos passos pequenos: 0.75 são três quartos da largura e da altura. Menor é mais rápido, mas abaixo de 0.75 os detalhes finos sofrem."
    },
@@ -1928,6 +1934,28 @@
   "outputs": {
    "0": {
     "tooltip": "Para qualquer configuração de qualquer node."
+   }
+  }
+ },
+ "MAGI2HomeVariation": {
+  "description": "Cria variações de um clipe de que você gosta. Digite o seed dele e deixe o prompt, o tamanho, a duração e os passos como estavam.",
+  "inputs": {
+   "clip_seed": {
+    "tooltip": "O seed do clipe de que você gosta."
+   },
+   "sound_variation": {
+    "tooltip": "O mesmo para o som. -1: como variation. 0: o som parte do mesmo ruído. Imagem e som são criados juntos, então um sempre acompanha o outro."
+   },
+   "variation": {
+    "tooltip": "O quanto o novo clipe é diferente. 0: o mesmo clipe. 1: outro clipe."
+   },
+   "variation_seed": {
+    "tooltip": "Cada número dá outra variação. Com batch_size 4, uma execução cria quatro: este número e os três seguintes."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Para noise de 'MAGI-2 Home Sampler (Advanced)' ou de 'SamplerCustomAdvanced' do ComfyUI. Substitui o seed deles."
    }
   }
  }

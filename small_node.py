@@ -55,21 +55,34 @@ def _path(name):
     return None
 
 
-def first():
-    """The default for nodes that have no list of their own. While its file is missing: the network that comes with these nodes, with a note."""
-    name = next(iter(KNOWN))
+def first(name):
+    """name, for nodes that have no list of their own. While its file is missing: another network of ours for latents, or the one that comes with these nodes, with a note."""
     if _path(name):
         return name
     from .engine.settings import changed
-    changed(f"Small steps: {OWN}, because {name} is missing. Press Download in 'MAGI-2 Home Choose Quality'.")
-    return OWN
+    other = next((_leaf(path) for path in _spares(name)), OWN)
+    changed(f"Small steps: {other}, because {name} is missing. Press Download in 'MAGI-2 Home Choose Quality'.")
+    return other
+
+
+def _takes_detail(name):
+    """Whether `detail` works with this upscaler: a network between layers of the VAE, whatever its file is called. One of ours that is not there yet: all but the crisp one."""
+    path = None if name in ("", PIXELS, OWN) else _path(name)
+    if path is None:
+        return "mamad8" in _leaf(name) and _leaf(name) in KNOWN and _leaf(name) != download.CRISP
+    from .engine.upscale import look
+    try:
+        return look(path)[0] == "between"
+    except Exception:                                                # not a network that we know: the Run says so
+        return False
 
 
 def missing(values):
     """For engine/download.py: which of the chosen networks have to come."""
     import folder_paths
     from .nodes import _places
-    lost, cut = [name for name in KNOWN if name in map(_leaf, values) and _path(name) is None], {}
+    names = {_leaf(v) for v in values} | {download.CRISP for v in values if v.startswith("detail:") and _takes_detail(v.removeprefix("detail:"))}
+    lost, cut = [name for name in KNOWN if name in names and _path(name) is None], {}
     try:
         folders = _places(FOLDER)
         cut = {KNOWN[_leaf(n)][0]: os.path.dirname(folder_paths.get_full_path(FOLDER, n)) for n in _found() if _leaf(n) in lost}
@@ -93,6 +106,14 @@ def _file(name):
     return path
 
 
+def _spares(name):
+    """Our own networks for latents on this PC, the newest first: one of them takes the place of a chosen file that doesn't fit. engine/small.py looks into them."""
+    if name in (None, PIXELS, OWN):
+        return ()
+    found = sorted({_leaf(n) for n in _found() if "mamad8" in _leaf(n) and _leaf(n).startswith("wan2.2_latent")}, reverse=True)
+    return tuple(path for path in map(_path, found) if path and _leaf(path) != _leaf(name))
+
+
 class MAGI2HomeSmallSteps:
     CATEGORY = "MAGI-2 Home"
     RETURN_TYPES = ("MAGI2_HOME_MODEL",)
@@ -110,18 +131,24 @@ class MAGI2HomeSmallSteps:
             "scale": ("FLOAT", {"default": 0.75, "min": 0.01, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "Size of the small steps: 0.75 is three quarters of the width and height. Smaller is faster, but below 0.75 fine details suffer."}),
         }, "optional": {
             "upscaler": (names, {"default": names[0], "tooltip": "How the clip grows. The files stay in latent space, about 2 s for 5 s of video at 1280 x 720: choose one, then press Download. pixels and picture upscaler (mamad8) decode the clip, enlarge it and encode it again: about 7 s for 5 s of video at 1280 x 720. The files by mamad8 are ours and run only in our nodes, the other one is LBH's."}),
+            "detail": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "How crisp the enlarged clip is, with v2. 0: as v2 makes it. 1: as crisp as v1. 0.3 looks closest to a clip made at full size. Needs the file of v1 too."}),
         }}
 
     @classmethod
     def VALIDATE_INPUTS(cls, upscaler=None):                         # a file that is missing is told when the node runs, and only if it is needed
         return True
 
-    def set(self, model, vae, small_steps, scale, upscaler=None):
+    @classmethod
+    def IS_CHANGED(cls, detail=0., **others):
+        """ComfyUI keeps what set() gave. When v1 was missing for `detail` and is there now, the next Run takes it."""
+        return bool(detail != 0 and _path(download.CRISP))           # None: a wire, whose value is not known here
+
+    def set(self, model, vae, small_steps, scale, upscaler=None, detail=0.0):
         from .engine.small import Choice
         from .nodes import WRONG_VAE
         if small_steps and getattr(vae, "latent_channels", 48) != 48:
             raise ValueError(WRONG_VAE)
-        return ({**model, "small": sorted([*(model.get("small") or ()), Choice(small_steps, scale, vae, network=_file(upscaler))], key=lambda one: one.steps)} if small_steps and scale < 1 else model,)
+        return ({**model, "small": sorted([*(model.get("small") or ()), Choice(small_steps, scale, vae, network=_file(upscaler), spare=_spares(upscaler), detail=detail, crisp=_path(download.CRISP) if detail else None)], key=lambda one: one.steps)} if small_steps and scale < 1 else model,)
 
 
 NODE_CLASS_MAPPINGS = {"MAGI2HomeSmallSteps": MAGI2HomeSmallSteps}

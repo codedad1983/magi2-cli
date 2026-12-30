@@ -74,6 +74,12 @@ class Save(unittest.TestCase):
         self.assertIn("too large for Discord", details)
         self.assertEqual(list(self.root.iterdir()), [path])
 
+    def test_many_channels(self):
+        path, details = save.save(self.root, self.images, 25, dict(waveform=torch.zeros(2, 6, 44100), sample_rate=44100))
+        self.assertEqual(probe(path)[0][1]["channels"], 2)
+        self.assertIn("6 channels mixed down to stereo", details)
+        self.assertIn("the first of 2 sounds", details)
+
     def test_paths_and_stop(self):
         for prefix, name in (("", "MAGI-2"), ("..", "MAGI-2"), ("../escape", "_escape"), ("/bad", "_bad"), (r"..\bad", "_bad"), ("x:y", "x_y"), ("$(bad)", "__bad_"), ("a;b", "a_b"),
                              ("CON.txt", "_CON.txt"), ("a\0b\nc", "a_b_c"), ("My clip 1.2", "My clip 1.2"), ("\u96ea" * 100, "\u96ea" * 66)):

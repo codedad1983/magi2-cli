@@ -101,6 +101,16 @@ The moose, smaller: 896×512, 5 s, 16 steps, seed 42. RTX 5090
 
 **Workflow:** [moose.json](moose.json)
 
+## Before and after Improve Clip
+
+[![The face of a woman in a green wool hat, before and after: more freckles, clearer knit](moose_improved.webp)](moose_improved.mp4)
+
+A small moose clip gets more detail: from 640×368 to 896×512, 5 s, with [*Improve Clip*](../docs/workflows/improve.md), `strength` 0.35, `steps` 8, [Alissonerdx's LoRA](../docs/workflows/lora-8-steps.md), seed 42, the prompt of the moose. RTX 5090, 125 GB of RAM: **1 min 33 s**
+
+**Workflow:** [moose_improved.json](moose_improved.json)
+
+In the workflow, choose your own clip and describe it.
+
 ## Station
 
 [![The station clip at 896×512](station.webp)](station.mp4)

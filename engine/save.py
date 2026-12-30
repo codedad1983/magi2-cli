@@ -39,13 +39,19 @@ def _metadata(path, metadata):
                 out.write(f"{key}={escaped}\n")
 
 
-def _sound(path, audio, seconds):
+def _sound(path, audio, seconds, notes):
     if audio is None:
         return []
     wave, rate = audio["waveform"], int(audio["sample_rate"])
-    if wave.ndim != 3 or wave.shape[0] != 1 or wave.shape[1] not in (1, 2) or rate <= 0:
-        raise ValueError("Save Clip takes one sound, mono or stereo. Connect audio of 'MAGI-2 Home Decode', or leave audio open.")
+    if wave.ndim != 3 or not wave.shape[0] or not wave.shape[1] or rate <= 0:
+        raise ValueError("What is connected to audio is no sound. Connect audio of 'MAGI-2 Home Decode', or leave audio open.")
+    if len(wave) > 1:
+        notes.append(f"the first of {len(wave)} sounds")
     wave = wave[0, :, :round(seconds * rate)]
+    if len(wave) > 2:
+        from .references import stereo
+        notes.append(f"{len(wave)} channels mixed down to stereo")
+        wave = stereo(wave.float())
     if not wave.shape[-1]:
         return []
     np.ascontiguousarray(wave.detach().float().cpu().numpy().T, dtype="<f4").tofile(path)
@@ -145,7 +151,7 @@ def save(folder, images, fps, audio=None, codec="H.264", quality="high", ten_bit
         command = [ffmpeg(), "-nostdin", "-xerror", "-v", "error", "-y", "-f", "rawvideo",
                    "-pixel_format", "rgb48le" if deep else "rgb24", "-video_size", f"{width}x{height}",
                    "-framerate", str(Fraction(fps).limit_denominator(100000)), "-i", "pipe:0"]
-        track = _sound(Path(private) / "audio", audio, len(images) / fps)
+        track = _sound(Path(private) / "audio", audio, len(images) / fps, notes)
         command += track
         if metadata:
             tags = Path(private) / "tags"

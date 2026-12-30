@@ -411,6 +411,8 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
     if unused:
         S.changed(f"{' and '.join(filter(None, (', '.join(unused[:-1]), unused[-1])))} {'have' if len(unused) > 1 else 'has'} no effect here, because 'MAGI-2 Home Run Together' computes whole clips and plans the reading itself.")
     index, file, slow, n = S.check_experts(pc["experts"]), S.check_trunk(pc["trunk"]), S.slower(device), len(requests)
+    typed_ram = pc.get("ram_gb") or None
+    pc = {**pc, "ram_gb": S.ram_there(typed_ram, index)}
     gc.collect()
     torch.cuda.empty_cache()
     tokens, pixels = [g.request.tokens + 1000 for g in requests], [g.request.pixels_gb for g in requests]
@@ -483,6 +485,8 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
             S.not_tested(f"at_once is {at_once}, but by our calculation there is not enough memory for {wanted} at once. Trying anyway.")
             c, tight = attempt(wanted, typed=True), False
     c.tight = tight
+    if typed_ram != pc["ram_gb"]:
+        S.changed(S.ram_line(typed_ram, c.ram_gb, index, c.away_gb))
     c.file, c.index, c.device, c.disk, c.slow, c.options, c.tokens, c.exact, c.passed = file, index, device, disk, slow, options, tokens, exact, 0
     c.disk_day, c.doubt = None if pc.get("ssd_gb_s") else S.speed_day(index), None
     c.key = str(pc["experts"]), str(pc["trunk"]), c.ram_gb, pc.get("ssd_gb_s"), sessions._device(device), sessions.weights(file, index), c.together, lora.size_gb(loras, True), tuple(c.away)

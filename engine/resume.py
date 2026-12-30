@@ -76,7 +76,7 @@ def key(experts, trunk, loras, small, **more):
     """The checksum of a clip. RAM, card and pieces are not in it: the clip is the same with others."""
     h = hashlib.sha256(f"{FORMAT}".encode())
     _feed(h, [stamp(experts), stamp(trunk), [(stamp(l["path"]), float(l["strength"]), l.get("skip", ()), when.span(l), l.get("kinds"), l.get("shares")) for l in loras if l["strength"]]])
-    _feed(h, [(s.steps, s.width, s.height, s.levels, s.states, s.frames, stamp(s.network)) for s in small.chain()] if small else None)
+    _feed(h, [(s.steps, s.width, s.height, s.levels, s.states, s.frames, stamp(s.network), *((s.detail,) if s.detail else ())) for s in small.chain()] if small else None)
     _feed(h, more)
     return h.hexdigest()[:32]
 

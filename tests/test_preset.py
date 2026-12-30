@@ -33,6 +33,8 @@ assert node.choose(model, "Fast") == (by_hand, 8) and node.choose(model, "Good",
 M, changed = importlib.import_module("magi2_pack.small_node"), Q.MAGI2HomeQuality.IS_CHANGED      # the network for the small steps was downloaded after a Run: only then, and only with small steps, it is made again
 have, M._path = M._path, lambda name: None; assert not changed("Fast") and not changed("Good")
 M._path = lambda name: "/x/" + name; assert changed("Fast", model=None, vae=None) and changed("Good", None, 3) and changed(None) and not changed("Good") and not changed("Best", 0, -1) and not changed("Fast", 0, 0)
+v1, v2 = P.upscaler(1, 8), P.upscaler(6, 8); M._path = lambda name: name == v1 and "/x/" + name; before = [changed(None), changed("Fast", None), changed("Good", 0, None), changed("Fast")]
+M._path = lambda name: "/x/" + name; assert all(a != b for a, b in zip(before, [changed(None), changed("Fast", None), changed("Good", 0, None), changed("Fast")])) and v1 != v2      # v1 was there, v2 came: also with a wire
 M._path = have
 check = Q.MAGI2HomeQuality.VALIDATE_INPUTS
 assert check("Good") is True and check("Other") is not True
@@ -53,7 +55,7 @@ def flow(quality, vae=True, **more):
 def hand(quality):
     g = graph(_8={"class_type": "VAELoader", "inputs": {"vae_name": "wan2.2_vae.safetensors"}}); at = ["1", 0]
     if quality != "Best": g["5"] = {"class_type": "MAGI2HomeLoadLoRA", "inputs": {"model": at, "lora_name": P.LORA, "strength_model": .8, "skip_layers": "0,1", "first_step": 5}}; at = ["5", 0]
-    if quality == "Fast": g["6"] = {"class_type": "MAGI2HomeSmallSteps", "inputs": {"model": at, "vae": ["8", 0], "small_steps": 6, "scale": .75, "upscaler": P.NETWORK}}; at = ["6", 0]
+    if quality == "Fast": g["6"] = {"class_type": "MAGI2HomeSmallSteps", "inputs": {"model": at, "vae": ["8", 0], "small_steps": 6, "scale": .75, "upscaler": P.upscaler(6, 8)}}; at = ["6", 0]
     g["4"]["inputs"].update(model=at, steps=16 if quality == "Best" else 8); return g
 
 

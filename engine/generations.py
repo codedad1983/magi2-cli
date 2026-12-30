@@ -59,7 +59,7 @@ class Generation:
 class OneNoise:
     """NOISE for one clip of a batch: what the whole batch would give it."""
     def __init__(self, noise, count, i):
-        self.noise, self.count, self.i, self.seed = noise, count, i, noise.seed + i
+        self.noise, self.count, self.i, self.seed = noise, count, i, noise.seed + (0 if getattr(noise, "one_seed", False) else i)
 
     def generate_noise(self, latent):
         return clips_of({"samples": self.noise.generate_noise(clips_of(latent, [0] * self.count))}, [self.i])["samples"]

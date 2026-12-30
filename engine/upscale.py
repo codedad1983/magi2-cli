@@ -252,15 +252,39 @@ def even(x):
     return x * torch.rsqrt(x.float().pow(2).mean(1, keepdim=True) + 1e-6).to(x.dtype)
 
 
+class Thin(nn.Module):
+    """Thin steps at 1/2 and 1/4 of the size, for detail that one matrix per 8 x 8 dots can't make. From hidden pictures to what is added to them or, with `to`, to so many channels at 1/8 of the size. know: channels at 1/8 that come with them."""
+    def __init__(self, hidden, a, b, parts, know=0, to=0):
+        super().__init__()
+        many = lambda n: nn.ModuleList(Near(n) for _ in range(parts))
+        self.into, self.two, self.down, self.four = nn.Conv2d(4 * hidden, a, 3, padding=1), many(a), nn.Conv2d(4 * a, b, 1), many(b)
+        self.know, self.gives, self.out = nn.Conv2d(know, 4 * b, 1) if know else None, to, nn.Conv2d(4 * b if to else a, to or 4 * hidden, 1)
+        if not to:
+            self.up, self.last = nn.Conv2d(b, 4 * a, 1), many(a)
+
+    def forward(self, p, keep, name, x=None):
+        def all_of(part, h):
+            for i, one in enumerate(getattr(self, part)):
+                h = one(h, keep, (name, part, i))
+            return h
+        h = all_of("two", self.into(F.pixel_unshuffle(p, 2)))
+        q = self.down(F.pixel_unshuffle(h, 2))
+        q = all_of("four", q if self.know is None else q + F.pixel_shuffle(self.know(x), 2))
+        if self.gives:
+            return self.out(F.silu(F.pixel_unshuffle(q, 2)))
+        return F.pixel_shuffle(self.out(F.silu(all_of("last", h + F.pixel_shuffle(self.up(q), 2)))), 2)
+
+
 class Between(nn.Module):
     """From what the VAE's decoder knows after its first layers to what its encoder expects in front of its last ones, both at 1/8 of the picture. It works on moments of two pictures; the first is a single one.
     It lays out what it knows as `hidden` pictures, one value for each dot, and the plain filter enlarges those."""
-    def __init__(self, known, m, before, hidden, n, after, out):
+    def __init__(self, known, m, before, hidden, n, after, out, draw=None, read=None):
         super().__init__()
         self.which, self.shift = nn.Parameter(torch.zeros(3, m, known)), nn.Parameter(torch.zeros(3, m, 1))                     # the first moment of a clip, and the first and second of a latent frame
         self.before, self.after = nn.ModuleList(Near(m) for _ in range(before)), nn.ModuleList(Near(n) for _ in range(after))
         self.hide, self.near, self.open, self.close = nn.Conv2d(m, 64 * hidden, 1), nn.Conv2d(m, n, 1), nn.Conv2d(64 * hidden, n, 3, padding=1), nn.Conv2d(n, out, 3, padding=1)
         self.register_buffer("mean", torch.zeros(out)), self.register_buffer("std", torch.ones(out))
+        self.draw, self.read = Thin(hidden, *draw, know=m) if draw else None, Thin(hidden, *read, to=n) if read else None      # each (a, b, parts) of Thin: before and after enlarging
         self.deep = 0                                                                         # so many more blocks of the decoder run in front of it
 
     def forward(self, x, ratio, H, W, keep):
@@ -272,8 +296,13 @@ class Between(nn.Module):
         for i, one in enumerate(self.before):
             x = one(x, keep, ("before", i))
         fit = lambda x, h, w: F.pad(x[..., :h, :w], (0, w - min(w, x.shape[-1]), 0, h - min(h, x.shape[-2])), mode="replicate")
-        big = fit(F.interpolate(F.pixel_shuffle(self.hide(x), 8), scale_factor=ratio * (1 + 1e-12), mode="bicubic"), 8 * H, 8 * W)
+        hidden = F.pixel_shuffle(self.hide(x), 8)
+        if self.draw is not None:
+            hidden = hidden + self.draw(hidden, keep, "draw", x)
+        big = fit(F.interpolate(hidden, scale_factor=ratio * (1 + 1e-12), mode="bicubic"), 8 * H, 8 * W)
         x = self.open(F.pixel_unshuffle(big, 8)) + fit(F.interpolate(self.near(x), scale_factor=ratio * (1 + 1e-12), mode="bilinear"), H, W)
+        if self.read is not None:
+            x = x + self.read(big, keep, "read")
         for i, one in enumerate(self.after):
             x = one(x, keep, ("after", i))
         return self.close(F.silu(x)).float() * self.std.float().view(-1, 1, 1) + self.mean.float().view(-1, 1, 1)
@@ -302,6 +331,17 @@ def look(path, ratio=None):
     return ("twice", "") if start is None else ("latents", start)
 
 
+def scales(path):
+    """What our network with layers of the VAE was trained for, small width / large width: [(least, most)], from its file ("scales": "0.4-0.95" or "0.5, 0.65-0.78"). v2 doesn't say it."""
+    from safetensors import safe_open
+    with safe_open(path, "pt") as f:
+        text = (f.metadata() or {}).get("scales") or "0.5, 0.65-0.78"
+    try:
+        return [(float(one.split("-")[0]), float(one.split("-")[-1])) for one in text.split(",")]
+    except ValueError:
+        return []
+
+
 def parts(state):
     """What we added to LBH's network, as the names in a file tell it."""
     return dict(more="first.weight" in state, fine=len(state.get("fine.norm.weight", ())), deep=len({n.split(".")[2] for n in state if n.startswith("fine.blocks.")}))
@@ -320,7 +360,8 @@ def load(path):
             net = Pictures(len(state["open.weight"]), small, large)
         elif kind == "between":
             before, after = (len({n.split(".")[1] for n in state if n.startswith(part)}) for part in ("before.", "after."))
-            net = Between(state["which"].shape[2], state["which"].shape[1], before, len(state["hide.bias"]) // 64, len(state["open.bias"]), after, len(state["close.bias"]))
+            net = Between(state["which"].shape[2], state["which"].shape[1], before, len(state["hide.bias"]) // 64, len(state["open.bias"]), after, len(state["close.bias"]),
+                          *((len(state[k + ".into.bias"]), len(state[k + ".down.bias"]), len({n.split(".")[2] for n in state if n.startswith(k + ".two.")})) if k + ".out.weight" in state else None for k in ("draw", "read")))
             net.deep = deep
         else:
             net = Flash() if kind == "twice" else Resizer(**parts(state))

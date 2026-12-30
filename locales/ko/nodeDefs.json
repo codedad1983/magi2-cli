@@ -560,7 +560,10 @@
     "tooltip": "first picture: 클립이 이 이미지에서 시작합니다. ref_1: 레퍼런스. 이미지가 여러 장이면 ref_1, ref_2 …가 됩니다. only for the idea: MAGI-2는 받지 않으므로 프롬프트가 이미지를 설명합니다. 마지막 경우를 빼고는 이미지를 MAGI-2에도 연결하세요."
    },
    "prompt": {
-    "tooltip": "여기서 바꾼 내용은 아이디어나 설정을 바꿀 때까지 쓰입니다. 칸을 비우면 작성된 프롬프트로 돌아갑니다."
+    "tooltip": "여기서 바꾼 내용은 설정을 바꿔도 유지됩니다. 새 아이디어를 넣거나 아래 버튼을 누르면 새 프롬프트가 작성됩니다. 칸을 비우면 작성된 프롬프트로 돌아갑니다."
+   },
+   "scenes": {
+    "tooltip": "1: 클립 하나. 그보다 크면: 그 수만큼의 장면으로 된 영화이며, 각 장면의 길이는 'seconds'입니다. 출력을 'MAGI-2 Home Scenes'의 'scenes'에 연결하세요."
    },
    "seconds": {
     "tooltip": "클립의 길이. 동작과 말이 그 안에 들어가게 합니다. 'MAGI-2 Home Empty Latent'와 같은 값으로 하세요."
@@ -1724,6 +1727,9 @@
  "MAGI2HomeSmallSteps": {
   "description": "실험적. 처음 스텝들을 작은 크기로 계산해 더 빠릅니다. 그다음 클립을 확대하고 원래 크기로 마무리합니다. 하나 더 연결하면 중간 크기를 추가할 수 있습니다.",
   "inputs": {
+   "detail": {
+    "tooltip": "v2로 확대한 클립의 선명도. 0: v2가 만든 그대로. 1: v1만큼 선명하게. 0.3이 처음부터 전체 크기로 만든 클립과 가장 비슷해 보입니다. v1 파일도 필요합니다."
+   },
    "scale": {
     "tooltip": "작은 스텝의 크기: 0.75는 너비와 높이의 4분의 3. 작을수록 빠르지만, 0.75보다 작으면 디테일이 나빠집니다."
    },
@@ -1928,6 +1934,28 @@
   "outputs": {
    "0": {
     "tooltip": "어떤 노드의 어떤 설정에든 쓸 수 있습니다."
+   }
+  }
+ },
+ "MAGI2HomeVariation": {
+  "description": "마음에 드는 클립의 변형을 만듭니다. 그 클립의 seed를 입력하고 프롬프트, 크기, 길이, 스텝 수는 그대로 두세요.",
+  "inputs": {
+   "clip_seed": {
+    "tooltip": "마음에 드는 클립의 seed입니다."
+   },
+   "sound_variation": {
+    "tooltip": "소리에 대한 같은 설정입니다. -1: variation과 같음. 0: 소리가 같은 노이즈에서 시작합니다. 영상과 소리는 함께 만들어지므로 여전히 서로 맞습니다."
+   },
+   "variation": {
+    "tooltip": "새 클립이 얼마나 다른지 정합니다. 0: 같은 클립. 1: 다른 클립."
+   },
+   "variation_seed": {
+    "tooltip": "숫자마다 다른 변형이 나옵니다. batch_size가 4이면 한 번 실행에 네 개를 만듭니다: 이 숫자와 다음 세 숫자."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Sampler (Advanced)' 또는 ComfyUI의 'SamplerCustomAdvanced'의 noise에 연결합니다. 그 노드의 seed를 대신합니다."
    }
   }
  }

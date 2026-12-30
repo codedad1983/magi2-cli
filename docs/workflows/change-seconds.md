@@ -2,7 +2,7 @@
 
 Make a part of a finished clip again, with other words: picture, sound or both. Everything before and after it stays as it is. Experimental.
 
-**File:** `magi2_home_change_seconds.json`
+**In *Templates*:** *MAGI-2 Change some seconds of a clip*, or the file `magi2_home_change_seconds.json`
 
 ## Steps
 

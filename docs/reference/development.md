@@ -36,7 +36,7 @@
 | `engine/selftest.py`, `engine/report.py`, `engine/system.py` | self-test, report, differences between Linux and Windows |
 | `engine/download.py`, `web/download.js`, `download.py`, `download_windows.bat` | the list of all files with links and SHA-256, and their download |
 | `engine/updates.py`, `web/updates.js` | says when a new version is out and installs it. `MAGI2_HOME_CHANGELOG` makes it read another changelog: a file or an address, for a look |
-| `web/messages.js` | messages on the page |
+| `web/messages.js`, `web/what_now.js` | messages on the page; the line and buttons under a node that stopped |
 | `web/finished.js`, `engine/time_left.py` | the time left in the browser tab, tone and notification |
 | `web/discord.js` | *Copy for Discord* |
 | `web/shapes.js` | `shape` and `size` in *Empty Latent* |

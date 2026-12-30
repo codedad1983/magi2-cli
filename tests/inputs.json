@@ -41,7 +41,8 @@
   "2.7.0": ["upscaler", "upscaler=pixels", "upscaler=wan2.2_latent_resizer_fp16.safetensors"],
   "2.8.2": ["upscaler=picture upscaler (mamad8)"],
   "2.8.3": ["upscaler=wan2.2_latent_upscaler_v1_mamad8.safetensors"],
-  "2.8.5": ["upscaler=wan2.2_latent_upscaler_v2_mamad8.safetensors"]},
+  "2.8.5": ["upscaler=wan2.2_latent_upscaler_v2_mamad8.safetensors"],
+  "2.8.6": ["detail"]},
  "MAGI2HomeReferences": {"2.8.0": ["refs", "video_sound", "too_long", "too_long=whole", "too_long=cut", "several_pictures", "several_pictures=one video", "several_pictures=one reference each", "fps", "references", "detail", "detail=all", "detail=leave out what looks alike", "leave_out"],
   "2.8.3": ["take"]},
  "MAGI2HomePrompt": {"2.8.0": ["scene", "what_happens", "camera", "speech", "sounds", "music", "music=none", "music=quiet", "music=described in sounds", "style", "from_assistant", "layout", "layout=sentences", "layout=headings"],
@@ -56,7 +57,8 @@
   "2.8.3": ["memory_until", "together", "match_detail"]},
  "MAGI2HomeSaveScene": {"2.8.0": ["scene", "images", "audio", "samples"]},
  "MAGI2HomeQuality": {"2.8.3": ["model", "quality", "quality=Fast", "quality=Good", "quality=Best", "vae", "steps", "small_steps", "lora_name", "strength_model", "skip_layers", "first_step"]},
- "MAGI2HomeIdea": {"2.8.3": ["idea", "seconds", "seed", "prompt", "picture", "picture_is", "picture_is=first picture", "picture_is=ref_1", "picture_is=only for the idea", "writer", "writer=auto", "writer=Ollama or LM Studio", "temperature", "max_tokens", "address", "model_name"]},
+ "MAGI2HomeIdea": {"2.8.3": ["idea", "seconds", "seed", "prompt", "picture", "picture_is", "picture_is=first picture", "picture_is=ref_1", "picture_is=only for the idea", "writer", "writer=auto", "writer=Ollama or LM Studio", "temperature", "max_tokens", "address", "model_name"],
+  "2.8.6": ["scenes"]},
  "MAGI2HomeCompareClips": {"2.8.3": ["clips", "names", "layout", "layout=auto", "layout=side by side", "layout=one above the other", "layout=grid", "layout=moving line", "layout=difference", "layout=one after the other", "sound_from", "zoom", "zoom_x", "zoom_y", "zoom_shows", "zoom_shows=only the part", "zoom_shows=whole picture and part", "line_seconds", "difference_strength", "name_size", "width", "fps", "audio"],
   "2.8.5": ["columns"]},
  "MAGI2HomeTryValues": {"2.8.5": ["values", "place", "place=auto", "place=columns", "place=rows"]},
@@ -69,5 +71,6 @@
  "MAGI2HomeSaveClip": {"2.8.3": ["images", "fps", "codec", "codec=H.264", "codec=H.265", "codec=ProRes", "quality", "quality=small", "quality=normal", "quality=high", "quality=very high", "fits_discord", "filename_prefix", "ten_bit", "sound", "sound=AAC", "sound=lossless", "keep_workflow", "audio"],
   "2.8.4": ["show_settings", "show_settings=off", "show_settings=on", "show_settings=on, with the seed"]},
  "MAGI2HomeNewSound": {"2.8.3": ["model", "positive", "vae", "video", "seed", "steps", "ref_latents", "fps", "longest_side", "model_fps", "model_fps=12.5", "model_fps=25", "quality", "quality=fast", "quality=balanced", "quality=best"]},
- "MAGI2HomeJoinClips": {"2.8.5": ["clips", "folder", "transition", "transition=cut", "transition=dissolve", "transition=through black", "seconds", "frame_fit", "frame_fit=pad", "frame_fit=crop", "same_loudness", "quality", "quality=high", "quality=lossless", "cut_start", "cut_end", "sound_fade", "width", "height", "film_fps", "fps", "audio"]}
+ "MAGI2HomeJoinClips": {"2.8.5": ["clips", "folder", "transition", "transition=cut", "transition=dissolve", "transition=through black", "seconds", "frame_fit", "frame_fit=pad", "frame_fit=crop", "same_loudness", "quality", "quality=high", "quality=lossless", "cut_start", "cut_end", "sound_fade", "width", "height", "film_fps", "fps", "audio"]},
+ "MAGI2HomeVariation": {"2.8.6": ["clip_seed", "variation", "variation_seed", "sound_variation"]}
 }

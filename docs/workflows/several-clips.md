@@ -2,7 +2,7 @@
 
 Clips from several prompts or seeds, computed together. They share the reading from the SSD: the slower it is, the more time you save.
 
-**File:** `magi2_home_several_prompts.json`
+**In *Templates*:** *MAGI-2 Several prompts in one run*, or the file `magi2_home_several_prompts.json`
 
 ## Steps
 
@@ -21,9 +21,11 @@ All clips have the same size, length, steps, first picture, sound and references
 
 Four clips to choose from, in 8 steps with [Alissonerdx's LoRA](lora-8-steps.md).
 
-**File:** `magi2_home_several_seeds.json`
+**In *Templates*:** *MAGI-2 Four clips to choose from*, or the file `magi2_home_several_seeds.json`
 
 Set their number as `batch_size` in *Empty Latent*. They get `seed`, `seed` + 1 and so on. For a larger version of the best one, write its seed into *Sampler*, set `batch_size` to 1 and choose the size: it becomes a similar clip, not the same.
+
+To stay close to the best one, make [variations](variations.md) of it.
 
 ## Time
 

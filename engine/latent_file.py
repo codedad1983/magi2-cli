@@ -187,7 +187,10 @@ def teach(nodes):
 
     def new_load(self, latent, **k):
         import folder_paths
-        path = folder_paths.get_annotated_filepath(latent)
+        try:
+            path = folder_paths.get_annotated_filepath(latent)
+        except ValueError:                                           # ComfyUI only opens what really lies in its folders
+            raise ValueError("This file is a link to another folder, and ComfyUI doesn't open those. Copy the file itself into ComfyUI's input folder.") from None
         return (read(path),) if KEY in about(path) else load(self, latent, **k)
 
     new_save.magi2 = new_load.magi2 = True

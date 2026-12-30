@@ -226,7 +226,8 @@
       ],
       "small_steps": 6,
       "scale": 0.75,
-      "upscaler": "wan2.2_latent_upscaler_v1_mamad8.safetensors"
+      "upscaler": "wan2.2_latent_upscaler_v2_mamad8.safetensors",
+      "detail": 0.3
     },
     "_meta": {
       "title": "MAGI-2 Home Small Steps"

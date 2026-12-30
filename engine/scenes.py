@@ -19,6 +19,7 @@ import torch
 from .inputs import INPUTS, NOTES
 from .settings import SetupError
 from ..nodes import _samples, _say
+from .settings import changed
 
 log = logging.getLogger("MAGI-2 Home")
 FOLDER = "magi2_scenes"
@@ -168,11 +169,12 @@ def chosen(scenes, takes, start):
     found = []
     for i, scene in enumerate(scenes):
         before = found[-1]["id"] if i and not scene.cut else ""
+        one = None
         if scene.take:
             one = next((t for t in takes if (t["scene"], t.get("last", t["scene"]), t["take"]) == (scene.first, scene.last, scene.take)), None)
             if one is None:
-                raise SetupError(f"{scene.name}: there is no take {scene.take}.")
-        else:
+                changed(f"{scene.name}: there is no take {scene.take}. The newest one is used.")
+        if one is None:
             one = next((t for t in reversed(takes) if fits(t, scene, before, start if not i else [*start[:3], ""])), None)
         if one is None:
             break
@@ -191,10 +193,12 @@ def choose(scenes, takes, start, run=NEXT, scene=0):
     if run != AGAIN or not found and not scene:
         return (len(found) + 1 if len(found) < len(scenes) else None), found
     if scene > scenes[-1].last:
-        raise SetupError(f"There are only {scenes[-1].last} scenes. Set 'scene' to a number from 1 to {scenes[-1].last}.")
+        changed(f"scene: {scenes[-1].last} instead of {scene}, because there {'is only 1 scene' if scenes[-1].last == 1 else f'are only {scenes[-1].last} scenes'}.")
+        scene = scenes[-1].last
     n = next(i for i, s in enumerate(scenes, 1) if s.last >= scene) if scene else len(found)
     if n > len(found) + 1:
-        raise SetupError(f"Scene {scene} goes on where the one before ends, and scene {scenes[len(found)].first} is not there yet. Set 'run' to '{NEXT}'.")
+        n = len(found) + 1
+        changed(f"scene: {scenes[n - 1].first} instead of {scene}, which goes on where the one before ends. Scene {scenes[n - 1].first} is not there yet.")
     return n, found[:n - 1]
 
 

@@ -18,8 +18,8 @@ def _names():
     folder, saved, rescued = os.path.join(folder_paths.get_output_directory(), FOLDER), [], []
     for at, _, files in os.walk(folder):
         for file in files:
-            if file.endswith(".latent"):
-                path = os.path.join(at, file)
+            path = os.path.join(at, file)
+            if file.endswith(".latent") and os.path.isfile(path):    # a link that leads nowhere would hide the whole node
                 about = latent_file.about(path)
                 (saved if latent_file.KEY in about else rescued if "magi2" in about else []).append((os.path.getmtime(path), os.path.relpath(path, folder).replace(os.sep, "/")))
     return folder, [name for some in (saved, rescued) for _, name in sorted(some, reverse=True)]

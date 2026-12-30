@@ -139,7 +139,8 @@ def put_in(latent, seconds, node_id=None, first_frame=None, last_frame=None, fra
     notes = list(latent.get(NOTES, ()))
     new, say, pictures = [torch.ones_like(x[:, :1]) for x in (video, sound)], _say(node_id), ((0, "first_frame", first_frame), (-1, "last_frame", last_frame))
     if video.shape[2] < 2 and first_frame is not None and last_frame is not None:
-        raise SetupError("The clip is too short for a first and a last frame. Raise 'seconds'.")
+        notes.append(Changed("last_frame is left out: the clip is too short for a first and a last frame."))
+        pictures = pictures[:1]
     for i, name, frame in pictures:
         if frame is not None:
             frame = latent_frame(name, frame, vae, video.shape[4] * 16, video.shape[3] * 16, frame_fit, say, notes)

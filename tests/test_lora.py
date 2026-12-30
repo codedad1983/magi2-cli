@@ -62,7 +62,8 @@ assert list(heads) == [3] and heads[3][0] == [9]
 # skip_layers
 assert L.layer_shares("") == ((), ()) and L.layer_shares(" 0,1, 38-39") == L.layer_shares("0-1 38 39") == ((0, 1, 38, 39), ())
 assert L.layer_shares("0,1,38:0.5") == ((0, 1), ((38, .5),)) and L.layer_shares("2-4: .5, 3, 4:1, 7:0") == ((3, 7), ((2, .5),))          # the last word counts
-for text in ("40", "-1", "3-1", "a", "1-", "0.5", "38:", "38:x", "autos"):
+assert L.layer_shares("40") == ((), ()) and L.layer_shares("38-50") == ((38, 39), ())              # beyond the last layer: left out, and said
+for text in ("-1", "3-1", "a", "1-", "0.5", "38:", "38:x", "autos"):
     try:
         L.layer_shares(text)
     except ValueError as e:

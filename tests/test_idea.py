@@ -31,10 +31,58 @@ for card, there, wanted in ((25.3e9, sizes, OURS), (33e9, [OURS], OURS), (12.8e9
     assert I.choose(list(there), sizes, card, OURS) == wanted, (card, there)
 assert [bool(I.WRITERS.search(n)) for n in (OURS, "qwen3.8_27b_w4a8.safetensors", "gemma4_12b_bf16.safetensors", "umt5_xxl_fp16.safetensors", "qwen_2.5_vl_7b.safetensors", "clip_l.safetensors")] == [True, True, True, False, False, False]
 
+# which file the page offers to download: only where none fits
+from pathlib import Path
+import tempfile
+D, box = importlib.import_module("magi2_pack.engine.download"), Path(tempfile.mkdtemp())
+NINE = D.WRITER["writer_9b"]; D.WRITER["writer_9b"] = NINE._replace(size=1000)
+P = types.ModuleType("magi2_pack.nodes"); P._places = lambda kind: [str(box)]; P._texts = lambda: [OURS]; sys.modules["magi2_pack.nodes"] = P
+F, before = sys.modules["folder_paths"], sys.modules["folder_paths"].get_filename_list
+F.get_filename_list = lambda kind: sorted(p.name for p in box.iterdir()); F.get_full_path = lambda kind, name: str(box / name) if (box / name).is_file() else None
+
+
+def put(name, size):
+    with open(box / name, "wb") as f: f.truncate(size)
+
+
+def offered(card, *values):
+    N._card = lambda: card
+    there = D.finders["writer"](values or ["auto"])
+    assert there["one"] == [] and there["folders"] == {"text_encoders": [str(box)]}
+    return there["others"], there["cut"]
+
+
+put("t5.safetensors", 10); put(OURS, int(18.3e9))
+assert offered(25e9) == ([], {}) and N._choose(N._paths()[0]) == OURS
+assert offered(12.8e9) == (["writer_9b"], {}) and N._choose(N._paths()[0]) == OURS and offered(12.8e9, N.PROGRAM) == offered(12.8e9, OURS) == ([], {})
+assert offered(25e9, NINE.name) == (["writer_9b"], {})
+offer = lambda *values: D.finders["writer"](values)["offer"]                # everything runs without it: not "Files are missing"
+assert "smaller writer" in offer("auto") and offer(NINE.name) is None
+put(NINE.name, 400); assert offered(12.8e9) == (["writer_9b"], {"writer_9b": str(box)}) and N._choose(N._paths()[0]) == OURS               # cut off
+put(NINE.name, 1000); assert offered(12.8e9) == offered(8.5e9) == ([], {}) and N._choose(N._paths()[0]) == NINE.name
+F.get_filename_list = before; del F.get_full_path
+
 # its answer
 for answer, wanted in {"```text\nA cat.\n\nNo music.\n```": "A cat.\n\nNo music.", "<think>\nHm, ```a```\n</think>\n\nA cat.": "A cat.", "Hm.</think>A cat.": "A cat.", "A cat.": "A cat."}.items():
     assert I.finished(answer) == wanted, I.finished(answer)
 fails(lambda: I.finished("<think>x</think>\n"), "another seed")
+
+# a film
+film = I.request("x", 6, scenes=3); assert "a film of 3 scenes, each 6 seconds long" in film and "The clip is" not in film and film.endswith("MY IDEA:\nx")
+wanted = "seconds: 6\nA cat.\n\nNo music.\n\n---\n\nseconds: 6\ncut: yes\nA dog."
+for answer in ("```\nA cat.\n\nNo music.\n---\ncut: yes\nA dog.\n```", "```\nA cat.\n\nNo music.\n```\n\n```text\ncut: yes\nA dog.\n```", "**Scene 1:**\nA cat.\n\nNo music.\n\n---\n\nScene 2\ncut: yes\nA dog.\n---", "```\nA cat.\n\nNo music.\n---\ncut: yes\nA dog."):
+    assert I.finished(answer, 2, 6.) == wanted, I.finished(answer, 2, 6.)
+fails(lambda: I.finished("```\n---\n```", 2), "another seed")
+for one, wanted_ in {"**Scene 1: The harbour**\ncut: yes\nA dog.": "cut: yes\nA dog.", "### Scene 2 \u2013 Night\n\ncut: yes\nA dog.": "cut: yes\nA dog.", "**Scene 1:** A man walks\nNo music.": "A man walks\nNo music.", "Scene 3: A man walks": "A man walks",
+                     "**Scene 2**\n**cut: yes**\nA dog.": "cut: yes\nA dog.", "A dog.\ncut: yes": "cut: yes\nA dog.", "Scene 1\nA dog.": "A dog.", "A scene 2 metres wide.": "A scene 2 metres wide.", "Scene 2 metres wide.": "Scene 2 metres wide.", "cut: yes": "", "The cut: yes\nA dog.": "The cut: yes\nA dog."}.items():
+    assert I.scene(one) == wanted_, (one, I.scene(one))
+source = Path(ROOT, "engine", "scenes.py").read_text("utf-8")
+import ast
+tree = ast.parse(source); keep = [x for x in tree.body if isinstance(x, (ast.FunctionDef, ast.ClassDef)) and x.name in ("Scene", "parse", "grouped", "together_as", "fits") or isinstance(x, ast.Assign) and getattr(x.targets[0], "id", getattr(getattr(x.targets[0], "elts", [None])[0], "id", "")) in ("HEADER", "YES", "NAMES")]
+from dataclasses import dataclass, field, replace
+import re
+room = dict(re=re, dataclass=dataclass, field=field, replace=replace, SetupError=ValueError); exec(compile(ast.Module(keep, []), "scenes", "exec"), room)
+assert [(x.text, x.seconds, x.cut) for x in room["parse"](wanted, 5.)] == [("A cat.\n\nNo music.", 6., False), ("A dog.", 6., True)]             # as 'Scenes' reads it
 
 # when it writes anew
 asked = []
@@ -42,10 +90,11 @@ node = N.MAGI2HomeIdea()
 node._ask = lambda I_, text, pictures, *rest: asked.append((text, len(pictures))) or f"Prompt {len(asked)}"
 write = lambda idea="a cat", seconds=5., seed=0, **more: node.write(idea, seconds, seed, **more)
 one = write()
+assert one["ui"]["idea_key"] == [I.key("a cat", 5., 0, "", "auto", .7, 2048)] and write(scenes=1)["result"] == one["result"]        # as in 2.8.3
 assert one["result"] == ("Prompt 1",) == write()["result"] and len(asked) == 1 and one["ui"]["idea_prompt"] == ["Prompt 1"]
 assert write(prompt=" My own \n") == {"ui": {}, "result": ("My own",)} and len(asked) == 1
 picture = torch.rand(2, 1500, 900, 4)
-others = [dict(idea="a dog"), dict(seconds=6.), dict(seed=1), dict(temperature=.5), dict(picture=picture), dict(picture=picture, picture_is=N.LOOK), dict(picture=picture * .5)]
+others = [dict(scenes=3), dict(idea="a dog"), dict(seconds=6.), dict(seed=1), dict(temperature=.5), dict(picture=picture), dict(picture=picture, picture_is=N.LOOK), dict(picture=picture * .5)]
 assert len({write(**o)["result"] for o in others for _ in "12"}) == len(others) == len(asked) - 1 and asked[-1][1] == 2
 assert I.smaller(picture[:1]).shape == (1, 1024, 614, 3) and I.smaller(picture[:1, :80, :90]).shape == (1, 80, 90, 3)
 key = one["ui"]["idea_key"][0]

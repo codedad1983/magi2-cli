@@ -139,6 +139,7 @@ def sampling_model(files, quality="balanced", bits="auto", audio_shift=SOUND_SHI
         would on its own, so that every sampler and scheduler treats it right. ComfyUI does the same for MiniMax H3."""
         shifts, calls, call, texts, raw, progress, check, numbers, fps = (SHIFT, audio_shift), None, None, (), None, None, None, None, None            # fps: None if only the shapes can tell
         levels = None                                                # of video and sound, if they don't belong to the same place of the schedule: 'Improve Clip' with a new sound
+        one_seed = False                                             # else every clip of a batch has the next seed
 
         def _both(self, latent, change, scale):
             if getattr(latent, "is_nested", False):
@@ -541,7 +542,7 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
         given = [name for y, name in ((mask and mask[0], "a given picture"), (mask and mask[1], "your own sound")) if y is not None and not bool((y == 1).all())]
         attention = (files.get("options") or {}).get("attention")
         say_untested([*given, *(["references"] if m.settings["refs"] is not None else []), *([f"{count} clips at once"] if count > 1 else []), *(["denoise below 1"] if float(sigmas[0]) < .9999 else []),
-                      *([f"{attention.method} attention"] if attention is not None and attention.method not in ("full", "mamad") else []), *([] if own else ["this sampler"])])
+                      *([f"{attention.method} attention"] if attention is not None and not attention.missing and attention.method not in ("full", "mamad") else []), *([] if own else ["this sampler"])])
 
     if own_way:
         texts = texts or list(guider.conds["positive"][0]["cross_attn"])
@@ -583,7 +584,7 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
 
         texts = [texts[i % len(texts)] for i in range(count)]
         with screen:
-            m.raw = session.run(texts, seed=[(seed or 0) + (i if m.progress is not None else 0) for i in range(count)], noise=states, frames=keep, sound=heard, check=check, progress=progress, **({"small": small} if small else {}), **settings)
+            m.raw = session.run(texts, seed=[(seed or 0) + (i if m.progress is not None and not m.one_seed else 0) for i in range(count)], noise=states, frames=keep, sound=heard, check=check, progress=progress, **({"small": small} if small else {}), **settings)
         m.numbers, m.report = session.numbers, m.home._end(session)
         mm.soft_empty_cache()
         video, sound = torch.stack([v.float() for v, _ in m.raw]), torch.stack([s.T.float() for _, s in m.raw]).contiguous()
@@ -781,6 +782,7 @@ class MAGI2HomeKSampler:
             start_noise = comfy.sample.prepare_empty_noise(x)
         elif noise is not None:
             seed, start_noise = noise.seed, noise.generate_noise({**latent, "samples": x})
+            patcher.model.one_seed = getattr(noise, "one_seed", False)              # variations of one clip: each has its seed
         else:                                                        # every clip of a batch has the next seed
             after = latent.get(continued.AFTER, "")
             parts = [torch.stack([seeded(tuple(part.shape[1:]), seed + b, "base_video" + after, "cpu") if i == 0 else seeded((part.shape[2], 64), seed + b, "base_audio" + after, "cpu").T.contiguous()

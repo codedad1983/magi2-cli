@@ -121,4 +121,17 @@ assert sample(small, cfg=2., negative=text(1))[2] == "report" and sample(small, 
 assert "CHANGED: The negative prompt holds 3 prompts. Only the first" in sample(small, cfg=2., negative=text(3))[2]
 assert "CHANGED: The positive prompt holds 2 prompts and is joined with others. Only the first" in sample(small, positive=text(2) + text(1))[2]
 assert not S.told()
+
+# what is typed for another clip or PC
+assert S.fixed_bits("1*1+2*15", 8) == [1.] + [2.] * 7 and S.fixed_bits("1*1+2*3", 6) == [1.] + [2.] * 5 and S.fixed_bits("5", 3) == [1., 4., 4.] and S.bits_per_pass("1*1+2*3", [1., .5], [1., .7, .5]) == "1+1+2"
+assert [t.split(". ")[-1] for t in S.told()] == ["The first 8 count.", "The last one counts for the rest.", "The nearest of these is used.", "The first 2 count."]
+assert S.fixed_bits("1*1+2.25*15", 16) == [1.] + [2.25] * 15 and S.fixed_bits("2.25", 3) == [1., 2.25, 2.25] and not S.told()
+HOME = importlib.import_module(O.__package__.rsplit(".", 1)[0] + ".nodes")
+a, b = torch.zeros(3, 5120), torch.ones(4, 5120)
+assert HOME._embedding([[a[None], {}]]) is not None and not S.told() and HOME._embedding(dict(text=a, texts=[a, b])) is a and "2 prompts came in for one clip" in S.told()[0]
+assert HOME._embedding([[a[None], {}], [b[None], {}]]).shape == a.shape and len(S.told()) == 1
+assert HOME._whole_size(dict(width=1920, height=1080, seconds=5.)) == dict(width=1920, height=1072, seconds=5.) and "1072" in S.told()[0] and HOME._whole_size(dict(width=896, height=512)) == dict(width=896, height=512) and not S.told()
+short = make(192, 128, .01, 12.5)
+if short["samples"].unbind()[0].shape[2] < 2:
+    assert any("last_frame is left out" in n for n in I.put_in(short, .01, first_frame=picture, last_frame=picture, vae=Vae)[I.NOTES])
 print("larger references, long sounds, many channels, odd sizes and samplers: the report says what was changed, and only that")

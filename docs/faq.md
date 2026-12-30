@@ -144,7 +144,7 @@ One is enough. It goes into `models/diffusion_models`, and *Download* puts it th
 
 ### Can the files lie on another drive?
 
-Yes, best on your fastest. In ComfyUI's folder, write the place into `extra_model_paths.yaml` and restart ComfyUI. *Download* then offers this folder too.
+Yes, best on your fastest. If ComfyUI's own drive is full, *Load Model* offers the others with one press. It makes the folder `ComfyUI-models` there and notes it in `user/magi2_home/drives.json`; delete that file to undo it. To choose the folder yourself: in ComfyUI's folder, write the place into `extra_model_paths.yaml` and restart ComfyUI. *Download* then offers this folder too.
 
 ```yaml
 magi2:

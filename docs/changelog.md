@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.8.6
+
+**New**
+
+- After the installation, one press opens the workflow for your first clip. Later it is in ComfyUI's menu under *MAGI-2*
+- [A short first try](workflows/main.md#steps) of a long video: *Only shot 1* makes the first 8 seconds. *Back to 30 s* brings the rest back
+- [A film from one sentence](workflows/idea.md#a-film-from-one-sentence): write your story in one sentence, and all scenes are written for you. Change what you like, then press Run once for each scene. Experimental
+- When the drive with your models is full, *Load Model* offers your other drives, and one press puts the files there
+- [Make more clips like the one you like](workflows/variations.md): write its seed into *Variation*, and one Run makes four with the same scene and other details, in picture and sound
+- [A last pass through MiniMax H3](workflows/last-pass.md) for skin, hair and cloth, with ComfyUI's own nodes and 42 GB of further files. Experimental, not tried with a real clip yet
+
+**Better**
+
+- Search for *magi* in ComfyUI's *Templates*, and all our example workflows appear
+- The main workflow, the examples at 1280×720 and 720×1280 in 8 steps, and *Choose Quality* on *Fast* keep straight lines clean, such as window bars: our upscaler v2 makes the last enlargement. Press *Download* once (224 MB). Your saved workflows stay as they are; only *Fast* gives a slightly different clip with the same seed
+- *Small Steps* has a new setting, `detail`: more or less fine detail after the last enlargement. The examples use 0.3, which looks closest to a clip made entirely at full size
+- When the memory is too small for a clip, two buttons set what fits: a shorter clip or a smaller picture
+- When a clip fails, one sentence says why, and *Show me* leads to the place
+- The time estimate is shorter when your prompt was already prepared in an earlier Run, also after a restart
+- *Idea*: a prompt that you changed stays when you change a setting. A new idea or the button writes a new one
+- A setting made for another PC or another clip no longer stops the Run: your clip is made, and the report says what was used instead
+- *Small Steps* says when its size doesn't suit the chosen upscaler and the clip comes out less clean
+- When an upscaler is too large for your graphics card, our small one takes over if you have it. That is faster than the way through pixels, and the clip looks a little different than before
+
 ## 2.8.5
 
 **New**

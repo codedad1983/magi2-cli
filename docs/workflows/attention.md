@@ -2,7 +2,7 @@
 
 Full attention compares every part of the clip with every other. Mamad-Attn, Spark and Sol leave most of these pairs out, which saves time in large and long clips. **Experimental, off by default:** they change the picture a little and can change what happens.
 
-**File:** `magi2_home_attention.json`
+**In *Templates*:** *MAGI-2 Cheaper attention for long clips*, or the file `magi2_home_attention.json`
 
 ## Does it help on my PC?
 

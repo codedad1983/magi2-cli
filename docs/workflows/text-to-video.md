@@ -2,11 +2,11 @@
 
 A prompt becomes a clip with sound, in 16 steps: the best quality. For half the time or a longer clip, use [the main workflow](main.md).
 
-**File:** `magi2_home_t2v.json`
+**In *Templates*:** *MAGI-2 Text to video, 16 steps*, or the file `magi2_home_t2v.json`
 
 ## Steps
 
-1. In ComfyUI, open *Templates*, then *ComfyUI-MAGI2-Mamad*, then *Text to video, 16 steps*.
+1. In ComfyUI, open *Templates*, and search for *magi*: *MAGI-2 Text to video, 16 steps*.
 2. Write your prompt in *MAGI-2 Home Text Encode*.
 3. Press Run.
 
@@ -14,7 +14,7 @@ A prompt becomes a clip with sound, in 16 steps: the best quality. For half the 
 
 ## Fast, Good or Best
 
-**File:** `magi2_home_quality.json`
+**In *Templates*:** *MAGI-2 Fast, Good or Best*, or the file `magi2_home_quality.json`
 
 *Choose Quality* sets the steps and the LoRA. Its menu shows how long your clip takes on your PC:
 

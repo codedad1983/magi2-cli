@@ -22,12 +22,13 @@ def stops(f, *words):
     raise SystemExit(f"no error: {words}")
 
 
-# RAM: as typed. More than the PC has stops, before anything is reserved
+# RAM: as typed. More than the PC has becomes auto, and the report says it
 index = {"side_bytes": 100000}
 S.L.slot_size, S.RAM_WAIT = lambda index: 4 << 20, 0.
 S.whole_ram_gb, S.free_ram_gb, S.lockable_gb = lambda: (64., False), lambda: 30., lambda share=.4: float("inf")
 S.told(); S.check_ram(40., index); assert "Trying anyway" in S.told()[0]
-stops(lambda: S.check_ram(80., index), "this PC has 64 GB", "Set ram_gb to 0")
+assert S.ram_there(80., index) is None and S.ram_there(40., index) == 40. and S.ram_there(None, index) is None and S.ram_line(80., 20., index) == "ram_gb 80: this PC has 64 GB, 20 are used."
+assert "this clip needs 70. Trying anyway" in S.ram_line(80., 0., index, 70.)
 S.check_ram(80., index, auto=True); S.told()
 S.check_ram(10., index, away_gb=70.); assert "Trying anyway" in S.told()[0]                      # the layers need it, not ram_gb
 

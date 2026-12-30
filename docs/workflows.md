@@ -1,6 +1,6 @@
 # All workflows
 
-In ComfyUI, they are under *Templates*, *ComfyUI-MAGI2-Mamad*. Or get one here and drop the file into ComfyUI.
+In ComfyUI, open *Templates* and search for *magi*. Or get one here and drop the file into ComfyUI.
 
 ## Just tell me what to use
 
@@ -37,6 +37,7 @@ In ComfyUI, they are under *Templates*, *ComfyUI-MAGI2-Mamad*. Or get one here a
 | <img src="../workflows/magi2_home_25_fps.jpg" width="120" alt=""> | **[25 fps](faq.md#125-or-25-frames-per-second)** | smoother movement, 8 steps | [Download](../workflows/magi2_home_25_fps.json) |
 | <img src="../workflows/magi2_home_30_seconds.jpg" width="120" alt=""> | **[30 seconds](workflows/30-seconds.md)** | the main workflow at 1280×720. Experimental | [Download](../workflows/magi2_home_30_seconds.json) |
 | <img src="../workflows/magi2_home_scenes.jpg" width="120" alt=""> | **[Several scenes](workflows/scenes.md)** | one clip, scene by scene; make a bad one again. Experimental | [Download](../workflows/magi2_home_scenes.json) |
+| <img src="../workflows/magi2_home_film.jpg" width="120" alt=""> | **[A film from one sentence](workflows/idea.md#a-film-from-one-sentence)** | *Idea* writes all scenes, *Scenes* makes them. Experimental | [Download](../workflows/magi2_home_film.json) |
 | <img src="../workflows/magi2_home_still_picture.jpg" width="120" alt=""> | **[A still picture](workflows/text-to-video.md)** | one picture: `seconds` at 0 | [Download](../workflows/magi2_home_still_picture.json) |
 
 ## From your picture, video or sound
@@ -66,6 +67,7 @@ All experimental: make several seeds and keep the best.
 | | Workflow | What it makes | File |
 |---|---|---|---|
 | <img src="../workflows/magi2_home_several_seeds.jpg" width="120" alt=""> | **[Four clips to choose from](workflows/several-clips.md#one-prompt-several-seeds)** | one prompt, four seeds, 8 steps | [Download](../workflows/magi2_home_several_seeds.json) |
+| <img src="../workflows/magi2_home_variations.jpg" width="120" alt=""> | **[Variations of a clip you like](workflows/variations.md)** | the same scene four times with other details, 8 steps | [Download](../workflows/magi2_home_variations.json) |
 | <img src="../workflows/magi2_home_several_prompts.jpg" width="120" alt=""> | **[Several prompts](workflows/several-clips.md)** | one clip per prompt | [Download](../workflows/magi2_home_several_prompts.json) |
 | <img src="../workflows/magi2_home_try_values.jpg" width="120" alt=""> | **[What does this setting do?](workflows/try-values.md)** | one clip per value of a setting, side by side | [Download](../workflows/magi2_home_try_values.json) |
 | <img src="../workflows/magi2_home_generations.jpg" width="120" alt=""> | **[Different settings](workflows/different-clips.md)** | each clip with its own size, length and steps | [Download](../workflows/magi2_home_generations.json) |
@@ -82,6 +84,7 @@ For any clip, also from other programs.
 | <img src="../workflows/magi2_home_join.jpg" width="120" alt=""> | **[Join clips into a film](workflows/join.md)** | many clips in a row, with a cut or a dissolve. Needs no card | [Download](../workflows/magi2_home_join.json) |
 | <img src="../workflows/magi2_home_bridge.jpg" width="120" alt=""> | **[New seconds between two clips, or a loop](workflows/bridge.md)** | MAGI-2 makes the movement from one to the other. Experimental | [Download](../workflows/magi2_home_bridge.json) |
 | <img src="../workflows/magi2_home_refiner.jpg" width="120" alt=""> | **[The refiner](workflows/refiner.md)** | 1920×1088 at 25 fps, in one more step | [Download](../workflows/magi2_home_refiner.json) |
+| <img src="../workflows/magi2_home_last_pass_h3.jpg" width="120" alt=""> | **[Skin and detail from MiniMax H3](workflows/last-pass.md)** | your clip once more through another model, 42 GB of further files. Experimental | [Download](../workflows/magi2_home_last_pass_h3.json) |
 | <img src="../workflows/magi2_home_compare.jpg" width="120" alt=""> | **[Compare clips](workflows/compare.md)** | several clips in one video, with their names | [Download](../workflows/magi2_home_compare.json) |
 
 In every workflow: [new sound for a video](workflows/new-sound.md), and [save a clip for Discord or for editing](workflows/save.md).

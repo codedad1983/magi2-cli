@@ -2,7 +2,7 @@
 
 For workflows that already use [MAGI-2-ComfyUI](https://github.com/alisson-anjos/MAGI-2-ComfyUI) by Alissonerdx or [ComfyUI-MAGI2Wrapper](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper) by mesmerlord.
 
-**File:** `magi2_home_with_magi2_comfyui.json`
+**In *Templates*:** *MAGI-2 With the nodes by Alissonerdx*, or the file `magi2_home_with_magi2_comfyui.json`
 
 ## Steps
 

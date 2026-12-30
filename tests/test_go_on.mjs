@@ -53,7 +53,7 @@ for (const file of readdirSync(new URL("../workflows/", import.meta.url)).filter
   const w = JSON.parse(read("workflows/" + file)), links = new Map(w.links.map(([id, origin_id]) => [id, { origin_id }])), g = { getLink: id => links.get(id), getNodeById: id => g.nodes.find(n => n.id === id) };
   g.nodes = w.nodes.map(n => ({ ...n, graph: g, comfyClass: n.type, widgets: (NAMES[n.type] ?? []).map((name, i) => ({ name, value: n.widgets_values[i] })) }));
   const saver = g.nodes.find(n => n.type === "SaveVideo"), texts = saver ? prompts(saver) : null;
-  if (saver && !/idea|with_magi2|join/.test(file)) assert.ok(texts.length && texts.every(t => t.length > 20), file);
+  if (saver && !/idea|with_magi2|join|last_pass/.test(file)) assert.ok(texts.length && texts.every(t => t.length > 20), file);
   if (/several_prompts/.test(file)) assert.equal(texts.length, 2);
 }
 console.log("ok");

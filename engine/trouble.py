@@ -245,7 +245,7 @@ def _tell(node, names, args, inputs, error):
     text = block(node, given, error)
     log.error("%s", "\n" + text + ("" if simple(error) else "\n" + ASK))
     if not simple(error):
-        from server import PromptServer                              # web/messages.js adds this line to the notice about the error, web/what_now.js copies the block
+        from server import PromptServer                              # for "Copy report" on the node: web/what_now.js
         PromptServer.instance.send_sync("magi2home.ask", {"text": ASK, "block": text})
 
 

@@ -1,7 +1,7 @@
 """What Fast, Good and Best stand for. The only place for these numbers: saved workflows with values left at auto follow it."""
-from .download import FILES, UPSCALER
+from .download import FILES, upscaler
 
-LORA, NETWORK = FILES["lora"].name, next(iter(UPSCALER.values())).name
+LORA = FILES["lora"].name
 CHOICES = {                                                          # small: so many first steps at SCALE of the size
     "Fast": dict(steps=8, lora=True, small=6),
     "Good": dict(steps=8, lora=True, small=0),
@@ -54,7 +54,7 @@ def plain(graph, named=lambda name: name):
                                  "skip_layers": given.get("skip_layers", "0,1"), "first_step": given.get("first_step", 5)}}
             above = [f"{at}:lora", 0]
         if r["small"]:
-            out[f"{at}:small"] = {"class_type": "MAGI2HomeSmallSteps", "title": None, "inputs": {"model": above, "vae": given["vae"], "small_steps": r["small"], "scale": SCALE, "upscaler": NETWORK}}
+            out[f"{at}:small"] = {"class_type": "MAGI2HomeSmallSteps", "title": None, "inputs": {"model": above, "vae": given["vae"], "small_steps": r["small"], "scale": SCALE, "upscaler": upscaler(r["small"], r["steps"])}}
             above = [f"{at}:small", 0]
         last[at] = above
 

@@ -2,7 +2,7 @@
 
 *MAGI-2 Home Time Estimate* shows how long a clip will take on your PC, and what would make it faster.
 
-**File:** `magi2_home_time_estimate.json`
+**In *Templates*:** *MAGI-2 Know the time before you start*, or the file `magi2_home_time_estimate.json`
 
 ## Steps
 

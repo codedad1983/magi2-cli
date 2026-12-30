@@ -2,7 +2,7 @@
 
 Half the steps: 1 min 24 s instead of 2 min 4 s on an RTX 5090. 16 steps without the LoRA give the better picture.
 
-**File:** `magi2_home_lora_8_steps.json`
+**In *Templates*:** *MAGI-2 Faster, 8 steps*, or the file `magi2_home_lora_8_steps.json`
 
 ## Steps
 

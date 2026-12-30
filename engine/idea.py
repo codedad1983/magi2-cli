@@ -9,9 +9,11 @@ import os
 import re
 import socket
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 log = logging.getLogger("MAGI-2 Home")
@@ -25,18 +27,26 @@ PICTURE = {
 }
 WRITERS = re.compile(r"qwen_?3[._]?[568]|gemma_?-?4|muse_glimmer", re.I)                # files that ComfyUI can write with
 LARGE = 22e9                                                                            # bytes of a card on which Qwen3.5-27B fits as a whole
+ROOM = 2e9                                                                              # bytes beside the file: what it works with
 LONGEST = 1024                                                                          # pixels of the longer side: enough to see what is in a picture
 PORTS = ("http://127.0.0.1:11434", "http://127.0.0.1:1234")                             # Ollama, LM Studio
 kept = {}                                                                               # key -> prompt, as long as ComfyUI runs
+
+
+FILM = """This is a film of {n} scenes, each {s:g} seconds long. Write {n} prompts, one for each scene, all in one code block, with a line of three dashes (---) between two scenes. This replaces the rules about several scenes.
+- MAGI-2 makes them one after the other and sees only one prompt at a time. So each one stands alone: name again, in the same words, every person with age, hair and clothes, the place, the light and the look. Never write "as before" or "Scene 2".
+- Each scene goes on in the same shot, exactly where the last one ended: the people are where they were and hold what they held.
+- If a scene is somewhere else or begins a new shot, its first line is: cut: yes
+- Together they tell one story: a beginning, something that changes, an end. Every scene brings something new."""
 
 
 class IdeaError(RuntimeError):
     pass
 
 
-def request(idea, seconds, pictures=0, use=FIRST):
+def request(idea, seconds, pictures=0, use=FIRST, scenes=1):
     rules = RULES.read_text("utf-8").partition(MARK)[0].strip()
-    facts = [f"The clip is {seconds:g} seconds long.", *([PICTURE[use] if use != REFERENCE or pictures < 2 else f"The pictures are references and are called {', '.join(f'ref_{i + 1}' for i in range(pictures))}, in this order."] if pictures else [])]
+    facts = [FILM.format(n=scenes, s=seconds) if scenes > 1 else f"The clip is {seconds:g} seconds long.", *([PICTURE[use] if use != REFERENCE or pictures < 2 else f"The pictures are references and are called {', '.join(f'ref_{i + 1}' for i in range(pictures))}, in this order."] if pictures else [])]
     return "\n".join([rules, "", *facts, "", MARK, idea.strip()])
 
 
@@ -78,8 +88,27 @@ def choose(names, sizes, card, ours):
     """What auto takes. names: files that can write. card: its memory in bytes. ours: the text encoder of 'Text Encode'. The large one writes best but has to fit; else the largest that fits; else the smallest."""
     if ours in names and card >= LARGE:
         return ours
-    fits = [n for n in names if sizes[n] + 2e9 <= card]
+    fits = [n for n in names if sizes[n] + ROOM <= card]
     return max(fits, key=lambda n: (sizes[n], n)) if fits else min(names, key=lambda n: (sizes[n], n)) if names else None
+
+
+def warm(path, threads=8, block=16 << 20):
+    """Reads the file with several threads into the RAM that the system lends: ComfyUI reads it with one, which takes many times longer."""
+    size, todo, lock = os.path.getsize(path), iter(range(0, os.path.getsize(path), block)), threading.Lock()
+
+    def work():
+        buffer = memoryview(bytearray(block))
+        with open(path, "rb", buffering=0) as f:
+            while True:
+                with lock:
+                    at = next(todo, None)
+                if at is None:
+                    return
+                f.seek(at)
+                f.readinto(buffer[:min(block, size - at)])
+    with ThreadPoolExecutor(threads) as pool:
+        for done in [pool.submit(work) for _ in range(threads)]:
+            done.result()
 
 
 def write(path, text, pictures, seed, temperature, most):
@@ -88,20 +117,27 @@ def write(path, text, pictures, seed, temperature, most):
     import folder_paths
     from . import give_back
     size = os.path.getsize(path)
-    if mm.get_free_memory(mm.torch.device("cpu")) < size + 3e9:                          # what we keep for the next clip
+    cpu, start = mm.torch.device("cpu"), time.monotonic()
+    if mm.get_free_memory(cpu) < size + 3e9:                                             # what we keep for the next clip
         give_back.give_back()
+    if mm.get_free_memory(cpu) > size + 3e9:
+        warm(path)
+    warmed = loaded = time.monotonic()
     clip = comfy.sd.load_clip(ckpt_paths=[path], embedding_directory=folder_paths.get_folder_paths("embeddings"))
     try:
         if not callable(getattr(clip.cond_stage_model, "generate", None)):
             raise IdeaError(f"{leaf(path)} can read but not write. Choose another writer, or auto.")
         tokens = clip.tokenize(text, images=pictures, min_length=1, thinking=False)
+        loaded = time.monotonic()
         return clip.decode(clip.generate(tokens, do_sample=temperature > 0, max_length=most, temperature=temperature or 1., top_k=20, top_p=.8, seed=seed))
     finally:                                                                             # the clip needs all of the card
+        written = time.monotonic()
         mm.unload_model_and_clones(clip.patcher)
         del clip
         mm.cleanup_models_gc()
         mm.cleanup_models()
         mm.soft_empty_cache()
+        log.info("Idea: %.1f s to read the file, %.1f s to load, to the last word %.1f s, %.1f s to leave the card.", warmed - start, loaded - warmed, written - loaded, time.monotonic() - written)
 
 
 # ---- Ollama, LM Studio
@@ -194,10 +230,33 @@ def ask(address, model, text, pictures, seed, temperature, most, stop=lambda: No
     return words
 
 
-def finished(answer):
-    """The prompt out of the answer: without what the model thought and without what stands around it."""
+TITLE = re.compile(r"""\s*(?:\#+\s*\**scene\ \d+\b[^\n]*(?:\n|$)                          # "### Scene 2 - Night"
+                        |\*+\s*scene\ \d+\b[^\n*]{0,80}\*+[ \t]*:?[ \t]*(?:\n|$)               # "**Scene 1: The harbour**"
+                        |\*+\s*scene\ \d+\b[^\n\w]{0,4}\*+[ \t]*:?[ \t]*                        # "**Scene 1:** A man walks": the text stays
+                        |scene\ \d+[ \t]*(?::[ \t]*|[^\n\w]{0,3}(?:\n|$)))""", re.I | re.X)        # "Scene 1: A man walks", "Scene 1"
+CUT = re.compile(r"(?mi)^[ \t*`]*cut[ \t]*[:=][ \t]*yes[ \t*`]*(?:\n|\Z)")
+
+
+def scene(text):
+    """One scene of a film without its title. 'cut: yes' stands in front, where 'Scenes' looks for it."""
+    text = TITLE.sub("", text, count=1) if TITLE.match(text) else text
+    text, cuts = CUT.subn("", text)
+    return ("cut: yes\n" if cuts and text.strip() else "") + text.strip()
+
+
+def finished(answer, scenes=1, seconds=5.):
+    """The prompt out of the answer: without what the model thought and without what stands around it. Of a film, the text for 'MAGI-2 Home Scenes'."""
     from .. import prompt_node
-    text = prompt_node.from_answer(re.sub(r"^.*</think>", "", answer, flags=re.S).strip())
+    answer = re.sub(r"^.*</think>", "", answer, flags=re.S).strip()
+    if scenes > 1:
+        blocks = re.findall(r"```[^\n`]*\n(.*?)(?:```|\Z)", answer, re.S)                # some put every scene into a block of its own
+        parts = [p for block in blocks or [answer] for p in re.split(r"(?m)^[ \t]*-{3,}[ \t]*$", block)]
+        parts = [p for p in (scene(prompt_node.from_answer(p)) for p in parts) if p]
+        if parts and len(parts) != scenes:
+            log.warning("Idea: the writer made %d of %d scenes. Another seed gives another film.", len(parts), scenes)
+        text = "\n\n---\n\n".join(f"seconds: {seconds:g}\n{p}" for p in parts)
+    else:
+        text = prompt_node.from_answer(answer)
     if not text.strip():
         raise IdeaError("The writer gave no prompt. Try another seed or another writer.")
     return text

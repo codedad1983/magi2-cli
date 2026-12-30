@@ -2,7 +2,7 @@
 
 Two or many clips become one film, from any program. It needs no graphics card.
 
-**File:** `magi2_home_join.json`
+**In *Templates*:** *MAGI-2 Join clips into a film*, or the file `magi2_home_join.json`
 
 ## Steps
 

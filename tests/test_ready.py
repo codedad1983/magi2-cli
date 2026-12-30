@@ -96,8 +96,14 @@ assert S._file("pixels") is None is S._file(None) and S.MAGI2HomeSmallSteps.VALI
 for one in (net, old, lbh):
     try: S._file(one.name); raise SystemExit("no error")
     except FileNotFoundError as e: assert one.name in str(e) and "Press Download in 'MAGI-2 Home Small Steps'" in str(e) and D.link(one) in str(e)
-other = put(models / "latent_upscale_models/other.safetensors", net, .1)
-file = put(models / "second/latent_upscale_models/lbh" / net.name, net); assert S._file(net.name) == S._file("lbh/" + net.name) == str(file) and offer("upscaler", net.name) == [] and S._upscalers() == ["lbh/" + net.name, old.name, lbh.name, *first, "other.safetensors"] and S._file("other.safetensors") == str(other)
+assert offer("upscaler", old.name, "detail:" + old.name) == [place(net), place(old)] and offer("upscaler", *("detail:" + n for n in ("pixels", S.OWN, "", net.name, lbh.name, "x.safetensors"))) == []       # `detail` mixes v1 in
+other = put(models / "latent_upscale_models/other.safetensors", net, .1); assert offer("upscaler", "detail:other.safetensors") == []
+U, real = importlib.import_module("magi2_pack.engine.upscale"), None; real, U.look = U.look, lambda path: ("between", ""); assert offer("upscaler", "detail:other.safetensors") == [place(net)]; U.look = real      # by its kind, not by its name
+again = S.MAGI2HomeSmallSteps.IS_CHANGED; assert not again(detail=.3) and not again(detail=None)
+file = put(models / "second/latent_upscale_models/lbh" / net.name, net); assert again(detail=.3) and again(detail=None) and not again(detail=0.) and not again()       # after the download, the next Run takes it
+assert S._file(net.name) == S._file("lbh/" + net.name) == str(file) and offer("upscaler", net.name) == [] and S._upscalers() == ["lbh/" + net.name, old.name, lbh.name, *first, "other.safetensors"] and S._file("other.safetensors") == str(other)
+G = importlib.import_module("magi2_pack.engine.settings"); G.told(); assert S.first(net.name) == net.name and not G.told()
+assert S.first(old.name) == net.name; note = " ".join(G.told()); assert net.name in note and f"because {old.name} is missing. Press Download in 'MAGI-2 Home Choose Quality'" in note      # 'Choose Quality' while v2 is missing: v1, if it is there
 put(file, net, .5); assert offer("upscaler", net.name, lbh.name) == [(net.name, str(file.parent)), place(lbh)]
 kinds.pop("latent_upscale_models"); assert offer("upscaler", net.name) == [place(net)] and S._upscalers() == [net.name, old.name, lbh.name, *first]                                          # an older ComfyUI
 
@@ -106,7 +112,8 @@ G, small = importlib.import_module("magi2_pack.engine.settings"), S.MAGI2HomeSma
 network = lambda *a: small.set({}, None, 4, .75, *a)[0]["small"][0].network
 G.told(); assert S.MAGI2HomeSmallSteps.INPUT_TYPES()["optional"]["upscaler"][1]["default"] == net.name and network(S.OWN) == network(os.path.basename(S.INSIDE)) == S.INSIDE and network() is None is network("pixels") and not G.told()
 assert importlib.import_module("magi2_pack.engine.upscale").look(S.INSIDE)[0] == "pictures"
-assert next(iter(D.UPSCALER.values())) == net == S.KNOWN[S.MAGI2HomeSmallSteps.INPUT_TYPES()["optional"]["upscaler"][1]["default"]][1] and S.first() == S.OWN and net.name in " ".join(G.told())
+assert next(iter(D.UPSCALER.values())) == net == S.KNOWN[S.MAGI2HomeSmallSteps.INPUT_TYPES()["optional"]["upscaler"][1]["default"]][1] and S.first(net.name) == S.OWN and net.name in " ".join(G.told())
+assert small.set({}, None, 4, .75, "pixels")[0] == small.set({}, None, 4, .75, "pixels", 0.)[0] and small.set({}, None, 4, .75, "pixels", .3)[0]["small"][0].detail == .3 and D.CRISP == net.name
 real = S.INSIDE
 for S.INSIDE, word in ((str(models / "gone"), "missing"), (str(other), "damaged")): assert network(S.OWN) is None and word in " ".join(G.told())
 S.INSIDE = real

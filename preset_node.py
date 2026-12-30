@@ -51,8 +51,11 @@ class MAGI2HomeQuality:
     @classmethod
     def IS_CHANGED(cls, quality=None, steps=0, small_steps=-1, **others):
         """ComfyUI keeps what choose() gave. When the network for the small steps was missing and is there now, the next Run takes it."""
-        from .small_node import KNOWN, _path
-        return bool((quality is None or preset.recipe(quality, steps, small_steps)["small"]) and _path(next(iter(KNOWN))))
+        from .small_node import _path
+        r = preset.recipe(quality, steps, small_steps)
+        wire = None in (quality, steps, small_steps)                 # its value is not known here, so either network may be the one
+        names = (preset.upscaler(1, 8), preset.upscaler(6, 8)) if wire else (preset.upscaler(r["small"], r["steps"]),) if r["small"] else ()
+        return " ".join(name for name in names if _path(name))
 
     def choose(self, model, quality, vae=None, steps=0, small_steps=-1, lora_name=preset.LORA, strength_model=.8, skip_layers="0,1", first_step=5):
         r = preset.recipe(quality, steps, small_steps, vae is not None)
@@ -63,7 +66,7 @@ class MAGI2HomeQuality:
             model = nodes.MAGI2HomeLoadLoRA().load(model, found, strength_model, skip_layers, first_step)[0]
         if r["small"]:
             from .small_node import MAGI2HomeSmallSteps, first
-            model = MAGI2HomeSmallSteps().set(model, vae, r["small"], preset.SCALE, first())[0]
+            model = MAGI2HomeSmallSteps().set(model, vae, r["small"], preset.SCALE, first(preset.upscaler(r["small"], r["steps"])))[0]
         return model, r["steps"]
 
 

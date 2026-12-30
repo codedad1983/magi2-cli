@@ -2,7 +2,7 @@
 
 A picture shows who or what appears in the clip. A video shows a movement. A sound gives a voice to imitate. **Experimental:** make several seeds and keep the best.
 
-**File:** `magi2_home_references.json`
+**In *Templates*:** *MAGI-2 Follow the movement in a video*, or the file `magi2_home_references.json`
 
 Also as [one block](text-to-video.md#as-one-block) for your own workflows: *MAGI-2 References*.
 
@@ -28,7 +28,7 @@ The workflow is set up for a video.
 
 A person speaks your words with the voice from your sound.
 
-**File:** `magi2_home_voice.json`
+**In *Templates*:** *MAGI-2 Speak with the voice from your sound*, or the file `magi2_home_voice.json`
 
 1. In *The voice*, choose 2 to 30 seconds of one person who speaks, without music.
 2. In the prompt, write the new words in quotation marks. Press Run.
@@ -41,7 +41,7 @@ Your video of grey figures gives the camera, the cuts and the movements, your pi
 
 ## A person at 1280×720, 8 steps
 
-**File:** `magi2_home_references_small_steps.json`
+**In *Templates*:** *MAGI-2 1280x720, person from your picture*, or the file `magi2_home_references_small_steps.json`
 
 A person or an object from your picture in a new scene, with [Alissonerdx's LoRA](lora-8-steps.md) and the first six steps at a smaller size.
 
@@ -49,7 +49,7 @@ A person or an object from your picture in a new scene, with [Alissonerdx's LoRA
 
 Up to 8 pictures for several clips in one run, with [Alissonerdx's LoRA](lora-8-steps.md).
 
-**File:** `magi2_home_references_lora_prompts.json`
+**In *Templates*:** *MAGI-2 Several pictures in several clips*, or the file `magi2_home_references_lora_prompts.json`
 
 1. Press *Download* in *Load Model*, if the LoRA is missing.
 2. Choose your pictures in *Picture 1* and *Picture 2*. For more, select *Picture 3* to *Picture 8* and press Ctrl+B.

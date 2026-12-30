@@ -17,7 +17,8 @@ for t in (t, copy.deepcopy(t)):
     assert t.ndim == 2 and t.shape[1] == 5120 and torch.equal(t.to("cpu"), n)                                                         # mesmerlord's
     assert [x[0].shape for x in t] == [(1, 7, 5120)]                                                                                  # ComfyUI's
 m = A.Text.of([[n[None], {A.TEXTS: [n, n[:3]]}]], ["a", "b"])
-assert [len(x) for x in m.get("texts")] == [7, 3] and m["prompts"] == ["a", "b"]; fails("single prompt", lambda: m.ndim); fails("texts", lambda: t["texts"])
+assert [len(x) for x in m.get("texts")] == [7, 3] and m["prompts"] == ["a", "b"]; assert m.ndim == 2 and len(m.to("cpu")) == 7 and "2 prompts came in" in S.told()[0]             # the first one, and a note
+fails("texts", lambda: t["texts"])
 s = A.Samples.of(video, sound, 12.5, still=2)
 for s in (s, copy.deepcopy(s)):
     (a, b, fps, stats), = A.clips(s); assert a.shape == video.shape and fps == 12.5 and A.clips(s)[0].still == 2

@@ -4,11 +4,11 @@ Write several scenes. Each one goes on where the last one ends, with its movemen
 
 Experimental: fine textures come out a little sharper from scene to scene.
 
-**File:** `magi2_home_scenes.json`
+**In *Templates*:** *MAGI-2 Several scenes in a row*, or the file `magi2_home_scenes.json`
 
 ## Steps
 
-1. In *Scenes*, write what happens. A line `---` begins the next scene. Name the people as they look, in every scene.
+1. In *Scenes*, write what happens. A line `---` begins the next scene. Name the people as they look, in every scene. Or let *Idea* write [all scenes from one sentence](idea.md#a-film-from-one-sentence).
 2. Give the clip a `name`.
 3. Press Run. *Save Scene* shows the clip so far.
 4. Good: press Run for the next scene. Bad: set `run` to *scene again* and press Run. It gets another seed. Scenes made in one Run are made again together.

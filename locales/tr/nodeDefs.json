@@ -560,7 +560,10 @@
     "tooltip": "first picture: klip onunla başlar. ref_1: bir referans, birkaç resim ref_1, ref_2 … olur. only for the idea: MAGI-2 onu almaz, bu yüzden prompt onu anlatır. Sonuncusu dışında resmi MAGI-2'ye de bağlayın."
    },
    "prompt": {
-    "tooltip": "Burada değiştirdiğiniz, fikri ya da bir ayarı değiştirene kadar kullanılır. Boş kutuya yazılan prompt geri gelir."
+    "tooltip": "Burada değiştirdiğiniz, bir ayarı değiştirdiğinizde kalır. Yeni bir fikir ya da aşağıdaki düğme yeni bir prompt yazar. Boş kutuya yazılan prompt geri gelir."
+   },
+   "scenes": {
+    "tooltip": "1: tek klip. Daha fazlası: bu sayıda sahneden oluşan bir film, her sahne 'seconds' kadar uzun. Çıkışı 'MAGI-2 Home Scenes' içindeki 'scenes' girişine bağlayın."
    },
    "seconds": {
     "tooltip": "Klibin süresi, hareketler ve sözler sığsın diye. 'MAGI-2 Home Empty Latent' içindekiyle aynı."
@@ -1724,6 +1727,9 @@
  "MAGI2HomeSmallSteps": {
   "description": "Deneysel. İlk adımları daha küçük boyutta yapar, bu daha hızlıdır. Sonra klip büyütülür ve kendi boyutunda bitirilir. Aradaki başka bir boyut için ikinci bir tane bağlayın.",
   "inputs": {
+   "detail": {
+    "tooltip": "v2 ile büyütülen klibin ne kadar net olacağı. 0: v2'nin yaptığı gibi. 1: v1 kadar net. 0.3, tam boyutta yapılmış bir klibe en çok benzer. v1'in dosyası da gerekir."
+   },
    "scale": {
     "tooltip": "Küçük adımların boyutu: 0.75, genişliğin ve yüksekliğin dörtte üçüdür. Küçüğü daha hızlıdır, ama 0.75 altında ince ayrıntılar bozulur."
    },
@@ -1928,6 +1934,28 @@
   "outputs": {
    "0": {
     "tooltip": "Herhangi bir node'un herhangi bir ayarı için."
+   }
+  }
+ },
+ "MAGI2HomeVariation": {
+  "description": "Beğendiğiniz bir klibin çeşitlemelerini yapar. Klibin seed değerini girin; prompt, boyut, süre ve adımları olduğu gibi bırakın.",
+  "inputs": {
+   "clip_seed": {
+    "tooltip": "Beğendiğiniz klibin seed değeri."
+   },
+   "sound_variation": {
+    "tooltip": "Ses için aynısı. -1: variation ile aynı. 0: ses aynı gürültüden başlar. Görüntü ve ses birlikte yapılır, bu yüzden yine birbirini izler."
+   },
+   "variation": {
+    "tooltip": "Yeni klibin ne kadar farklı olduğu. 0: aynı klip. 1: başka bir klip."
+   },
+   "variation_seed": {
+    "tooltip": "Her sayı başka bir çeşitleme verir. batch_size 4 ise tek çalıştırma dört tane yapar: bu sayı ve sonraki üç sayı."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Sampler (Advanced)' veya ComfyUI'nin 'SamplerCustomAdvanced' düğümündeki noise için. Onların seed değerinin yerine geçer."
    }
   }
  }

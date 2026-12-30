@@ -167,6 +167,28 @@ try:
     for wrong in (dict(weights="../x"), dict(weights="https://example.com/x"), dict(where=7), dict(where=-1), dict(where="/etc")): fails(lambda: D.survey(pc(), **wrong), "not on the list")
     print("the best weights that fit the disk; only keys of the list")
 
+    # ---- another drive, when this one is full
+    X = importlib.import_module("magi2_pack.engine.drives"); full, other = home / "full", home / "other"; lists = {"diffusion_models": [str(full / "diffusion_models")]}
+    paths = sys.modules["folder_paths"] = types.ModuleType("folder_paths"); paths.get_user_directory = lambda: str(home / "user"); paths.get_folder_paths = lambda kind: lists[kind]
+    paths.add_model_folder_path = lambda kind, path: lists.setdefault(kind, []).append(path) if path not in lists.get(kind, []) else None
+    full.mkdir(); other.mkdir(); new = str(other / X.NAME)
+    X._roots = lambda: [str(full), str(other)]
+    X.os = types.SimpleNamespace(**{**vars(os), "stat": lambda p: types.SimpleNamespace(st_dev=2 if str(p).startswith(str(other)) else 1)}); X.shutil = types.SimpleNamespace(disk_usage=lambda p: types.SimpleNamespace(free=9 * 10**11))
+    assert X.offers(10**11) == [dict(path=new, free=9 * 10**11)] and X.offers(10**12) == []                                     # not the drive that ComfyUI uses already
+    for wrong in ("/etc", str(other), None, ["x"]):
+        try: X.use(wrong)
+        except ValueError: pass
+        else: raise AssertionError(wrong)
+    assert os.listdir(other) == []; X.use(new)
+    assert sorted(os.listdir(new)) == sorted(X.KINDS) and all(os.path.join(new, kind) in lists[kind] for kind in X.KINDS) and X.offers(1) == []
+    before = {k: list(v) for k, v in lists.items()}; X.restore(); assert lists == before; lists = {"diffusion_models": [str(full / "diffusion_models")]}; X.restore(); assert lists["vae"] == [os.path.join(new, "vae")]        # after a restart
+    small = str(home / "small"); free.clear(); free[small] = 5 * 10**9; free[new] = 5 * 10**11
+    both = dict(have=set(), broken=set(), folders={kind: [f"{small}/{kind}", os.path.join(new, kind)] for kind in kinds})
+    plan, got = D.survey(both); assert got["lack"] == 0 and got["weights"] == "ours" and all(folder.startswith(new) for _, folder, _ in plan), got            # all files beside the weights
+    free[small] = 50 * 10**9; plan, got = D.survey(both); assert plan[0][1].startswith(new) and plan[1][1] == f"{small}/text_encoders"                      # each in its usual place, if there is room
+    free.clear(); free[root] = 200 * 10**9; del sys.modules["folder_paths"]
+    print("another drive: offered, made, remembered, and all files go there if the first is full")
+
     # ---- the page's requests
     for key, f in REAL.items(): D.FILES[key] = f._replace(size=len(data[f.path]), sha=hashlib.sha256(data[f.path]).hexdigest())
     shutil.rmtree(root); free[root] = 10**12; state = pc()
@@ -176,10 +198,14 @@ try:
     async def page():
         routes = web.RouteTableDef(); D.routes(types.SimpleNamespace(routes=routes), lambda: state); app = web.Application(); app.add_routes(routes)
         async with TestClient(TestServer(app)) as c:
-            async def ask(path, **body):
+            async def ask(path, /, **body):
                 r = await c.post("/magi2_home/" + path, json=body); return r.status, await r.json()
             async def job(): return (await (await c.get("/magi2_home/download")).json())["job"]
             assert await job() is None
+            was, D.drives.use = D.drives.use, lambda path: used.append(path); used = []
+            for far in ({"Origin": "https://evil.example"}, {"X-Forwarded-For": "1.2.3.4"}, {"Host": "x.trycloudflare.com"}):
+                assert (await c.post("/magi2_home/drive", json=dict(path="/x"), headers=far)).status == 400 and not used, far
+            assert (await c.post("/magi2_home/drive", json=dict(path="/x"))).status == 200 and used == ["/x"]; D.drives.use = was
             for bad in (dict(weights="../../x"), dict(weights="http://example.com/a"), dict(weights=["ours"]), dict(where="/tmp"), dict(where=True)):
                 status, a = await ask("download", **bad); assert status == 400 and "not on the list" in a["error"], a
             assert (await c.post("/magi2_home/download", data="x")).status == 400 and await job() is None and not os.path.exists(root)
@@ -196,7 +222,7 @@ try:
     print("the page starts, stops and goes on")
 
     # ---- files of single nodes: only there, beside another download, in the right folders
-    kinds_x, X = ("diffusion_models", "loras", "latent_upscale_models"), {key: f for files, _ in D.EXTRAS.values() for key, f in files.items()}
+    kinds_x, X = ("diffusion_models", "loras", "latent_upscale_models", "text_encoders"), {key: f for files, _ in D.EXTRAS.values() for key, f in files.items()}
     assert not set(X) & set(REAL) and all(len(f.sha) == 64 and len(f.source[1]) == 40 for f in X.values())
     xroot = str(home / "extras"); free[xroot] = 10**12; two = [f"{xroot}/a", f"{xroot}/b"]
     state_x = dict(one=["refiner_int8", "refiner_bf16"], others=["refiner_lora"], cut={}, folders={kind: [f"{r}/{kind}" for r in two] for kind in kinds_x}); seen = []
@@ -218,7 +244,7 @@ try:
     async def extras():
         routes = web.RouteTableDef(); D.routes(types.SimpleNamespace(routes=routes), lambda: state); app = web.Application(); app.add_routes(routes)
         async with TestClient(TestServer(app)) as c:
-            async def ask(path, **body):
+            async def ask(path, /, **body):
                 r = await c.post("/magi2_home/" + path, json=body); return r.status, await r.json()
             async def job(name): return (await (await c.get("/magi2_home/download?for=" + name)).json())["job"]
             for path, body in (("files?for=x", {}), ("files?for=refiner", dict(values="auto")), ("files?for=refiner", dict(values=[1])), ("download?for=refiner", dict(weights="../x")), ("download?for=refiner", dict(weights=[1]))):
@@ -244,12 +270,17 @@ try:
         for x in [*flow["nodes"], *(x for g in flow.get("definitions", {}).get("subgraphs", ()) for x in g["nodes"])]:
             named = [v for v in (x.get("widgets_values") or ()) if isinstance(v, str) and v in links]
             models = {m["name"]: (m["url"], m["directory"]) for m in x.get("properties", {}).get("models", ())}
+            if "last_pass_h3" in path.name:                          # the files of MiniMax H3, which 'Load Model' doesn't know: ComfyUI offers them
+                assert all(url.startswith("https://huggingface.co/Comfy-Org/") for url, _ in models.values()) and not named, f"{path.name}, {x['type']}"
+                continue
             if "with_magi2_comfyui" not in path.name:                # ComfyUI would offer to download these before it opens the example, without MAGI-2 itself: 'Load Model' fetches all
                 assert not models, f"{path.name}, {x['type']}: no list of files"
+                if x["type"] == "MAGI2HomeSmallSteps":
+                    assert x["widgets_values"][2] == D.upscaler(x["widgets_values"][0], 8), f"{path.name}: after {x['widgets_values'][0]} of 8 steps it is {D.upscaler(x['widgets_values'][0], 8)}"
                 continue
             assert models == {v: links[v] for v in named}, f"{path.name}, {x['type']}: its links aren't those of engine/download.py"
     page = (ROOT / "web/download.js").read_text("utf-8")
-    assert f'LORA = "{REAL["lora"].name}"' in page and f'UPSCALER = "{next(iter(D.UPSCALER.values())).name}"' in page and f"LoRA for {REAL['lora'].does.replace(' steps', '', 1)}" in page
+    assert f'LORA = "{REAL["lora"].name}"' in page and f'UPSCALER = "{D.upscaler(1, 8)}", LAST = "{D.upscaler(6, 8)}"' in page and f"LoRA for {REAL['lora'].does.replace(' steps', '', 1)}" in page
     assert all(f'"{name}"' in page for name in D.EXTRAS)
     print("the example workflows leave the files to 'Load Model'")
 finally:

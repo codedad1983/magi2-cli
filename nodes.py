@@ -484,15 +484,19 @@ def _embeddings(text):
 
 def _embedding(text):
     """[tokens, 5120] from ComfyUI's CONDITIONING, or from the text nodes of ComfyUI-MAGI2Wrapper (a tensor) and MAGI-2-ComfyUI (a dict)."""
-    many = "This sampler makes one clip from one prompt. Connect a single prompt, or use 'MAGI-2 Home Sampler'."
+    from .engine.settings import changed
+    first = lambda n: changed(f"{n} prompts came in for one clip, and the first one is used. For a clip of each, connect 'MAGI-2 Home Text Encode' to a sampler for several clips.")
     if isinstance(text, dict):
         if len(text.get("texts") or ()) > 1:
-            raise ValueError(many)
+            first(len(text["texts"]))
         return text["text"]
     if isinstance(text, (list, tuple)):
-        if len(text) != 1 or len(text[0][0]) != 1 or TEXTS in text[0][1]:
-            raise ValueError(many)
-        return text[0][0][0]
+        if not text:
+            raise ValueError("There is no prompt. Connect 'MAGI-2 Home Text Encode'.")
+        several = text[0][1].get(TEXTS) or ()
+        if len(text) != 1 or len(text[0][0]) != 1 or len(several) > 1:
+            first(len(several) or max(len(text), len(text[0][0])))
+        return several[0] if len(several) else text[0][0][0]
     return text
 
 
@@ -528,6 +532,16 @@ def _samples(samples):
 SEED = "Another number gives another clip. The same number and settings give the same clip again, with the same card and version of these nodes."
 NEEDS_VAE = "A picture in first_frame or last_frame needs a VAE: add 'Load VAE', choose wan2.2_vae.safetensors and connect it to vae."
 WRONG_VAE = "This VAE does not fit MAGI-2. In 'Load VAE', choose wan2.2_vae.safetensors."
+
+
+def _whole_size(size):
+    """The settings of a sampler, with a width and height that the model can make."""
+    asked = size["width"], size["height"]
+    w, h = (max(16, n // 16 * 16) for n in asked)
+    if (w, h) != asked:
+        from .engine.settings import changed
+        changed(f"The clip is {w} x {h}, not {asked[0]} x {asked[1]}: width and height must be multiples of 16.")
+    return {**size, "width": w, "height": h}
 
 
 class MAGI2HomeLoadModel:
@@ -793,6 +807,9 @@ class MAGI2HomeSampler:
         if test and any(l["strength"] for l in model.get("loras", ())):       # it takes another way through the kernels
             selftest.check(device, str(Path(folder_paths.get_user_directory()) / "magi2_home_selftest_lora.json"), say, lora=True)
         options = model.get("options") or {}
+        if options.get("attention") is not None and options["attention"].missing:
+            S.changed(f"Attention: full instead of {options['attention'].method}. {options['attention'].missing}")
+            model["options"] = options = {**options, "attention": None}
         if options.get("attention") is not None:                     # it follows the clip's own noise schedule
             ours = short and max(abs(a - b) for a, b in zip(levels[0], schedule(len(levels[0]) - 1, video_shift, audio_shift, short=short)[0])) < 1e-6
             own = dict(shift=SHIFT if sigmas is not None else float(video_shift), lora=any(l["strength"] for l in model.get("loras", ())), short=short if ours else 0)
@@ -835,6 +852,7 @@ class MAGI2HomeSampler:
         look_ahead(graph, node_id)
         if text is not None:
             return []
+        settings = _whole_size(settings)
         if vae is None and _is_picture(first_frame):
             raise ValueError(NEEDS_VAE)
         if first_frame is not None and (first_frame.shape[-1] not in (3, 4) or tuple(first_frame.shape[:2]) == (48, 1)):
@@ -855,7 +873,7 @@ class MAGI2HomeSampler:
         from comfy.latent_formats import Wan22
         from comfy.utils import ProgressBar
 
-        text = _embedding(text)
+        text, settings = _embedding(text), _whole_size(settings)
         from .engine.inputs import latent_frame
         notes = []
         frames = {} if first_frame is None else {0: latent_frame("first_frame", first_frame, vae, settings["width"], settings["height"], "crop", _say(node_id), notes)}
@@ -915,12 +933,15 @@ class MAGI2HomeDecode:
         return True
 
     def decode(self, samples, vae, video=("all",), drop_last_frames=(True,), treble_db=(0.0,), even_loudness=(False,)):
+        from .engine.settings import changed
         clip, clips = 0 if video[0] == "all" else int(video[0]), [c for s in samples for c in _samples(s)]
         if clip > len(clips):
-            raise ValueError("There is only 1 video. Set 'video' to 1 or to all." if len(clips) == 1 else f"There are only {len(clips)} videos. Set 'video' to a number from 1 to {len(clips)}, or to all.")
+            changed(f"video: {len(clips)} instead of {clip}, because there {'is only 1 video' if len(clips) == 1 else f'are only {len(clips)} videos'}.")
+            clip = len(clips)
         treble, even, trim = treble_db[0], even_loudness[0], drop_last_frames[0]
         if not 0 <= treble <= MAX_TREBLE_DB:
-            raise ValueError(f"Set 'treble_db' to a number from 0 to {MAX_TREBLE_DB:g} dB.")
+            wish, treble = treble, min(max(treble, 0.), MAX_TREBLE_DB)
+            changed(f"treble_db: {treble:g} instead of {wish:g}. It goes from 0 to {MAX_TREBLE_DB:g} dB.")
         output = []
         for one in clips if clip == 0 else [clips[clip - 1]]:
             images, audio, fps = self._decode(one, vae[0], trim)

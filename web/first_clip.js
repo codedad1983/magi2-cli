@@ -1,8 +1,10 @@
 // Helps where people stop on the way to their first clip:
-// 'Empty Latent' says when the prompt describes another length. A picture chosen in a switched-off 'Load Image' switches the way to 'References' on, and 'Text Encode' offers to write it into the prompt.
+// 'Empty Latent' offers a short first try, and says when the prompt describes another length. A picture chosen in a switched-off 'Load Image' switches the way to 'References' on, and 'Text Encode' offers to write it into the prompt.
 import { app } from "../../scripts/app.js";
-import { compare, first, named, round } from "./shots.js";
-import { change } from "./graph.js";
+import { api } from "../../scripts/api.js";
+import { timeAfter } from "./estimate.js";
+import { all, change, root } from "./graph.js";
+import { beginning, compare, first, named, round } from "./shots.js";
 import { Row } from "./row.js";
 
 const LATENT = "MAGI2HomeEmptyLatent", TEXT = "MAGI2HomeTextEncode", REFERENCES = "MAGI2HomeReferences", OFF = 4;
@@ -13,10 +15,34 @@ const wired = (node, name) => node.inputs?.find(i => i.name === name)?.link ?? n
 const from = (node, name) => { const l = link(node.graph, wired(node, name)); return l && node.graph.getNodeById(l.origin_id); };
 const next = node => (node.outputs ?? []).flatMap(o => o.links ?? []).map(id => node.graph.getNodeById(link(node.graph, id)?.target_id)).filter(Boolean);
 const widget = (node, name) => wired(node, name) == null ? node.widgets?.find(w => w.name === name) : null;
+const DONE = "MAGI2Home.FirstClip", WHOLE = "magi2_whole_prompt";        // WHOLE: in the properties of 'Empty Latent', so in the saved workflow too: the whole prompt and its seconds, while the short one stands there
+let done = false;                                                    // a clip was made in this browser
+try { done = !!localStorage.getItem(DONE); } catch { /* the line comes again next time */ }
+
+/** Nobody has to wait for a long clip to see whether all works. */
+function tryFirst(node, prompt, seconds) {
+  const was = node.properties?.[WHOLE];
+  if (was && prompt.value === was.now && Number(seconds.value) === was.until) {
+    row(node, "magi2_length").say("Short version.", [`Back to ${round(was.seconds)} s`, () => { delete node.properties[WHOLE]; change(node, [prompt, was.prompt], [seconds, was.seconds]); }, "Puts the whole prompt back."]);
+    return true;
+  }
+  const until = done ? null : beginning(prompt.value ?? ""), now = Number(seconds.value);
+  if (!until || until > now / 2) return false;
+  const time = timeAfter(node);
+  row(node, "magi2_length").say(`${round(now)} s${time ? `: ${time}` : " take a while"}. For a first try:`, [`Only shot 1 (${round(until)} s)`, () => {
+    const whole = prompt.value, less = first(whole, 1);
+    (node.properties ??= {})[WHOLE] = { prompt: whole, seconds: now, now: less, until };
+    change(node, [prompt, less], [seconds, until]);
+  }, "Leaves the other shots out. One press brings them back."]);
+  return true;
+}
+
 /** The prompt describes 30 s, the clip has 5. */
 function length(node) {
   const seconds = widget(node, "seconds"), text = next(node).map(n => from(n, "positive")).find(n => n?.comfyClass === TEXT), prompt = text && widget(text, "prompt");
   const found = seconds && prompt ? compare(prompt.value ?? "", Number(seconds.value)) : null;
+  if (prompt && node.properties?.[WHOLE] && prompt.value !== node.properties[WHOLE].now) delete node.properties[WHOLE];       // another prompt now: the old one must not stay in the file
+  if (!found && prompt && seconds && tryFirst(node, prompt, seconds)) return;
   if (!found) return rows.has(node) && row(node).say();
   const fits = found.seconds <= (seconds.options?.max ?? Infinity), all = [`Set ${round(found.seconds)} s`, () => change(node, [seconds, found.seconds]), "Ctrl+Z undoes it."];
   if (!found.shots) return row(node, "magi2_length").say(`The prompt describes ${round(found.seconds)} s.`, ...fits ? [all] : []);
@@ -49,6 +75,11 @@ function wake(picture) {
 app.registerExtension({
   name: "MAGI2Home.FirstClip",
   setup() {
+    api.addEventListener("executed", ({ detail }) => {
+      if (done || ![...detail?.output?.images ?? [], ...detail?.output?.gifs ?? []].some(f => /\.(mp4|mov|mkv|webm)$/i.test(f.filename)) || !all(root()).some(n => n.comfyClass?.startsWith("MAGI2Home"))) return;
+      done = true;
+      try { localStorage.setItem(DONE, "1"); } catch { /* see above */ }
+    });
     setInterval(() => {
       if (document.hidden || app.configuringGraph) return;
       for (const node of app.canvas?.graph?.nodes ?? []) {

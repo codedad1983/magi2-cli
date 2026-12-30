@@ -94,6 +94,7 @@ def beside(gb):
 
 
 S.free_ram_gb = beside(60.)                                       # whatever this PC has free, and whatever else runs on it
+S.whole_ram_gb = lambda: (512., False)                            # also on a PC with 31 GB
 
 
 def run(s, stop_after=None, **k):
@@ -373,6 +374,15 @@ S.told()
 f = session.Session()                                              # the card is full again and again. No expert is on it: first more of the trunk goes to RAM, then the clip goes on in smaller and smaller pieces
 torch.cuda.mem_get_info, S.free_ram_gb = lambda d: (int(15e9), int(17e9)), beside(60.)
 first = run(f, ram_gb=None); clean()
+small_pc, whole = session.Session(), S.whole_ram_gb                 # ram_gb from a larger PC: auto, and a line in the report
+S.whole_ram_gb, free = lambda: (31., False), S.free_ram_gb
+S.free_ram_gb = beside(28.)
+v = run(small_pc, ram_gb=200.); clean()
+S.whole_ram_gb, S.free_ram_gb = whole, free
+said = [n for n in small_pc.report["notes"] if "ram_gb 200: this PC has 31 GB, " in n]
+assert all(torch.equal(x, y) for x, y in zip(v, first)) and len(said) == 1 and isinstance(said[0], S.Changed), small_pc.report["notes"]
+print(said[0]); small_pc.close()
+f = session.Session(); run(f, ram_gb=None); clean()
 nth[0], broken[:] = 0, [*range(2, 8)]
 v = run(f, ram_gb=None); clean()
 notes = [n for n in f.report["notes"] if "goes on from there" in n]

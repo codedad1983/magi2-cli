@@ -322,7 +322,10 @@ def read_pc(typed, files=None, where=None, held=0., last=None):
         seen["measured_at"] = own["measured_at"]
     mine = own if not {"card", "card_speed", "pcie_gb_s"} & {k for k, v in typed.items() if v is not None} else {}
     beside, load, decode = mine.get("beside_copy", 1.), mine.get("load_gb_s") if typed.get("ssd_gb_s") is None else None, mine.get("decode_s")
-    return seen, SimpleNamespace(beside=max(1., beside), load=load, decode=decode and decode / DECODE_5090, card=known or name, free=free, total=total, speed=speed, ram=ram, disk=disk, link=wire, lock=lock, ram_gb=typed.get("ram_gb") or None)
+    ram_gb = typed.get("ram_gb") or None
+    if ram_gb and typed.get("ram_free_gb") is None and not typed.get("card") and ram_gb > S.whole_ram_gb()[0]:            # as settings.ram_there()
+        ram_gb = None
+    return seen, SimpleNamespace(beside=max(1., beside), load=load, decode=decode and decode / DECODE_5090, card=known or name, free=free, total=total, speed=speed, ram=ram, disk=disk, link=wire, lock=lock, ram_gb=ram_gb)
 
 
 # ---- what finished clips teach. The sampler writes one line per clip to runs.jsonl, see report.py
@@ -524,8 +527,7 @@ def read_clip(wish):
             _number(key, getattr(c, key), 1, high)
     c.width, c.height, c.steps, c.clips = int(c.width), int(c.height), int(c.steps), int(c.clips)
     c.wanted = [tuple(some) for some in (c.small if c.small is not None else [(c.small_steps or 0, c.small_scale)])]        # (steps from the start of the clip, scale, whether a network enlarges the latents) of every Small Steps node
-    if c.width % 16 or c.height % 16:
-        raise S.SetupError(f"Width and height must be multiples of 16, not {c.width} x {c.height}.")
+    c.width, c.height = c.width // 16 * 16, c.height // 16 * 16                                # as the samplers do
     if c.quality not in S.QUALITY:
         raise S.SetupError(f"Quality: one of {', '.join(S.QUALITY)}, not '{c.quality}'.")
     c.sampler, c.attention = c.sampler.removeprefix("sample_"), _attention(c.attention)
@@ -1143,6 +1145,7 @@ def _sweep(c, pc, numbers):
 MOST = 500_000                                                                             # steps times clips: every one is counted, and the page asks after every change
 
 
+@S.silent
 def estimate(request, files=None, where=None, held=0.):
     """The answer that the node shows. files: (experts, trunk) or None. where: the folder with pc.json, None = ComfyUI's. held: GB of RAM that our
     own session holds and would use again. request["generations"]: several in one run, each with the keys of "clip" that differ. request["sweep"]: numbers of

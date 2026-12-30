@@ -1,7 +1,8 @@
-// Under a node that stopped: what is wrong in one sentence, and buttons that do what the message advises. The whole message stays in messages.js, the list of all in docs/troubleshooting.md.
+// Under a node that stopped: what is wrong in one sentence, and buttons that do what the message advises. The list of all messages: docs/troubleshooting.md.
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { above, all, change, find, linked, record, root } from "./graph.js";
+import { clear as closeNotices, notice } from "./messages.js";
 import { Row } from "./row.js";
 
 const HELP = "https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/blob/main/docs/troubleshooting.md", VAE = "wan2.2_vae.safetensors";
@@ -39,9 +40,9 @@ function seconds(node, s) {
   const at = s > 0 && near(node, "seconds");
   return at && [`Set ${s} s`, () => change(at, [own(at, "seconds"), s]), UNDO];
 }
-function smaller(node) {
+function smaller(node) {                                             // the message names no size that fits
   const at = near(node, "width", "height"), [w, h] = at ? [own(at, "width").value, own(at, "height").value] : [];
-  return w * h > 640 * 368 && size(node, to16(w * .8), to16(h * .8));
+  return w * h > 640 * 368 && size(node, to16(w * .9), to16(h * .9));
 }
 function vae(node, own = false) {                                     // own: the node itself has an open vae. Connects 'Load VAE', and makes one if there is none
   const to = own ? node : above(node).find(n => n.comfyClass?.startsWith("MAGI2Home") && ["first_frame", "last_frame"].some(x => linked(n, x)) && n.inputs.some(i => i.name === "vae" && i.link == null));
@@ -80,7 +81,7 @@ async function decodeAgain(id, file) {                               // in a new
 
 /** Each: the message, what to say, and the buttons. A button that does not fit this workflow is left out. */
 export const CASES = [
-  [/ran out of memory in step (\d+)(?:.*?up to ([\d.]+) s should fit)?/s, m => `The card ran out of memory in step ${m[1]}.`, (node, m) => [seconds(node, Number(m[2])), smaller(node), ["Run again", run, "If another program used the card and is closed now."]]],
+  [/ran out of memory in step (\d+)(?:.*?up to ([\d.]+) s should fit)?(?:.*?up to (\d+) x (\d+) should fit)?/s, m => `The card ran out of memory in step ${m[1]}.`, (node, m) => [seconds(node, Number(m[2])), m[3] ? size(node, Number(m[3]), Number(m[4])) : smaller(node), ["Run again", run, "If another program used the card and is closed now."]]],
   [/needs an NVIDIA card/, () => "ComfyUI finds no NVIDIA card.", () => [["Without a card", () => window.open(HELP.replace("troubleshooting", "without-a-card"), "_blank", "noopener"), "Rent one by the hour"]]],
   [/must be multiples of 16, not (\d+) x (\d+)/, () => "Width and height must be multiples of 16.", (node, m) => [size(node, to16(m[1]), to16(m[2]))]],
   [/ is (\d+) x (\d+), but the clip is .*Both must have the same size/, m => `The picture is ${m[1]}×${m[2]}, the clip is not.`, (node, m) => [size(node, Number(m[1]), Number(m[2]))]],
@@ -106,13 +107,14 @@ export function advice(node, message, block = null) {
     if (m) return [says(m), ...buttons(node, m).filter(Boolean)];
   }
   const line = message.trim().split("\n")[0], sentence = line.match(/^.{12,}?[.:!?](?=\s)/)?.[0].replace(/:$/, ".") ?? line, whole = block && ["Copy report", () => copy(block), "For an issue on GitHub. Without prompt, names and folders."];
-  return [sentence.length > 110 ? sentence.slice(0, 108).replace(/\s+\S*$/, "") + " …" : sentence, ["Run again", run], ...(whole ? [whole] : [])];
+  const more = sentence !== message.trim() && ["Whole message", node => offer(node, [message.trim(), ["Run again", run], ...whole ? [whole] : []])];
+  return [sentence.length > 110 ? sentence.slice(0, 108).replace(/\s+\S*$/, "") + " …" : sentence, ["Run again", run], ...more ? [more] : [], ...whole ? [whole] : []];
 }
 
 function offer(node, [text, ...buttons]) {
   if (!rows.has(node)) rows.set(node, new Row(node, "magi2_what_now"));
   const row = rows.get(node);
-  const next = buttons.map(([name, act, title]) => title !== UNDO ? [name, act, title] : [name, () => { act(); row.say("Done.", ["Run", run]); }, title]);
+  const next = buttons.map(([name, act, title]) => title !== UNDO ? [name, () => act(node), title] : [name, () => { act(node); row.say("Done.", ["Run", run]); }, title]);
   row.say(text, ...next, ["Help", () => window.open(HELP, "_blank", "noopener"), "All messages and what to do"]);
 }
 /** Brings a node into view, unless it is there already or somebody is typing. */
@@ -126,8 +128,9 @@ function look(node) {
 }
 /** Before the start, for one node of the answer: [text, ...buttons], or nothing. */
 export function refused(node, found) {
-  const file = { LoadVideo: "a video", LoadImage: "a picture", LoadAudio: "a sound" }[found.class_type], leaf = v => String(v).split(/[\\/]/).at(-1);
-  if (file) return [`Choose ${file} first.`];
+  const file = { LoadVideo: "a video", LoadImage: "a picture", LoadAudio: "a sound", LoadLatent: "a latent" }[found.class_type], leaf = v => String(v).split(/[\\/]/).at(-1);
+  const listed = node.widgets?.some(w => { const all = w.options?.values; return Array.isArray(all) && all.includes(w.value); });        // chosen, and refused all the same
+  if (file) return [listed ? "This file is gone, or a link to another folder. ComfyUI doesn't open those: copy the file itself into ComfyUI's input folder." : `Choose ${file} first.`];
   const gone = found.errors.find(x => x.type === "value_not_in_list" && /\.\w{2,12}$/.test(x.extra_info?.received_value));
   if (gone) return [`${leaf(gone.extra_info.received_value)} is not installed.`, ...loader() ? [["Go to Load Model", () => show(loader()), "Download is there."]] : []];
   if (!found.class_type?.startsWith("MAGI2Home")) return null;
@@ -136,19 +139,24 @@ export function refused(node, found) {
   const open = found.errors.filter(x => x.type === "required_input_missing").map(x => x.extra_info?.input_name ?? x.details);
   return open.length ? [`Connect ${open.join(" and ")}.`, ...open.includes("vae") ? [vae(node, true)] : []] : null;
 }
-const clear = () => { for (const row of rows.values()) row.say(); report = null; };
+/** The same sentence at the edge of the page, for somebody who looks at another place. */
+const tell = (node, text, others = 0) => notice(others ? `${text} And ${others} more.` : text, "error", ["Show me", () => node.graph === root() && show(node)]);
+const clear = () => { closeNotices(); for (const row of rows.values()) row.say(); report = null; };
 const quietly = work => (...all) => { try { work(...all); } catch (e) { console.warn("MAGI-2 Home:", e); } };
 
 app.registerExtension({
   name: "MAGI2Home.WhatNow",
   setup() {
     api.addEventListener("magi2home.ask", quietly(({ detail }) => report = detail.block ?? null));
-    api.addEventListener("execution_start", quietly(clear));
+    api.addEventListener("execution_start", () => report = null);    // the line stays while other runs in the queue go on: only a new Run takes it away
     api.addEventListener("execution_error", quietly(({ detail }) => {
       const other = detail.workflow_id && root().id && detail.workflow_id !== root().id;               // a run of another tab
-      const node = !other && detail.node_type?.startsWith("MAGI2Home") && find(detail.node_id);
-      if (!node) return;
-      offer(node, advice(node, detail.exception_message ?? "", report));
+      if (!detail.node_type?.startsWith("MAGI2Home")) return;
+      const message = detail.exception_message ?? "", node = !other && find(detail.node_id);
+      if (!node) return notice(message.trim());
+      const says = advice(node, message, report);
+      offer(node, says);
+      tell(node, says[0]);
       look(node);
     }));
     const queue = api.queuePrompt;                                   // refused before the start
@@ -159,12 +167,12 @@ app.registerExtension({
       } catch (e) {
         quietly(() => {
           if (!all(root()).some(n => n.comfyClass?.startsWith("MAGI2Home"))) return;                  // a workflow without us
-          let first;
+          const stopped = [];
           for (const [id, found] of Object.entries(e.response?.node_errors ?? {})) {
             const node = find(id), says = node && refused(node, found);
-            if (says) { offer(node, says); first ??= node; }
+            if (says) { offer(node, says); stopped.push([node, says[0]]); }
           }
-          if (first) look(first);
+          if (stopped.length) { tell(...stopped[0], stopped.length - 1); look(stopped[0][0]); }
         })();
         throw e;
       }

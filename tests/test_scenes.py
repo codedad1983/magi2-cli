@@ -60,7 +60,9 @@ old = T.replace("Two.", "take: 1\nTwo.")                             # the first
 assert S.choose(S.parse(old), takes, START) == (None, [takes[i] for i in (0, 1, 3)])
 assert S.choose(S.parse(T.replace("Two.", " Two. ")), takes, START)[0] is None and S.choose(S.parse(T.replace("Two.", "Two!")), takes, START)[0] == 2 and S.choose(S.parse(T.replace("Two.", "seed: 9\nTwo.")), takes, START)[0] == 2
 assert S.choose(S.parse(T), takes, [896, 512, 12.5, ""])[0] == 1 and S.choose(S.parse(T + "\n---\nFour."), takes, START)[0] == 4 and S.choose(S.parse("One.\n---\nTwo."), takes, START)[0] is None
-refused(lambda: S.choose(S.parse(T), takes, START, S.AGAIN, 4), "only 3 scenes"), refused(lambda: S.choose(S.parse(T + "\n---\nFour.\n---\nFive."), takes, START, S.AGAIN, 5), "scene 4 is not there"), refused(lambda: S.chosen(S.parse("take: 9\nOne."), takes, START), "no take 9")
+changed, S.changed = S.changed, (heard := []).append                                   # a number that is not there: the nearest that makes sense, and a note
+assert S.choose(S.parse(T), takes, START, S.AGAIN, 4)[0] == 3 and "only 3 scenes" in heard.pop() and S.choose(S.parse(T + "\n---\nFour.\n---\nFive."), takes, START, S.AGAIN, 5)[0] == 4 and "Scene 4 is not there" in heard.pop()
+assert S.chosen(S.parse("take: 9\nOne."), takes, START) == S.chosen(S.parse("One."), takes, START) and "no take 9" in heard.pop() and not heard; S.changed = changed
 assert S.choose(S.parse(T), [], START, S.AGAIN)[0] == 1 and S.seed_of(S.parse("One.\n---\nseed: 9\nTwo.")[1], takes, 42, "t0") == 9
 # together: one pass for neighbours, as shots or as one shot. The rest goes on with a join
 five = "seconds: 3\nOne.\n---\nseconds: 3\nTwo.\n---\nseconds: 4\ncut: yes\nThree.\n---\nseconds: 3\nFour.\n---\nseed: 5\nFive."
@@ -71,7 +73,7 @@ assert "without a cut" in S.parse(T, 3, "", 9)[0].text and S.parse(T, 3, "", 5.9
 before = list(takes)
 takes = []
 assert go(five, together=10)[:2] == (1, []) and go(five, together=10)[0::2] == (2, 45) and go(five, S.AGAIN, 2, together=10)[0::2] == (1, 1042) and go(five, together=10)[0] == 2
-refused(lambda: S.choose(S.parse(five, together=10), takes, START, S.AGAIN, 6), "only 5 scenes")
+S.changed = heard.append; S.choose(S.parse(five, together=10), takes, START, S.AGAIN, 6); S.changed = changed; assert "only 5 scenes" in heard.pop(0); heard.clear()
 # what is there stays as it was made. A project of 2.8.2 with two finished takes and a third scene to come, then two more: only the new ones are made, together
 takes = []
 two = "One.\n---\nTwo."

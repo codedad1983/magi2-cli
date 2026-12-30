@@ -142,7 +142,7 @@ def _mark(graph, at):
     return zlib.crc32(repr(sorted(parts)).encode())
 
 
-SEVERAL, JOIN = "MAGI2HomeTextEncodeSeveral", "MAGI2HomeJoinTexts"       # give several prompts and their number
+ENCODE, SEVERAL, JOIN = "MAGI2HomeTextEncode", "MAGI2HomeTextEncodeSeveral", "MAGI2HomeJoinTexts"       # give several prompts and their number
 
 
 def _boxes(given, name):
@@ -440,7 +440,7 @@ def _one(graph, at, wires, me):
     "also": [what else counts], "references": what the box says about them or None, "quality_at", "bits_at", "text": changes with the prompt, "prompts": [its words or None],
     "latent": "" if the size is read from one, "none" without one, "unread" if it is known only during the run}. at: its id, or None if there are only wires."""
     clip, more, also = {k: {"value": v, "from": ""} for k, v in DEFAULT.items()}, {"quality": "balanced"}, []
-    result = {"clip": clip, "request": more, "pc": {}, "files": None, "text": None, "prompts": [None], "latent": "", "also": also, "references": None, "quality_at": (None, None), "bits_at": (None, None)}
+    result = {"clip": clip, "request": more, "pc": {}, "files": None, "text": None, "prompts": [None], "latent": "", "also": also, "references": None, "quality_at": (None, None), "bits_at": (None, None), "encoders": []}
     node = graph[at] if at else {"class_type": None, "inputs": {}}
     latent = wires["latent_image"] or next(filter(None, (_source(graph, node, n) for n in LATENT)), None)
     result["latent_key"] = _mark(graph, latent)
@@ -632,6 +632,9 @@ def _one(graph, at, wires, me):
         clip["clips"] = {"value": many, "from": "one per prompt"}
     encoders = sorted(_encoders(graph, text))
     more["texts"] = max(1, len(encoders))
+    read_by = [graph[e]["inputs"] for e in encoders if graph[e]["class_type"] in (ENCODE, SEVERAL)]
+    if len(read_by) == len(encoders) and all(i.get("keep", True) is True and isinstance(i.get("text_encoder"), str) and not _link(i.get("references")) for i in read_by):
+        result["encoders"] = [i["text_encoder"] for i in read_by]
     shown = next((r for r in (_source(graph, graph[e], "references") for e in encoders) if r), None)
     drawn = _source(graph, node, "ref_latents")
     if shown or drawn:
@@ -787,17 +790,32 @@ def _lora(path, strength, skip=()):
         return None
 
 
+def _kept(found):
+    """Whether every prompt was encoded in an earlier run and is still on the disk, see engine/kept_texts.py. With references, only the run can tell."""
+    prompts, encoders = found["prompts"], set(found["encoders"])
+    if len(encoders) != 1 or None in prompts:
+        return False
+    try:
+        import folder_paths
+        from comfy import model_management as mm
+        from .engine import kept_texts
+        return all(os.path.exists(path) for path in kept_texts.paths(folder_paths.get_full_path_or_raise("text_encoders", *encoders), prompts, (), mm.get_torch_device()))
+    except Exception:                                                # it only makes the estimate a little too long
+        return False
+
+
 def _wish(found, typed, real, warm=False, encoded=None, begun=False):
     """"clip" of the request for the formula."""
     clip = {k: v["value"] for k, v in found["clip"].items() if k != "bits"}
-    wish = {**found["request"], "warm": warm, "begun": begun, "same_prompt": warm and encoded is not None and encoded == found["text"], **clip, **{k: v for k, v in typed.items() if k != "bits"}}
+    wish = {**found["request"], "warm": warm, "begun": begun, "same_prompt": warm and encoded is not None and encoded == found["text"] or _kept(found), **clip, **{k: v for k, v in typed.items() if k != "bits"}}
     if wish.get("loras"):
         from .engine.lora import layer_shares
+        from .engine.settings import silent
         read = []
         for (name, strength), spec in zip(wish["loras"], wish.pop("lora_specs")):
             path = _lora_path(name)
             try:
-                skip = layer_shares(spec["skip_layers"], path)[0]
+                skip = silent(layer_shares)(spec["skip_layers"], path)[0]
             except ValueError:
                 read.append(dict(invalid_skip=True))
                 continue

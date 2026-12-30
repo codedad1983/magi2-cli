@@ -214,7 +214,10 @@ def layer_shares(text, path=""):
             continue
         parts = re.fullmatch(r"(\d+)(?:-(\d+))?(?::(-?(?:\d+\.?\d*|\.\d+)))?", word)
         first, last, share = (int(parts[1]), int(parts[2] or parts[1]), float(parts[3] or 0)) if parts else (1, 0, 0.)
-        if not first <= last < LAYERS:
+        if first <= last and last >= LAYERS:
+            changed(f"skip_layers: {word} goes beyond layer {LAYERS - 1}, the last one. The rest of it counts.")
+            last = LAYERS - 1
+        elif first > last:
             raise ValueError(f"skip_layers: write layers from 0 to {LAYERS - 1} such as 0,1 or 0-1, with a share of the strength such as 38:0.5, or auto, not '{word}'.")
         found.update(dict.fromkeys(range(first, last + 1), share))
     return tuple(sorted(i for i, share in found.items() if not share)), tuple(sorted((i, share) for i, share in found.items() if share not in (0, 1)))

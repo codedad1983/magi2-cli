@@ -16,11 +16,12 @@ let extension, opened, runs = 0, copied, freed, shown, loaded;
 Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText: t => copied = t } }, configurable: true });
 const on = {}, graph = { id: "a", links: {}, nodes: [], getNodeById: id => graph.nodes.find(n => n.id === Number(id)), add: n => { n.graph = graph; graph.nodes.push(n); }, remove: n => graph.nodes.splice(graph.nodes.indexOf(n), 1), serialize: () => ({}) };
 let refuse = null;
-globalThis.app = { graph, registerExtension: e => extension = e, queuePrompt: () => runs++, canvas: { centerOnNode: n => shown = n, selectNode() {} }, loadGraphData: async (...all) => loaded = all };
+const notices = new Map();
+globalThis.app = { graph, registerExtension: e => e.name === "MAGI2Home.WhatNow" && (extension = e), extensionManager: { toast: { add() {}, dismiss: n => notices.delete(n), error: (_, what) => { const n = Math.random(); notices.set(n, what); return n; } } }, queuePrompt: () => runs++, canvas: { centerOnNode: n => shown = n, selectNode() {} }, loadGraphData: async (...all) => loaded = all };
 globalThis.api = { addEventListener: (name, f) => on[name] = f, queuePrompt: async () => { if (refuse) throw refuse; }, fetchApi: async (path, how) => freed = [path, JSON.parse(how.body)] };
 globalThis.LiteGraph = { createNode: type => node(99, type, type === "VAELoader" ? { vae_name: "" } : { file: "" }) };
 const shared = module(read("web/graph.js").replace(/^import .*$/m, "")), row = module(read("web/row.js"));
-const { advice, refused, CASES } = await import(module(read("web/what_now.js").replace(/^import \{ (app|api) \}.*$/gm, "").replace('"./graph.js"', JSON.stringify(shared)).replace('"./row.js"', JSON.stringify(row))));
+const { advice, refused, CASES } = await import(module(read("web/what_now.js").replace(/^import \{ (app|api) \}.*$/gm, "").replace('"./graph.js"', JSON.stringify(shared)).replace('"./row.js"', JSON.stringify(row)).replace('"./messages.js"', JSON.stringify(module(read("web/messages.js").replace(/^import .*$/gm, ""))))));
 extension.setup();
 
 function node(id, type, values = {}, inputs = []) {
@@ -37,10 +38,10 @@ const code = [...readdirSync(root), ...readdirSync(new URL("engine/", root)).map
 const lines = code.split("\n").map(l => l.replace(/\{size\}/g, "1024 x 576").replace(/\{[^{}]*\}/g, "7"));
 for (const [what] of CASES) assert.ok(lines.some(l => what.test(l)) || what.test(code), `no message like ${what}`);
 
-let a = advice(sampler, "The card ran out of memory in step 3. Choose a smaller or shorter clip, or close other programs that use the card. At 896 x 512, up to 4 s should fit.");
-assert.equal(a[0], "The card ran out of memory in step 3."); assert.deepEqual(names(a), ["Set 4 s", "Set 720×416", "Run again"]);
-press(a, "Set 4 s"); assert.equal(value("seconds"), 4); press(a, "Set 720×416"); assert.deepEqual([value("width"), value("height")], [720, 416]); press(a, "Run again"); assert.equal(runs, 1);
-assert.deepEqual(names(advice(sampler, "The card ran out of memory in step 1. Choose a smaller or shorter clip.")), ["Set 576×336", "Run again"]);
+let a = advice(sampler, "The card ran out of memory in step 3. Choose a smaller or shorter clip, or close other programs that use the card. At 896 x 512, up to 4 s should fit. At 5 s, up to 832 x 480 should fit.");
+assert.equal(a[0], "The card ran out of memory in step 3."); assert.deepEqual(names(a), ["Set 4 s", "Set 832×480", "Run again"]);
+press(a, "Set 4 s"); assert.equal(value("seconds"), 4); press(a, "Set 832×480"); assert.deepEqual([value("width"), value("height")], [832, 480]); press(a, "Run again"); assert.equal(runs, 1);
+assert.deepEqual(names(advice(sampler, "The card ran out of memory in step 1. Choose a smaller or shorter clip.")), ["Set 752×432", "Run again"]);
 a = advice(sampler, "Width and height must be multiples of 16, not 900 x 500."); assert.deepEqual(names(a), ["Set 896×496"]); press(a, "Set 896×496"); assert.equal(value("height"), 496);
 a = advice(sampler, "The first_frame is 1024 x 576, but the clip is 896 x 496. Both must have the same size: set width and height to that of the picture, or encode it again."); press(a, "Set 1024×576"); assert.equal(value("width"), 1024);
 a = advice(latent, "A picture in first_frame or last_frame needs a VAE: add 'Load VAE', choose wan2.2_vae.safetensors and connect it to vae."); press(a, "Connect Load VAE");
@@ -61,18 +62,21 @@ on["magi2home.ask"]({ detail: { text: "ask", block: "the block" } });
 on.execution_error({ detail: { node_id: "1", node_type: "MAGI2HomeKSampler", exception_message: "index 7 is out of bounds\n" } });
 assert.deepEqual(buttons(), ["index 7 is out of bounds", "Run again", "Copy report", "Help", "×"]); sampler.widgets.at(-1).box.children[0].children[2].onclick(); assert.equal(copied, "the block");
 sampler.widgets.at(-1).box.children[0].children[3].onclick(); assert.match(opened, /troubleshooting\.md$/);
-on.execution_start({}); assert.deepEqual(buttons(), []);
-on.execution_error({ detail: { node_id: "1", workflow_id: "b", node_type: "MAGI2HomeKSampler", exception_message: "x" } }); assert.deepEqual(buttons(), []);      // a run of another tab
+let [told] = notices.values(); assert.equal(told.description, "index 7 is out of bounds"); assert.equal(told.action.label, "Show me"); shown = null; told.action.onClick(); assert.equal(shown, sampler);
+on.execution_start({}); assert.equal(buttons().length, 5);                    // the next run in the queue leaves the line
+await api.queuePrompt(0, {}); assert.deepEqual(buttons(), []); assert.equal(notices.size, 0);
+on.execution_error({ detail: { node_id: "1", workflow_id: "b", node_type: "MAGI2HomeKSampler", exception_message: "x" } }); assert.deepEqual(buttons(), []); assert.equal([...notices.values()][0].action, undefined);      // a run of another tab
 on.execution_error({ detail: { node_id: "3", node_type: "LoadImage", exception_message: "x" } }); assert.equal(picture.widgets.length, 0);
 
 // refused before the start: the same line, and the error goes on
 refuse = Object.assign(new Error("no"), { response: { node_errors: { 1: { class_type: "MAGI2HomeKSampler", errors: [{ type: "custom_validation_failed", details: "width - Width and height must be multiples of 16, not 900 x 500." }] } } } });
 await assert.rejects(api.queuePrompt(0, {})); assert.deepEqual(buttons(), ["Width and height must be multiples of 16.", "Set 896×496", "Help", "×"]);
 const said = (n, ...errors) => refused(n, { class_type: n.type, errors }), missing = (name) => ({ type: "required_input_missing", extra_info: { input_name: name } });
-assert.deepEqual(said(picture, { type: "custom_validation_failed" }), ["Choose a picture first."]); assert.equal(said(node(9, "SaveVideo"), missing("video")), null);
+assert.deepEqual(said(picture, { type: "custom_validation_failed" }), ["Choose a picture first."]); assert.match(said({ type: "LoadVideo", widgets: [{ name: "file", value: "a.mp4", options: { values: ["a.mp4"] } }] }, { type: "custom_validation_failed" })[0], /copy the file itself/); assert.equal(said(node(9, "SaveVideo"), missing("video")), null);
 assert.deepEqual(said(sampler, missing("positive"), missing("model")), ["Connect positive and model."]); assert.deepEqual(names(said(node(9, "VAELoader"), { type: "value_not_in_list", extra_info: { received_value: "a/x.safetensors" } })), ["Go to Load Model"]);
 decode.inputs[1].link = null; a = said(decode, missing("vae")); assert.equal(a[0], "Connect vae."); press(a, "Connect Load VAE"); assert.ok(decode.inputs[1].link);
 sampler.widgets.at(-1).box.children[0].children[1].onclick(); assert.equal(value("height"), 496); assert.deepEqual(buttons(), ["Done.", "Run", "×"]);      // repaired: Run comes next
 assert.deepEqual(names(advice(sampler, "This sampler needs an NVIDIA card. ComfyUI is running without one.")), ["Without a card"]);
-assert.equal(advice(sampler, "The file is broken. Get a new one from there.")[0], "The file is broken."); assert.equal(advice(sampler, "word ".repeat(60))[0].length <= 110, true);
+assert.equal(advice(sampler, "The file is broken. Get a new one from there.")[0], "The file is broken."); a = advice(sampler, "It broke somewhere.\nTry this."); assert.deepEqual(names(a), ["Run again", "Whole message"]);
+assert.equal(advice(sampler, "word ".repeat(60))[0].length <= 110, true);
 console.log("ok");

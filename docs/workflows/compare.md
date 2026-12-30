@@ -2,7 +2,7 @@
 
 Several clips in one video, with their names: for a post, or to choose between settings.
 
-**File:** `magi2_home_compare.json`: one prompt, one seed, with the LoRA in 8 steps and without it in 16.
+**In *Templates*:** *MAGI-2 Compare clips side by side*, or the file `magi2_home_compare.json`: one prompt, one seed, with the LoRA in 8 steps and without it in 16.
 
 ## Steps
 

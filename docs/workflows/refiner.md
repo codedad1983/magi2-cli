@@ -2,7 +2,7 @@
 
 The refiner redraws a finished clip in one more step, about twice as large and with twice the frames: 896×512 at 12.5 fps becomes 1920×1088 at 25 fps. The sound stays.
 
-**File:** `magi2_home_refiner.json`
+**In *Templates*:** *MAGI-2 1920x1088 at 25 fps*, or the file `magi2_home_refiner.json`
 
 ## Steps
 

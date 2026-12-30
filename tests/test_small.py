@@ -212,6 +212,7 @@ for V, want in ((999, [("large", 3, 3, 4)]), (99999, [("tiny", 2, 2, 4), ("large
     small.dress(N(name="large"), tiny := N(name="tiny", sparse=None, V=V), sparse.Choice("mamad", first=0), levels3, give)
     assert calls == want and hasattr(tiny, "attention_note") == (V == 999), (V, calls)
 from engine import upscale as U
+U.by_network.__defaults__ = U.by_network.__defaults__[0], torch.float32                      # 16 bits take minutes on a processor
 import tempfile
 from safetensors.torch import save_file
 with tempfile.TemporaryDirectory() as d:                                                    # made-up networks in the authors' forms
@@ -222,12 +223,14 @@ with tempfile.TemporaryDirectory() as d:                                        
         out = s.finish(torch.randn(48, 3, *s.grid[1:]))
         assert out.shape == (48, 3, h // 16, w // 16) and torch.isfinite(out).all(), (path, out.shape)
     make = lambda path, scale: X.Small(X.Choice(2, scale, None, network=path), 2, 4, 1280, 720, X.small_levels(steps.schedule(4, 7.)[0], scale), cpu, 3)
-    try: make(wrong, .5)
-    except ValueError as e: assert "Choose wan2.2_latent_resizer" in str(e), e
-    else: raise AssertionError(wrong)
+    S.told(); s = make(wrong, .5); assert s.network is None and "holds no network" in " ".join(S.told())
     S.told(); s = make(twice, .75); assert s.network is None and s.way == "through the pictures" and "only doubles" in " ".join(S.told()), s.way                                    # pixels, and a note
     s = X.Small(X.Choice(1, .5, None, network=twice), 1, 4, 1280, 720, X.small_levels(steps.schedule(4, 7.)[0], .5), cpu, 3, into=X.size_for(1280, 720, .75))             # between two small sizes: a plain filter in the latents
     said = " ".join(S.told()); assert s.network is None and s.way == "in the latents" and "a plain filter instead of twice" in said and "1.5 times" in said, (s.way, said)
+    for path, scale, word in ((wrong, .5, "holds no network"), (twice, .75, "only doubles")):                                                                                     # with a network of ours on the PC, the clip stays in the latents
+        s = X.Small(X.Choice(2, scale, None, network=path, spare=(wrong, lbh)), 2, 4, 1280, 720, X.small_levels(steps.schedule(4, 7.)[0], scale), cpu, 3)
+        said = " ".join(S.told()); assert s.network == lbh and s.way == "in the latents, lbh.safetensors" and f"lbh.safetensors instead of {os.path.basename(path)}" in said and word in said, (s.way, said)
+        assert torch.equal(s.finish(clean := torch.randn(48, 3, *s.grid[1:])), X.Small(X.Choice(2, scale, None, network=lbh), 2, 4, 1280, 720, X.small_levels(steps.schedule(4, 7.)[0], scale), cpu, 3).finish(clean)) and not S.told()
 with tempfile.TemporaryDirectory() as d:                                                    # LBH's network trained further: it looks back, so it has to remember the frames before
     ours, lbh, net, clean = os.path.join(d, "ours.safetensors"), os.path.join(d, "lbh.safetensors"), U.Resizer(more=True, fine=64), torch.randn(48, 9, 6, 9)
     def ask(path, clean=clean, together=4):

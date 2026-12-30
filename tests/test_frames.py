@@ -108,8 +108,30 @@ with torch.inference_mode():
         assert ask(clean, 15, 20).shape == (48, 4, 15, 20)
         save_file({**{k: v.contiguous() for k, v in net.state_dict().items()}, "deep": torch.tensor(2)}, path); deeper = ask(clean, 18, 24)
         assert deeper.shape == a.shape and deeper.isfinite().all() and not torch.allclose(deeper, a), "two more blocks of the decoder"
+        grown = U.Between(64, 32, 2, 2, 24, 2, 32, (12, 16, 2), (8, 12, 1))
+        for v in grown.parameters(): v.copy_(torch.randn_like(v) * .1)
+        same = grown.state_dict(); same.update(net.state_dict()); save_file({**{k: v.contiguous() for k, v in same.items()}, "deep": torch.tensor(0)}, path); more = ask(clean, 18, 24)
+        own, keep = U.load(path)[0], {}
+        whole = own(y, 1.5, 9, 12, {})
+        assert own.draw is not None and own.read is not None and torch.allclose(torch.cat([own(some, 1.5, 9, 12, keep) for some in (y[:1], y[1:3], y[3:])]), whole, atol=1e-4) and not torch.allclose(more, a), "the thin steps"
+        for k in same:
+            if k in ("draw.out.weight", "draw.out.bias", "read.out.weight", "read.out.bias"): same[k] = torch.zeros_like(same[k])
+        save_file({k: v.contiguous() for k, v in same.items()}, path); assert torch.allclose(ask(clean, 18, 24), a, atol=1e-5), "untrained they add nothing"
         s = X.Small(X.Choice(2, .75, vae, network=path), 2, 4, 384, 288, [1., .9, .8, .5, 0.], torch.device("cpu"), 4)
         assert s.way == "in the latents, between.safetensors" and s.finish(torch.randn(48, 4, *s.grid[1:])).shape == (48, 4, 18, 24)
+        from engine import settings
+        crisp = os.path.join(os.path.dirname(path), "crisp.safetensors"); save_file({"upscaler." + k: v.contiguous() for k, v in U.Resizer().state_dict().items()}, crisp)
+        half, U.by_network.__defaults__ = U.by_network.__defaults__, (U.by_network.__defaults__[0], torch.float32)
+        mixed = lambda net, detail, crisp=crisp: X.Small(X.Choice(2, .75, vae, network=net, detail=detail, crisp=crisp), 2, 4, 384, 272, [1., .9, .8, .5, 0.], torch.device("cpu"), 4)     # 272: the enlarged clip is cut at the bottom
+        settings.told(); z = torch.randn(48, 4, *mixed(path, 0.).grid[1:]); own, v1, some = mixed(path, 0.).finish(z), mixed(crisp, 0.).finish(z), mixed(path, .3)
+        assert not settings.told() and torch.equal(own, X.Small(X.Choice(2, .75, vae, network=path), 2, 4, 384, 272, [1., .9, .8, .5, 0.], torch.device("cpu"), 4).finish(z)) and torch.equal(mixed(path, 1.).finish(z), v1)
+        assert torch.allclose(some.finish(z), .7 * own + .3 * v1, atol=1e-5) and some.way.endswith(", detail 0.3") and not torch.allclose(own, v1, atol=.1)
+        assert torch.equal(mixed(path, .3, None).finish(z), own) and "is missing" in " ".join(settings.told())
+        assert torch.equal(mixed(crisp, .3).finish(z), v1) and "changes nothing" in " ".join(settings.told()); U.by_network.__defaults__ = half
+        meta = lambda text: save_file({k: v.contiguous() for k, v in net.state_dict().items()}, path, {"scales": text} if text else None)
+        for text, scale, said in ((None, .75, False), (None, .5, False), (None, .9, True), ("0.4-0.95", .9, False), ("0.4-0.95", .3, True), ("what", .3, False)):
+            meta(text); settings.told(); one = X.Small(X.Choice(2, scale, vae, network=path), 2, 4, 768, 576, [1., .9, .8, .5, 0.], torch.device("cpu"), 4)
+            assert one.network and ("was trained for scale" in " ".join(settings.told())) == said, (text, scale)
         other = X.Small(X.Choice(2, .75, N(first_stage_model=None), network=path), 2, 4, 384, 288, [1., .9, .8, .5, 0.], torch.device("cpu"), 4)
         assert other.network is None and other.way == "through the pictures", "a VAE without these layers: pixels, with a note"
 print("the same bits as ComfyUI's decoding; tiles, a full card and little RAM work")

@@ -2,7 +2,7 @@
 
 *Try Values* makes a clip once for every value you write, in one Run. The clips play side by side, each with its value as its name.
 
-**File:** `magi2_home_try_values.json`: three clips of 3 seconds at 640×368, with the LoRA at strength 0.4, 0.6 and 0.8.
+**In *Templates*:** *MAGI-2 One setting, several values*, or the file `magi2_home_try_values.json`: three clips of 3 seconds at 640×368, with the LoRA at strength 0.4, 0.6 and 0.8.
 
 ## Steps
 

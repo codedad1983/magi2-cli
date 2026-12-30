@@ -4,7 +4,7 @@ Your clip goes on: same people, light and voice, and movements don't stop where 
 
 Experimental: fine textures come out a little sharper after the join.
 
-**File:** `magi2_home_continue_lora_8_steps.json`
+**In *Templates*:** *MAGI-2 Continue a clip*, or the file `magi2_home_continue_lora_8_steps.json`
 
 Also as [one block](text-to-video.md#as-one-block) for your own workflows: *MAGI-2 Continue Clip*.
 

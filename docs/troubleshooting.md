@@ -19,6 +19,10 @@ Search this page for the message on your screen. "…" stands for the part that 
 
 ## Files
 
+### This file is gone, or a link to another folder. / This file is a link to another folder, and ComfyUI doesn't open those.
+
+Copy the file itself into ComfyUI's `input` folder, press R and choose it again.
+
 ### … was not found. Press Download in 'Load Model'. Or download it from …
 
 The file is missing, or in another folder than the message names. *Load Model* downloads it. If you have it, put it into that folder and refresh the page. [By hand](weights.md#by-hand)
@@ -123,7 +127,7 @@ Even in pieces, the clip may not fit. If it stops, make it smaller or shorter, o
 
 ### By our calculation this needs … GB of the card, and … GB is free. Trying anyway.
 
-If the clip then stops, make it smaller or shorter, or close other programs that use the card. The end of the message says how many seconds should fit at this size.
+If the clip then stops, make it smaller or shorter, or close other programs that use the card. The end of the message says how many seconds should fit at this size, and which size at this length.
 
 ### The card ran out of memory in step ….
 
@@ -151,9 +155,9 @@ If ComfyUI closes without a message, the RAM was full. Close other programs, or 
 
 The clip will be right, only slow. See [A slow SSD](your-pc.md#a-slow-ssd).
 
-### ram_gb: this needs … GB of RAM, and this PC has … GB.
+### CHANGED: ram_gb …: this PC has … GB, … are used.
 
-Set `ram_gb` in *Load Model* to 0, or to the number in the message.
+Nothing to do. The workflow comes from a PC with more RAM. With `ram_gb` 0 in *Load Model*, the line goes away.
 
 ### Reading … failed. The file may be incomplete, or the SSD has a problem. Press Download in 'Load Model': it completes the file.
 
@@ -177,10 +181,6 @@ Nothing to do. The line appears with [Alissonerdx's weights](weights.md).
 
 ## Size and length
 
-### Width and height must be multiples of 16, not … x ….
-
-Use for example 896×512, 640×368 or 1280×720.
-
 ### A picture in first_frame or last_frame needs a VAE: add 'Load VAE', choose wan2.2_vae.safetensors and connect it to vae.
 
 The VAE turns the picture into what the model reads.
@@ -189,9 +189,9 @@ The VAE turns the picture into what the model reads.
 
 A picture that another pack encoded has another size than the clip. With *Empty Latent* you need not encode it: connect the picture to `first_frame`.
 
-### The clip is too short for a first and a last frame. Raise 'seconds'.
+### CHANGED: last_frame is left out: the clip is too short for a first and a last frame.
 
-`seconds` is in *Empty Latent*.
+Raise `seconds` in *Empty Latent*.
 
 ### … has no pictures. Choose another file, or check what is connected …
 
@@ -294,21 +294,41 @@ The node with more `small_steps` needs the larger `scale`, as in [30 seconds at 
 
 With two samplers in a row, connect *Small Steps* to the first one.
 
+### Small steps: detail … changes nothing here. It works with v2 of our upscaler.
+
+Choose v2 in `upscaler`, or set `detail` to 0. v1 is as crisp as it gets.
+
+### CHANGED: Small steps: detail 0 instead of …, because … is missing. Press Download in 'MAGI-2 Home Small Steps'.
+
+`detail` mixes our crisper upscaler v1 into v2, so it needs both files. The clip was made without it.
+
+### CHANGED: Small steps: … instead of …. … holds no network that this node knows. / … is for latents with … channels.
+
+The file in `upscaler` was made for another model. Choose another one in *Small Steps*.
+
 ### CHANGED: Small steps: … instead of …, which only doubles the size, and here it grows … times.
 
 With one *Small Steps*, set `scale` to 0.5. For any other size, choose another `upscaler`.
+
+### Small steps: … was trained for scale …, and here it is ….
+
+The clip is made with this upscaler all the same. For the cleanest lines, use one of the scales it names, or set `upscaler` to `pixels`: that takes about 5 s longer for 5 s at 1280×720.
+
+### CHANGED: Small steps: … instead of …, which works with layers of the Wan 2.2 VAE.
+
+This upscaler needs `wan2.2_vae.safetensors`: load it with ComfyUI's *Load VAE* and connect it to *Small Steps*.
 
 ### CHANGED: Small steps: pixels instead of the picture upscaler (mamad8), because its file in these nodes is ….
 
 Install the nodes again. [How to update](faq.md#how-do-i-update)
 
-### This version of comfy_kitchen has no Sol-Attn and Spark-Attn for this card. Update ComfyUI.
+### CHANGED: Attention: full instead of …. This version of comfy_kitchen has no Sol-Attn and Spark-Attn for this card. Update ComfyUI.
 
-If the message stays after the update, set `method` in *Attention* to `full`.
+The clip is made, but takes longer. If the message stays after the update, choose `mamad` or `full` in *Attention*.
 
-### The attention '…' does not work here. No step was made. Set 'MAGI-2 Home Attention' to full, or bypass it. Reason: …
+### CHANGED: Attention: full instead of …, which does not work on this PC. Reason: …
 
-Then please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with the reason.
+The clip is made, but takes longer. Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with the reason.
 
 ## Prompts and samplers
 
@@ -344,9 +364,9 @@ The prompt went through the text encoder of another model.
 
 *MAGI-2 Home Sampler* takes prompts from this node.
 
-### … holds … conditionings that belong to one clip. MAGI-2 takes one: connect 'CLIP Text Encode' directly, without a node that combines several.
+### CHANGED: … prompts came in for one clip, and the first one is used.
 
-Write both prompts into one. For several clips, use `prompts` in *Text Encode*.
+To use them all in one clip, write them into one prompt. For a clip of each, connect *Text Encode* to *MAGI-2 Home Sampler*.
 
 ### Nothing answers at …. Start Ollama, or the server in LM Studio.
 
@@ -356,9 +376,17 @@ Write both prompts into one. For several clips, use `prompts` in *Text Encode*.
 
 *Idea* sends your sentence to no server on the internet.
 
+### CHANGED: bits: … has … entries, and the clip has … steps.
+
+Nothing to do. To choose the bits of every step yourself, write one entry per step: `1*1+2.25*15` is for 16 steps. Or set `bits` to `auto`.
+
+### CHANGED: scene: … instead of …
+
+Nothing to do. The scene with this number is not there, or not yet.
+
 ### bits: write auto, rise, a number from 1 to 4, or a plan for the … steps like …, not '…'.
 
-A plan needs one entry for every step: `1*1+2.25*15` has 16.
+What is typed there is no number and no plan. `1*1+2.25*15` is a plan for 16 steps.
 
 ### This text was not encoded by our nodes. Its size fits, so the clip is made, but it may not follow the prompt.
 

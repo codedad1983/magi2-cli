@@ -46,6 +46,7 @@ class Choice:
     lora: bool = False                  # whether the clip has one, for first_step()
     short: int = 0                      # steps before a LoRA starts, for first_step()
     typed: tuple = field(default=None, compare=False)      # the node's inputs that were not left automatic. None: not chosen in the node
+    missing: str = ""                   # why it cannot run on this PC, as ready() says. Then the sampler takes full attention and says so in every report
 
     def __post_init__(self):
         if self.method not in METHODS:
@@ -71,6 +72,10 @@ def choose(method, *inputs, **named):
     """The Choice for what the attention node was set to. Automatic values come from layout.BEST."""
     s, typed = attention_settings(method, *inputs, **named)
     full = layers(s["full_layers"]) if isinstance(s["full_layers"], str) else tuple(s["full_layers"])
+    if any(i >= LAYERS for i in full):
+        from .settings import changed
+        changed(f"Attention: full_layers goes beyond layer {LAYERS - 1}, the last one. The rest of it counts.")
+        full = tuple(i for i in full if i < LAYERS)
     return Choice(method, s["tau"], s["tau_noise"], s["keep"], int(s["extra_tokens"]), s["first_step"], s["last_step"], full, typed=typed)
 
 
@@ -93,12 +98,11 @@ def ready(device):
 
 
 def rehearse(choice, device):
-    """Runs the chosen attention once on a small made-up layer, so that whatever cannot work here stops the run before the first step and not at the first step that uses it."""
+    """Runs the chosen attention once on a small made-up layer, so that whatever cannot work here shows before the first step and not at the first step that uses it. Returns the reason, or None."""
     how = choice.method, choice.extra, str(device)
     if how in _rehearsed:
         return
     from .selftest import _Matrix
-    from .settings import SetupError
     gen, sizes = torch.Generator(device).manual_seed(0), [700, 101, 29]
     r = lambda *shape: torch.randn(shape, device=device, generator=gen)
     layer = SimpleNamespace(norm=r(1, 6144).abs(), q_norm=r(1, 128).abs(), k_norm=r(1, 128).abs(), sinks=r(64), gate=[r(64, 6144) / 78], qkv=_Matrix(10240, 6144, 1, gen), proj=_Matrix(6144, 8192, 1, gen))
@@ -112,9 +116,9 @@ def rehearse(choice, device):
     except Exception as e:
         ok, why = False, f"{type(e).__name__}: {e}"
     del layer, clip
-    if not ok:
-        raise SetupError(f"The attention '{choice.method}' does not work here. No step was made. Set 'MAGI-2 Home Attention' to full, or bypass it. Reason: {why}")
     torch.cuda.empty_cache()
+    if not ok:
+        return why
     _rehearsed.add(how)
 
 
@@ -178,8 +182,11 @@ def give(clip, choice, levels, together=1, name="", cfg=False):
     lacking = sorted(set(SEPARATE) - set(choice.full_layers)) if choice.method == "mamad" else []
     if lacking:
         choice = replace(choice, full_layers=tuple(sorted({*choice.full_layers, *SEPARATE})))
-    if choice.method != "mamad":
-        rehearse(choice, clip.rope.device)
+    why = rehearse(choice, clip.rope.device) if choice.method != "mamad" else None
+    if why:
+        clip.attention_note = Changed(f"Attention: full instead of {choice.method}, which does not work on this PC. Reason: {why}")
+        log.warning("%s", clip.attention_note)
+        return clip
     clip.sparse, more = Sparse(choice, levels, choice.shift, clip.rope, sum(clip.sizes[1:]), name), ""
     if choice.method == "mamad":
         why = _without_kernels(clip.rope.device)

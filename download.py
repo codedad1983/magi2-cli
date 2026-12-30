@@ -4,7 +4,7 @@
     python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --yes       without the question
     python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --dry-run   only shows what is missing
     python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --refiner   only the files of the Refiner
-    python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --upscaler  only the small network for Small Steps
+    python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --upscaler  only the two small networks for Small Steps
     python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --help      other weights, another folder
 
 If you start ComfyUI with --base-directory, --models-directory or --extra-model-paths-config, add the same here."""
@@ -30,7 +30,7 @@ def options(download):
     p.add_argument("--folder", help="where the weights go, also on another drive")
     p.add_argument("--lora", action="store_true", help="also Alissonerdx's LoRA for 8 steps")
     p.add_argument("--refiner", nargs="?", const="int8", choices=("int8", "bf16"), help="only the files of 'Refiner'. bf16: its unpacked version")
-    p.add_argument("--upscaler", action="store_true", help="only the small network for 'Small Steps'")
+    p.add_argument("--upscaler", action="store_true", help="only the two small networks for 'Small Steps'")
     p.add_argument("--yes", action="store_true", help="don't ask")
     p.add_argument("--dry-run", action="store_true", help="only show what is missing")
     p.add_argument("--comfyui", help="ComfyUI's folder, if these nodes aren't in its custom_nodes")
@@ -179,7 +179,7 @@ def main():
                 extra(download, "refiner", [node.AUTO if given.refiner == "int8" else download.REFINER["refiner_bf16"].name], None, given)
             if given.upscaler:
                 node = importlib.import_module("magi2_pack.small_node")
-                extra(download, "upscaler", [next(iter(download.UPSCALER.values())).name], None, given)
+                extra(download, "upscaler", [download.upscaler(1, 8), download.upscaler(6, 8)], None, given)
         except download.Failed as e:
             sys.exit(str(e))
         return

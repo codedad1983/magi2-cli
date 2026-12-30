@@ -51,8 +51,10 @@ From Run to the finished MP4, for the first clip after a start of ComfyUI. All w
 | RTX 5090 | 32 GB | 60 GB | 10 GB/s | 896×512 | 5 s | 8 | 25 fps with Mamad-Attn: [knight](../samples/README.md#knight) | 2 min | — |
 | RTX 5090 | 32 GB | 31 GB | 6.6 GB/s | 640×368 | 9 s | 8 | Scenes in one pass: [harbour](../samples/README.md#harbour) | 2 min 28 s | — |
 | RTX 5090 | 32 GB | 94 GB | 12.2 GB/s | 1280×720 ³ | 30 s | 8 | 30 seconds at 1280×720 | 10 min 39 s | — |
+| RTX 5090 | 32 GB | 125 GB | 5.7 GB/s | 896×512 | 5 s | 8 ⁶ | Improve Clip, from 640×368: [moose](../samples/README.md#before-and-after-improve-clip) | 1 min 33 s | — |
+| RTX 5090 | 32 GB | 125 GB | 5.6 GB/s | 896×512 | 3 s | 8 | Bridge: QTIP 1.5 Mix file | 1 min 56 s | — |
 
-¹ Of 32 GB. ² Of 96 GB. ³ Step 1 at 640×368, steps 2 to 6 at 960×544. ⁴ Of 24 GB. ⁵ The steps at 896×512.
+¹ Of 32 GB. ² Of 96 GB. ³ Step 1 at 640×368, steps 2 to 6 at 960×544. ⁴ Of 24 GB. ⁵ The steps at 896×512. ⁶ `strength` 0.35 makes 4 of them.
 
 RAM is what the PC or container allowed. For several clips, the time is for all of them.
 

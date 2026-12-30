@@ -6,9 +6,9 @@ Up to 30 seconds with sound in one go, 720×512, 8 steps with [Alissonerdx's LoR
 
 ## Steps
 
-1. In ComfyUI, open *Templates*, then *ComfyUI-MAGI2-Mamad*, then *Main workflow (start here)*.
+1. In ComfyUI, open *Templates*, and search for *magi*: *MAGI-2 Main workflow*. Or, in ComfyUI's menu, *MAGI-2*, *main workflow*.
 2. Press *Download* in *Load Model*. It fetches all files of the workflow.
-3. For a first try, set `seconds` to 5 and press *Only shot 1*: the prompt describes 30 seconds, this makes its first 8.
+3. For a first try, press *Only shot 1* in *Empty Latent*: the prompt describes 30 seconds, this makes its first 8. *Back to 30 s* brings the rest back.
 4. Press Run.
 
 ## Your own prompt
@@ -58,5 +58,5 @@ Under the clip in *Save Video*, press *Continue it*, *Change some seconds* or *I
 | `strength_model`, `skip_layers` | *Load LoRA* | 0.8, `0,1,38,39` |
 | `method`, `first_step` | *Attention* | `mamad`, 5: [Mamad-Attn](attention.md#mamad-attn) from step 5 |
 | `small_steps`, `scale` | the two *Small Steps* | 1 and 0.5, then 6 and 0.75: step 1 at half the size, steps 2 to 6 at three quarters |
-| `upscaler` | the two *Small Steps* | [wan2.2_latent_upscaler_v1_mamad8](30-seconds.md#the-upscaler): stays in latent space, 0.2 s. For straighter lines and a slightly softer picture, choose v2 in the second one |
+| `upscaler` | the two *Small Steps* | v1 in the first, v2 in the second. [Why](30-seconds.md#the-upscaler) |
 | `steps`, `bits` | *Sampler (Advanced)* | 8, `2.25*8` |

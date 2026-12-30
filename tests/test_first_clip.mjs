@@ -12,12 +12,14 @@ class Element {
 }
 globalThis.document = { hidden: false, createElement: tag => new Element(tag) };
 globalThis.requestAnimationFrame = f => f(); globalThis.cancelAnimationFrame = () => {};
-let tick, extension, saved = 0;
+let tick, extension, finished, saved = 0;
 globalThis.setInterval = f => { tick = f; };
 const graph = { setDirtyCanvas() {} }, w = JSON.parse(read("workflows/magi2_home_main.json"));
-globalThis.app = { registerExtension: e => extension = e, canvas: { graph }, extensionManager: { workflow: { activeWorkflow: { changeTracker: { checkState: () => saved++ } } } } };
-const parts = { "./shots.js": module(read("web/shots.js")), "./row.js": module(read("web/row.js")), "./graph.js": module(read("web/graph.js").replace(/^import .*$/m, "")) };
-await import(module(read("web/first_clip.js").replace(/^import \{ app \}.*$/m, "").replace(/from "(\.\/\w+\.js)"/g, (_, name) => `from ${JSON.stringify(parts[name])}`)));
+globalThis.app = { registerExtension: e => extension = e, graph, canvas: { graph }, extensionManager: { workflow: { activeWorkflow: { changeTracker: { checkState: () => saved++ } } } } };
+globalThis.api = { addEventListener: (_, f) => finished = f };
+const store = {}; globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v };
+const parts = { "./estimate.js": module('export const timeAfter = () => "about 25 min";'), "./shots.js": module(read("web/shots.js")), "./row.js": module(read("web/row.js")), "./graph.js": module(read("web/graph.js").replace(/^import .*$/m, "")) };
+await import(module(read("web/first_clip.js").replace(/^import \{ (app|api) \}.*$/gm, "").replace(/from "(\.\/\w+\.js)"/g, (_, name) => `from ${JSON.stringify(parts[name])}`)));
 
 const names = { MAGI2HomeTextEncode: ["text_encoder", "prompt"], MAGI2HomeEmptyLatent: ["width", "height", "seconds"], LoadImage: ["image"] };
 graph.getNodeById = id => graph.nodes.find(n => n.id === id) ?? null;
@@ -31,7 +33,14 @@ const of = type => graph.nodes.find(n => n.type === type), text = of("MAGI2HomeT
 const line = n => n.widgets.find(x => /^magi2_/.test(x.name))?.box.children[0].children, press = (n, name) => line(n).find(b => b.textContent === name).onclick();
 const prompt = value(text, "prompt"), seconds = value(latent, "seconds"), whole = prompt.value;
 
-tick(); assert.equal(line(latent), undefined); assert.equal(line(text), undefined);      // as shipped, there is nothing to say
+const says = n => line(n)?.map(e => e.textContent);
+tick(); assert.deepEqual(says(latent), ["30 s: about 25 min. For a first try:", "Only shot 1 (8 s)", "×"]); assert.equal(line(text), undefined);      // before the first clip
+press(latent, "Only shot 1 (8 s)"); tick(); assert.equal(seconds.value, 8); assert.doesNotMatch(prompt.value, /SHOT 2/); assert.deepEqual(says(latent), ["Short version.", "Back to 30 s", "×"]);
+latent.properties = JSON.parse(JSON.stringify(latent.properties)); tick(); assert.deepEqual(says(latent), ["Short version.", "Back to 30 s", "×"]);      // the whole prompt is in the saved workflow
+const less = prompt.value, kept = latent.properties; latent.properties = { ...kept }; prompt.value = "Another prompt."; tick(); assert.equal(latent.properties.magi2_whole_prompt, undefined); prompt.value = less; latent.properties = kept; tick();
+finished({ detail: { output: { images: [{ filename: "a.png" }] } } }); assert.equal(store["MAGI2Home.FirstClip"], undefined);
+finished({ detail: { output: { images: [{ filename: "a.mp4" }] } } }); assert.equal(store["MAGI2Home.FirstClip"], "1");
+press(latent, "Back to 30 s"); tick(); assert.equal(seconds.value, 30); assert.equal(prompt.value, whole); assert.equal(line(latent), undefined); saved = 0;      // a clip was made: nothing more to say
 seconds.value = 5; tick(); assert.deepEqual(line(latent).map(e => e.textContent), ["The prompt describes 30 s.", "Only shot 1 (8 s)", "Set 30 s", "×"]);
 press(latent, "Set 30 s"); tick(); assert.equal(seconds.value, 30); assert.equal(line(latent), undefined); assert.equal(prompt.value, whole);
 seconds.value = 5; tick(); press(latent, "×"); tick(); assert.equal(line(latent), undefined);

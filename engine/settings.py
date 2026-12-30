@@ -3,9 +3,11 @@ import functools
 import gc
 import json
 import logging
+import math
 import os
 import random
 import re
+import threading
 import time
 import zlib
 
@@ -39,10 +41,25 @@ class SetupError(RuntimeError):
 
 log = logging.getLogger("MAGI-2 Home")
 _told = {"run": None, "lines": []}
+_silent = threading.local()
+
+
+def silent(ask):
+    """For what only calculates: the page asks for the time of a clip while another one runs, and a note belongs to a run."""
+    @functools.wraps(ask)
+    def quietly(*a, **k):
+        before, _silent.on = getattr(_silent, "on", False), True
+        try:
+            return ask(*a, **k)
+        finally:
+            _silent.on = before
+    return quietly
 
 
 def note(text, how=None):
     """What became of a setting or an input: one line for the log, and once per run for the report. True if it is new there."""
+    if getattr(_silent, "on", False):
+        return False
     (how or (log.warning if isinstance(text, Changed) else log.info))("%s", text)
     try:
         from comfy_execution.utils import get_executing_context
@@ -299,10 +316,19 @@ def auto_ram(index, free, held=0., pictures=0., experts=140., away_gb=0., disk=1
     return float(max(0, int(min(free + held - leave_gb(pictures, free + held) - side, lockable_gb() - side, most))))
 
 
+def ram_there(ram_gb, index):
+    """A typed ram_gb, or None for auto if this PC has less RAM than that, as with a workflow from a larger PC."""
+    return None if ram_gb is not None and host_gb(ram_gb, index) > whole_ram_gb()[0] else ram_gb
+
+
+def ram_line(typed, ram_gb, index, away_gb=0.):
+    """What the report says when ram_there() took auto instead."""
+    whole, used = whole_ram_gb()[0], host_gb(ram_gb, index, away_gb)
+    return f"ram_gb {typed:g}: this PC has {whole:.0f} GB, " + (f"{used:.0f} are used." if used <= whole else f"and this clip needs {used:.0f}. Trying anyway.")
+
+
 def check_ram(ram_gb, index, away_gb=0., auto=False, check=lambda: None):
-    need, free, end, whole = host_gb(ram_gb, index, away_gb), free_ram_gb(), time.monotonic() + RAM_WAIT, whole_ram_gb()[0]
-    if not auto and need > whole >= host_gb(0., index, away_gb):                # surely too much. Less is tried
-        raise SetupError(f"ram_gb: this needs {need:.0f} GB of RAM, and this PC has {whole:.0f} GB. Set ram_gb to 0 (auto), or to {max(0, int(ram_gb - need + whole - RAM_RESERVE))} or less.")
+    need, free, end = host_gb(ram_gb, index, away_gb), free_ram_gb(), time.monotonic() + RAM_WAIT
     if need > lockable_gb(.5):
         fits = int(ram_gb - (need - lockable_gb(.45)))
         not_tested(f"Windows lets the card use about half of the RAM directly, here {lockable_gb(.5):.0f} GB, and this needs {need:.0f} GB. Trying anyway. If it fails: "
@@ -577,14 +603,24 @@ def _plan(text):
         return []
 
 
+def _for_clip(plan, count, text):
+    """A plan of bits for a clip with this many steps, each from 1 to 4. What had to be changed is said."""
+    longer = (plan + plan[-1:] * count)[:count]
+    fitted = [min(4., max(1., b)) for b in longer]
+    if len(plan) != count:
+        changed(f"bits: {text} has {len(plan)} entries, and the clip has {count} steps. " + (f"The first {count} count." if len(plan) > count else "The last one counts for the rest."))
+    if fitted != longer:
+        changed(f"bits: {text} goes beyond 1 to 4. The nearest of these is used.")
+    return fitted
+
+
 def bits_per_pass(text, levels, passes):
     """A plan with one entry per step, for a sampler that asks the model more often. levels: of every step. passes: of every time it asks. Each gets the entry of the step that is as noisy."""
     typed = str(text).strip().lower().lstrip("e")
     plan = _plan(typed) if "*" in typed or "+" in typed else []
     if not plan or len(plan) == len(passes):
         return text
-    if len(plan) != len(levels):
-        raise SetupError(f"bits: this plan has {len(plan)} entries, and the clip has {len(levels)} steps. Write one entry per step, like 1*1+2.25*{len(levels) - 1}.")
+    plan = _for_clip(plan, len(levels), typed)
     return "+".join(f"{plan[max(0, sum(level >= p - 1e-5 for level in levels) - 1)]:g}" for p in passes)
 
 
@@ -599,9 +635,9 @@ def fixed_bits(text, count=16, start=1.):
     steps = _plan(text)
     if steps and "+" not in text and "*" not in text:
         steps = [1. if start > .97 else steps[0]] + steps * (count - 1)
-    if len(steps) != count or not all(1 <= b <= 4 for b in steps):
+    if not steps or not all(math.isfinite(b) for b in steps):
         raise SetupError(f"bits: write auto, rise, a number from 1 to 4, or a plan for the {count} steps like 1*1+2.25*{count - 1}, not '{text}'.")
-    return steps
+    return _for_clip(steps, count, text)
 
 
 def least_bits(wish, levels, loras, typed=False, shift=SHIFT):

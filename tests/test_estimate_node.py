@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import types
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 pack = types.ModuleType("magi2_pack")
@@ -377,7 +378,7 @@ def test_what_if():
     assert a["tried"]["per_clip_s"] < a["now"]["per_clip_s"] and a["clip"]["steps"]["value"] == 6 and sorted(a["tries"]) == ["6 steps", "an SSD that reads 7 GB/s", "balanced bits"], a["tries"]
     assert a["set"] == [{"node": "4", "input": "steps", "value": 6}, {"node": "4", "input": "quality", "value": "balanced"}] and a["missing"] == []
     assert N.answer(g, {"clip": {"steps": None}, "pc": {"card": ""}})["tried"] is None or True
-    for wrong in ({"clip": {"steps": "many"}}, {"clip": {"width": 900}}, {"clip": {"steps": 0}}, {"clip": {"seconds": -1}}, {"clip": {"bits": "lots"}}, {"pc": {"ssd_gb_s": 0}}, {"pc": {"ram_free_gb": "x"}}):
+    for wrong in ({"clip": {"steps": "many"}}, {"clip": {"steps": 0}}, {"clip": {"seconds": -1}}, {"clip": {"bits": "lots"}}, {"pc": {"ssd_gb_s": 0}}, {"pc": {"ram_free_gb": "x"}}):
         t = N.answer(g, wrong)["tried"]
         assert t["fits"] is False and t["why"], (wrong, t)
     assert N.answer(g, "nonsense")["tried"] is None
@@ -479,6 +480,31 @@ def test_strange_graphs():
     loop = {"1": {"class_type": "MAGI2HomeKSampler", "inputs": {"model": ["2", 0], "latent_image": ["2", 0], "steps": ["2", 0]}}, "2": {"class_type": "Reroute", "inputs": {"x": ["1", 0], "y": 3}}}
     for g in (loop, {"1": None, "2": {"class_type": "KSampler"}}, {"1": {"class_type": "MAGI2HomeKSampler", "inputs": {"model": ["77", 0], "latent_image": ["1", 0]}}}, {"9": {"class_type": "MAGI2HomeTimeEstimate", "inputs": {"model": ["9", 0]}}}):
         assert "now" in N.answer(g, me="9")
+
+
+def test_kept_prompts():
+    """A prompt that is on the disk from an earlier run needs no text encoder, see engine/kept_texts.py."""
+    K = importlib.import_module("magi2_pack.engine.kept_texts")
+    home, mods = tempfile.mkdtemp(), {n: sys.modules.get(n) for n in ("folder_paths", "comfy", "comfy.model_management")}
+    paths, there = K.paths, lambda g: N._wish(N.find(g), {}, {})["same_prompt"]
+    asked = []
+    K.paths = lambda encoder, prompts, groups, device: asked.append((encoder, prompts)) or [os.path.join(home, str(zlib.crc32(p.encode()))) for p in prompts]
+    mm = types.ModuleType("comfy.model_management"); mm.get_torch_device = lambda: "cpu"
+    comfy = types.ModuleType("comfy"); comfy.model_management = mm
+    sys.modules.update({"comfy": comfy, "comfy.model_management": mm, "folder_paths": types.SimpleNamespace(get_full_path_or_raise=lambda kind, name: f"/{kind}/{name}")})
+    try:
+        assert there(graph()) is False and asked == [("/text_encoders/qwen.safetensors", ["A fox jumps over a stream."])]
+        open(os.path.join(home, str(zlib.crc32(b"A fox jumps over a stream."))), "w").close()
+        assert there(graph()) is True
+        g = graph(); g["2"]["inputs"]["keep"] = False; assert there(g) is False
+        g = graph(); g["2"]["inputs"]["prompt"] = "Rain."; assert there(g) is False
+        g = graph(_7={"class_type": "Other", "inputs": {}}); g["2"]["inputs"]["text_encoder"] = ["7", 0]; assert there(g) is False      # a wire, which only the run can read
+        g = graph(_7={"class_type": "LoadAudio", "inputs": {}}, _8={"class_type": "MAGI2HomeReferences", "inputs": {"audio_1": ["7", 0]}}); g["2"]["inputs"]["references"] = ["8", 0]; assert there(g) is False
+        K.paths = lambda *a: 1 / 0; assert there(graph()) is False
+    finally:
+        K.paths = paths
+        for n, m in mods.items():
+            sys.modules.pop(n) if m is None else sys.modules.update({n: m})
 
 
 if __name__ == "__main__":

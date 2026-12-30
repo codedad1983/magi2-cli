@@ -18,3 +18,5 @@ Makes the seconds between two clips, with the movement, light and sound of both.
 - **`batch_size`** (advanced, default 1): several new parts to choose from
 
 In the prompt, say what happens in between: how the first clip's action ends and how the next one's begins.
+
+Experimental: between two very different places, both joins can show: the picture may cut at the first, and people in a crowd may change at the second.

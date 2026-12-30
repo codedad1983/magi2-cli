@@ -1,5 +1,5 @@
 // 'Load Model' says which files are missing and fetches them: engine/download.py does the work, so it goes on when this page is closed. If nothing is missing, nothing is shown;
-// other weights are under "Download weights" in the node's right-click menu. 'Refiner' and 'Small Steps' do the same for their own files.
+// other weights are under "Download weights" in the node's right-click menu. 'Refiner', 'Small Steps' and 'Idea' do the same for their own files.
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
@@ -43,7 +43,8 @@ const nodes = graph => (graph?.nodes ?? []).flatMap(n => [n, ...(n.subgraph ? no
 const needsLora = n => LORAS.includes(n.comfyClass) || n.comfyClass === "MAGI2HomeQuality" && n.widgets?.find(w => w.name === "quality")?.value !== "Best";
 const usesLora = name => nodes(app.rootGraph ?? app.graph).some(n => needsLora(n) && n.widgets?.some(w => String(w.value).replaceAll("\\", "/").split("/").at(-1) === name));
 const LORA = "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors";          // as in engine/download.py, test_download.py compares them
-const UPSCALER = "wan2.2_latent_upscaler_v1_mamad8.safetensors";     // the first one there: 'Choose Quality' takes it for Fast
+const UPSCALER = "wan2.2_latent_upscaler_v1_mamad8.safetensors", LAST = "wan2.2_latent_upscaler_v2_mamad8.safetensors";     // as upscaler() there: after the first steps, and when the picture is nearly finished
+const CRISP = UPSCALER;                                              // what `detail` of 'Small Steps' needs beside v2 and later ones, as CRISP there
 
 /** The missing files of some kinds of nodes, and their download. name: one of EXTRAS in engine/download.py, "" for 'Load Model'. widget: the input that chooses the file. own: every node shows only the file that it chose. */
 class Files {
@@ -68,20 +69,29 @@ class Files {
 
   /** Whether this node chose one of the files that are missing, on their way, or just arrived. */
   chosen(node) {
-    const file = this.value(node).split(/[\\/]/).at(-1), { files, job } = this.answer;
-    return files?.some(f => f.name === file) || !!job && !!job.files?.includes(file);
+    const { files, job } = this.answer;
+    return this.values(node).map(v => v.startsWith("detail:") ? CRISP : v.split(/[\\/]/).at(-1)).some(file => files?.some(f => f.name === file) || !!job && !!job.files?.includes(file));
   }
 
   value(node) {
     if (node.subgraph) node = nodes(node.subgraph).find(n => this.types.includes(n.comfyClass)) ?? node;                    // a block: onBlock()
     const of = name => node.widgets?.find(w => w.name === name)?.value;
-    if (node.comfyClass === "MAGI2HomeQuality") return (of("small_steps") >= 0 ? of("small_steps") > 0 : of("quality") === "Fast") ? UPSCALER : "";
+    if (node.comfyClass === "MAGI2HomeQuality") {                                      // as recipe() in engine/preset.py
+      const steps = of("steps") > 0 ? of("steps") : of("quality") === "Best" ? 16 : 8, small = Math.min(of("small_steps") >= 0 ? of("small_steps") : of("quality") === "Fast" ? 6 : 0, steps - 1);
+      return small > 0 ? 2 * small > steps ? LAST : UPSCALER : "";
+    }
     return String(of(this.widget) ?? "");
+  }
+
+  /** What this node chose. With `detail` it may need our crisp upscaler too: small_node.py knows it from the kind of network. */
+  values(node) {
+    const file = this.value(node), inner = node.subgraph ? nodes(node.subgraph).find(n => this.types.includes(n.comfyClass)) ?? node : node;
+    return inner.widgets?.find(w => w.name === "detail")?.value > 0 ? [file, "detail:" + file] : [file];
   }
 
   wish() {
     if (!this.name) return { ...this.choice, lora: this.choice.lora ?? usesLora(LORA) };
-    return { weights: this.choice.weights, values: [...this.panels.keys()].map(n => this.value(n)) };
+    return { weights: this.choice.weights, values: [...this.panels.keys()].flatMap(n => this.values(n)) };
   }
 
   /** Asks what is missing. Several nodes and events at once ask only once. */
@@ -123,7 +133,7 @@ class Files {
 
   /** 'Load Model' also fetches what the other nodes of the workflow miss: one press for everything. */
   along() {
-    return this.name ? [] : all.filter(f => f.name && f.panels.size && f.answer?.missing && !f.answer.lack && !f.answer.starting && f.answer.job?.state !== "running");
+    return this.name ? [] : all.filter(f => f.name && f.panels.size && f.answer?.missing && !f.answer.offer && !f.answer.lack && !f.answer.starting && f.answer.job?.state !== "running");
   }
 
   begin = async () => {
@@ -133,6 +143,13 @@ class Files {
     this.take(await this.call("download", this.wish()));
   };
   stop = async () => { this.answer = { ...this.answer, stopping: true }; this.draw(); await this.call("download/stop", {}); };
+  /** A folder on another drive, for a full one. */
+  async use(path) {
+    const a = await this.call("drive", { path });
+    if (a.error) return this.take(a);
+    Object.assign(this.choice, { where: null });
+    this.look();
+  }
   set(key, value) { this.choice[key] = value; this.look(); }
 
   content() {
@@ -159,20 +176,22 @@ class Files {
       ...a.folders.map((f, i) => el("option", { value: i, selected: i === a.where, textContent: f }))) : null;
     const lora = this.name || a.have?.includes("lora") ? null : el("label", {}, el("input", { type: "checkbox", checked: this.wish().lora, onchange: e => this.set("lora", e.target.checked) }), `LoRA for 8 instead of 16 steps, ${gb(a.lora?.size ?? 0)}`);
     return [
-      el("b", { textContent: other ? "Download weights" : begun ? "Download not finished" : "Files are missing" }),
+      el("b", { textContent: other ? "Download weights" : begun ? "Download not finished" : a.offer || "Files are missing" }),
       weights,
       a.why ? el("p", { className: a.lack ? "bad" : "soft", textContent: a.why }) : null,
-      weights ? el("p", { className: "soft" }, "One file is enough. ", link("Which weights?", "weights.html"), " · ", link("Questions", "faq.html#files")) : null,
+      !this.name && !other && !a.lack && files.length > 1 ? el("p", { className: "soft", textContent: "Download fetches them all, also those of the red nodes." }) : null,
+      weights ? el("p", { className: "soft" }, "One file of weights is enough. ", link("Which weights?", "weights.html"), " · ", link("Questions", "faq.html#files")) : null,
       folder,
       lora,
       job?.state === "failed" && job.error !== a.error ? el("p", { className: "bad", textContent: job.error }) : null,
       a.error ? el("p", { className: "bad", textContent: a.error }) : null,
+      ...(a.lack ? a.drives ?? [] : []).map((d, i) => el("button", { className: i ? "" : "main", textContent: `Use ${d.path} (${gb(d.free)} free)`, title: "Makes this folder and adds it to ComfyUI's model folders. Then press Download.", onclick: () => this.use(d.path) })),
       a.lack ? el("button", { textContent: "Check again", onclick: this.look })
         : el("button", { className: "main", disabled: !a.missing || !!a.starting, onclick: this.begin, textContent: a.starting ? "Starting" : !a.missing ? "Download" : begun ? `Continue: ${gb(need)} left` : `Download ${gb(need)}` }),
       files.length ? el("details", { open: this.details, ontoggle: e => { this.details = e.target.open; this.fit(); } }, el("summary", { textContent: `${files.length} ${files.length > 1 ? "files" : "file"}` }),
         el("table", {}, ...files.map(f => el("tr", { title: f.folder }, el("td", {}, f.name, el("div", { className: "soft", textContent: `${f.does}, in ${f.folder.split(/[\\/]/).slice(-2).join("/")}` })), el("td", { textContent: gb(f.size) }))))) : null,
       ...(a.left ?? []).map(f => el("p", { className: "soft", textContent: `${f.name} in ${f.folder} holds ${gb(f.size)} of another download. Delete it if you don't need it.` })),
-      !a.missing || other ? el("button", { textContent: "Close", onclick: this.close }) : null,
+      !a.missing || other || a.offer ? el("button", { textContent: "Close", onclick: this.close }) : null,
     ];
   }
 
@@ -191,7 +210,7 @@ class Files {
     if (this.name && all[0].answer?.missing) all[0].draw();          // its list names these files too
     if (a.job?.state === "running") this.shut = false;
     if (this.shut && a.job && a.job.state !== "running") a.job = null;
-    const show = a.missing || a.error || this.open || a.job?.state === "running";
+    const show = a.missing && !(a.offer && this.shut) || a.error || this.open || a.job?.state === "running";
     for (const [node, panel] of this.panels) {
       try {
         panel.show(show && (!this.own || this.chosen(node)) ? this.content() : null);
@@ -205,7 +224,7 @@ class Files {
   fit() { for (const panel of this.panels.values()) panel.fit(); }
 
   add(node) {
-    const panel = new Panel(node), { panels, look } = this, { onAdded, onRemoved, getExtraMenuOptions } = node, choosers = this.name ? (node.widgets ?? []).filter(w => [this.widget, ...(node.comfyClass === "MAGI2HomeQuality" ? ["quality", "small_steps"] : [])].includes(w.name)) : [];
+    const panel = new Panel(node), { panels, look } = this, { onAdded, onRemoved, getExtraMenuOptions } = node, choosers = this.name ? (node.widgets ?? []).filter(w => [this.widget, "detail", ...(node.comfyClass === "MAGI2HomeQuality" ? ["quality", "small_steps"] : [])].includes(w.name)) : [];
     panels.set(node, panel);
     node.onAdded = function () { panels.set(node, panel); look(); return onAdded?.apply(this, arguments); };
     node.onRemoved = function () { panels.delete(node); return onRemoved?.apply(this, arguments); };
@@ -296,6 +315,7 @@ const all = [
   new Files(["MAGI2HomeLoadModel"]),
   new Files(["MAGI2HomeRefiner"], "refiner", "refiner"),
   new Files(["MAGI2HomeSmallSteps", "MAGI2HomeQuality"], "upscaler", "upscaler", true),
+  new Files(["MAGI2HomeIdea"], "writer", "writer"),
 ];
 export const look = () => all.forEach(files => files.look());
 

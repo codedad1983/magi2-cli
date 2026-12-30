@@ -6,7 +6,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from .settings import not_tested
+from .settings import changed, not_tested
 
 STATS = Path(__file__).with_name("audio_latent_stats.safetensors")
 TEXT_TYPES = "CONDITIONING,MAGI2_COND,MAGI2_TEXT"                    # what our text output is, all at once
@@ -39,7 +39,7 @@ class Text(list):
 
     def _tensor(self):
         if TEXTS in self[0][1]:
-            raise ValueError("This sampler makes one clip from one prompt. Connect a text with a single prompt.")
+            changed(f"{len(self[0][1][TEXTS])} prompts came in for one clip, and the first one is used. 'MAGI-2 Home Sampler' makes a clip of each.")
         return self["text"]
 
     ndim = property(lambda self: self._tensor().ndim)

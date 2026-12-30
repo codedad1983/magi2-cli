@@ -4,7 +4,9 @@ MAGI-2 makes the seconds between two clips, with the movement, light and sound o
 
 Only one clip after the other, with a cut or a dissolve: [*Join Clips*](join.md).
 
-**File:** `magi2_home_bridge.json`
+**Time:** 1 min 56 s for 3 new seconds at 896×512 on an RTX 5090, 8 steps.
+
+**In *Templates*:** *MAGI-2 New seconds between two clips, or a loop*, or the file `magi2_home_bridge.json`
 
 ## Steps
 
@@ -19,7 +21,7 @@ In your own workflow, *Bridge* takes the place of *Empty Latent*.
 
 | Setting | What to do |
 |---|---|
-| `seconds` | 3. Give a large change more time |
+| `seconds` | 3 for two clips at the same place, 5 or more for a way from one place to another |
 | `result` | *only the new part*: for your video editor |
 | `next_seconds`, advanced | 1: how much of the next clip's start the model sees, so that the new part ends in its movement |
 | `match_colors`, advanced | On: the colours change from those of the first clip to those of the next |
@@ -29,3 +31,4 @@ Both clips get the size of the first one, at most 1280×720 in area. [All settin
 ## Problems
 
 - **It cuts instead of moving on.** Add "One continuous shot without a cut", say how the camera gets from one place to the other, and raise `seconds`.
+- **You see where the new part begins and ends.** Between two very different places, the picture can cut at the beginning, and people in a crowd can change at the end.

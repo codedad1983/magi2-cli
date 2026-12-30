@@ -37,11 +37,11 @@ Or by hand, in the ComfyUI folder:
 git clone https://github.com/mamad8c/ComfyUI-MAGI2-Mamad custom_nodes/ComfyUI-MAGI2-Mamad
 ```
 
-**2. Open the main workflow.** Restart ComfyUI. Under *Templates*, choose *ComfyUI-MAGI2-Mamad* and *Main workflow (start here)*. It already holds a prompt.
+**2. Open the main workflow.** Restart ComfyUI. *MAGI-2 is ready* appears: press *Open it*. At any time: in ComfyUI's menu, *MAGI-2*, *main workflow*. It already holds a prompt.
 
 **3. Press *Download*** in *Load Model*. It fetches all files of the workflow and proposes the best weights that fit your SSD: 133 to 338 GB with everything else. You can stop it or close the page: *Continue* goes on from there.
 
-**4. Set `seconds` in *Empty Latent* to 5** for a first try, and press Run.
+**4. Press *Only shot 1*** in *Empty Latent* for a short first try: 8 of the 30 seconds. Then press Run.
 
 **What you should see.** The sampler [plays the unfinished clip](docs/workflows/text-to-video.md#the-preview) after every step. The finished video appears in *Save Video* and in ComfyUI's folder `output/video`.
 

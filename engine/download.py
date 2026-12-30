@@ -21,6 +21,7 @@ import zlib
 from collections import deque
 from typing import NamedTuple
 
+from . import drives
 from .system import long as _long, replace as _replace
 
 log = logging.getLogger("MAGI-2 Home")
@@ -74,9 +75,22 @@ UPSCALER = {                                                         # for 'MAGI
     "upscaler_lbh": _file("wan2.2_latent_resizer_fp16.safetensors", "latent_upscale_models", 102338840, "396dfdae0f5f004d88430aad220725f18d68e62f5b63080e9fd4f03d20f7a0df", ("LBH-123-AI/Wan-latent-Resizer", "668d5d6c9fda3f5606c11a690e3a19912cda3d21"),
                       "enlarges the clip after the small steps"),
 }
+WRITER = {                                                           # for 'MAGI-2 Home Idea' on a card that is too small for Qwen3.5-27B
+    "writer_9b": _file("qwen3.5_9b_w4a8_gptq.safetensors", "text_encoders", 7343591088, "4cc6a1543ad2061806da46f35f90cadb4801dcba246c44782cf42ec0feb6407c", ("Comfy-Org/Qwen3.5", "a3f61d217d07c6936174625ce5d06e6079e9393e"), "writes the prompts",
+                       "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors"),
+}
+CRISP = UPSCALER["upscaler_ours"].name                               # what `detail` of 'Small Steps' mixes into the ones after it
+LAST = "upscaler_v2"                                                 # keeps lines clean when the picture is nearly finished. The first one keeps the contrast while it is still a blur
+
+
+def upscaler(small, steps):
+    """The name of the network after so many small steps of all. The only place for this choice: 'Choose Quality' asks here, web/download.js and the examples are compared with it in tests/test_download.py."""
+    return (UPSCALER[LAST] if 2 * small > steps else next(iter(UPSCALER.values()))).name
+
+
 # The files of single nodes, offered only there: name -> (files, what the page says about those to choose from)
-EXTRAS = {"refiner": (REFINER, {"refiner_int8": "INT8", "refiner_bf16": "BF16, unpacked"}), "upscaler": (UPSCALER, {})}
-finders = {}                                                         # name -> its node's function: (what is chosen there) -> dict(one=keys of which one is needed, others=keys, folders=as in installed(), cut={key: folder})
+EXTRAS = {"refiner": (REFINER, {"refiner_int8": "INT8", "refiner_bf16": "BF16, unpacked"}), "upscaler": (UPSCALER, {}), "writer": (WRITER, {})}
+finders = {}                                                         # name -> its node's function: (what is chosen there) -> dict(one=keys of which one is needed, others=keys, folders=as in installed(), cut={key: folder}, and offer=a title if everything runs without them)
 # From the best to the smallest: files, what the page says, and whether we propose them by ourselves
 WEIGHTS = {
     "ours": (("ours",), "ours, 1 to 4 bits", True),
@@ -158,9 +172,9 @@ def _reachable(folders):
     return [f for f in folders if _disk(f)[1]] or folders
 
 
-def _place(keys, folders, broken, where):
-    """[(file, folder, bytes that are still to come)] of the files that aren't there yet. where: the number of the folder for the weights."""
-    result = []
+def _place(keys, folders, broken, where, beside=False):
+    """[(file, folder, bytes that are still to come)] of the files that aren't there yet. where: the number of the folder for the weights. beside: the other files go to the same drive."""
+    result, drive = [], _disk(folders["diffusion_models"][where])[0] if beside else None
     for key in keys:
         file, some = FILES[key], folders[FILES[key].kind]
         if any(os.path.join(f, file.name) not in broken and os.path.isfile(os.path.join(f, file.name)) and os.path.getsize(os.path.join(f, file.name)) == file.size for f in some):
@@ -168,6 +182,8 @@ def _place(keys, folders, broken, where):
         folder = max(some, key=lambda f: _begun(file, f))            # goes on where it began, otherwise the first
         if key not in (*ALWAYS, "lora") and where is not None and not _begun(file, folder):
             folder = some[where]
+        elif beside and not _begun(file, folder):
+            folder = next((f for f in some if _disk(f)[0] == drive), folder)
         result.append((file, folder, file.size - _begun(file, folder)))
     return result
 
@@ -189,7 +205,7 @@ def _lack(plan, name=""):
 
 def _fit(keys, folders, broken, where):
     """The plan in the first folder with enough room, and its _lack(). If none has enough, the one that lacks the least."""
-    plans = [_place(keys, folders, broken, n) for n in ([where] if where is not None else range(len(folders["diffusion_models"])))]
+    plans = [_place(keys, folders, broken, n, beside) for n in ([where] if where is not None else range(len(folders["diffusion_models"]))) for beside in (False, True)]
     best = None
     for plan in plans:
         lack = _lack(plan)
@@ -215,7 +231,7 @@ def survey(there, weights=None, where=None, lora=False):
         ours = [key for key, (_, _, propose) in WEIGHTS.items() if propose]
         started = [key for key in WEIGHTS if any(_begun(FILES[f], folder) for f in WEIGHTS[key][0] for folder in folders["diffusion_models"])]
         chosen = next((key for key in [*started, *ours] if fits[key][1][0] <= 0), ours[-1])
-    plan, (lack, free) = fits[chosen] if chosen else (lambda p: (p, _lack(p)))(_place(others, folders, broken, where))
+    plan, (lack, free) = fits[chosen] if chosen else _fit(others, folders, broken, where)
     if lack > 0:
         why = f"Not enough space: {gb(free)} free. Free {gb(lack)} more" + (", or choose smaller weights." if chosen and any(fits[key][1][0] <= 0 and size(key) < size(chosen) for key in WEIGHTS) else ".")
     elif chosen and not weights:
@@ -257,7 +273,7 @@ def survey_extra(name, values=(), weights=None):
     lack, free = _lack(plan, name)
     begun = sum(f.size - n for f, _, n in plan)
     return plan, dict(
-        missing=bool(plan), weights=chosen, why=f"Not enough space: {gb(free)} free. Free {gb(lack)} more." if lack > 0 else f"{gb(begun)} are there already." if begun else "", lack=max(0, lack),
+        offer=there.get("offer"), missing=bool(plan), weights=chosen, why=f"Not enough space: {gb(free)} free. Free {gb(lack)} more." if lack > 0 else f"{gb(begun)} are there already." if begun else "", lack=max(0, lack),
         need=sum(n for *_, n in plan), total=sum(f.size for f, *_ in plan), files=[dict(name=f.name, does=f.does, size=f.size, begun=f.size - n, folder=folder) for f, folder, n in plan],
         choices=[dict(key=key, says=says[key], size=files[key].size, fits=_lack(place([key, *there["others"]]), name)[0] <= 0) for key in one if key in says])
 
@@ -575,6 +591,14 @@ def start_extra(name, values=(), weights=None):
         return job
 
 
+def _drives(need):
+    try:
+        return drives.offers(need + RESERVE)[:3]
+    except Exception as e:                                           # the files are more important than this offer
+        log.warning("Other drives could not be looked at: %r", e)
+        return []
+
+
 def job_of(name):
     return _extra_jobs.get(name) if name else _job
 
@@ -583,8 +607,9 @@ def routes(server, look):
     """For the page. look: nodes.installed. A request names only keys of WEIGHTS and EXTRAS and the number of a folder, never a link or a path. ?for= names one of EXTRAS."""
     import asyncio
     from aiohttp import web
+    from .updates import here
 
-    def answer(body, begin=False, name=""):
+    def answer(body, begin=False, name="", at_home=False):
         if not isinstance(body, dict):
             raise Failed("The request holds no JSON object.")
         if name:
@@ -599,7 +624,19 @@ def routes(server, look):
             raise Failed("These weights are not on the list of this version. Reload the page (F5) and choose again.")
         if begin:
             start(there, **choice)
-        return {**survey(there, **choice)[1], "job": _job and _job.status()}
+        said = survey(there, **choice)[1]
+        if said["lack"] and at_home:
+            said["drives"] = _drives(said["need"])
+        return {**said, "job": _job and _job.status()}
+
+    def use(body):
+        """The answer names the drives, and the request one of them."""
+        path = body.get("path") if isinstance(body, dict) else None
+        try:
+            drives.use(path)
+        except OSError as e:
+            raise Failed(f"This drive can't be used: {e.strerror or e}.") from e
+        return {}
 
     def status(name):
         job = job_of(name)
@@ -608,7 +645,7 @@ def routes(server, look):
     async def reply(request, begin):
         try:
             body = await request.json()
-            return web.json_response(await asyncio.get_running_loop().run_in_executor(None, answer, body, begin, request.query.get("for", "")))
+            return web.json_response(await asyncio.get_running_loop().run_in_executor(None, answer, body, begin, request.query.get("for", ""), here(request)))
         except (Failed, ValueError) as e:
             return web.json_response({"error": str(e)}, status=400)
         except Exception as e:
@@ -622,6 +659,15 @@ def routes(server, look):
     @server.routes.post("/magi2_home/download")
     async def download(request):
         return await reply(request, True)
+
+    @server.routes.post("/magi2_home/drive")
+    async def drive(request):
+        try:
+            if not here(request):                                    # it makes a folder, and ComfyUI reads it from now on
+                raise Failed("Only the page on the PC that runs ComfyUI can add a folder.")
+            return web.json_response(await asyncio.get_running_loop().run_in_executor(None, use, await request.json()))
+        except (Failed, ValueError) as e:
+            return web.json_response({"error": str(e)}, status=400)
 
     @server.routes.get("/magi2_home/download")
     async def progress(request):

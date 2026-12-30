@@ -21,6 +21,9 @@ export function first(prompt, n) {
   return (prompt.slice(0, shots[n].at).trimEnd() + (behind < 0 ? "" : "\n") + prompt.slice(end)).replace(DURATION, (_, before) => before + round(shots[n - 1].end));
 }
 
+/** The seconds of the first shot, for a first try, or null if the prompt has no shots after it. */
+export const beginning = prompt => { const told = read(prompt); return told?.shots.length > 1 ? told.shots[0].end : null; };
+
 /** What fits a clip of so many seconds: null, or { seconds, shots: how many of them, until } */
 export function compare(prompt, seconds) {
   const told = read(prompt);

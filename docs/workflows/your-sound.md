@@ -2,7 +2,7 @@
 
 The model makes a video for your sound, and the clip keeps the original sound, unchanged.
 
-**File:** `magi2_home_guide_audio.json`
+**In *Templates*:** *MAGI-2 Video for your sound*, or the file `magi2_home_guide_audio.json`
 
 ## Steps
 
@@ -17,7 +17,7 @@ For the voice from your sound, but with other words, see [A voice](references.md
 
 A person in your picture speaks or sings your sound, in 8 steps with [Alissonerdx's LoRA](lora-8-steps.md).
 
-**File:** `magi2_home_first_frame_guide_audio.json`
+**In *Templates*:** *MAGI-2 Your picture speaks your sound*, or the file `magi2_home_first_frame_guide_audio.json`
 
 1. In *Load Image*, choose the person, seen from the front. For an upright picture, set `width` to 512 and `height` to 896.
 2. Choose the sound in *Load Audio*, and set `seconds` to its length.

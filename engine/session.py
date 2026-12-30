@@ -44,8 +44,17 @@ FULL = "The card ran out of memory in step {}. Choose a smaller or shorter clip,
 
 def _fit(e, width, height, seconds, fps, refs):
     """What would fit, after a CardFull."""
-    fits = max((i / 2 for i in range(2, int(2 * seconds) + 1) if token_count(width, height, i / 2, S.TEXT, fps, refs) + 1000 <= e.tokens - 100), default=0)
-    return f"At {width} x {height}, " + (f"up to {fits:g} s should fit." if fits else "not even 1 s fits by our calculation.")
+    def small_enough(w, h, s):
+        return token_count(w, h, s, S.TEXT, fps, refs) + 1000 <= e.tokens - 100
+    fits = max((i / 2 for i in range(2, int(2 * seconds) + 1) if small_enough(width, height, i / 2)), default=0)
+    text = f"At {width} x {height}, " + (f"up to {fits:g} s should fit." if fits else "not even 1 s fits by our calculation.")
+    if fits >= seconds:
+        return text
+    for h in range(height - height % 16 - 16, 255, -16):             # the same shape and length, the largest first
+        w = max(16, round(width * h / height / 16) * 16)
+        if w < width and small_enough(w, h, seconds):
+            return f"{text} At {seconds:g} s, up to {w} x {h} should fit."        # web/what_now.js makes buttons of both
+    return text
 
 
 def _cheaper(options):
@@ -203,6 +212,7 @@ class Session:
         steps = len(levels[0]) - 1
         S.check_card(device)
         index, file = S.check_experts(experts), S.check_trunk(trunk)
+        typed_ram, ram_gb = ram_gb, S.ram_there(ram_gb, index)
         if width % 16 or height % 16:
             raise S.SetupError(f"Width and height must be multiples of 16, not {width} x {height}.")
         other = _holder()
@@ -296,6 +306,8 @@ class Session:
             source = "INT4 ConvRot" if index.get("convrot") else f"Alisson's {kind} file"
             notes = [f"{source} uses {index['bits']:g} bits {scope}. The file fixes the precision, so quality, bits and min_bits have no effect."]
         needs = S.host_gb(0., index, away_gb) - S.L.HEADS * index["side_bytes"] / 1e9
+        if asked != typed_ram:
+            notes.append(Changed(S.ram_line(typed_ram, ram_gb, index, away_gb)))
         if asked is not None and asked < needs - .5:
             notes.append(f"ram_gb is {asked:g}, but this clip needs at least {needs:.0f} GB of RAM.")
         if bits is None and len(budget) > 1 and budget[0] == budget[1] and max(least) == 1 and "bits" not in index:

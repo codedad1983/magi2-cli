@@ -2,7 +2,7 @@
 
 Every clip has its own prompt, size, length, steps, seed, sampler and LoRAs, and all share the reading from the SSD. If only prompts or seeds differ, [Several clips in one run](several-clips.md) is simpler.
 
-**File:** `magi2_home_generations.json`, with two clips: 5 seconds at 896×512 and 8 seconds at 640×368
+**In *Templates*:** *MAGI-2 Clips with different settings*, or the file `magi2_home_generations.json`, with two clips: 5 seconds at 896×512 and 8 seconds at 640×368
 
 ## Steps
 

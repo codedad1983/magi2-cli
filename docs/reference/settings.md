@@ -141,18 +141,19 @@ Writes a long, exact prompt from one sentence, on your PC. Nothing has to be dow
 
 Connect the output to `prompt` of *Text Encode*. Press *Write the prompt*, or Run for prompt and clip together.
 
-The prompt appears in the node, and you can change it. Your version is used until you change the idea or a setting. Empty the box and run it to get the written one back.
+The prompt appears in the node, and you can change it. Your text stays when you change a setting. A new idea or the button writes a new one. Empty the box and run it to get the written one back.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
 | `idea` | empty | text | One sentence, in any language. What you name is kept: people, words they say, camera, music, several scenes |
-| `seconds` | 5 | 0.1 to 3600, steps of 0.5 | The length of the clip, as in *Empty Latent* |
+| `seconds` | 5 | 0.1 to 3600, steps of 0.5 | The length of the clip, as in *Empty Latent*. In a film, the length of each scene |
+| `scenes` | 1 | 1 to 100 | More than 1 writes a film of so many scenes, for `scenes` of *Scenes*. Each scene goes on where the last one ends, or begins a new shot with `cut: yes` |
 | `seed` | 0 | 0 to 2⁶⁴ − 1 | Another number gives another prompt. The same idea, seed and settings give the same one, and the clip isn't made again |
-| `prompt` | empty | text | What you change here is used, until you change the idea or a setting. An empty box gets the written prompt back |
+| `prompt` | empty | text | What you change here stays when you change a setting. A new idea or the button below writes a new one. An empty box gets the written prompt back |
 | `picture_is` | first picture | first picture, ref_1, only for the idea | `first picture`: the clip begins with it. `ref_1`: a reference. `only for the idea`: MAGI-2 doesn't get it, so the prompt describes it. Connect the picture to MAGI-2 too, except for the last |
-| `writer` ᴬ | auto | auto, Ollama or LM Studio | auto takes Qwen3.5-27B on a card with 24 GB or more. On a smaller card, it takes the largest Qwen3.5 or Gemma 4 in `models/text_encoders` that fits. Such files are at [Comfy-Org](https://huggingface.co/Comfy-Org/Qwen3.5/tree/main/text_encoders) |
+| `writer` ᴬ | auto | auto, Ollama or LM Studio | auto takes Qwen3.5-27B on a card with 24 GB or more. On a smaller card, it takes the largest Qwen3.5 or Gemma 4 in `models/text_encoders` that fits. If there is none, press *Download* in the node: Qwen3.5-9B, 7.3 GB |
 | `temperature` ᴬ | 0.7 | 0 to 2, steps of 0.05 | Lower stays closer to your sentence, higher adds more of its own |
-| `max_tokens` ᴬ | 2048 | 64 to 32,768 | The longest prompt that it may write |
+| `max_tokens` ᴬ | 2048 | 64 to 32,768 | The longest prompt that it may write. A film gets at least 512 for each scene |
 | `address` ᴬ | empty | text | For Ollama or LM Studio. Empty: this PC, with the usual port. Or another PC in your network: its address, a colon and the port (11434 for Ollama, 1234 for LM Studio) |
 | `model_name` ᴬ | empty | text | For Ollama or LM Studio, such as qwen3.5:9b. Empty: the model listed at the top there |
 | `picture` | — | wire | The writer looks at it |
@@ -447,6 +448,17 @@ Each expert gets 1, 2 or 4 bits, by what it added to the clip one step earlier. 
 
 The sound has its own noise level and is as far as the picture in every step.
 
+## MAGI-2 Home Variation
+
+More clips like the one you like. Connect it to `noise` of *Sampler (Advanced)* and leave prompt, size, length and steps as they were. Example: `magi2_home_variations.json`. [How to use it](../workflows/variations.md)
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `clip_seed` | 42 | 0 to 2⁶⁴ − 1 | The seed of the clip you like. The sampler's own seed is then not used |
+| `variation` | 0.2 | 0 to 1 | How different the new clip is. 0: the same clip. 1: another clip |
+| `variation_seed` | 1 | 0 to 2⁶⁴ − 1 | Each number gives another variation. With `batch_size` 4 in *Empty Latent*, one run makes four |
+| `sound_variation` ᴬ | -1 | -1 to 1 | The same for the sound. -1: as `variation` |
+
 ## MAGI-2 Home Generation
 
 One clip for *MAGI-2 Home Run Together*. It has the inputs of [MAGI-2 Home Sampler](#magi-2-home-sampler) and computes nothing by itself.
@@ -535,7 +547,8 @@ For two smaller sizes, connect the node twice.
 | `small_steps` | 4 | 0 to 10000 | How many steps are small, counted from the start of the clip, also in a second node. More: faster and a little softer. The last step always has the clip's own size. 0: none |
 | `scale` | 0.75 | 0.01 to 1, steps of 0.05 | Width and height of the small steps, as a part of the clip's own. 0.5 damages fine details if it is used for more than the first step |
 | `vae` | — | wire | `wan2.2_vae.safetensors`, from *Load VAE*. It enlarges the clip |
-| `upscaler` | wan2.2_latent_upscaler_v1_mamad8.safetensors | files in `models/latent_upscale_models`, picture upscaler (mamad8), pixels | How the clip grows. The files stay in latent space: [wan2.2_latent_upscaler_v1_mamad8.safetensors](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) (60 MB, 0.2 s) gives the crisper picture. v2 (224 MB, about 2 s) keeps straight lines straight, such as window bars, in a slightly softer picture. It is meant for the last enlargement and needs ComfyUI's own *Load VAE* with `wan2.2_vae.safetensors`. Both are ours, [wan2.2_latent_resizer_fp16.safetensors](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB) is LBH's. Choose one, then press *Download*. pixels and *picture upscaler (mamad8)* decode the clip, enlarge it and encode it again: about 7 s for 5 s of video at 1280×720 |
+| `upscaler` | wan2.2_latent_upscaler_v1_mamad8.safetensors | files in `models/latent_upscale_models`, picture upscaler (mamad8), pixels | How the clip grows. The files stay in latent space: [wan2.2_latent_upscaler_v1_mamad8.safetensors](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) (60 MB, 0.2 s) gives the crisper picture. v2 (224 MB, 1.2 s) keeps straight lines straight, such as window bars, in a slightly softer picture. It is meant for the last enlargement and needs ComfyUI's own *Load VAE* with `wan2.2_vae.safetensors`. Both are ours, [wan2.2_latent_resizer_fp16.safetensors](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB) is LBH's. Choose one, then press *Download*. pixels and *picture upscaler (mamad8)* decode the clip, enlarge it and encode it again: 5.4 s. All times are for 5 s of video at 1280×720 on an RTX 5090 |
+| `detail` | 0 | 0 to 1, steps of 0.05 | How crisp the enlarged clip is, with v2. 0: as v2 makes it. 1: as crisp as v1. 0.3 looks closest to a clip made at full size. Needs the file of v1 too, 0.4 s more |
 | `model` | — | wire | From *Load Model*, *Load LoRA*, *Attention* or another *Small Steps* |
 
 ## MAGI-2 Home Encode Clip

@@ -1,6 +1,7 @@
 """Encoded prompts, kept in ComfyUI's user folder: after a restart the same prompt is there at once, and the text encoder's file is not read.
 
 One file per prompt. Its name is a checksum of the prompt, its references, the encoder's file and everything else that shapes the result, so another of these is another file. The prompt itself is written nowhere."""
+import functools
 import hashlib
 import logging
 import os
@@ -21,6 +22,7 @@ def folder():
     return os.path.join(folder_paths.get_user_directory(), "magi2_home", "texts")
 
 
+@functools.lru_cache(maxsize=8)
 def _maker(device):
     """What makes the numbers: our code, ComfyUI's, PyTorch and the card. After a change of one of them, the prompt is encoded again."""
     import comfy.ops
@@ -37,7 +39,7 @@ def paths(encoder, prompts, groups, device, where=None):
     """One path per prompt. prompts: texts, or lists of tokens. groups: the references that the encoder sees."""
     where, seen = where or folder(), hashlib.sha256()
     raw = lambda x: None if x is None else torch.from_numpy(x)
-    _feed(seen, [stamp(encoder), _maker(device), [(g.kind, raw(g.image), raw(g.video_frames), g.video_fps) for g in groups]])
+    _feed(seen, [stamp(encoder), _maker(str(device)), [(g.kind, raw(g.image), raw(g.video_frames), g.video_fps) for g in groups]])
     out = []
     for prompt in prompts:
         h = seen.copy()

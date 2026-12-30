@@ -54,12 +54,8 @@ def broken(*a):
     raise RuntimeError("triton.zip has no kernel x")
 
 
-from engine.settings import SetupError
 S.attention, torch.cuda.empty_cache = broken, lambda: None
-try:
-    real(S.Choice("spark"), "cpu"); raise SystemExit("a broken kernel was not noticed")
-except SetupError as e:
-    assert "No step was made" in str(e) and "no kernel x" in str(e)
+assert "no kernel x" in real(S.Choice("spark"), "cpu"), "a broken kernel was not noticed"
 S.attention = lambda layer, x, clip: x
 real(S.Choice("spark"), "cpu"); S.attention = broken; real(S.Choice("spark"), "cpu")          # once per setting
 # Mamad-Attn: our kernels, plain PyTorch on other cards, full attention for a layer without room and after an error

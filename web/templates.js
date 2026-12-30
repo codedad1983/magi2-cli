@@ -2,9 +2,10 @@
 // The files keep their names, because links to them are out in the world. Those of other packs stay as they are.
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
+import { notice } from "./messages.js";
 
 const NAMES = {                                                     // file name without magi2_home_ -> what ComfyUI shows, which also becomes the name of the open workflow
-  main: "Main workflow (start here)",
+  main: "Main workflow",                                           // shorter than the others: ComfyUI's start page then finds it first among ours
   t2v: "Text to video, 16 steps",
   quality: "Fast, Good or Best",
   first_frame: "Start with your picture",
@@ -13,10 +14,13 @@ const NAMES = {                                                     // file name
   continue_lora_8_steps: "Continue a clip",
   change_seconds: "Change some seconds of a clip",
   improve: "Improve a clip, or an area of it",
+  last_pass_h3: "Skin and detail from MiniMax H3",
   bridge: "New seconds between two clips, or a loop",
   join: "Join clips into a film",
   scenes: "Several scenes in a row",
+  film: "A film from one sentence",
   several_seeds: "Four clips to choose from",
+  variations: "More clips like the one you like",
   several_prompts: "Several prompts in one run",
   still_picture: "One still picture",
   lora_8_steps: "Faster, 8 steps",
@@ -42,7 +46,7 @@ const NAMES = {                                                     // file name
   custom_sampler: "With ComfyUI's custom sampler",
   with_magi2_comfyui: "With the nodes by Alissonerdx",
 };
-const PLACE = "/workflow_templates/", FILES = Object.keys(NAMES).map(name => "magi2_home_" + name), shown = file => NAMES[file.slice(11)] ?? file;
+const PLACE = "/workflow_templates/", FILES = Object.keys(NAMES).map(name => "magi2_home_" + name), shown = file => NAMES[file.slice(11)] ? "MAGI-2 " + NAMES[file.slice(11)] : file;      // with "MAGI-2": ComfyUI searches these names, and without it a search for magi found only the paid online ones
 const place = file => (FILES.indexOf(file) + 1 || FILES.length + 1);          // a new one comes last, under its file name
 
 const ask = api.getWorkflowTemplates, url = api.apiURL;
@@ -101,4 +105,34 @@ async function closer() {
   ds.offset[1] = 60 / scale - at[1];
   app.canvas.setDirty(true, true);
 }
-app.registerExtension?.({ name: "MAGI2Home.Templates", afterConfigureGraph() { closer().catch(e => console.warn("MAGI-2 Home:", e)); } });
+
+/** Opens the main workflow in a new tab, from the menu or from the notice after the installation. */
+export async function openMain() {
+  try {
+    const packs = ours ? null : await api.getWorkflowTemplates(), name = shown("magi2_home_main");
+    const answer = await api.fetchApi(`${PLACE}${encodeURIComponent(ours ?? Object.keys(packs)[0])}/magi2_home_main.json`);
+    if (!answer.ok) throw new Error(answer.status);
+    readable(name);
+    await app.loadGraphData(await answer.json(), true, true, name);
+  } catch (e) {
+    console.warn("MAGI-2 Home:", e);
+    notice("The main workflow did not open. It is under Templates: search for MAGI-2.", "warn");
+  }
+}
+
+const KNOWN = "MAGI2Home.Known";                                     // in this browser: somebody has seen the way to the main workflow
+/** Once after the installation: ComfyUI itself says nothing about new nodes. Not to somebody who works with them already. */
+export function welcome() {
+  let known;
+  try { known = localStorage.getItem(KNOWN); localStorage.setItem(KNOWN, "1"); } catch { return; }
+  const inside = graph => (graph?.nodes ?? []).some(n => n.comfyClass?.startsWith("MAGI2Home") || inside(n.subgraph));
+  if (!known && !inside(app.rootGraph ?? app.graph)) notice("MAGI-2 is ready. The main workflow leads to your first clip.", "info", ["Open it", openMain]);
+}
+
+app.registerExtension?.({
+  name: "MAGI2Home.Templates",
+  commands: [{ id: "MAGI2Home.OpenMain", label: "MAGI-2: main workflow", icon: "pi pi-video", function: openMain }],
+  menuCommands: [{ path: ["MAGI-2"], commands: ["MAGI2Home.OpenMain"] }],
+  setup() { setTimeout(welcome, 4000); },                            // after the workflow of the last time is open again
+  afterConfigureGraph() { closer().catch(e => console.warn("MAGI-2 Home:", e)); },
+});

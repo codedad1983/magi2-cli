@@ -560,7 +560,10 @@
     "tooltip": "first picture：片段從它開始。ref_1：一個參考，多張圖片為 ref_1、ref_2 …。only for the idea：MAGI-2 不會得到它，所以提示詞會描述它。除了最後一種，也要把圖片接到 MAGI-2。"
    },
    "prompt": {
-    "tooltip": "在這裡修改的內容會被使用，直到想法或某個設定改變。清空輸入欄會恢復寫好的提示詞。"
+    "tooltip": "更改設定時，在這裡修改的內容會保留。換一個新想法或按下面的按鈕，會寫出新的提示詞。清空輸入欄會恢復寫好的提示詞。"
+   },
+   "scenes": {
+    "tooltip": "1：一個片段。更大：由這麼多個場景組成的影片，每個場景的長度為 'seconds'。把輸出連接到 'MAGI-2 Home Scenes' 的 'scenes'。"
    },
    "seconds": {
     "tooltip": "片段的長度，讓動作和台詞放得下。與 'MAGI-2 Home Empty Latent' 中的相同。"
@@ -1724,6 +1727,9 @@
  "MAGI2HomeSmallSteps": {
   "description": "實驗性。前幾步用較小的尺寸，因此更快。之後把片段放大，並以自己的尺寸完成。再連接一個，可以加入一個中間尺寸。",
   "inputs": {
+   "detail": {
+    "tooltip": "使用 v2 時，放大後的片段有多清晰。0：保持 v2 的效果。1：和 v1 一樣清晰。0.3 看起來最接近直接以完整尺寸生成的片段。還需要 v1 的檔案。"
+   },
    "scale": {
     "tooltip": "小尺寸步的尺寸：0.75 是寬和高的四分之三。越小越快，但低於 0.75 時細節會變差。"
    },
@@ -1928,6 +1934,28 @@
   "outputs": {
    "0": {
     "tooltip": "用於任意節點的任意設定。"
+   }
+  }
+ },
+ "MAGI2HomeVariation": {
+  "description": "為你喜歡的片段產生變體。填入它的 seed，提示詞、尺寸、長度和步數保持不變。",
+  "inputs": {
+   "clip_seed": {
+    "tooltip": "你喜歡的片段的 seed。"
+   },
+   "sound_variation": {
+    "tooltip": "聲音的差異程度。-1：與 variation 相同。0：聲音從相同的雜訊開始。畫面和聲音是一起產生的，因此仍會互相配合。"
+   },
+   "variation": {
+    "tooltip": "新片段的差異程度。0：同一個片段。1：另一個片段。"
+   },
+   "variation_seed": {
+    "tooltip": "每個數字得到一個不同的變體。batch_size 為 4 時，一次執行產生四個：這個數字和接下來的三個。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "連接到 'MAGI-2 Home Sampler (Advanced)' 或 ComfyUI 的 'SamplerCustomAdvanced' 的 noise，取代它們的 seed。"
    }
   }
  }

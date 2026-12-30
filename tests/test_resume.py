@@ -165,6 +165,8 @@ for sizes_ in ((.5,), (.5, .75)):
         a.close(); a = session.Session()
         v = go(a, small=tiny(), fps=12.5)
         assert same(v, full_run) and count[0] == 7 - k and not kept(), (sizes_, k, count)
+one, key = tiny(), lambda x: resume.key(None, None, [], x)
+plain = key(one); one.detail = .3; assert key(one) != plain; one.detail = 0.; assert key(one) == plain       # another `detail` starts from the beginning
 print("with one and two small sizes, stopped before and after each change")
 
 def drive(call):

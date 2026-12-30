@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 import torch
 import torch.nn.functional as F
 
+from .download import CRISP
 from .layout import SHIFT, SOUND_SHIFT
 from .settings import changed, not_tested, note
 from .steps import schedule
@@ -23,12 +24,29 @@ TOGETHER = 8                                                          # pictures
 
 @dataclass(frozen=True)
 class Choice:
-    """What the node says. network: the file of a network that enlarges the latents, see upscale.py. enlarge: another way to change the size, enlarge(clean, h, w), see by_vae()."""
+    """What the node says. network: the file of a network that enlarges the latents, see upscale.py. enlarge: another way to change the size, enlarge(clean, h, w), see by_vae(). spare: files of our own networks, for a network that doesn't fit."""
     steps: int
     scale: float
     vae: object = field(compare=False, repr=False)
     enlarge: object = field(default=None, compare=False, repr=False)
     network: str = None
+    spare: tuple = field(default=(), compare=False, repr=False)
+    detail: float = 0.                                               # the share of our crisp network v1 (its file: crisp) in what the chosen one makes
+    crisp: str = field(default=None, compare=False, repr=False)
+
+
+def _spare(choice):
+    """The first of our own networks on this PC that can take the place of one that doesn't fit -> (path, kind), or (None, None). None of them makes pictures."""
+    from .upscale import has_layers, look
+    for path in choice.spare:
+        try:
+            kind = look(path)[0]
+        except Exception as e:                                                                  # a damaged file: the next one
+            log.info("%s cannot be used: %s", os.path.basename(path), e)
+            continue
+        if kind == "latents" or kind == "between" and has_layers(choice.vae):
+            return path, kind
+    return None, None
 
 
 def size_for(width, height, scale):
@@ -244,20 +262,38 @@ class Small:
         self.whole, self.states, self.noise, self.frames, self.device = width, None, None, {}, device
         own, for_pictures, layers = choice.enlarge or (by_latents(device) if into else None), False, False
         if choice.network and not choice.enlarge:
-            from .upscale import by_layers, by_network, by_pictures, has_layers, look
-            kind, ratio, name = look(choice.network)[0], self.full[1] / self.grid[2], os.path.basename(choice.network)       # a wrong file is found before the first step
-            for_pictures, layers, plain = kind == "pictures", kind == "between", "a plain filter" if own else "pixels"
+            from .upscale import by_layers, by_network, by_pictures, has_layers, look, scales
+            name, ratio, wrong = os.path.basename(choice.network), self.full[1] / self.grid[2], None
+            try:
+                kind = look(choice.network)[0]                                                 # a wrong file is found before the first step
+            except ValueError as e:
+                kind, wrong = None, f". {str(e).removeprefix('upscaler: ')}"
             if kind == "twice" and ratio != 2:
-                changed(f"Small steps: {plain} instead of {name}, which only doubles the size, and here it grows {ratio:.3g} times. It needs a step to exactly twice the size, for example scale 0.5 with one Small Steps.")
-                choice, self.network = replace(choice, network=None), None
-            elif layers and not has_layers(choice.vae):
-                changed(f"Small steps: {plain} instead of {name}, which works with layers of the Wan 2.2 VAE. Connect wan2.2_vae.safetensors from ComfyUI's own Load VAE to use it.")
-                choice, self.network, layers = replace(choice, network=None), None, False
+                wrong = f", which only doubles the size, and here it grows {ratio:.3g} times. It needs a step to exactly twice the size, for example scale 0.5 with one Small Steps."
+            elif kind == "between" and not has_layers(choice.vae):
+                wrong = ", which works with layers of the Wan 2.2 VAE. Connect wan2.2_vae.safetensors from ComfyUI's own Load VAE to use it."
+            if wrong:
+                self.network, kind = _spare(choice)                                            # another one that stays in the latents
+                choice = replace(choice, network=self.network)
+                changed(f"Small steps: {os.path.basename(self.network) if self.network else 'a plain filter' if own else 'pixels'} instead of {name}{wrong}")
+            for_pictures, layers = kind == "pictures", kind == "between"
+            if layers and (known := scales(choice.network)) and not any(a - .015 <= 1 / ratio <= b + .015 for a, b in known):         # sizes are multiples of 16, so a scale is never exact
+                text = [f"{a:g}" if a == b else f"{a:g} to {b:g}" for a, b in known]
+                note(f"Small steps: {os.path.basename(choice.network)} was trained for scale {' and '.join(text)}, and here it is {1 / ratio:.2g}. {'' if into else 'pixels is more exact there.'}".rstrip())
         if choice.network and not choice.enlarge:
             own = own if for_pictures else by_layers(choice.network, choice.vae, device, check) if layers else by_network(choice.network, device, check)
         self.enlarge = own or (by_pictures(choice.network, choice.vae, device, check) if for_pictures else by_vae(choice.vae, device, check))
+        self.detail, self.crisp = 0., None
+        if choice.detail and not layers:                                                       # v1 alone, or no network of ours
+            note(f"Small steps: detail {choice.detail:g} changes nothing here. It works with v2 of our upscaler.")
+        elif choice.detail and not choice.crisp:
+            changed(f"Small steps: detail 0 instead of {choice.detail:g}, because {CRISP} is missing. Press Download in 'MAGI-2 Home Small Steps'.")
+        elif choice.detail:
+            from .upscale import by_network
+            self.detail, self.crisp = choice.detail, by_network(choice.crisp, device, check)
         self.way = "in the latents" if own else "through the pictures"
         self.way += f", {os.path.basename(choice.network)}" if choice.network and not choice.enlarge and (for_pictures or own) and not (for_pictures and own) else ""
+        self.way += f", detail {self.detail:g}" if self.detail else ""
         self.gb = 4. if layers else 2. if own else card_gb(choice.vae, T, self.grid[1:], self.full)
         self.rest = lambda: None if own and not layers or choice.vae is None else leave_card(choice.vae)
 
@@ -270,6 +306,8 @@ class Small:
         began = time.perf_counter()
         with torch.inference_mode():
             out = self.enlarge(clean, *self.full)
+            if self.detail:                                                                     # one network after the other: no more memory than for one
+                out = out + self.detail * (self.crisp(clean, *self.full).to(out) - out) if self.detail < 1 else self.crisp(clean, *self.full)
         log.info("Enlarged in %.1f s: %s", time.perf_counter() - began, self.way)
         if out.shape[-3:] != (self.grid[0], *self.full):
             raise RuntimeError(f"The enlarged clip has the shape {tuple(out.shape)}, not {(48, self.grid[0], *self.full)}.")

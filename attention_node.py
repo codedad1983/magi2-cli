@@ -31,6 +31,7 @@ class MAGI2HomeAttention:
         }}
 
     def set(self, model, method, tau, tau_noise, keep, extra_tokens, first_step, last_step, full_layers):
+        from dataclasses import replace
         from comfy import model_management as mm
         from .engine import sparse
         from .engine.settings import SetupError
@@ -41,8 +42,8 @@ class MAGI2HomeAttention:
         except ValueError as e:
             raise SetupError(str(e)) from None
         missing = None if method == "mamad" else sparse.ready(mm.get_torch_device())
-        if missing:
-            raise SetupError(missing)
+        if missing:                                                  # said by the sampler: ComfyUI does not run this node again for the next seed
+            return ({**model, "options": {**model.get("options", {}), "attention": replace(choice, missing=missing)}},)
         import torch
         if torch.cuda.is_available() and torch.cuda.get_device_capability(mm.get_torch_device())[0] != 12:
             import logging

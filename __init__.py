@@ -63,6 +63,11 @@ if __package__:                                     # ComfyUI imports a package;
     except Exception as e:
         logging.getLogger("MAGI-2 Home").warning("Expert weights will not stay on the card between clips: %r", e)
     try:
+        from .engine import drives
+        drives.restore()
+    except Exception as e:                          # only files on another drive would be missing
+        logging.getLogger("MAGI-2 Home").warning("The folder on another drive is not in ComfyUI's list: %r", e)
+    try:
         from server import PromptServer
         from .engine import updates
         if getattr(PromptServer, "instance", None):

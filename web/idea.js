@@ -1,7 +1,8 @@
 // 'MAGI-2 Home Idea' shows the prompt that it wrote, and one can change it. ComfyUI makes a clip again as soon as an input changes, so the written prompt is sent back only
-// if somebody changed it. What it wrote, and for which idea, stays in the node's properties: saved workflows and MP4s bring it along (engine/idea.py, in_workflow).
+// if somebody changed it. Such a text stays when a setting changes. A new idea or the button gives a new one. What it wrote, and for which idea, stays in the node's properties: saved workflows and MP4s bring it along (engine/idea.py, in_workflow).
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
+import { record } from "./graph.js";
 
 const NOTE = "magi2_idea", BOX = "prompt";
 
@@ -22,35 +23,48 @@ app.registerExtension({
     if (node.comfyClass !== "MAGI2HomeIdea") return;
     const box = node.widgets?.find(w => w.name === BOX);
     if (!box) return;
-    let ours = false, sent = null;                                     // ours: not the user is writing. sent: the idea and the settings of the last run
+    const text = () => String(box.value ?? "").trim(), written = () => (node.properties[NOTE]?.text ?? "").trim();
+    const field = node.widgets.find(w => w.name === "idea"), idea = () => String(field?.value ?? "").trim();
+    const changed = () => {                                            // by hand, and for the idea as it is now. A new idea gets a new prompt
+      const about = node.properties[NOTE]?.idea;
+      return !!text() && text() !== written() && (about === undefined || about === idea());
+    };
+    let ours = false;                                                  // the page is setting the values, not a person
     const quietly = work => { const before = ours; ours = true; try { return work(); } finally { ours = before; } };
-    const asked = () => JSON.stringify(node.widgets.filter(w => w.name !== BOX && w.type !== "button").map(w => [w.name, w.value]));
+    let asking = false, given = null;                                  // asking: the button's own run is being sent. given: the text changed by hand that it gave up
+    const name = () => { button.label = changed() ? "Write it anew, without your changes" : "Write the prompt"; node.setDirtyCanvas?.(true, true); };
 
     const configure = node.configure;
-    node.configure = function () { return quietly(() => configure.apply(this, arguments)); };
-    const callback = box.callback;
-    box.callback = function () {
-      const result = callback?.apply(this, arguments);
-      if (!ours) node.properties[NOTE] = { text: "", key: "", ...node.properties[NOTE], asked: asked() };       // changed by hand: it belongs to the idea as it is now
-      return result;
-    };
-    box.serializeValue = () => {
-      sent = asked();
-      const note = node.properties[NOTE], text = String(box.value ?? "");
-      return note && (note.asked !== sent || note.text.trim() === text.trim()) ? "" : text;
-    };
+    node.configure = function () { const result = quietly(() => configure.apply(this, arguments)); given = null; name(); return result; };
+    for (const w of [box, field]) {
+      const callback = w?.callback;
+      if (w) w.callback = function () {
+        const result = callback?.apply(this, arguments);
+        if (w === box && !ours && text() !== written()) node.properties[NOTE] = { text: "", key: "", ...node.properties[NOTE], idea: idea() };
+        name();
+        return result;
+      };
+    }
+    box.serializeValue = () => changed() && !asking ? String(box.value) : "";     // "": write it, or take what was written for this idea
     show.set(node, output => {
-      const text = output?.idea_prompt?.[0];
-      if (typeof text !== "string") return;
-      quietly(() => { box.value = text; });
-      node.properties[NOTE] = { text, key: output.idea_key?.[0] ?? "", asked: sent ?? asked() };
-      node.setDirtyCanvas?.(true, true);
+      const now = output?.idea_prompt?.[0];
+      if (typeof now !== "string" || changed() && text() !== given) return;                  // changed while it was being written: it stays
+      record();                                                      // Ctrl+Z brings back what stood there
+      node.properties[NOTE] = { text: now, key: output.idea_key?.[0] ?? "", idea: idea() };
+      quietly(() => { box.value = now; });
+      record();
+      given = null;
+      name();
     });
     const removed = node.onRemoved;
     node.onRemoved = function () { show.delete(node); return removed?.apply(this, arguments); };
 
-    const button = node.addWidget("button", "write", null, () => app.queuePrompt(0, 1, [String(node.id)]), { serialize: false });
-    button.label = "Write the prompt";
+    const button = node.addWidget("button", "write", null, async () => {
+      given = text();
+      asking = true;
+      try { await app.queuePrompt(0, 1, [String(node.id)]); } finally { asking = false; }
+    }, { serialize: false });
+    name();
     button.serialize = false;                                          // takes no place among the saved values
     button.tooltip = "Without the clip. Run writes it too.";
   }

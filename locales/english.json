@@ -247,7 +247,8 @@
    "model_name": "For Ollama or LM Studio, such as qwen3.5:9b. Empty: the model listed at the top there.",
    "picture": "The writer looks at it.",
    "picture_is": "first picture: the clip begins with it. ref_1: a reference, several pictures are ref_1, ref_2 … only for the idea: MAGI-2 doesn't get it, so the prompt describes it. Connect the picture to MAGI-2 as well, except for the last.",
-   "prompt": "What you change here is used, until you change the idea or a setting. An empty box gets the written prompt back.",
+   "prompt": "What you change here stays when you change a setting. A new idea or the button below writes a new one. An empty box gets the written prompt back.",
+   "scenes": "1: one clip. More: a film of this many scenes, each as long as 'seconds'. Connect the output to 'scenes' of 'MAGI-2 Home Scenes'.",
    "seconds": "The length of the clip, so that the actions and the words fit into it. The same as in 'MAGI-2 Home Empty Latent'.",
    "seed": "Another number gives another prompt for the same idea.",
    "temperature": "Lower: closer to your sentence. Higher: more ideas of its own. 0: always the most likely word, the seed does nothing.",
@@ -734,6 +735,7 @@
  "MAGI2HomeSmallSteps": {
   "description": "Experimental. Makes the first steps at a smaller size, which is faster. Then the clip is enlarged and finished at its own size. Connect a second one for another size in between.",
   "inputs": {
+   "detail": "How crisp the enlarged clip is, with v2. 0: as v2 makes it. 1: as crisp as v1. 0.3 looks closest to a clip made at full size. Needs the file of v1 too.",
    "scale": "Size of the small steps: 0.75 is three quarters of the width and height. Smaller is faster, but below 0.75 fine details suffer.",
    "small_steps": "How many steps, from the first on, are small. More is faster and a little softer. 0: none.",
    "upscaler": "How the clip grows. The files stay in latent space, about 2 s for 5 s of video at 1280 x 720: choose one, then press Download. pixels and picture upscaler (mamad8) decode the clip, enlarge it and encode it again: about 7 s for 5 s of video at 1280 x 720. The files by mamad8 are ours and run only in our nodes, the other one is LBH's.",
@@ -825,6 +827,18 @@
   },
   "outputs": {
    "0": "For any setting of any node."
+  }
+ },
+ "MAGI2HomeVariation": {
+  "description": "Makes variations of a clip you like. Enter its seed and leave prompt, size, length and steps as they were.",
+  "inputs": {
+   "clip_seed": "The seed of the clip you like.",
+   "sound_variation": "The same for the sound. -1: as variation. 0: the sound begins from the same noise. Picture and sound are made together, so each still follows the other.",
+   "variation": "How different the new clip is. 0: the same clip. 1: another clip.",
+   "variation_seed": "Each number gives another variation. With batch_size 4, one run makes four: this number and the next three."
+  },
+  "outputs": {
+   "0": "For noise of 'MAGI-2 Home Sampler (Advanced)' or ComfyUI's 'SamplerCustomAdvanced'. Replaces their seed."
   }
  }
 }

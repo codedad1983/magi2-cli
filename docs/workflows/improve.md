@@ -2,7 +2,11 @@
 
 A finished clip, also from another model, goes through MAGI-2's last steps once more: cleaner detail, at its own size or larger. Or paint an area, and only that is made again. Its sound can stay.
 
-**File:** `magi2_home_improve.json`
+[![The face of a woman in a green wool hat, before and after: more freckles, clearer knit](../../samples/moose_improved.webp)](../../samples/moose_improved.mp4)
+
+*From 640×368 to 896×512 with `strength` 0.35, enlarged. Click for the clip.* 5 seconds took 1 min 33 s on an RTX 5090.
+
+**In *Templates*:** *MAGI-2 Improve a clip, or an area of it*, or the file `magi2_home_improve.json`
 
 Also as [one block](text-to-video.md#as-one-block) for your own workflows: *MAGI-2 Improve Clip*.
 
@@ -39,4 +43,5 @@ To make a clip twice as large with twice the frames, use the [refiner](refiner.m
 ## Problems
 
 - **Faces change.** Lower `strength`.
+- **Tiny details disappear,** such as snow crystals on a hat. A lower `strength` keeps more: at 0.2 they stayed, at 0.35 they were gone.
 - **Nothing changes.** Raise `strength`, and name the change in the prompt.

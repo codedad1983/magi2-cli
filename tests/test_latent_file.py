@@ -121,6 +121,13 @@ with tempfile.TemporaryDirectory() as out:
     picture = {"samples": torch.randn(1, 4, 8, 8)}                    # of any other model: as always
     file = nodes.SaveLatent().save(picture, "latents/sd")["ui"]["latents"][0]["filename"]
     assert torch.equal(nodes.LoadLatent().load(file)[0]["samples"], picture["samples"]) and L.about(path(file)).keys() == {"prompt"} and file not in names()
+    if hasattr(folder_paths, "is_within_directory") and os.name != "nt":                  # a link to somewhere else: newer versions of ComfyUI refuse it
+        import tempfile
+        with tempfile.TemporaryDirectory() as far:
+            os.rename(path(file), far + "/far.latent"); os.symlink(far + "/far.latent", path(file))
+            try: nodes.LoadLatent().load(file); raise SystemExit("ComfyUI opens links")
+            except ValueError as e: assert "Copy the file itself" in str(e), e
+        names()                                                       # its goal is gone now
     other = {"samples": NestedTensor([torch.randn(1, 128, 2, 4, 4), torch.randn(1, 8, 9, 16)])}
     try: nodes.SaveLatent().save(other, "latents/other"); raise SystemExit("other models' clips go the old way")
     except AttributeError: pass

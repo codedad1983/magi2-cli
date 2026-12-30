@@ -2,7 +2,7 @@
 
 [The main workflow](main.md) makes 30 seconds in one go. This one is set to 1280×720. **Experimental.**
 
-**File:** `magi2_home_30_seconds.json`
+**In *Templates*:** *MAGI-2 30 seconds at 1280x720*, or the file `magi2_home_30_seconds.json`
 
 ## Time
 
@@ -46,17 +46,19 @@ For 5 seconds at 1280×720 there is a [ready workflow](720p.md#faster). In other
 - **More small steps:** faster, and a little softer.
 - **`scale` 0.5:** damages fine details. Use it for the first step only.
 - **Two sizes:** connect the node twice, as in this workflow.
-- **`upscaler`:** the first one in the list, [v1](#the-upscaler).
+- **`upscaler`:** v1 after the first step, v2 when more than half of the steps are done. [Why](#the-upscaler)
 
 [All settings](../reference/settings.md#magi-2-home-small-steps)
 
 ## The upscaler
 
-*Small Steps* enlarges the unfinished clip, and MAGI-2 goes on from there. [Our network v1](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) does it without leaving latent space: no decoding, no encoding. *Download* fetches it.
+*Small Steps* enlarges the unfinished clip, and MAGI-2 goes on from there. [Our two networks](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) do it without leaving latent space: no decoding, no encoding. *Download* fetches them.
+
+The table compares the enlarging alone.
 
 | `upscaler` | In latent space | Near to the real video ¹ | Time ² |
 |---|---|---|---|
-| **wan2.2_latent_upscaler_v1_mamad8** | yes | 29.4 dB | 0.2 s |
+| wan2.2_latent_upscaler_v1_mamad8 | yes | 29.4 dB | 0.2 s |
 | wan2.2_latent_upscaler_v2_mamad8 | yes | 32.8 dB | 1.2 s |
 | wan2.2_latent_resizer_fp16, by LBH | yes | 25.4 dB | — |
 | picture upscaler (mamad8) | no | 34.3 dB | — |
@@ -64,4 +66,9 @@ For 5 seconds at 1280×720 there is a [ready workflow](720p.md#faster). In other
 
 ¹ Eight clips with fast movement, 1.33 times larger. More is better; the VAE alone reaches 36.2 dB. ² 5 seconds to 1280×720 on an RTX 5090.
 
-v1 is the default: finished clips come out crisper with it. Choose v2 for the last enlargement when straight lines matter, such as window bars: they stay straight, and the picture is a little softer. v2 needs 2.7 GB of the card, pixels 9.9 GB. v2 needs ComfyUI's own *Load VAE* with `wan2.2_vae.safetensors`; with another VAE, *Small Steps* takes pixels and says so in the report.
+- **v1 after the first step:** the picture is still a blur, and v1 keeps its contrast.
+- **v2 for the last enlargement:** the picture is nearly finished, and v2 keeps its lines clean.
+
+The examples and *Choose Quality* are set that way. *pixels* comes closest to a clip made at full size, but takes longer and needs 9.9 GB of the card, v2 2.7 GB.
+
+v2 needs ComfyUI's own *Load VAE* with `wan2.2_vae.safetensors`. With another VAE, *Small Steps* takes pixels and says so in the report.
