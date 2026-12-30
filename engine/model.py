@@ -176,10 +176,19 @@ class Model:
         self.layers = {i: Layer(file, i, device, self.loras.get(i)) for i in range(LAYERS) if i not in away}
         self.shuttle = Shuttle(trunk, sizes, self.device) if away else None
 
+    def leave(self):
+        """Gives the card back for a while. back() loads everything again."""
+        self.embed, self.final, self.layers, self.shuttle, self.energy = {}, [], {}, None, {}                # the LoRAs stay: they are small
+
+    def back(self, file, check, trunk):
+        texts = self.known
+        self.__init__(file, self.device, check, trunk, self.loras)
+        self.project(*texts)
+
     def project(self, *texts):
         """The text in the width of the model. Its matrix (0.5 GB) goes after the first call: give the texts of all clips together."""
         if "text" in self.embed:
-            matrix = self.embed.pop("text")
+            matrix, self.known = self.embed.pop("text"), texts
             self.text = {id(t): F.linear(t.to(self.device).float(), *matrix).bfloat16() for t in texts}
         return self.text[id(texts[0])]
 

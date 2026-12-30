@@ -14,6 +14,7 @@ from . import experts, kernels as k
 from .layout import HEADS, LAYERS, ROUTE_SCALE, STREAMS, WIDTH, time_features, tokens
 
 CHUNK = 8192                                                        # as in model.py: 32-bit products may depend on how many rows they have
+LEAVE = 1.5                                                         # GB of RAM that stay free when more of a clip has to wait there
 TILE = 128                                                          # keys in one tile of the attention kernels
 ROW = 2 * STREAMS * WIDTH                                           # bytes of one token's streams
 
@@ -71,6 +72,11 @@ class Parts:
     def ram_bytes(self):
         return sum(room.size for room in self.rooms)
 
+    @staticmethod
+    def ram():
+        from .settings import free_ram_gb
+        return free_ram_gb()
+
     def close(self):
         """Gives the RAM back."""
         for p in (p for some in self.pieces or [] for p in some):
@@ -121,6 +127,8 @@ class Parts:
                 error = e.with_traceback(None)
             if tries:
                 p = next((p for some in reversed(self.pieces) for p in reversed(some) if p.s is not None and p is not here), None)
+                if p is not None and not self.free and self.ram() < p.n * ROW / 1e9 + LEAVE:
+                    p = None                                            # the system would close the program: better slower, or a message
                 if p is None:
                     try:
                         raise error
@@ -196,6 +204,8 @@ class Parts:
             self.layer, layer = i, model.layer(i)
             for c, some in zip(clips, cut):
                 attention(self, layer, c, some)
+                if c.sparse and i == LAYERS - 1:
+                    c.sparse.report(c.sparse.first <= c.sparse.step <= c.sparse.choice.last)
             if layer.moe:
                 self.experts(model, layer, clips, [p for some in cut for p in some], plan, loader)
             del layer
@@ -234,15 +244,21 @@ class Parts:
             self.look()
 
 
-def attention(parts, layer, c, pieces):
+def attention(parts, layer, c, pieces, may=True):
     """The streams get what the last layer's experts gave and this layer's attention. Leaves in every piece the input of its experts, and what its
-    feed-forward part has made so far; in a layer without experts that is finished."""
+    feed-forward part has made so far; in a layer without experts that is finished. may: whether it can be Mamad-Attn."""
     T, n, d = c.T, k.cdiv(c.T, TILE), parts.device
     lora, lora_out = layer.lora.get("attention.linear_qkv"), layer.lora.get("attention.linear_proj")
     plain = layer.qkv.mods == 1 and layer.proj.mods == 1 and len(layer.q_norm) == 1
     norms = (layer.q_norm[0].contiguous(), layer.k_norm[0].contiguous()) if plain else None
+    chosen = may and plain and by_choice(layer, c)                     # Mamad-Attn: queries, keys and values of the whole clip first, then all of it at once
+    if may and plain and c.sparse and c.sparse.broken and c.sparse.first <= c.sparse.step <= c.sparse.choice.last and layer.i not in c.sparse.choice.full_layers:
+        c.sparse.failed += 1                                            # for the report's line of this step
     v = parts.safe(lambda: torch.empty((8, T, 128), dtype=torch.bfloat16, device=d))
-    if plain:
+    if chosen:
+        whole = parts.safe(lambda: [torch.empty((64, n * TILE, 128), dtype=torch.int8, device=d), torch.empty((64, n * TILE), device=d)])
+        key, sk = parts.safe(lambda: torch.empty_like(v)), None
+    elif plain:
         key, sk = parts.safe(lambda: (torch.empty((8, n, TILE, 128), dtype=torch.int8, device=d), torch.empty((8, n), device=d)))
     else:
         key, sk = parts.safe(lambda: torch.empty_like(v)), None
@@ -282,7 +298,15 @@ def attention(parts, layer, c, pieces):
         del x
 
         def keys():
-            if plain:
+            if chosen:
+                (w, sw), low = layer.qkv(), more(p)
+                q, sq = k.queries8(p.xq, p.sx, w, sw, norms[0], c.rope[p.a:p.b], low)
+                whole[0][:, p.a:p.a + q.shape[1]], whole[1][:, p.a:p.a + q.shape[1]] = q, sq
+                del q, sq
+                raw = k.mm8(p.xq, p.sx, w[8192:9216], sw[8192:9216])
+                k.norm_rope(k.lora_out(low[0], low[1][8192:9216], raw) if low else raw, 0, 8, norms[1], c.rope, key, p.a)
+                v[:, p.a:p.b] = k.values16(p.xq, p.sx, w, sw, low).view(p.n, 8, 128).transpose(0, 1)
+            elif plain:
                 a, m = p.a // TILE, k.cdiv(p.n, TILE)
                 key[:, a:a + m], sk[:, a:a + m] = k.keys8(p.xq, p.sx, *layer.qkv(), norms[1], c.rope[p.a:p.b], more(p))
                 v[:, p.a:p.b] = k.values16(p.xq, p.sx, *layer.qkv(), more(p)).view(p.n, 8, 128).transpose(0, 1)
@@ -291,14 +315,34 @@ def attention(parts, layer, c, pieces):
                     k.norm_rope(raw, 8192, 8, layer.k_norm[kind if len(layer.k_norm) > 1 else 0], c.rope, key, p.a + sl.start)
                     v[:, p.a + sl.start:p.a + sl.stop] = raw[:, 9216:].view(-1, 8, 128).transpose(0, 1)
         parts.safe(keys, p)
+        if chosen:
+            p.xq = p.sx = p.more = None
         parts.look()
 
-    if not plain:
+    if chosen:
+        whole += [key, v]
+        key = v = sv = result = None
+        try:
+            result = chosen_pairs(parts, layer, c, whole, pieces, lora_out)
+        except Exception as e:                                          # no room, a kernel's error or a wrong result
+            traceback.clear_frames(e.__traceback__)                     # they hold the tables
+            c.sparse.missed(layer, e)
+        if result is None:
+            whole.clear()
+            torch.cuda.empty_cache()
+            for p in pieces:
+                p.g = p.xq = p.sx = p.more = None
+            return attention(parts, layer, c, pieces, False)            # the streams have the last branch already (p.last is None), so the input comes out of them once more
+    elif not plain:
         key, sk = parts.safe(lambda: k.pack(key, False))
-    v, sv = parts.safe(lambda: k.pack(v, True))
+    if not chosen:
+        v, sv = parts.safe(lambda: k.pack(v, True))
 
     for p in pieces:
         def attend():
+            if chosen:
+                x8, s8, low = result
+                return output(x8[p.a:p.b], s8[p.a:p.b], None if low is None else low[p.a:p.b])
             if plain:
                 q = k.queries8(p.xq, p.sx, *layer.qkv(), norms[0], c.rope[p.a:p.b], more(p))
             else:
@@ -309,8 +353,10 @@ def attention(parts, layer, c, pieces):
                 q = k.quantise(q, 0)
             out = k.attend_part(*q, key, sk, v, sv, layer.sinks, T, p.g)
             del q
-            low, (xq, sx), start = lora_out and lora_out.down(out, p.sizes), k.quant_blocks(out), 0
-            del out
+            return output(*k.quant_blocks(out), lora_out and lora_out.down(out, p.sizes))
+
+        def output(xq, sx, low):
+            start = 0
             x = torch.empty((p.n, WIDTH), dtype=torch.bfloat16, device=d)
             for kind, m in enumerate([p.n] if layer.proj.mods == 1 else p.sizes):
                 if m:
@@ -349,6 +395,67 @@ def attention(parts, layer, c, pieces):
             p.post = p.res = None
             del x, s, ff
         parts.look()
+
+
+def by_choice(layer, c):
+    """Whether this layer gets Mamad-Attn now."""
+    s = c.sparse
+    if not s or s.choice.method != "mamad" or s.plain or s.broken or not s.first <= s.step <= s.choice.last or layer.i in s.choice.full_layers:
+        return False
+    from . import mamad
+    return mamad.fits(layer, c)
+
+
+def chosen_pairs(parts, layer, c, whole, pieces, lora_out):
+    """mamad.branch() from the queries and their scales, keys and values that the pieces have made. whole: a list with them, emptied here.
+    -> the result in 8 bits [T, 8192] with its scales, as k.quant_blocks() gives it, and what the LoRA of the output matrix takes from it."""
+    from types import SimpleNamespace
+
+    from . import mamad as M
+    from . import mamad_check as check
+    s, T, V, d = c.sparse, c.T, c.V // TILE * TILE, parts.device
+    kept, want, rows, made = s.kept.setdefault(layer.i, SimpleNamespace()), None, None, []
+    if not hasattr(kept, "size"):
+        kept.size = parts.safe(lambda: M.value_matrix(*layer.proj()))
+    gate = parts.safe(lambda: torch.cat([p.g for p in pieces]))
+    for p in pieces:
+        p.g = None
+    if s.error is None:                                                 # once per clip, like mamad_check.check()
+        try:
+            rows = check.rows_of(c.V, d)
+            want = check.exact_rows(*whole, layer.sinks, gate, rows)
+        except torch.cuda.OutOfMemoryError as e:
+            traceback.clear_frames(e.__traceback__)
+            s.error = -1.
+            s.say("Mamad-Attn was not checked on this card: no room for it.")
+    v, key = whole.pop(), whole.pop()
+    packed = [*whole, *parts.safe(lambda: M.pack_keys(key, layer.k_norm[0]))]
+    whole.clear()
+    del key
+    packed += parts.safe(lambda: (*M.pack_values(v), M.value_sizes(v, kept.size, V, k.cdiv(T, TILE))))
+    del v
+
+    def shrink(out):
+        x8, s8, low = torch.empty((T, 8192), dtype=torch.int8, device=d), torch.empty((T, 8), device=d), None
+        for i in range(0, T, CHUNK):
+            j = min(T, i + CHUNK)
+            x8[i:j], s8[i:j] = k.quant_blocks(out[i:j])
+            if lora_out:
+                a = lora_out.down(out[i:j], [j - i, 0, 0])
+                low = torch.empty((T, a.shape[1]), dtype=a.dtype, device=d) if low is None else low
+                low[i:j] = a
+        return x8, s8, low
+
+    def take(out):
+        if want is not None:
+            check.judge(layer, c, want, out[rows])
+        made.extend(parts.safe(lambda: shrink(out)))
+
+    read, chosen = M.shares(s.level, layer.i, M.table(s, c.V))
+    parts.look()
+    share = M.run_ranges(parts.safe, packed, layer.sinks, T, V, gate, read, chosen, kept, s.level, take)
+    s.shares.append((V * (share.mean() * V + T - V) + (T - V) * T) / T ** 2)
+    return made
 
 
 def feed_forward(layer, x, sizes):

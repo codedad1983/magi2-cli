@@ -3,7 +3,7 @@ import json
 import os
 import time
 
-VERSION = "2.3.3"                                # as in pyproject.toml
+VERSION = "2.4.0"                                # as in pyproject.toml
 parts = dict(text_seconds=None, file=None)       # what the text encoder took since the last clip; where the last clip's timings went, None if keep_timings is off
 
 
@@ -28,16 +28,32 @@ def keep(r, file, **more):
         f.write(json.dumps(line) + "\n")
 
 
+def small_first(r):
+    some = r.get("small") or []
+    sizes = [f"{s['width']} x {s['height']} in step{f's {a + 1} to' if s['steps'] > a + 1 else ''} {s['steps']}" for a, s in zip([0] + [s["steps"] for s in some], some)]
+    return ", ".join(sizes) + ", then " if some else ""
+
+
 def text(r):
     """r: one of Session.reports, for the clips that were computed together."""
     n, total = len(r["seed"]), sum(row[2] for row in r["rows"])
     seeds = f"seed {r['seed'][0]}" if n == 1 else f"{n} clips at once"
     more = f" ({r['ref_tokens']} of them from the references)" if r.get("ref_tokens") else ""
-    lines = [f"ComfyUI-MAGI2-Mamad {VERSION}", *(f"CHANGED: {note}" for note in r["notes"] if isinstance(note, Changed)), f"{r['which']}{r['width']} x {r['height']}, {r['frames']} frames computed, at {r['fps']:g} per second, {r['tokens']} tokens{more}, {seeds}",
+    lines = [f"ComfyUI-MAGI2-Mamad {VERSION}", *(f"CHANGED: {note}" for note in r["notes"] if isinstance(note, Changed)), f"{r['which']}{small_first(r)}{r['width']} x {r['height']}, {r['frames']} frames computed, at {r['fps']:g} per second, {r['tokens']} tokens{more}, {seeds}",
              *([f"Clip {int(r['which'].split()[1]) + i}: seed {seed}, {total / n:.0f} s of the {total:.0f} s that the steps took" for i, seed in enumerate(r["seed"])] if n > 1 else []), "",
              "step   bits   read      time     card waited for the SSD"]
     for i, (bits, read, seconds, waited) in enumerate(r["rows"]):
         lines.append(f"{i + 1:>4}   {bits:.2f}   {read:>5.1f} GB   {seconds:>5.1f} s   {waited:>5.1f} s")
+    if r.get("small"):
+        took, at, all_ = lambda rows: f"{sum(row[2] for row in rows):.0f} s", 0, r["small"]
+        which = lambda a, b: f"{a} to {b}" if b > a else f"{a}"
+        lines.append("")
+        for i, s in enumerate(all_):
+            larger = all_[i + 1] if i + 1 < len(all_) else r
+            lines.append(f"Small steps: {which(at + 1, s['steps'])} at {s['width']} x {s['height']}, {s['tokens']} tokens, {took(r['rows'][at:s['steps']])}. Change to {larger['width']} x {larger['height']}: {s['change_seconds']:.0f} s"
+                         f"{'' if s['stayed'] else ', with the model off the card'}.")
+            at = s["steps"]
+        lines[-1] += f" Step{'s' if len(r['rows']) > at + 1 else ''} {which(at + 1, len(r['rows']))}: {took(r['rows'][at:])}"
     auto = lambda chosen: "chosen automatically" if chosen else "set by you"
     ram = [f"{r['stay']:.1f} GB of experts", f"{r['ring']:.1f} GB for experts on their way", f"{r['side']:.1f} GB of tables"]
     if r["layers_in_ram"]:

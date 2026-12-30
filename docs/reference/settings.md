@@ -12,6 +12,7 @@ The defaults work as they are. ComfyUI shows the same texts beside each node: se
 | less card memory used | `keep_free_gb` higher, smaller `width`, `height` or `seconds` | fewer experts or layers on the card |
 | a longer or larger clip | nothing: [the nodes plan the memory](../your-pc.md#how-the-nodes-use-your-memory) | time |
 | cheaper attention | [*Attention*](../workflows/attention.md) | small changes in the picture |
+| a faster large clip | [*Small Steps*](../workflows/30-seconds.md) | a little softer |
 | a clip in fewer steps | *Load LoRA*, `steps` at 6 | quality: see [the page](../workflows/lora-6-steps.md) |
 | a sharper preview, or none | [see here](../workflows/text-to-video.md#the-preview) | — |
 | faster references | `image_scale` at 0.5: [times](../workflows/references.md#time); `video_scale` at 0.5 | detail |
@@ -285,9 +286,9 @@ Cheaper attention, between *Load Model* or *Load LoRA* and the sampler. Experime
 
 Choose `method`; the node sets the rest, and the report shows what it used. Values that you set stay, also those in saved workflows. If something runs differently from what you chose, the first lines of the report say CHANGED and why.
 
-It is faster only when the card, not the SSD, sets the pace: long or large clips, or experts in RAM. *Time Estimate* counts it. Tested on an RTX 5090 only. Sound and text always use full attention; with mamad, references too. With sol and spark, parts of references can be left out, which we have not tested. A clip that is computed in pieces gets full attention.
+It is faster only when the card, not the SSD, sets the pace: long or large clips, or experts in RAM. *Time Estimate* counts it. Tested on an RTX 5090 only. Sound and text always use full attention; with mamad, references too. With sol and spark, parts of references can be left out, which we have not tested. With sol and spark, and on cards older than RTX 30, a clip that is computed in pieces gets full attention.
 
-**mamad** is Mamad-Attn, our own: it compares about 1 in 5 pairs exactly, chosen token by token; the rest counts through averages. Judged in two scenes so far, both with `first_step` 1, one of them a scene it was tuned on: if you see specks or dark spots, use full.
+**mamad** is Mamad-Attn, our own: it compares about 1 in 5 pairs exactly, chosen token by token; the rest counts through averages. From 190,000 picture tokens on, such as 30 s at 960×544, it compares fewer pairs, to be faster. Judged in two scenes so far, both with `first_step` 1, one of them a scene it was tuned on: if you see specks or dark spots, use full.
 
 On an RTX 5090, mamad takes as long as full attention at 896×512 and 5 seconds. Larger or longer clips are faster with it, if the card does not wait for the SSD; smaller ones are slower, and very small ones, below 2,048 picture tokens, get full attention. With many references it saves less or nothing. Not tested with `cfg` above 1.
 
@@ -306,6 +307,19 @@ RTX 30, 40 and 50 use our own kernels for mamad. We tested all three sets on an 
 | `last_step` ᴬ | 10000 | 1 to 10000 | The steps after it use full attention. 10000: none |
 | `full_layers` ᴬ | auto | text | Layers from 0 to 39 that always use full attention. Ranges work: `0-3, 36-39`. Empty: none, except with mamad, where 0, 1, 38 and 39 always do. auto: 0, 1, 38, 39 |
 | `model` | — | wire | From *Load Model* or *Load LoRA* |
+
+## MAGI-2 Home Small Steps
+
+Makes the first steps at a smaller size, which is faster. Then the clip is enlarged and finished at its own size. Experimental. An example: *30 seconds at 1280×720*, `magi2_home_30_seconds.json`.
+
+For two smaller sizes, connect the node twice.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `small_steps` | 4 | 0 to 10000 | How many steps are small, counted from the start of the clip, also in a second node. More: faster and a little softer. The last step always has the clip's own size. 0: none |
+| `scale` | 0.75 | 0.05 to 1, steps of 0.05 | Width and height of the small steps, as a part of the clip's own. In our test, 0.5 damaged fine details |
+| `vae` | — | wire | `wan2.2_vae.safetensors`, from *Load VAE*. It enlarges the clip |
+| `model` | — | wire | From *Load Model*, *Load LoRA*, *Attention* or another *Small Steps* |
 
 ## MAGI-2 Home Decode
 

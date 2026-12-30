@@ -14,6 +14,7 @@
 | `engine/session.py` | one run: checks, planning, new tries, what stays in RAM |
 | `engine/settings.py`, `engine/plan.py` | what fits the PC, bits per step |
 | `engine/parts.py` | a clip computed in pieces |
+| `engine/small.py` | the first steps at a smaller size |
 | `engine/loader.py`, `engine/pieces.py` | choosing and reading the experts |
 | `engine/model.py`, `engine/trunk.py`, `engine/lora.py` | the layers, those that wait in RAM, LoRAs |
 | `engine/kernels.py`, `engine/experts.py`, `kernels/` | the card's programs and their sources |

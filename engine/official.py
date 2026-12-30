@@ -14,6 +14,7 @@ from .layout import SHIFT, SOUND_SHIFT, lengths, with_last, noise as seeded
 from .references import latents
 from .report import Changed
 from .settings import TEXT_FILE, TEXT_OWN, bits_per_pass, changed, not_tested, note
+from .small import choose, for_clips, say_untested
 from .steps import schedule
 from .text import LAYERS, WIDTH
 from .preview import Player
@@ -355,6 +356,70 @@ def _alike(x):
     return bool((x == x[:1]).all())
 
 
+class _TwoSizes:
+    """A clip that ComfyUI's sampler makes in two runs: the first steps small, then the others. noise, latent, mask: [video, sound] at the clip's own size, latent as ComfyUI has it."""
+    def __init__(self, k, choice, m, noise, latent, mask, sigmas, shapes, shifts, comfy, device, check):
+        from .small import Small, part_noise, shrink, size_for, small_levels
+        (B, C, T, H, W), (self.shift, self.other) = shapes[0], shifts
+        self.k, self.m, self.noise, self.latent, self.mask, self.sigmas, self.large, self.comfy, self.own = k, m, noise, latent, mask, sigmas, shapes, comfy, shifts
+        self.shift *= size_for(W * 16, H * 16, choice.scale)[0] / (W * 16)
+        self.levels = torch.tensor([level_of(float(s), shifts[0], self.shift) for s in sigmas], dtype=sigmas.dtype)
+        self.small, self.passes, self.silent = Small(choice, k, len(sigmas) - 1, W * 16, H * 16, None, device, T, check), 0, False
+        _, h, w = self.small.grid
+        self.shapes = [(B, C, T, h, w), shapes[1]]
+        clean, kept_ = comfy.process_latent_in(latent[0]), None if mask is None else mask[0]
+        tiny = torch.zeros(self.shapes[0])
+        if float(sigmas[0]) < .9999 or kept_ is not None and not bool((kept_ == 1).all()):
+            for b in range(B):
+                rows = None if kept_ is None else kept_[b % len(kept_)][0].flatten(1)
+                if float(sigmas[0]) >= .9999 and bool(((rows == 0).all(1) | (rows == 1).all(1)).all()):          # whole frames are kept, each a picture of its own
+                    for i in (rows == 0).all(1).nonzero().flatten().tolist():
+                        tiny[b, :, i:i + 1] = shrink(choice.vae, clean[b, :, i:i + 1], h, w, i > 0, check)
+                else:
+                    tiny[b] = shrink(choice.vae, clean[b], h, w, False, check)
+            self.small.rest()
+        small_mask = None if mask is None else [torch.nn.functional.interpolate(mask[0].flatten(0, 1).float(), size=(h, w), mode="nearest-exact").reshape(*mask[0].shape[:3], h, w), mask[1]]
+        self.first = [torch.stack([part_noise(x.to(device), h, w).cpu() for x in noise[0]]), noise[1]], [comfy.process_latent_out(tiny), latent[1]], small_mask
+
+    def plan(self, levels):
+        """levels: of all passes at the small size. After the rehearsal: the session counts passes, not steps."""
+        self.small.steps, self.small.count, self.small.levels = self.passes, len(levels) - 1, levels
+
+    def run(self, run, callback, quiet, change):
+        """run(noise, latent and mask, sigmas, callback, quiet, shapes): ComfyUI's sampler. change: of the session, None in the rehearsal."""
+        from comfy.utils import pack_latents, unpack_latents
+        m, k, pack, last, count = self.m, self.k, lambda some: [None if y is None else pack_latents(y)[0] for y in some], [None], len(self.sigmas) - 1
+        small, large = callback or (None, None)
+
+        def seen(step, clean, x, total):
+            last[0] = clean.detach().clone()
+            if small:
+                small(step, clean, x, count)
+        rehearsal, before = change is None, len(m.calls or ())
+        try:
+            m.shifts, m.latent_shapes = (self.shift, self.other), self.shapes
+            out = run(pack(self.first), self.levels[:k + 1], seen, quiet, self.shapes)
+            if rehearsal:
+                self.passes, self.silent = len(m.calls) - before, last[0] is None
+            a, b = float(self.levels[k]), float(self.sigmas[k])
+            sound = unpack_latents(out, self.shapes)[1].float().cpu() * (1 - a)                                # ComfyUI hands over an unfinished clip divided by 1 - level. It is in the sound's own numbers, see process_latent_out
+            place = b / (self.own[0] - (self.own[0] - 1) * b)
+            back = lambda shift: self.other / shift * (1 + (shift - 1) * place) / (1 + (self.other - 1) * place)   # as in _one()
+            sound = sound * (self.shift / self.other) * back(self.shift) / back(self.own[0]) * (self.other / self.own[0]) / (1 - b)
+            if rehearsal:
+                video = torch.zeros(self.large[0])
+            else:
+                clean = [x.float().cpu() for x in unpack_latents(last[0], self.shapes)[0]]
+                video = change(lambda: torch.stack([self.small.finish(x) for x in clean]))
+            video = self.comfy.process_latent_out(video)
+            if self.mask is not None:                                    # the given parts, exactly
+                video, sound = (x * y + given * (1 - y) for x, given, y in zip((video, sound), self.latent, self.mask))
+        finally:
+            m.shifts, m.latent_shapes = self.own, self.large
+        begin = [self.noise[0], torch.zeros(self.large[1])], [video, sound], self.mask
+        return run(pack(begin), self.sigmas[k:], large and (lambda step, clean, x, total: large(step + k, clean, x, count)), quiet, self.large)
+
+
 def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, disable_pbar=False, seed=None, latent_shapes=None):
     """Around CFGGuider.outer_sample. Noise and latents come packed in one row, as ComfyUI passes them. The usual clip goes through our own loop.
     For everything else ComfyUI's sampler leads, and asks our engine for every pass of the model."""
@@ -413,6 +478,12 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
         most = max((len(c.get(TEXTS) or ()) for c in part), default=0)
         if most > 1 and (len(part) > 1 if name == "positive" else name == "negative" and guider.cfg != 1):
             changed(f"The {name} prompt holds {most} prompts" + (" and is joined with others" if name == "positive" else "") + ". Only the first of them is used.")
+    def untested(count, own):
+        given = [name for y, name in ((mask and mask[0], "a given picture"), (mask and mask[1], "your own sound")) if y is not None and not bool((y == 1).all())]
+        attention = (files.get("options") or {}).get("attention")
+        say_untested([*given, *(["references"] if m.settings["refs"] is not None else []), *([f"{count} clips at once"] if count > 1 else []), *(["denoise below 1"] if float(sigmas[0]) < .9999 else []),
+                      *([f"{attention.method} attention"] if attention is not None and attention.method not in ("full", "mamad") else []), *([] if own else ["this sampler"])])
+
     if own_way:
         texts = texts or list(guider.conds["positive"][0]["cross_attn"])
         sigmas, steps = [float(s) for s in sigmas], len(sigmas) - 1
@@ -424,9 +495,16 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
         mix = lambda level, n, x: n if level == 1 else level * n + (1 - level) * x                               # a denoise below 1 starts from the given clip
         (keep, heard), count = ({}, None) if mask is None else kept(mask, clean, latent[1]), video[0]
         states = [(v, s.T.contiguous()) for v, s in zip(mix(start, noise[0], clean), mix(sound_start, noise[1], latent[1]))]
+        small = for_clips(files.get("small"), noise[0], clean, levels, [s for _, s in states], keep, (shift, sound_shift), mm.get_torch_device(), check)
+        if small:
+            untested(count, True)
         session, settings = begin(steps=steps, audio_shift=sound_shift, levels=levels)
         clips = [None] * count                                       # what each looks like now: they may be made in groups, one after the other
         row = lambda video, sound: show(pack_latents([video, sound * (shift / sound_shift)])[0])
+
+        def full(x):
+            """ComfyUI's callback expects the clip's own size also in the small steps."""
+            return x if x.shape[-2:] == tuple(shapes[0][-2:]) else torch.nn.functional.interpolate(x.float(), size=tuple(shapes[0][-2:]))
 
         def progress(done, total, clean):
             if clean is not None and done < total:
@@ -435,12 +513,12 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
                 m.progress(done, total, clean)
             elif clean is not None and callback is not None and done < total:                                    # the last step is reported below, with its sound
                 now = clean if isinstance(clean, list) else [clean]
-                x = row(torch.stack([now[i % len(now)] for i in range(count)]).float().cpu(), torch.zeros(shapes[1]))
+                x = row(torch.stack([full(now[i % len(now)]) for i in range(count)]).float().cpu(), torch.zeros(shapes[1]))
                 callback(max(0, done * steps // total - 1), x, x, steps)
 
         texts = [texts[i % len(texts)] for i in range(count)]
         with screen:
-            m.raw = session.run(texts, seed=[(seed or 0) + (i if m.progress is not None else 0) for i in range(count)], noise=states, frames=keep, sound=heard, check=check, progress=progress, **settings)
+            m.raw = session.run(texts, seed=[(seed or 0) + (i if m.progress is not None else 0) for i in range(count)], noise=states, frames=keep, sound=heard, check=check, progress=progress, **({"small": small} if small else {}), **settings)
         m.report = m.home._end(session)
         mm.soft_empty_cache()
         video, sound = torch.stack([v.float() for v, _ in m.raw]), torch.stack([s.T.float() for _, s in m.raw]).contiguous()
@@ -460,10 +538,18 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
     conds = {k: [c.copy() for c in part] for k, part in guider.conds.items()}
     state = [None if x is None else pack_latents(x)[0] for x in (noise, latent, mask)]
 
-    def lead(callback, quiet):
+    def run(some, levels, callback, quiet, shapes):
         guider.conds = {k: [c.copy() for c in part] for k, part in conds.items()}
-        n, x, keep = (None if y is None else y.clone().to(device) for y in state)
-        return executor(n, x, sampler, sigmas.clone(), keep, callback, quiet, seed, latent_shapes=shapes)
+        n, x, keep = (None if y is None else y.clone().to(device) for y in some)
+        return executor(n, x, sampler, levels.clone(), keep, callback, quiet, seed, latent_shapes=shapes)
+
+    found = choose(files.get("small"), shapes[0], noise[0], sigmas)
+    if len(found) > 1:
+        changed(f"Small steps: only the node with small_steps {found[-1][0].steps} is used. Several small sizes in a row need the sampler euler and cfg 1.")
+    small = _TwoSizes(found[-1][1], found[-1][0], m, noise, latent, mask, sigmas, shapes, (shift, sound_shift), super(type(m), m), device, check) if found else None
+
+    def lead(callback, quiet, change=None):
+        return small.run(run, callback, quiet, change) if small else run(state, sigmas, callback, quiet, shapes)
 
     def finish(out):
         m.latent_shapes = given
@@ -472,6 +558,10 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
     m.texts, m.calls, m.call = [], [], None
     with torch.random.fork_rng(devices=[device] if device.type == "cuda" else []):                               # the real run gets the same random numbers
         out = lead(None, True)
+        if small and small.silent:
+            changed("Small steps: none, because this sampler does not tell what the clip looks like after a step.")
+            small, m.texts, m.calls = None, [], []
+            out = lead(None, True)
     calls, m.calls = m.calls, None
     if not calls:                                                    # no step to make
         return finish(out)
@@ -479,8 +569,13 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
     if guider.cfg != 1 and len(m.texts) > 1:
         line += f" cfg {guider.cfg:g} computes every step twice. MAGI-2 was made for cfg 1, without a negative prompt."
     log.info(line)
-    levels = (*calls, 0.), (*(level_of(s, shift, sound_shift) for s in calls), 0.)
-    bits = bits_per_pass(m.settings["bits"], sigmas[:-1].tolist(), calls)
+    early = small.passes if small else 0                             # their levels belong to another shift
+    now = [level_of(s, small.shift, shift) for s in calls[:early]] + calls[early:]
+    levels = (*now, 0.), (*(level_of(s, shift, sound_shift) for s in now), 0.)
+    if small:
+        small.plan((*calls[:early], *(level_of(s, shift, small.shift) for s in calls[early:]), 0.))
+        untested(shapes[0][0], False)
+    bits = bits_per_pass(m.settings["bits"], sigmas[:-1].tolist(), now)
     if bits != m.settings["bits"] and guider.cfg != 1:
         not_tested("A plan of bits per step with cfg above 1 is not tested yet.")
     session, settings = begin(steps=len(calls), audio_shift=sound_shift, levels=levels, bits=bits)
@@ -491,16 +586,24 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
         if callback is not None:
             callback(step, show(clean), show(x), total)
 
+    def seen(step, clean, x, total):
+        """The small steps."""
+        video, sound = unpack_latents(clean, small.shapes)
+        screen.show(list(video), fps)
+        if callback is not None:
+            large = show(pack_latents([torch.nn.functional.interpolate(video.flatten(0, 1).float(), size=tuple(shapes[0][-2:])).reshape(shapes[0]), sound])[0])
+            callback(step, large, large, total)
+
     def drive(call):
         m.call = call
         try:
-            return lead(report, disable_pbar)
+            return lead((seen, report) if small else report, disable_pbar, getattr(call, "change", None))
         finally:
             m.call = None
 
     progress = m.progress or (lambda done, total, clean: None)
     with screen:
-        out = session.run(m.texts, seed=seed or 0, noise=(torch.zeros(shapes[0][1:]), torch.zeros(shapes[1][2], 64)), drive=drive, check=check, progress=progress, **settings)
+        out = session.run(m.texts, seed=seed or 0, noise=(torch.zeros(shapes[0][1:]), torch.zeros(shapes[1][2], 64)), drive=drive, check=check, progress=progress, **({"small": small.small} if small else {}), **settings)
     m.report = m.home._end(session)
     m.texts = ()
     out = finish(out)

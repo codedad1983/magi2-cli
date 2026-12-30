@@ -24,7 +24,7 @@ Video, sound and text are tokens of one sequence. 5 seconds at 896×512 are abou
 2. **Read.** 64 threads read the pieces from the SSD, head by head, ahead of the card and past the system's file cache. The experts of evenly spread heads stay in RAM and on the card. About 90% of what is kept is used again in the next step.
 3. **Compute.** The card unpacks each head to 8 bits and computes it. Attention runs in 8-bit math and is full, unless you choose [a cheaper one](../workflows/attention.md).
 4. **Trunk layers that do not fit on the card** wait in RAM. Each is copied to the card one layer ahead. Those that do not fit in RAM are read from the SSD in every step, two layers ahead.
-5. **A clip that does not fit on the card** goes through every layer in pieces, with the same kernels in the same order, so the result is the same to the last bit. If needed, its data waits in RAM: 49 KB per token.
+5. **A clip that does not fit on the card** goes through every layer in pieces, with the same kernels in the same order. With full attention, the result is the same to the last bit. If needed, its data waits in RAM: 49 KB per token.
 
 The noise falls as in Sand.ai's code: 16 steps, *euler*, shift 7 for the picture and 3 for the sound.
 

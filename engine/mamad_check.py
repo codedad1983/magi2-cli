@@ -13,10 +13,14 @@ class WrongResult(RuntimeError):
     pass
 
 
+def rows_of(V, d):
+    return (torch.arange(ROWS, device=d) * V + V // 2) // ROWS       # spread evenly over the picture's tokens
+
+
 def error(layer, x, clip, gate, out):
     """The error of out [T, 8192], before the output matrix, against full attention: 0.05 is 5%. x [T, 6144]: the input. gate [T, 64]: logits."""
     T, V, d = len(x), getattr(clip, "V", clip.sizes[0]), x.device      # V: without references
-    rows = (torch.arange(ROWS, device=d) * V + V // 2) // ROWS       # spread evenly over the picture's tokens
+    rows = rows_of(V, d)
     lora = (getattr(layer, "lora", None) or {}).get("attention.linear_qkv")
     more = lora.down(x, clip.sizes, layer.norm) if lora else None
     xq, sx = k.quant_in(x, layer.norm, clip.sizes)
@@ -42,6 +46,25 @@ def error(layer, x, clip, gate, out):
         want = scores.softmax(1)[:, :-1] @ v[h // 8].float() * torch.sigmoid(gate[rows, h].float())[:, None]
         far, size = far + (out[rows, 128 * h:128 * h + 128].float() - want).square().sum(), size + want.square().sum()
     return float((far / size).sqrt())
+
+
+def exact_rows(q, sq, key, v, sinks, gate, rows):
+    """Full attention in plain PyTorch for some rows of a clip in pieces: [rows, 8192]. q [64, n, 128] INT8 with its scales, key and v [8, T, 128], gate [T, 64]: logits."""
+    from .mamad import _against_outliers
+    out, turn = [], _against_outliers(q.device)                      # the queries in INT8 are turned already, the keys not yet
+    for h in range(64):
+        scores = torch.cat([(q[h, rows].float() * sq[h, rows, None]) @ (key[h // 8].float() @ turn).T / 128 ** .5, sinks[h].float().expand(len(rows), 1)], 1)
+        out.append(scores.softmax(1)[:, :-1] @ v[h // 8].float() * torch.sigmoid(gate[rows, h].float())[:, None])
+    return torch.cat(out, 1)
+
+
+def judge(layer, clip, want, have):
+    """check() for a clip in pieces. want, have: the same rows from full attention and from the kernels."""
+    s = clip.sparse
+    s.error = float(((have.float() - want).square().sum() / want.square().sum()).sqrt())
+    if not s.error <= LIMIT:                                         # also if it is not a number
+        raise WrongResult(f"error {100 * s.error:.0f}% in layer {layer.i}")
+    s.say(f"Mamad-Attn checked on this card: {100 * s.error:.1f}% error.")
 
 
 def check(layer, x, clip, gate, out):

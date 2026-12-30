@@ -485,6 +485,12 @@ def _one(graph, at, wires, me):
         if "attention" in kind and given.get("method") not in (None, "full"):
             more["attention"] = {k: v for k, v in given.items() if not _link(v)}
             also.append(f"{given['method']} attention")
+        if "smallsteps" in kind and "small_steps" not in more:                                    # the last one in the line counts, as in the run
+            few, scale = (_number(of(here, n)[0]) for n in ("small_steps", "scale"))
+            few = min(int(4 if few is None else few), steps - 1)
+            more.update(small_steps=max(0, few), small_scale=.75 if scale is None else scale)
+            if few > 0 and more["small_scale"] < 1:
+                also.append(f"{few} small step{'s' if few > 1 else ''}")
         ways.append(_source(graph, graph[here], "model"))
     if loras:
         more["loras"] = loras

@@ -149,7 +149,7 @@ def _place(clip, pc, piece, waiting, parked, slots, halves, wish):
             away_gb, places = away_gb - pc.sizes[i] / 1e9, 2 * pc.sizes[i] / 1e9
     away_gb += places
     plan.away, plan.disk = [i for i in away if i not in plan.disk], sorted(plan.disk)
-    spare = (min(pc.ram_free_gb - S.leave_gb(clip.pictures_gb), pc.lock_gb) - side if wish.get("ram_gb") is None else wish["ram_gb"]) - streams - away_gb
+    spare = (min(pc.ram_free_gb - S.leave_gb(clip.pictures_gb, pc.ram_free_gb), pc.lock_gb) - side if wish.get("ram_gb") is None else wish["ram_gb"]) - streams - away_gb
     plan.ring_gb = max(least_ring, min(1.2 * pc.ssd_gb_s, 12., spare / 3))
     plan.stay_gb = min(140., max(0., spare - plan.ring_gb))
     plan.share_gb = max(0., int(left * 2) / 2) if wish.get("card_gb") is None else wish["card_gb"]

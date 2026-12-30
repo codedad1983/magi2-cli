@@ -1,4 +1,4 @@
-"""Mamad-Attn 0.3.1 (experimental): attention that computes only the important pairs of video tokens exactly.
+"""Mamad-Attn 0.4 (experimental): attention that computes only the important pairs of video tokens exactly.
 
 Queries are sorted into blocks of 128 like ones, in four parts of 32. Keys are sorted into groups of 32 like ones. A block looks at the mean key of every group,
 reads the groups that matter, and each part takes the single keys that matter to it. Every other key still counts, through the mean of its group.
@@ -9,6 +9,7 @@ With its own kernels for RTX 50, 40 and 30 cards; older ones use mamad_any.py. a
 import ctypes
 import math
 import os
+import traceback
 from types import SimpleNamespace
 
 import torch
@@ -26,7 +27,8 @@ CUTS = 8                                                             # rounds fo
 LOG = math.log2(math.e) / 128 ** .5
 FILES = {card: {name: file.format(name) for name in ("sort", "table", "pick", "near")} for card, file in ((50, "mamad_{}.cubin"), (40, "mamad_{}.sm89.cubin"), (30, "mamad.sm86.cubin"))}
 FILES[30]["sort"] = FILES[40]["sort"] = "mamad_sort.sm86.cubin"                       # the same code
-SHARES = "mamad_shares.safetensors"
+SHARES, LONG = "mamad_shares.safetensors", "mamad_shares_long.safetensors"
+LONG_FROM = 190000                                                   # picture tokens: LONG was tested at 193,800 (30 s at 960x544) and 342,000 (1280x720). With fewer tokens the same share of the keys gives a larger error
 TEST = [z for z in os.environ.get("MAMAD_TEST", "").split(":", 1) if z]             # only for tests: "40:/folder" runs the kernels for RTX 40 (or 30) on an RTX 50, from the PTX files in that folder
 P, I = ctypes.c_void_p, ctypes.c_int
 _modules, _shares, _turn, _pieces, _plans = {}, {}, {}, {}, {}
@@ -45,7 +47,7 @@ def ready(device="cuda"):
     chip = tuple(torch.cuda.get_device_capability(device))
     if chip not in ((8, 6), (8, 9)) and chip[0] != 12:
         return f"Mamad-Attn is made for RTX 30, 40 and 50 cards, and this is {torch.cuda.get_device_name(device)}. Choose spark or sol."
-    lacking = [name for name in (*dict.fromkeys(FILES[card()].values()), SHARES) if not os.path.exists(os.path.join(HERE, name))]
+    lacking = [name for name in (*dict.fromkeys(FILES[card()].values()), SHARES, LONG) if not os.path.exists(os.path.join(HERE, name))]
     return f"engine/ lacks {', '.join(lacking)}. Install this pack again." if lacking else None
 
 
@@ -399,17 +401,100 @@ def run(packed, sinks, T, V, gate, read, chosen, kept, level):
     return out, share.view(64)
 
 
+def run_ranges(safe, packed, sinks, T, V, gate, read, chosen, kept, level, take, rows=90112):
+    """run() for clips that leave little room on the card. All queries are sorted together, then their blocks go in ranges of at most `rows` tokens, and of fewer where the card has no room for that: the result is the same.
+    safe(work): work(), again with more room if the card's memory runs out. packed: a list, emptied here. take(out): gets the result [T, 8192] BF16 when nothing else is needed any more.
+    -> for each head, the share of the video keys that a block took."""
+    d, fresh = gate.device, getattr(kept, "level", None) != level
+    if fresh:
+        kept.level = None
+        kept.R, kept.look = safe(lambda: (_query_directions(packed[0], packed[2], V), _key_directions(packed[2], packed[0], packed[1], V)))
+    tab = safe(lambda: _tables(list(packed), sinks, T, V, kept.look))
+    packed.clear()
+    t = tab["t"]
+
+    def sort():
+        x = _queries(tab, gate, kept.R)
+        if fresh:
+            kept.thr = _thresholds(tab, x, read, chosen)
+        return x
+    order, *means = safe(sort)
+    if fresh:
+        most = lambda x: float(x.view(8, 8).mean(1).max())
+        kept.room, kept.level = [min(1.05, 1.4 * most(chosen) + .002) * V, min(1., 1.2 * most(read) + .02) * t.G], level       # little: the lists of a head with many keys take gigabytes. A range that finds too little gets more
+    out = safe(lambda: torch.empty((T, 8192), dtype=torch.bfloat16, device=d))
+
+    def one(a, b):
+        first, count, qs = a // 128, (b - a) // 128, [order[:, a:]]                     # rows count from the clip's first token, blocks from a
+        tt = _struct(Tables, **{**t.keep, "nb": count})
+        for per, (x, sx, gx, _) in zip((1, 4), (means[:4], means[4:])):
+            room, part = _up(count, 128) * 128 * per, slice(first * per, (first + count) * per)
+            y, sy = torch.zeros((64, room, 128), dtype=torch.int8, device=d), torch.ones((64, room), device=d)
+            y[:, :count * per], sy[:, :count * per] = x[:, part], sx[:, part]
+            qs += [y, sy, gx[:, part].contiguous(), room]
+        share, todo, again = torch.zeros(8, 8, device=d), list(range(8)), 0
+        keys_map = _map(t.keep["K"], 8 * t.Tn, 32) if card() == 50 else None
+        while todo:
+            l = _lists(tt, d, *kept.room)
+            mk, seen = _marks(tt, d, qs[4], l), []
+            for kv in todo:
+                _choose(tt, keys_map, qs, l, mk, *kept.thr, kv)
+                _go("near", "near4", 8 * count, 128, 3 * 16384 + 1024, tt, l, tab["q"], tab["sq"], qs[0], gate, tab["vs"], tab["mu"], out, kv)
+                share[kv] = l.keep["KCount"].float().mean(1) / V
+                seen.append(l.keep["Next"].clone())
+            seen = torch.stack(seen).tolist()
+            todo = [kv for kv, (x, y) in zip(todo, seen) if x > l.room or y > l.groom]           # their lists were too small: once more with larger ones
+            if todo:
+                again += 1
+                if again == 12:
+                    raise RuntimeError("Mamad-Attn: the lists of keys do not get large enough.")
+                need, N = [max(z[j] for z in seen) for j in (0, 1)], 8 * count
+                kept.room = [max(1.15 * kept.room[j], 1.1 * need[j] / N * n) if need[j] > there else kept.room[j] for j, (n, there) in enumerate(((512, l.room), (128, l.groom)))]
+            del l, mk
+        return share
+
+    total, a, step = torch.zeros(8, 8, device=d), 0, min(getattr(kept, "step", V), _up(_up(V, _up(V, rows)), 128) * 128)
+    while a < V:
+        b = min(V, a + step)
+        try:
+            total += safe(lambda: one(a, b)) * ((b - a) / V)
+        except torch.cuda.OutOfMemoryError as e:
+            if step <= 8192:
+                raise
+            traceback.clear_frames(e.__traceback__)                  # they hold the lists
+            kept.step = step = _up(step // 2, 128) * 128             # also in the steps that follow
+            continue
+        a = b
+    safe(lambda: _exact(tab, order, gate, out))
+    tab.clear()
+    means.clear()
+    del t, order
+    take(out)
+    return total.view(64)
+
+
 # ---- in the clip
 
-def shares(level, layer):
+def table(s, V):
+    """The file with the shares for a clip of V picture tokens. Only the length decides, so that a clip is the same on every card. s: the clip's sparse.Sparse, for the line in the report."""
+    name = LONG if V >= LONG_FROM else SHARES
+    if name == LONG and not getattr(s, "long", True):
+        s.long = True
+        s.say(f"Attention: Mamad-Attn uses its table for long clips ({name}), because this clip has {V:,} picture tokens. It is for {LONG_FROM:,} or more.")
+    return name
+
+
+def shares(level, layer, name=None):
     """How many groups and keys each head gets [64], [64]: those of the nearest noise level in the file that is not above this one, so rather too many than too few."""
-    if not _shares:
-        file = SafeFile(os.path.join(HERE, SHARES))
-        _shares.update({n: file.tensor(n).clone() for n in ("levels", "layers", "read", "chosen")})
-    levels, layers = _shares["levels"].tolist(), _shares["layers"].tolist()
+    name = name or SHARES
+    if name not in _shares:
+        file = SafeFile(os.path.join(HERE, name))
+        _shares[name] = {n: file.tensor(n).clone() for n in ("levels", "layers", "read", "chosen")}
+    kept = _shares[name]
+    levels, layers = kept["levels"].tolist(), kept["layers"].tolist()
     below = [i for i, v in enumerate(levels) if v <= level + 1e-4]
     i, j = max(below, key=levels.__getitem__) if below else levels.index(min(levels)), min(range(len(layers)), key=lambda j: abs(layers[j] - layer))
-    return _shares["read"][i, j], _shares["chosen"][i, j]
+    return kept["read"][i, j], kept["chosen"][i, j]
 
 
 def fits(layer, clip):
@@ -436,7 +521,7 @@ def branch(layer, x, clip, gate, run):
         kept.size = value_matrix(*layer.proj())
     packed = [q, sq, *pack_keys(key, layer.k_norm[0]), *pack_values(v), value_sizes(v, kept.size, V, n)]
     del q, sq, key, v
-    read, chosen = shares(s.level, layer.i)
+    read, chosen = shares(s.level, layer.i, table(s, clip.V))
     out, share = run(packed, layer.sinks, T, V, gate, read, chosen, kept, s.level)
     s.shares.append((V * (share.mean() * V + T - V) + (T - V) * T) / T ** 2)
     return out

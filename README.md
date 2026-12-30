@@ -6,11 +6,12 @@
 
 ### Faster, with less memory
 
+- **[30 seconds at 1280×720 in one go](docs/workflows/30-seconds.md),** our test on an RTX 5090 took 10 min 42 s. The first steps are made at a smaller size.
 - **[Several generations at once](docs/workflows/several-clips.md).** They share what is read from the SSD: four prompts in one run took 2 min 11 s per clip, one alone 6 min 56 s (RTX 5090 with 24 GB in use, 32 GB of RAM, SSD at 3.5 GB/s). The slower the SSD, the more you save. Each generation can have [its own prompt, seed, size, length and steps](docs/workflows/different-clips.md).
 - **[1, 2 or 4 bits per expert, chosen in every step](docs/reference/how-it-works.md#one-step).** The experts that matter most for your clip get more bits. Against 2 bits for all: a fifth less to read, the same error in the picture, about half in the sound.
 - **[Our own kernels](docs/reference/how-it-works.md#the-kernels)** for experts, attention and shared matrices, in 8-bit math, compiled for RTX 30, 40 and 50. Attention runs 2.5 times as fast as in 16 bits.
 - **[Loading ahead](docs/reference/how-it-works.md#one-step).** 64 reads at once, straight from the SSD, while the card computes. RAM and card keep as much as fits for the next step.
-- **[Memory planned for you](docs/your-pc.md#how-the-nodes-use-your-memory).** The nodes choose the fastest way that fits your card, RAM, size and length. A clip too large for the card is computed in pieces; the steps give the same result, bit for bit. If the card fills up, only the current step is repeated.
+- **[Memory planned for you](docs/your-pc.md#how-the-nodes-use-your-memory).** The nodes choose the fastest way that fits your card, RAM, size and length. A clip too large for the card is computed in pieces; with full attention, the steps give the same result, bit for bit. If the card fills up, only the current step is repeated.
 
 ### More control
 
@@ -96,6 +97,7 @@ Next, write [your own prompt](docs/workflows/text-to-video.md). If a message sto
 | try prompts in fewer steps | [6 steps with Alissonerdx's LoRA](docs/workflows/lora-6-steps.md) |
 | make clips of different size, length or steps in one run | [Clips with different settings](docs/workflows/different-clips.md) |
 | have a larger picture | [1280×720](docs/workflows/720p.md) |
+| make a clip of 30 seconds | [30 seconds at 1280×720](docs/workflows/30-seconds.md) |
 | make a longer clip | [The longest clip for your card](docs/your-pc.md#the-longest-clip) |
 | try cheaper attention | [Mamad-Attn, Spark and Sol](docs/workflows/attention.md) |
 | use *KSampler* or other sampler nodes | [ComfyUI's own samplers](docs/workflows/comfyui-samplers.md) |

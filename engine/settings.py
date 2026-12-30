@@ -198,15 +198,15 @@ def settled_ram_gb(check=lambda: None):
     return best
 
 
-def leave_gb(pictures):
-    """RAM that 'auto' leaves alone: for the system and ComfyUI, and for the finished pictures, which are there twice when the video is written."""
-    return 6. + 2 * pictures
+def leave_gb(pictures, free=0.):
+    """RAM that 'auto' leaves alone: for the system and ComfyUI, at least a tenth of what is free, and for the finished pictures, which are there twice when the size changes and when the video is written."""
+    return max(6., .1 * free) + 2 * pictures
 
 
 def auto_ram(index, free, held=0., pictures=0.):
     """ram_gb for this PC: what is free, with what this node holds already, but not more than the clip can use."""
     side = L.HEADS * index["side_bytes"] / 1e9
-    return float(max(0, min(140, int(min(free + held - leave_gb(pictures), lockable_gb()) - side))))
+    return float(max(0, min(140, int(min(free + held - leave_gb(pictures, free + held), lockable_gb()) - side))))
 
 
 def check_ram(ram_gb, index, away_gb=0., auto=False, check=lambda: None):

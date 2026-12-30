@@ -22,7 +22,7 @@ Calculated for an RTX 5090 with 24 GB in use, 32 GB of RAM and Spark at 30% from
 | 5 s at 1280×720 | no gain | 328 → 285 s | 326 → 284 s |
 | four prompts, 5 s at 896×512 | 543 → 525 s | 532 → 499 s | 527 → 495 s |
 
-[Time estimate](time-estimate.md) calculates it for your PC. A clip that is computed [in pieces](../your-pc.md#how-the-nodes-use-your-memory) always gets full attention.
+[Time estimate](time-estimate.md) calculates it for your PC. A clip that is computed [in pieces](../your-pc.md#how-the-nodes-use-your-memory) gets full attention with Spark and Sol, and on cards older than RTX 30.
 
 ## Steps
 
@@ -35,7 +35,7 @@ In a workflow of your own, the node goes between *Load Model*, or *Load LoRA*, a
 
 ## Mamad-Attn
 
-Our own method, `mamad`: tokens are grouped, and each group picks the single tokens that matter most to it and compares them exactly, about 1 in 5 pairs. The rest counts through averages; sound and text always see everything.
+Our own method, `mamad`: tokens are grouped, and each group picks the single tokens that matter most to it and compares them exactly, about 1 in 5 pairs. The rest counts through averages; sound and text always see everything. From 190,000 picture tokens on, such as 30 seconds at 960×544, it compares fewer pairs, to be faster.
 
 **Experimental.** Tuned on two scenes. Other scenes may come out worse.
 
@@ -49,7 +49,7 @@ We have judged two scenes, 5 seconds each, with `first_step` 1. A knight at 1280
 - **Check:** in every clip, the first result is compared with full attention for 256 tokens. The report names the error. Above 30%, the clip gets full attention.
 - **References and several clips at once** work: with 8 reference pictures and two prompts at 896×512, actions, faces and text were the same as with full attention. References are always computed exactly, so with many of them it saves less or nothing.
 - **`cfg` above 1** runs, but we have not tested it.
-- **Clips computed in pieces** get full attention. The report says so.
+- **Clips computed in pieces** work, too, on RTX 30, 40 and 50: [30 seconds at 1280×720](30-seconds.md).
 
 [Send us your clips and times](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues), good or bad, above all if you see spots.
 
@@ -86,7 +86,7 @@ One seed per scene, 5 seconds, RTX 5090, 16 steps, cheaper attention from step 7
 ## What goes wrong most often
 
 - **Specks or spots with `mamad`.** Set `method` to `full`.
-- **No time is saved.** The SSD sets the pace, or the clip is computed in pieces.
-- **The clip stops because the card is full.** With Spark or Sol, a clip that has begun cannot go on in pieces. Set `method` to `full`, or make the clip smaller or shorter.
+- **No time is saved.** The SSD sets the pace, the clip is small, or it is computed in pieces with Spark, Sol or an older card.
+- **The clip stops because the card is full.** With cheaper attention, a clip that has begun cannot go on in pieces. Set `method` to `full`, or make the clip smaller or shorter.
 - **Something small is missing or different.** Raise `keep`, or go back to `full`.
 - **"This version of comfy_kitchen has no Sol-Attn and Spark-Attn for this card."** Update ComfyUI.

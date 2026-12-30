@@ -114,3 +114,115 @@ try:
 except torch.cuda.OutOfMemoryError:
     pass
 print("pieces: OK")
+
+# ---- Mamad-Attn in pieces: what happens when it cannot go on
+from engine import mamad, mamad_check, sparse
+levels, calls = [1., .9, .7, 0.], []
+def give(c, full_layers=(0, 1, 38, 39)):
+    c.sparse = sparse.Sparse(sparse.Choice("mamad", first=1, full_layers=full_layers), levels, 7., c.rope, sum(c.sizes[1:]))
+    c.sparse.error = .04                                                 # checked already
+    return c
+make, real = clip, mamad.run_ranges
+clip = lambda tokens: give(make(tokens))
+stub = lambda *shape, dtype=torch.int8: torch.empty(shape, dtype=dtype, device=META)
+mamad.value_matrix = lambda *a: stub(8, 128, 128)
+mamad.pack_keys = lambda key, norm: (stub(8, 8, 128), stub(8, dtype=torch.float32))
+mamad.pack_values = lambda v: (stub(8, 8, 128), stub(8, dtype=torch.float32))
+mamad.value_sizes = lambda *a: stub(8, 8, dtype=torch.float32)
+found = []
+def ranges(fail):
+    def run(safe, packed, sinks, T, V, gate, read, chosen, kept, level, take, rows=0):
+        calls.append(1)
+        packed.clear()
+        assert gate.shape == (T, 64)
+        fail(len(calls), take)
+        take(torch.empty((T, 8192), dtype=torch.bfloat16, device=META))
+        return torch.full((64,), .05)
+    return run
+def look(fail):
+    calls.clear()
+    keep = sparse.Sparse.report
+    sparse.Sparse.report = lambda self, on: (found.append(self), keep(self, on))
+    mamad.run_ranges = ranges(fail)
+    _, _, parts = one_step(31000, 8192)
+    sparse.Sparse.report = keep
+    return found.pop()
+s = look(lambda n, take: None)
+assert len(calls) == 36 and len(s.shares) == 36 and not s.notes and not s.full and not s.broken, (len(calls), s.notes)
+
+def full_card(n, take):
+    if n == 4:
+        raise torch.cuda.OutOfMemoryError("on purpose")
+s = look(full_card)                                                      # only this layer gets full attention
+assert len(calls) == 36 and len(s.shares) == 35 and s.full == 1 and s.failed == 0 and not s.broken and len(s.notes) == 1 and "no room" in s.notes[0], (len(calls), s.full, s.notes)
+
+def wrong(n, take):
+    raise mamad_check.WrongResult("error 55% in layer 2")
+mamad_check.machine = sparse.machine = lambda: "a card"
+s = look(wrong)                                                          # the rest of the clip gets it
+assert len(calls) == 1 and not s.shares and s.failed == 36 and s.broken and not s.kept and "wrong result" in s.notes[0], (len(calls), s.failed, s.notes)
+def broken(n, take):
+    if n == 10:
+        raise RuntimeError("CUDA error")
+s = look(broken)
+assert len(calls) == 10 and len(s.shares) == 9 and s.failed == 27 and s.broken and "failed in step 1, layer 11" in s.notes[0], (len(calls), s.failed, s.notes)
+
+# the check itself, with numbers: right, wrong, not a number
+one = NS(sparse=sparse.Sparse(sparse.Choice("mamad", first=1), levels, 7., torch.zeros(8, 96), 2))
+want = torch.randn(256, 8192)
+mamad_check.judge(NS(i=2), one, want, (want * 1.05).bfloat16())
+assert .04 < one.sparse.error < .06 and "checked on this card: 5.0% error" in one.sparse.notes[-1], one.sparse.notes
+for bad in (want * 1.5, want * float("nan")):
+    try:
+        mamad_check.judge(NS(i=2), one, want, bad)
+        raise SystemExit("a wrong result must be found")
+    except mamad_check.WrongResult:
+        pass
+T, V, h8 = 300, 256, torch.Generator().manual_seed(1)
+q, key, v, gate, sinks = torch.randint(-127, 128, (64, 384, 128), dtype=torch.int8, generator=h8), torch.randn(8, T, 128, generator=h8), torch.randn(8, T, 128, generator=h8), torch.randn(T, 64, generator=h8), torch.randn(64, 1, generator=h8)
+sq, rows = torch.full((64, 384), .01), torch.arange(0, 256, 5)
+got = mamad_check.exact_rows(q, sq, key, v, sinks, gate, rows)
+h, r = 37, 11
+weights = torch.cat([key[4] @ (q[h, rows[r]] * .01) / 128 ** .5, sinks[h]]).softmax(0)[:-1]
+assert torch.allclose(got[r, h * 128:h * 128 + 128], weights @ v[4] * torch.sigmoid(gate[rows[r], h]), atol=1e-5)
+
+# run_ranges(): smaller ranges where the card has no room, and every block exactly once
+V, T = 342000 // 128 * 128, 343785
+names = {n: torch.zeros(1) for n in "K V Kb Vb Sk Skb Bias Size SizeG Sink".split()}
+n = -(-T // 128)
+blocks, tried = [], []
+swap = dict(_query_directions=lambda *a: 0, _key_directions=lambda *a: 0, _tables=lambda *a: dict(t=mamad._struct(mamad.Tables, **names, T=T, Tn=n * 128, Vn=V, G=V // 32, n=n, nb=V // 128), q=0, sq=0, vs=0, mu=0),
+            _queries=lambda *a: [torch.zeros(1, 1, dtype=torch.int32).expand(64, n * 128)] + [x for per in (1, 4) for x in (torch.zeros(1, 1, 1, dtype=torch.int8).expand(64, 24576 * per, 128), torch.zeros(1, 1).expand(64, 24576 * per), torch.zeros(1, 1).expand(64, V // 128 * per), 24576 * per)],
+            _thresholds=lambda *a: (0, 0), card=lambda: 40, _choose=lambda *a: None, _exact=lambda *a: blocks.append("rest"),
+            _lists=lambda tt, d, room, groom: NS(room=1e9, groom=1e9, keep=dict(KCount=torch.ones(8, 4), Next=torch.zeros(2))), _marks=lambda *a: None,
+            _go=lambda file, name, grid, threads, memory, tt, *a: a[-1] == 0 and blocks.append(tt.nb))
+old = {k_: getattr(mamad, k_) for k_ in swap}
+for k_, f in swap.items():
+    setattr(mamad, k_, f)
+def fits(limit):
+    def safe(work):
+        before = len(blocks)
+        out = work()
+        if len(blocks) > before and blocks[-1] != "rest" and blocks[-1] * 128 > limit:
+            tried.append(blocks.pop())
+            raise torch.cuda.OutOfMemoryError("on purpose")
+        return out
+    return safe
+kept, half = NS(), torch.full((64,), .05)
+empty_, torch.empty = torch.empty, lambda *a, **kw: empty_(1).expand(1) if a and a[0] == (T, 8192) else empty_(*a, **kw)
+for limit, least in ((1e9, 4), (30000, 12)):
+    blocks.clear()
+    real(fits(limit), [0, 0, 0, 0], 0, T, V, torch.zeros(1), half, half, kept, .9, lambda out: blocks.append("taken"))
+    assert blocks[-2:] == ["rest", "taken"] and sum(blocks[:-2]) == V // 128 and len(blocks) - 2 >= least, blocks
+assert tried and kept.step <= 30000
+count = len(tried)
+blocks.clear()
+real(fits(30000), [0, 0, 0, 0], 0, T, V, torch.zeros(1), half, half, kept, .9, lambda out: None)
+assert len(tried) == count                                               # the next step begins with what had room
+try:
+    real(fits(100), [0, 0, 0, 0], 0, T, V, torch.zeros(1), half, half, kept, .9, lambda out: None)
+    raise SystemExit("an error that never ends must be reported")
+except torch.cuda.OutOfMemoryError:
+    pass
+torch.empty = empty_
+print("Mamad-Attn in pieces: OK")

@@ -20,6 +20,7 @@ from .layout import LAYERS, token_count
 from .loader import UNIT, Plan, make_plan
 from .model import HEADS, Clip, Model
 from .preview import Place
+from .small import sizes_of
 from .steps import sample
 
 log = logging.getLogger("MAGI-2 Home")
@@ -158,7 +159,7 @@ class Seat:
         self.worker, self.bar, self.notes = worker, (0, 1), []
 
     def run(self, text, width, height, seconds, seed, levels, fps, frames=None, sound=None, noise=None, refs=None, drive=None, progress=lambda done, total, clean: None, bits=None,
-            min_bits=None, quality="balanced", check=None, say=None, device=None, **pc):
+            min_bits=None, quality="balanced", check=None, say=None, device=None, small=None, **pc):
         from .session import STATS, given_parts
         from .sparse import give
         several = isinstance(text, list)
@@ -180,16 +181,37 @@ class Seat:
         with torch.inference_mode(False), torch.no_grad():
             put = lambda x: x.detach().to(model.device, torch.float32, copy=True)
             given = dict(refs=R.ready(refs, STATS, model.device) if R.count(refs) else None, frames={i: put(x) for i, x in frames.items()}, sound=None if sound is None else put(sound))
-            clips = [give(Clip(model, t, width, height, seconds, seeds[0], fps, noises[0], **given), (pc.get("options") or {}).get("attention"), levels[0], max(len(texts), self.many),
-                          f"Text {i + 1}: " if len(texts) > 1 else "", len(texts) > 1) for i, t in enumerate(texts)]
-            for clip in clips:
+            clips, choice = [], (pc.get("options") or {}).get("attention")
+            for i, t in enumerate(texts):
+                clip, how = Clip(model, t, width, height, seconds, seeds[0], fps, noises[0], **given), (max(len(texts), self.many), f"Text {i + 1}: " if len(texts) > 1 else "", len(texts) > 1)
+                if small:
+                    tiny = [Clip(model, t, s.width, s.height, seconds, seeds[0], fps, s.states and s.states[0], **{**given, "frames": {i: put(x) for i, x in s.frames.items()}}) for s in small.chain()]
+                    clips.append(small.dress(clip, tiny, choice, levels[0], give, *how))
+                else:
+                    clips.append(give(clip, choice, levels[0], *how))
+            for clip in [x for y in clips for x in sizes_of(y)]:
                 clip.loras = model.sets and model.sets[_loras(pc)]
                 if getattr(clip, "sparse", None):
                     clip.sparse.notes = self.notes
-            if getattr(clips[0], "attention_note", None):
-                self.notes.append(clips[0].attention_note)
+            self.notes += [x.attention_note for x in sizes_of(clips[0]) if getattr(x, "attention_note", None)]
+
+            def change(work, small=small):
+                result, small.seconds = self.worker.ask("change", (small, work))
+                self.notes.append(f"{'Step' if small.steps == 1 else 'The steps up to'} {small.steps} ran at {small.width} x {small.height}. The change to {small.full[1] * 16} x {small.full[0] * 16} took {small.seconds:.0f} s of the round before it.")
+                return result
             if drive is None:
-                states = sample(self, None, None, clips, levels, after=lambda i, clean: self._show(clean[0]))
+                show, begun = lambda i, clean: self._show(clean[0]), None
+                chain = small.chain() if small else []
+                for s, following in zip(chain, [*(s.levels for s in chain[1:]), levels[0]]):
+                    ideas, k = [], s.steps
+
+                    def seen(i, clean):
+                        ideas[:] = clean
+                        show(i, clean)
+                    sound = sample(self, None, None, [sizes_of(clips[0])[0]], (s.levels[:k + 1], levels[1][:k + 1]), after=seen, begin=begun)[0][1].cpu()
+                    idea, sizes_of(clips[0])[1].small = ideas.pop().cpu(), None
+                    begun = k, [[x.to(model.device) for x in change(lambda: s.begin(idea, sound, following[k], 0), s)]]
+                states = sample(self, None, None, clips, levels, after=show, begin=begun)
                 result = [tuple(x.cpu() for x in state) for state in states]
                 return result if several else result[0]
             count = 0
@@ -197,11 +219,13 @@ class Seat:
             def call(which, video, sound, video_level, sound_level):
                 nonlocal count
                 count += 1
-                v, = self.step([clips[which]], [(video, sound)], video_level, sound_level)
+                one = clips[which].small if small and tuple(video.shape[1:]) == small.grid else clips[which]
+                v, = self.step([one], [(video, sound)], video_level, sound_level)
                 if not (torch.isfinite(v[0]).all() & torch.isfinite(v[1]).all()).item():
                     raise FloatingPointError(f"Pass {count} gave values that are not numbers.")
                 self._show(None)
                 return v
+            call.change = change if small else None
             return drive(call)
 
     def _show(self, clean):
@@ -559,12 +583,42 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
         model.project(*(t for g in requests for t in g.request.texts))
         model.look = spare = S.Spare(device, c.options["keep_free_gb"], max(c.tokens))
         t0, ready, total, done = time.time(), time.time() - start, sum(g.left for g in requests), 0
-        read, bits, clock, waited, bumped = [], [], [0.], 0., 0
+        read, bits, clock, waited, bumped, resized = [], [], [0.], 0., 0, False
         view = SimpleNamespace(get=lambda key: loader.get(key, check), release=loader.release)
+
+        def switch(g, small, work):
+            """Between two rounds: a generation changes its size, on a card without the model if there is no room beside it. The others wait."""
+            nonlocal resized
+            began, resized = time.time(), True
+            loader.stop()
+            for i in list(g.plan.coming):                            # as alone: the first large step knows what all layers used
+                g.plan.learn(i)
+            g.plan.solved, g.plan.fresh = -1, frozenset(range(len(g.plan.score)))
+            torch.cuda.empty_cache()
+            stays = torch.cuda.mem_get_info(device)[0] / 1e9 - c.options["keep_free_gb"] > small.gb
+            say(f"Enlarging a clip from {small.width} x {small.height}, with the model {'on' if stays else 'off'} the card")
+            if not stays:
+                model.leave()
+                torch.cuda.empty_cache()
+            try:
+                result = work()
+            finally:
+                small.rest()
+            check()
+            if not stays:
+                model.back(c.file, check, session.trunk)
+            return result, time.time() - began
 
         def answer(g, what):
             """Lets a generation go on until it asks for the model again. True if it ends earlier or later than planned."""
+            nonlocal resized
             kind, said = g.worker.resume(what)
+            while kind == "change":
+                try:
+                    done_ = switch(g, *said)
+                except (torch.cuda.OutOfMemoryError, RuntimeError, ValueError) as e:
+                    raise RuntimeError(g.failed(e)) from e
+                kind, said = g.worker.resume(done_)
             g.call = said if kind == "call" else None
             if kind == "call" and g.left:
                 return False
@@ -595,7 +649,7 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
                     m -= 1
                 table = [[alive[i] for i in some] for some in timetable(left, m, begun)]
                 plan = Shared(table, exact, loader.slot_bytes // UNIT)
-                n = 0
+                n, resized = 0, False
                 loader.start(plan, len(table), c.card_gb)
                 for r, some in enumerate(table):
                     changed = False
@@ -628,7 +682,7 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
                         changed |= answer(g, (v, (LAYERS * done, LAYERS * total)))
                     del out
                     say(f"Round {c.passed} of {c.passed + len(table) - n}, generations {', '.join(str(g.number) for g in some)}. {clock[-1] / c.passed:.1f} s per round, SSD {c.disk:.1f} GB/s, {plan.means[r]:.3g} bits read")
-                    if changed:
+                    if changed or resized:
                         break
                 collect()
         except Exception as e:                                       # the card or the SSD failed: what is finished must not be lost

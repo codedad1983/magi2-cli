@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.4.0
+
+**New**
+
+- [30 seconds at 1280×720](workflows/30-seconds.md) in one go: an example workflow with 8 steps. Our test on an RTX 5090 took 10 min 42 s
+- *Small Steps*: makes the first steps at a smaller size, then enlarges the clip and finishes it at its own. Connect it twice for two sizes. Experimental
+
+**Changed**
+
+- Mamad-Attn 0.4 compares fewer pairs in long clips, from 190,000 picture tokens on, such as 30 seconds at 960×544. They are faster and come out different than in 2.3.3. Shorter clips stay the same
+
+**Better**
+
+- Mamad-Attn also works in clips that are computed in pieces, such as long ones. Until now they got full attention
+
 ## 2.3.3
 
 **New**

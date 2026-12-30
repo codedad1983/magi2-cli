@@ -449,7 +449,7 @@ class MAGI2HomeSampler:
             from .engine.system import UNTESTED, WINDOWS
             raise RuntimeError(f"A part of PyTorch is missing: {e}. The sampler needs PyTorch with CUDA 12.8 or newer." + (f"\n{UNTESTED}" if WINDOWS else "")) from e
         model = dict(model)
-        self.keep_timings = model.pop("keep_timings", True)
+        self.keep_timings, _ = model.pop("keep_timings", True), model.pop("small", None)          # small: the caller makes it, see engine/small.py
         if model.pop("unload_models", True):
             _empty_card()
 
@@ -516,7 +516,18 @@ class MAGI2HomeSampler:
         from .engine.settings import note
         for line in notes:
             note(line)
+        choice, shifts = settings["model"].get("small"), (settings["video_shift"], settings["audio_shift"])
         session, settings = self._begin(node_id=node_id, **settings)
+        small = None
+        if choice:
+            from .engine.layout import lengths, noise
+            from .engine.small import for_clips
+            (t, a), size = lengths(settings["seconds"], settings["fps"]), (settings["height"] // 16, settings["width"] // 16)
+            if settings["levels"][0][0] == 1:
+                small = for_clips(choice, noise((48, t, *size), seed, "base_video", "cpu")[None], None, settings["levels"], [noise((a, 64), seed, "base_audio", "cpu")], frames, shifts, mm.get_torch_device(), mm.throw_exception_if_processing_interrupted)
+            else:
+                from .engine.settings import changed
+                changed("Small steps: none, because the sigmas of this old sampler begin below 1. Use 'MAGI-2 Home Sampler'.")
         check, bar = mm.throw_exception_if_processing_interrupted, ProgressBar(1, node_id=node_id)
 
         def progress(done, total, clean):
@@ -526,7 +537,7 @@ class MAGI2HomeSampler:
 
         from .engine.preview import Player
         with Player(node_id) as player:
-            video, sound = session.run(text, seed=seed, frames=frames, check=check, progress=progress, **settings)
+            video, sound = session.run(text, seed=seed, frames=frames, check=check, progress=progress, **({"small": small} if small else {}), **settings)
         mm.soft_empty_cache()
         stats = HERE / "engine" / "audio_latent_stats.safetensors"
         return {"samples": Wan22().process_out(video.float()[None])}, Samples.of(video, sound, settings["fps"], stats, STILL), self._end(session)

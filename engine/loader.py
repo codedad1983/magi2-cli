@@ -216,12 +216,23 @@ class Plan:
         self.follows, self.count, self.seen, self.scores = False, 0, {}, {}                         # follows: a step before this plan's first one is known. The rest is for again()
 
     def again(self, r):
-        """The same plan from step r > 0 on, as it was before that step began. What it chooses then is the same, wherever the step was broken off."""
+        """The same plan from step r on, as it was before that step began. What it chooses then is the same, wherever the step was broken off."""
         new = copy.copy(self)
+        if not r:                                                                                   # a plan that began with what another one had learned, see after()
+            new.score, new.coming, new.seen, new.scores, new.means, new.count, new.cancelled = self.start.clone(), {}, {}, {}, [], 0, False
+            return new
         new.budget, new.lows, new.score, new.level = self.budget[r:], self.lows[r:], self.scores[r].clone(), self.level.clone()
         new.coming, new.seen = dict(self.seen[r - 1]), {-1: self.seen[r - 1]}
         new.scores, new.means, new.count, new.cancelled, new.follows = {}, [], 0, False, True
         return new
+
+    def after(self, other):
+        """Goes on with what a finished plan has learned."""
+        for i in list(other.coming):
+            other.learn(i)
+        self.start = other.score.clone()
+        self.score = self.start.clone()
+        return self
 
     def pick(self, score, harm):
         return (score[..., None] * harm + self.price * self.bits)[..., self.low:].argmin(-1) + self.low

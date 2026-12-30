@@ -51,7 +51,7 @@ Before each clip, the nodes calculate what fits and choose the fastest way:
 - Between the pieces, the clip's data can wait in RAM.
 - Trunk layers that do not fit on the card wait in RAM. Those that do not fit there either are read from the SSD in every step.
 
-Saving memory takes time, but the steps give the same result, bit for bit. Only the decoding can differ: on a small or full card, *Decode* makes the pictures in overlapping parts, which changes them a little.
+Saving memory takes time, but with full attention the steps give the same result, bit for bit. Only the decoding can differ: on a small or full card, *Decode* makes the pictures in overlapping parts, which changes them a little.
 
 If the card still fills up, the finished steps are kept and the current one is repeated with less on the card.
 
@@ -80,9 +80,9 @@ Calculated, not tested: seconds that fit at 12.5 frames per second, if nothing e
 
 The real limit can differ by about 3 seconds at 1280×720, 6 at 896×512 and 11 at 640×368. The table covers the steps only: with 16 GB of RAM, we have checked text encoder and decoder with one clip, 5 seconds at 640×368.
 
-**A clip that fits can still take more than an hour.** One step of 30 seconds at 1280×720 took 5 min 11 s on an RTX 5090; by calculation, 16 steps take about 83 minutes. [Time estimate](workflows/time-estimate.md) shows the time for your PC.
+**A clip that fits can still take more than an hour.** One step of 30 seconds at 1280×720 took 5 min 11 s on an RTX 5090; by calculation, 16 steps take about 83 minutes. [8 steps, six of them smaller, with Mamad-Attn](workflows/30-seconds.md) took 10 min 42 s. [Time estimate](workflows/time-estimate.md) shows the time for your PC.
 
-The longest clip we have made with the nodes is 10 seconds. We do not know how good longer ones are.
+The longest clip we have made with the nodes is 30 seconds.
 
 ## A slow SSD
 

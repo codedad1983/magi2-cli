@@ -63,6 +63,7 @@ MAMAD_SEEN = 15000, 62000                                                     # 
 LORA_GB = .18                                                                 # of the card, told by R
 LORA = .22                                                                    # card seconds per step at 30,814 tokens, linear. K's kernels of 2.3.3: +0.35 s at 61,650 tokens, +2.37 s at 343,755; before them +1.17 s at 61,650
 ATTENTION, SORTING = 2.32, .56                                                # of settings.gpu_seconds, attention at 30,814 tokens: what grows with the square, and what cheaper attention adds. A's times of one layer, by 40
+RESIZE = 1.9, .155, .035, 5.7                                                  # the VAE onto the card and off; per million small pixels, decoded and enlarged; per million large ones, encoded; the model off the card and back. U, 960 x 544 to 1280 x 720, 65 frames: 9.2 s in all
 VAE, VAE_MPX, SOUND, SAVE_MPX = 2.4, .07, 1., .02                             # decoding: whole 6.3 s for 28.9 million pixels, pro4500 7.5 to 7.8 s. How it grows with the size: calculated
 KEPT = {"low": (0, 0, .135, .073, .06, .05, .044, .04, .036, .033, .03, .03, .03, .03, .03, .03),              # part of what is kept that a step cannot use: strict, 10% kept
         "high": (0, 0, .208, .153, .135, .11, .10, .09, .08, .07, .067, .063, .062, .06, .06, .063)}         # whole, 82 to 86% kept
@@ -320,7 +321,7 @@ def _finished(where, part=0):
 def _line(text):
     try:
         r = json.loads(text)
-        return r if not r.get("attention") and not r.get("piece") and not r.get("layers_from_ssd") and r["tokens"] > 0 and r["disk"] > 0 and r["rows"] and all(len(row) == 4 for row in r["rows"]) else None
+        return r if not r.get("attention") and not r.get("small") and not r.get("piece") and not r.get("layers_from_ssd") and r["tokens"] > 0 and r["disk"] > 0 and r["rows"] and all(len(row) == 4 for row in r["rows"]) else None
     except (ValueError, KeyError, TypeError):
         return None
 
@@ -402,7 +403,7 @@ def learn_around(lines, decoded, pc, ssd):
 # ---- the clip
 
 DEFAULTS = dict(width=896, height=512, seconds=5., fps=FPS, latent_frames=None, steps=16, quality="balanced", bits=None, min_bits="auto", clips=1, sampler="euler", cfg=1., same_negative=False,
-                denoise=1., start_at_step=0, end_at_step=10000, leftover_noise=False, sigmas=None, loras=0, attention=None, first_frame=False, last_frame=False, text_tokens=None,
+                denoise=1., start_at_step=0, end_at_step=10000, leftover_noise=False, sigmas=None, loras=0, attention=None, first_frame=False, last_frame=False, text_tokens=None, small_steps=0, small_scale=.75,
                 reference_tokens=0, reference_text=0, reference_mp=0., reference_gb=0., begun=False, texts=1, self_test=True, decode=True, warm=False, read_ahead="auto", same_prompt=False, video_shift=7., audio_shift=3., trunk_layers=None, card_gb=None, keep_free_gb=None, weights=None, piece=None, waiting=None, disk=None)
 STILL = 2                                                                     # frames that the sampler adds and the decoder drops, see nodes.py
 WORDS = dict(width="Width", height="Height", seconds="Length in seconds", fps="Frames per second", steps="Steps", clips="Clips at once", latent_frames="Latent frames", card_free_gb="Free card memory in GB",
@@ -420,7 +421,13 @@ def _tokens(c):
     c.video = first * (c.width // 16) * (c.height // 16)
     own = c.video + lengths(c.frames / c.fps, c.fps)[1] + int(c.reference_tokens or 0)
     c.tokens, c.work = own + S.TEXT, own + int(S.TEXT if c.text_tokens is None else c.text_tokens)
-    c.pixels = c.width * c.height * c.frames / 1e6
+    c.pixels, c.small, few = c.width * c.height * c.frames / 1e6, None, min(int(c.small_steps or 0), c.steps - 1)
+    if few > 0:                                                                               # as small.choose()
+        from .small import size_for
+        w, h = size_for(c.width, c.height, float(c.small_scale))
+        if (w, h) != (c.width, c.height):
+            video = first * (w // 16) * (h // 16)
+            c.small = SimpleNamespace(steps=few, width=w, height=h, video=video, work=c.work - c.video + video, pixels=w * h * c.frames / 1e6)
     return c
 
 
@@ -467,6 +474,7 @@ def read_clip(wish):
     levels = noise_levels(c.steps, c.video_shift, c.denoise, c.start_at_step, c.end_at_step, c.leftover_noise, c.sigmas)
     c.steps = len(levels) - 1
     if c.attention and not c.attention["first"]:
+        c.attention["automatic"] = True
         c.attention["first"] = first_step(c.attention["method"], c.steps, bool(c.loras))
     single = calls(c.steps, c.sampler)
     per, last = max(1, round(single / c.steps)), c.steps - 1
@@ -518,6 +526,8 @@ def request(model, positive=None, latent=None, negative=None, sigmas=None, sampl
                        *((k, (model.get("options") or {}).get(k)) for k in ("piece", "waiting", "disk"))):
         if value is not None:
             clip.setdefault(key, value)
+    if model.get("small"):
+        clip.update(small_steps=model["small"].steps, small_scale=model["small"].scale)
     loras = [lora(str(x["path"]), x.get("strength", 1.), x.get("skip", ())) for x in model.get("loras") or ()]
     if any(loras):
         clip["loras"] = [x for x in loras if x]
@@ -695,9 +705,21 @@ def _guessed_mamad(c, pc):
 
 def work(c, pc, p, i):
     """The card's seconds for one clip in pass i."""
-    size, x = c.work / 30814, c.levels[i]
-    saved = attention_saved(c.attention, c.at[i], c.work, x / (c.video_shift - (c.video_shift - 1) * x), c.video, pc.card) if c.attention and not getattr(getattr(p, "chosen", None), "piece", 0) else 0.
-    return p.slow * getattr(pc, "own", NEUTRAL)["card"] * (S.gpu_seconds(c.work) + lora_seconds(c.loras, c.work) - saved + bits_work(p.bits[i], c.one, size)) + getattr(p, "extra", 0.)
+    now, x = c.small if c.small and c.at[i] < c.small.steps else c, c.levels[i]
+    saved = attention_saved(c.attention, c.at[i], now.work, x / (c.video_shift - (c.video_shift - 1) * x), now.video, pc.card) if c.attention and not getattr(getattr(p, "chosen", None), "piece", 0) else 0.
+    if now is c.small and c.attention and c.attention["method"] == "mamad" and c.attention.get("automatic"):       # full attention where that is faster, see Small.dress()
+        saved = max(0., saved)
+    return p.slow * getattr(pc, "own", NEUTRAL)["card"] * (S.gpu_seconds(now.work) + lora_seconds(c.loras, now.work) - saved + bits_work(p.bits[i], c.one, now.work / 30814)) + getattr(p, "extra", 0.) * now.work / c.work
+
+
+def resizing(c, pc, p):
+    """Seconds between the small and the large steps: decoding, enlarging, encoding, and moving the model off the card and back if there is no room beside it."""
+    if not c.small:
+        return 0.
+    need = max(8.4 * c.small.width * c.small.height / (960 * 544), 6.1 * c.width * c.height / (1280 * 720)) + VAE_GB + 1          # U's clip, ComfyUI's own numbers
+    held = p.share + sum(SIZES) / 1e9 - p.away_gb - getattr(p, "disk_gb", 0.) + .53 + (S.KEEP if c.keep_free_gb is None else c.keep_free_gb)          # what the card keeps between two steps
+    speed = p.own["decode"] * (p.decode or DECODE.get(p.card, p.slow ** .45))
+    return RESIZE[0] + speed * (RESIZE[1] * c.small.pixels + RESIZE[2] * c.pixels) + (RESIZE[3] if held + need > pc.free or getattr(getattr(p, "chosen", None), "piece", 0) else 0.)
 
 
 def decoding(measured, card, slow, pixels):
@@ -728,7 +750,7 @@ def count(c, pc, p):
     for g in range(-(-c.clips // p.together)):
         steps += _rounds(pc, p, cards, ahead if g == 0 else 0., c.warm or g > 0)
     parts["steps"] = sum(s[0] for s in steps)
-    return {**parts, **after(c, p)}, steps
+    return {**parts, **({"change": c.clips * resizing(c, pc, p)} if c.small else {}), **after(c, p)}, steps
 
 
 # ---- several generations in one run, each with its own settings
@@ -791,7 +813,9 @@ def mixed(all_, pc):
         steps = _rounds(pc, p, cards, ahead, first.warm)
         parts["steps"] = sum(s[0] for s in steps)
         if best is None or parts["steps"] < .97 * best[1]["steps"]:
-            now, ends = parts.get("check", 0) + parts["load"] + parts["text"], [0.] * len(all_)
+            if any(c.small for c in all_):
+                parts["change"] = sum(resizing(c, pc, p) for c in all_)
+            now, ends = parts.get("check", 0) + parts["load"] + parts["text"] + parts.get("change", 0), [0.] * len(all_)
             for some, s in zip(table, steps):
                 now += s[0]
                 for i in some:
@@ -811,7 +835,7 @@ def _wide(c, card, seen, parts, steps):
     low = high = 0.
     for _, read, work, link, _ in steps:
         low, high = low + max(.94 * read, fast * work, link), high + max(1.17 * read, slow * work, 1.3 * link)
-    before, after = parts.get("check", 0) + parts["load"] + parts["text"], parts.get("decode", 0) + parts.get("save", 0)
+    before, after = parts.get("check", 0) + parts["load"] + parts["text"], parts.get("decode", 0) + parts.get("save", 0) + parts.get("change", 0)
     guessed = seen["lock_gb_s"]["from"] == "guessed"
     return low + (.4 if guessed else .8) * before + .7 * after, high + (2. if guessed else 1.5) * before + 2 * after
 
@@ -823,7 +847,7 @@ def _spread(c, pc, seen, p, parts, steps):
     if not known:                                                                           # calculated speeds were wrong by up to 2 on the first other card
         return _wide(c, _known(pc.card), seen, parts, steps)
     size = abs(math.log(c.work / 30814)) * .05                                            # the card's time was measured at one size
-    more = (.1 if p.together > 1 else 0) + (.2 if getattr(p, "extra", 0.) else 0) + (.2 if _guessed_mamad(c, pc) else .1 if c.attention else 0) + (.05 if c.calls > c.steps else 0) + (.05 if c.loras else 0)
+    more = (.1 if p.together > 1 else 0) + (.2 if getattr(p, "extra", 0.) else 0) + (.2 if _guessed_mamad(c, pc) else .1 if c.attention else 0) + (.05 if c.calls > c.steps else 0) + (.05 if c.loras else 0) + (.1 if c.small else 0)
     disk = {"learned": (.05, .1), "guessed": (.35, .5)}.get(where[0], (.12, .35) if c.one else (.06, .17))           # the pod's SSD gave 3.0 to 3.7 GB/s on one day
     card, link = math.hypot(.03, size, more), .3
     early, late = card if where[1] == "learned" else max(card, .12), card                 # the RTX PRO 4000 and 4500 were up to 8% faster at 896 x 512 with 2.0.0 and 2.1.0 than when they were measured
@@ -834,7 +858,7 @@ def _spread(c, pc, seen, p, parts, steps):
         down += max(0., whole - max(read * (1 - disk[0]), work * (1 - early), wire * (1 - link)))
         up += max(0., max(read * (1 + disk[1]), work * (1 + late), wire * (1 + link)) - whole)
     text, decode = (key in getattr(pc, "taught", ()) for key in ("text", "decode"))          # learned from finished clips: only their own spread is left
-    before, after, total = parts.get("check", 0) + parts["load"] + (0 if text else parts["text"]), parts.get("decode", 0) + parts.get("save", 0), sum(parts.values())
+    before, after, total = parts.get("check", 0) + parts["load"] + (0 if text else parts["text"]), parts.get("decode", 0) + parts.get("save", 0) + 2 * parts.get("change", 0), sum(parts.values())
     if decode:
         after /= 3
     soon, more = (x * before + (.15 * parts["text"] if text else 0) for x in ((.4, .8) if seen["lock_gb_s"]["from"] != "guessed" else (.6, 1.)))       # reserving RAM: 1.2 to 25 GB/s on three PCs, and 63 GB took 2.9 and 7.8 s on one, a minute apart
@@ -1058,7 +1082,7 @@ def estimate(request, files=None, where=None, held=0.):
                 "card": f"The card sets the pace: it computes {card:.0f} seconds per step, reading takes only {read:.0f}.",
                 "both": f"SSD and card are well matched: both need about {whole:.0f} seconds per step.",
                 "link": f"The link between RAM and card sets the pace: {link:.0f} seconds per step."}[pace]
-    names = {"check": "Checking the card, only the first time", "load": "Loading", "text": "Reading the prompt", "steps": "1 step" if len(steps) == 1 else f"{len(steps) if several else c.steps} steps", "decode": "Decoding", "save": "Writing the MP4"}
+    names = {"check": "Checking the card, only the first time", "load": "Loading", "text": "Reading the prompt", "steps": "1 step" if len(steps) == 1 else f"{len(steps) if several else c.steps} steps", "change": "Changing the size", "decode": "Decoding", "save": "Writing the MP4"}
     exact = not c.one and _known(pc.card) in MEASURED and seen["card_speed"]["from"] != "typed" or seen["card_speed"]["from"] == "learned"
     note = "" if exact else "This model file has the same number of bits for every expert. Its time is only calculated, not measured." if c.one else "This PC is measured, but it has not made a clip yet. Its first clips can make this time more precise." if seen["card_speed"]["from"] == "measured" else "The speed of this card is only calculated, not measured, so this is a rough guess." + ("" if typed.get("card") else " Measure this PC for a better one.")
     chosen = getattr(p, "chosen", None)
@@ -1066,6 +1090,11 @@ def estimate(request, files=None, where=None, held=0.):
         exact, note = False, "This clip needs a way of computing that saves memory. Its time is only calculated, not measured."
     elif any(_guessed_mamad(one, pc) for one in several or [c]):
         exact, note = False, "The time of Mamad-Attn is only calculated here, not measured."
+    elif any(one.small for one in several or [c]):
+        exact, note = False, "The time with small steps is only calculated, not measured."
+    if c.small and not several:
+        n, each = c.small.steps, [sum(s[0] for s in part) / len(part) for part in ([s for s, at in zip(steps, c.at) if at < c.small.steps], [s for s, at in zip(steps, c.at) if at >= c.small.steps]) if part]
+        sentence += f" {c.small.width} × {c.small.height} in step{'s 1 to ' if n > 1 else ' '}{n}, {each[0]:.0f} seconds each, then {c.width} × {c.height}, {each[-1]:.0f} seconds each."
     if len(several) > 1:
         exact, note = False, ("Three or more different generations at once are only calculated, not measured yet." if p.together > 2 else "Different generations at once were measured in only one run so far.") + (" The speed of this card is only calculated too." if "only calculated" in note else "")
     if several:

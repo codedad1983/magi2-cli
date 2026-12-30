@@ -102,7 +102,7 @@ Nothing to do. The clip stays the same. If it happens often, another program use
 
 ### The card's memory ran out in step …. The clip goes on from there …
 
-Nothing to do. From this step on, the clip is computed [in pieces](your-pc.md#how-the-nodes-use-your-memory) or its data waits in RAM. It stays the same clip.
+Nothing to do. From this step on, the clip is computed [in pieces](your-pc.md#how-the-nodes-use-your-memory) or its data waits in RAM. With full attention, it stays the same clip.
 
 ### The card is fuller than expected: trying again with a smaller share for the experts
 
@@ -188,25 +188,45 @@ Set `first_step` in *Attention* to 0: the node then chooses the step.
 
 Set `last_step` in *Attention* to 10000 and `first_step` to 0.
 
-### CHANGED: Attention: full instead of Mamad-Attn 0.3.1, which needs at least … picture tokens. This clip has ….
+### CHANGED: Attention: full instead of Mamad-Attn 0.4, which needs at least … picture tokens. This clip has ….
 
 The clip is too small for `mamad`. Full attention is faster at this size.
 
-### CHANGED: Attention: … times a layer got full attention instead of Mamad-Attn 0.3.1, because the card had no room for it, first in step ….
+### CHANGED: Attention: … times a layer got full attention instead of Mamad-Attn 0.4, because the card had no room for it, first in step ….
 
 The clip is fine, but takes longer. Close other programs that use the card, or make the clip smaller or shorter.
 
-### Layers … keep full attention: Mamad-Attn 0.3.1 cannot compute them, because they have separate matrices for picture, sound and text.
+### Layers … keep full attention: Mamad-Attn 0.4 cannot compute them, because they have separate matrices for picture, sound and text.
 
 Nothing to do. With `mamad`, layers 0, 1, 38 and 39 always get full attention.
 
-### Mamad-Attn 0.3.1 gave a wrong result on this card (…), so the clip gets full attention. Please open an issue on … with this line: ….
+### Mamad-Attn 0.4 gave a wrong result on this card (…), so the clip gets full attention. Please open an issue on … with this line: ….
 
 Mamad-Attn does not work on your card yet. Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line, so that we can repair it.
 
-### Mamad-Attn 0.3.1 failed in step …, layer …. The rest of the clip gets full attention. Please report this: …
+### Mamad-Attn 0.4 failed in step …, layer …. The rest of the clip gets full attention. Please report this: …
 
 Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line.
+
+### CHANGED: Small steps: … instead of …, because this sampler makes … steps, and the last one always has the full size.
+
+To choose the number yourself, set `small_steps` in *Small Steps* below `steps`.
+
+### CHANGED: Small steps: none. … times … x … is the same size after rounding to 16.
+
+Lower `scale` in *Small Steps*.
+
+### CHANGED: Small steps: none, because this sampler makes only one step, and the last one always has the full size.
+
+Raise `steps`, or bypass *Small Steps*.
+
+### CHANGED: Small steps: the node with small_steps … and scale … is left out beside the one with … and …: ….
+
+The node with more `small_steps` needs the larger `scale`, as in [30 seconds at 1280×720](workflows/30-seconds.md#settings-that-matter).
+
+### CHANGED: Small steps: none. latent_image already holds noise, and that cannot be made smaller. Set small_steps in front of the first sampler.
+
+With two samplers in a row, connect *Small Steps* to the first one.
 
 ### This version of comfy_kitchen has no Sol-Attn and Spark-Attn for this card. Update ComfyUI.
 

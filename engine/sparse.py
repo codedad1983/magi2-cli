@@ -22,7 +22,7 @@ from .report import Changed
 log = logging.getLogger(__name__)
 BLOCK, ROWS = 64, 32768
 METHODS = ("full", "mamad", "sol", "spark", "spark adaptive")
-MAMAD = "Mamad-Attn 0.3.1"                                             # its version, for the report and the log
+MAMAD = "Mamad-Attn 0.4"                                             # its version, for the report and the log
 SLOWER_BELOW = {50: 31000, 40: 34000, 30: 34000}                     # tokens. Full attention is faster below: measured on an RTX 5090, also with the kernels for RTX 40 and 30
 KERNELS = tuple(f"_qk|bfloat16.float32.float32.bfloat16|1024.8.128.0.96|4.3|{start}" for start in ("even", "any"))      # in triton.zip only for this file; the three methods need the same
 LEAST = 2048                                                         # as in mamad.py: with fewer picture tokens it cannot sort them
@@ -209,6 +209,7 @@ class Sparse:
         self.choice, self.levels, self.shift, self.step, self.level, self.shares = choice, levels, shift, 1, 1., []
         self.first, self.note = _start(choice, len(levels) - 1)
         self.name, self.roomless, self.told = name, 0, None                  # how the report calls the clip; layers without room in all steps, and the line about them
+        self.long = False                                                    # whether the report already names the table for long clips, see mamad.table()
         self.error, self.notes = None, []                                    # what mamad_check.py found on this card; the notes of the clip's report
         self.kept, self.full, self.failed, self.plain, self.broken = {}, 0, 0, False, False   # for Mamad-Attn: what a clip keeps from step to step; this step's layers without room and after an error; without our kernels; an error ended it
         V = len(rope) - tail
@@ -261,22 +262,25 @@ class Sparse:
             else:
                 from .mamad import attention as own
             return own(layer, x, clip)
-        except torch.cuda.OutOfMemoryError as e:
-            traceback.clear_frames(e.__traceback__)                          # they hold the tables
-            self.full += 1
-            self.no_room()
-        except WrongResult as e:
-            self.broken, self.failed = True, self.failed + 1
-            self.say(f"{MAMAD} gave a wrong result on this card ({e}), so from step {self.step} on the clip gets full attention. Please open an issue on github.com/mamad8c/ComfyUI-MAGI2-Mamad with this line: {machine()}.", True)
-            self.kept.clear()
         except Exception as e:
-            traceback.clear_frames(e.__traceback__)
-            self.broken, self.failed = True, self.failed + 1
-            self.say(f"{MAMAD} failed in step {self.step}, layer {layer.i}. The rest of the clip gets full attention. Please report this: {type(e).__name__}: {e}", True)
-            self.kept.clear()
-        self.kept.pop(layer.i, None)
+            traceback.clear_frames(e.__traceback__)                          # they hold the tables
+            self.missed(layer, e)
         torch.cuda.empty_cache()
         return full(layer, x, clip)
+
+    def missed(self, layer, e):
+        """This layer gets full attention, because of the error e. If that was not the card's memory, the rest of the clip does too."""
+        if isinstance(e, torch.cuda.OutOfMemoryError):
+            self.full += 1
+            self.no_room()
+            self.kept.pop(layer.i, None)
+            return
+        self.broken, self.failed = True, self.failed + 1
+        if isinstance(e, WrongResult):
+            self.say(f"{MAMAD} gave a wrong result on this card ({e}), so from step {self.step} on the clip gets full attention. Please open an issue on github.com/mamad8c/ComfyUI-MAGI2-Mamad with this line: {machine()}.", True)
+        else:
+            self.say(f"{MAMAD} failed in step {self.step}, layer {layer.i}. The rest of the clip gets full attention. Please report this: {type(e).__name__}: {e}", True)
+        self.kept.clear()
 
     def tau(self):
         """As in ComfyUI's spark-attn-adaptive: tau_noise at pure noise, then with the 4th power of the schedule's own time towards tau."""
