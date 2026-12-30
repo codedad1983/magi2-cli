@@ -2457,11 +2457,11 @@ class BankReader:
         self.gate, self.down = gate, down
         self.device = torch.device(device)
         self._on_device = (
-            gate.all_on_device(self.device) if hasattr(gate, "all_on_device")
-            else all(t.device == self.device for t in gate.parts)
+            (gate.all_on_device(self.device) if callable(getattr(gate, "all_on_device", None))
+             else all(t.device == self.device for t in gate.parts))
         ) and (
-            down.all_on_device(self.device) if hasattr(down, "all_on_device")
-            else all(t.device == self.device for t in down.parts)
+            (down.all_on_device(self.device) if callable(getattr(down, "all_on_device", None))
+             else all(t.device == self.device for t in down.parts))
         )
         self.stream = _copy_stream(self.device) if (
             prefetch and self.device.type == "cuda") else None
