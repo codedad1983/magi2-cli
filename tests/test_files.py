@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as folder:
         try:
             check(file)
         except ValueError as e:
-            assert layer in str(e) and "Download the file again" in str(e) and path in str(e), e
+            assert layer in str(e) and "download it again" in str(e) and path in str(e), e
         else:
             raise AssertionError(f"{filled} filled was not noticed")
     file = make(path, sizes, .42)                                                               # only what is used is looked at

@@ -7,7 +7,7 @@ Settings:
 - **`samples`** (wire): from the sampler, also several clips
 - **`positive`** (wire): the same text as for the sampler
 - **`refiner`** (default auto): the file. auto: BF16 if it is there, otherwise INT8
-- **`size`** (default about 2.1 times): the sizes that the refiner learned. 2 times: exactly twice
+- **`size`** (default about 2.1 times): the sizes that the refiner learned. 2 times: exactly twice. same size: only twice the frames
 - **`seed`**: the random numbers of the details
 - **`noise`** (advanced, default 220): how much is drawn anew. Less stays closer to the clip
 - **`text`** (advanced, default plain prompt): the prompt is encoded once more, in the form that the refiner learned. as in the sampler: saves these seconds

@@ -346,6 +346,17 @@ def test_no_sampler_and_two():
     assert len(N.find(g)["samplers"]) == 2 and values(N.find(g, "14"))[4] == 7 and N.find(g, "99")["sampler"] == "4"
 
 
+def test_frames():                                                    # 'frames' of Empty Latent counts instead of seconds
+    for frames, seconds, latents in ((75, 3, 20), (76, 3.04, 21), (1, 0, 1), (0, 3, None)):
+        g = graph()
+        g["3"]["inputs"]["frames"] = frames
+        f = N.find(g)
+        assert values(f)[2] == seconds and f["request"].get("latent_frames") == latents, (frames, values(f), f["request"])
+    g["3"]["inputs"]["frames"] = ["20", 1]                           # from a video that is read only during the run
+    g["20"] = {"class_type": "GetVideoComponents", "inputs": {"video": ["21", 0]}}
+    assert N.find(g)["clip"]["seconds"]["from"] == "assumed"
+
+
 def test_generations():
     g = graph(_5={"class_type": "MAGI2HomeGeneration", "inputs": {**SAMPLER["inputs"], "steps": 8}, "title": "MAGI-2 Home Generation"}, _6={"class_type": "MAGI2HomeGeneration", "inputs": {**SAMPLER["inputs"], "steps": 16, "latent_image": ["13", 0]}, "title": "Fox"},
               _13={"class_type": "MAGI2HomeEmptyLatent", "inputs": {"width": 896, "height": 512, "seconds": 5., "fps": 12.5}}, _7={"class_type": "MAGI2HomeRunTogether", "inputs": {"generations.generation_2": ["6", 0], "generations.generation_1": ["5", 0]}})

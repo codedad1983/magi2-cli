@@ -64,7 +64,7 @@ assert N.find(two)["clip"]["steps"]["value"] == 16 and len(N.find(two)["request"
 # ---- the page
 a = Q.times({"graph": flow("Good"), "me": "7"})
 c = a["choices"]
-assert a["sampler"] == "4" and list(c) == list(P.CHOICES) and all(x["fits"] for x in c.values()) and c["Best"]["per_clip_s"] > c["Good"]["per_clip_s"] and a["lora"] is None and not a["advice"], a
+assert a["sampler"] == "4" and a["chosen"] == "Good" and list(c) == list(P.CHOICES) and all(x["fits"] for x in c.values()) and c["Best"]["per_clip_s"] > c["Good"]["per_clip_s"] and a["lora"] is None and not a["advice"], a
 for q in P.CHOICES: assert c[q]["per_clip_s"] == N.answer(hand(q))["now"]["per_clip_s"]
 slow = flow("Fast"); slow["1"]["inputs"]["ssd_gb_s"] = 1.; slow["3"]["inputs"].update(width=640, height=368, batch_size=1)
 assert "Take Good" in Q.times({"graph": slow, "me": "7"})["advice"]

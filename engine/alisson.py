@@ -181,7 +181,7 @@ def frame_size(name, frame, width, height):
     """An encoded picture [48, 1, h, w] of another pack must have the clip's size."""
     if tuple(frame.shape) != (48, 1, height // 16, width // 16):
         size = f"{frame.shape[-1] * 16} x {frame.shape[-2] * 16}" if frame.ndim == 4 and tuple(frame.shape[:2]) == (48, 1) else f"a latent of shape {tuple(frame.shape)}"
-        raise ValueError(f"{name} is {size}, but the clip is {width} x {height}. Both must have the same size.")
+        raise ValueError(f"{name} is {size}, but the clip is {width} x {height}. Both must have the same size: encode the picture again at {width} x {height}.")
 
 
 # ---- the CLIP of 'MAGI-2 Home for KSampler' in the text nodes of MAGI-2-ComfyUI, which put MAGI-2's frame around the prompt themselves

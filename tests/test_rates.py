@@ -107,6 +107,21 @@ for given in (dict(last_frame=photo), dict(first_frame=photo, last_frame=photo))
     (pictures,), *_ = N.MAGI2HomeDecode().decode([latent], [Vae()])
     assert len(pictures) == 1
 
+# exactly so many frames, also with given pictures and as several clips; 0 changes nothing
+card = N._empty_card()
+N._empty_card = lambda **k: card                                      # slow, and there is nothing to empty
+for fps in (12.5, 25., 6.25, 24):
+    for count in (*range(1, 10), 48, 121):
+        for given in ({}, dict(first_frame=photo), dict(last_frame=photo), dict(first_frame=photo, last_frame=photo)):
+            latent = make(5., fps, frames=count, vae=Vae, batch_size=2, **given)
+            pictures, *_ = N.MAGI2HomeDecode().decode([latent], [Vae()])
+            assert [len(p) for p in pictures] == [count] * 2, (fps, count, list(given), [len(p) for p in pictures])
+            assert not latent.get(P.NOTES) or count == 1 and list(given) == ["first_frame"] and "Raise frames" in latent[P.NOTES][0], latent[P.NOTES]
+            assert latent["magi2_still"] >= (0 if count == 1 and "last_frame" not in given else 2)
+    for seconds in (0, .4, 5):
+        assert shapes(make(seconds, fps, frames=0)) == shapes(make(seconds, fps))
+    assert shapes(make(9., fps, frames=1))[0] == 1 and shapes(make(9., 25., frames=75)) == shapes(make(3., 25.))
+
 O._made.clear()                                                      # a latent from elsewhere: the usual rates are recognised by their sound
 assert [O.clip_fps(31, O._sound(31, fps)) for fps in O.RATES] == list(O.RATES)
 assert N.MAGI2HomeSampler.INPUT_TYPES()["required"]["fps"][0] == O.MAGI2HomeEmptyLatent.INPUT_TYPES()["required"]["fps"][0] == "FLOAT"

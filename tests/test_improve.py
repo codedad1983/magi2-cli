@@ -37,6 +37,7 @@ mask = torch.zeros(1, 128, 192); mask[:, 40:60, 50:90] = 1
 soft = M.soft_area(mask, 192, 128, 192, 128, 16).float()
 assert (soft[0, 40:60, 50:90] == 1).all() and soft[0, 50, 100] < 1 and soft[0, 50, 106:].max() == 0 and soft[0, :24].max() == 0 and (soft[0, 50, 89:107].diff() <= 0).all()
 assert torch.equal(M.soft_area(mask, 192, 128, 192, 128, 0).float(), mask) and M.soft_area(mask, 192, 128, 384, 256, 0).shape == (1, 256, 384)
+assert torch.equal(M.soft_area(mask * .7, 192, 128, 192, 128, 16), M.soft_area(mask, 192, 128, 192, 128, 16))   # painted in ComfyUI's mask editor, which leaves 30 % free
 rows = M.cells(mask, 9, 3)
 assert rows.shape == (1, 1, 3, 8, 12) and rows[0, 0, 1].nonzero().tolist() == [[y, x] for y in (2, 3) for x in (3, 4, 5)]
 moving = torch.zeros(9, 128, 192); moving[5] = 1

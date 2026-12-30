@@ -89,6 +89,9 @@ def twins(flow, api):
     return wrong
 
 
+LATER = {"magi2_home_main": "2.8.4"}                                 # the note speaks of buttons that came with this version, the nodes need less
+
+
 def check(real=None):
     since, wrong = read_list(), []
     for node, names in (real or {}).items():
@@ -98,7 +101,7 @@ def check(real=None):
         notes = [str(x["widgets_values"][0]) for x in flow["nodes"] if x["type"] == "MarkdownNote"]
         says, (version, why) = [v for text in notes for v in NOTE.findall(text)], needed(api, since)
         ours = lambda some: sorted((str(i), kind) for i, kind in some if kind.startswith(OURS))
-        if says != [version]:
+        if says != [LATER.get(name, version)]:
             wrong.append(f"{name}: needs {version} because of {', '.join(why)[:200]}, its note says {' and '.join(says) or 'nothing'}")
         wrong += [f"{name}: {x}" for x in twins(flow, api)]
         if not set(ours((i, x["class_type"]) for i, x in api.items())) <= set(ours((x["id"], x["type"]) for x in flow["nodes"])):

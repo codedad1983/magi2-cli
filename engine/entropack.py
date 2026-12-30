@@ -21,10 +21,10 @@ def _header(path):
     with open(path, "rb") as f:
         n = int.from_bytes(f.read(8), "little")
         if not 2 <= n <= 100 << 20:
-            raise ValueError(f"{path} has an invalid header.")
+            raise ValueError(f"{path} is damaged at its beginning. Delete it and download it again.")
         value = json.loads(f.read(n))
         if not isinstance(value, dict):
-            raise ValueError(f"{path} has an invalid header.")
+            raise ValueError(f"{path} is damaged at its beginning. Delete it and download it again.")
         return value
 
 

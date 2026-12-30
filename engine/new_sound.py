@@ -22,12 +22,12 @@ def pictures(video, fps, longest_side, rate, check):
             fps, video = parts.frame_rate, parts.images
     fps = float(fps)
     if not math.isfinite(fps) or fps <= 0:
-        raise settings.SetupError("New Sound needs the frame rate of the original video.")
+        raise settings.SetupError("The video does not say how many frames it has per second. Connect its images to 'MAGI-2 Home New Sound' and set fps.")
     count, index, small = 0, 0, []
     for group in pieces(video, n=8):
         check()
         if group.ndim != 4 or group.shape[-1] != 3 or not all(group.shape[1:3]):
-            raise settings.SetupError("Connect a video or a batch of RGB frames to New Sound.")
+            raise settings.SetupError("What is connected to 'MAGI-2 Home New Sound' is no video. Connect 'Load Video', or the images from a decoder.")
         h, w = group.shape[1:3]
         scale = min(1., longest_side / max(w, h))
         size = tuple(max(1, round(d * scale / 16)) * 16 for d in (h, w))
@@ -46,7 +46,7 @@ def pictures(video, fps, longest_side, rate, check):
                 small.append(x[take])
             last = x[-1:]
     if not count:
-        raise settings.SetupError("The video for New Sound has no pictures.")
+        raise settings.SetupError("The video has no pictures. Choose another file, or check what is connected to video.")
     seconds = count / fps
     frames = 4 * (clip_frames(seconds, rate)[0] - 1) + 1
     small.append(last.expand(frames - index, -1, -1, -1))
@@ -100,7 +100,7 @@ def generate(home, model, positive, vae, video, seed, steps, fps, longest_side, 
                 wave = wave[..., :round(seconds * references.SOUND_HZ)]
                 peak = float(wave.abs().max())
                 if not math.isfinite(peak):
-                    raise FloatingPointError(f"New Sound: track {number} has invalid samples. Check the decoder weights.")
+                    raise FloatingPointError(f"New Sound: sound {number} is broken. Press Run again. If it happens again, delete ear_vae.pyt and press Download in 'Load Model'.")
                 if peak > 1:
                     gain = .99 / peak
                     wave = wave * gain

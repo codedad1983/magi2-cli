@@ -4,6 +4,8 @@ A picture shows who or what appears in the clip. A video shows a movement. A sou
 
 **File:** `magi2_home_references.json`
 
+Also as [one block](text-to-video.md#as-one-block) for your own workflows: *MAGI-2 References*.
+
 ## Steps
 
 The workflow is set up for a video.

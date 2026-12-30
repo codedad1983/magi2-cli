@@ -186,7 +186,7 @@ def _expert(layer, a, b):
     else:
         found = None
     if found is None or a.shape[-1] != width or b.shape[-2] != rows or a.shape[-2] != b.shape[-1]:
-        raise ValueError(f"{layer} has the shapes {tuple(a.shape)} and {tuple(b.shape)}. An expert takes {width} numbers and gives {rows}.")
+        raise ValueError(f"{layer} has the shapes {tuple(a.shape)} and {tuple(b.shape)}. An expert takes {width} numbers and gives {rows}. Choose another LoRA.")
     return int(words[2]), part, [(divmod(n, 256), a, b) for n, a, b in found]
 
 

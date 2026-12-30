@@ -240,8 +240,11 @@ Size, length and number of clips. The latent holds video and sound and fits our 
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `width`, `height` | 896, 512 | 16 to 16384, steps of 16 | The size. Usual: 640×368, 896×512, 1280×720. *Time Estimate* shows what a size costs |
+| `shape` | 16:9 | 16:9, 9:16 (phone), 1:1, 7:5, 4:3, 3:4, 21:9, as first_frame, custom | Fills in `width` and `height`. *as first_frame*: the shape of the picture connected there |
+| `size` | medium | small, medium, 720p, 1080p, custom | Fills in `width` and `height`. Larger shows more detail and takes longer |
+| `width`, `height` | 896, 512 | 16 to 16384, steps of 16 | The size in numbers. *Time Estimate* shows what a size costs |
 | `seconds` | 5 | 0 to 3600, steps of 0.1 | The length, rounded up to the next one possible. 0: one still picture, without sound |
+| `frames` ᴬ | 0 | 0 to 100,000 | Exactly this many frames instead of `seconds`. 0: `seconds` counts. 1: one still picture. *Decode* cuts to this number, ComfyUI's *VAE Decode* does not. With `first_frame` and `last_frame`, the clip can end up to three frames before the last one |
 | `fps` | 12.5 | 0.01 to 1000 | Frames per second. The model was made for 12.5 and 25. More take longer |
 | `batch_size` ᴬ | 1 | 1 to 4096 | Several clips: one prompt with `seed`, `seed` + 1 and so on, or one prompt per clip. With euler and cfg 1 they share the reading from the SSD; with other samplers or cfg above 1 they are computed one after the other. Each further clip takes 2.84 GB of card memory. What doesn't fit runs in the next round. All clips get the same picture and sound |
 | `first_frame` | — | wire | The clip starts with this picture. The contrast can come out harder than from text alone, and in a crowd, a similar person can appear twice |
@@ -554,7 +557,7 @@ Makes a finished clip about twice as large and gives it twice the frames, in one
 | Setting | Default | Range | What it does |
 |---|---|---|---|
 | `refiner` | auto | auto, installed files | A file from `models/diffusion_models/magi2_refiner`. auto: BF16 if it is there, otherwise INT8 |
-| `size` | about 2.1 times | about 2.1 times, 2 times | about 2.1 times: the sizes that the refiner learned, 896×512 becomes 1920×1088. 2 times: exactly twice |
+| `size` | about 2.1 times | about 2.1 times, 2 times, same size | about 2.1 times: the sizes that the refiner learned, 896×512 becomes 1920×1088. 2 times: exactly twice. same size: only twice the frames |
 | `seed` | 42 | 0 to 2⁶⁴ − 1 | The random numbers of the details |
 | `noise` ᴬ | 220 | 1 to 998 | How much is drawn anew. The refiner learned 220. Less stays closer to the clip |
 | `text` ᴬ | plain prompt | plain prompt, as in the sampler | plain prompt: encoded once more, in the form that the refiner learned. as in the sampler: saves these seconds |
@@ -589,7 +592,8 @@ Saves a clip as H.264, H.265 or ProRes in ComfyUI's folder `output`, with a numb
 | `filename_prefix` ᴬ | MAGI-2 | text | The name before the number |
 | `ten_bit` ᴬ | off | on, off | Finer gradients, if your player shows them. ProRes always has them |
 | `sound` ᴬ | AAC | AAC, lossless | AAC for sharing, lossless for editing |
-| `keep_workflow` ᴬ | on | on, off | Puts prompt and workflow into the file. Off: before you share private settings |
+| `show_settings` | off | off, on, on with the seed | A line below the picture: size, seconds, steps, LoRA strength, attention, card and the time from *Run* to the finished clip. The picture stays as it is |
+| `keep_workflow` ᴬ | on | on, off | Puts prompt and workflow into the file. The file then also tells your card, RAM, SSD speed and the time of each step. Off: before you share private settings |
 | `images` | — | wire | From *Decode* |
 | `fps` | — | wire | From *Decode*, so that picture and sound stay together |
 | `audio` | — | wire | From *Decode*. Empty: a silent clip |
@@ -617,13 +621,25 @@ Sizes, lengths and frame rates may differ: a shorter clip holds its last picture
 | `clips` | — | wire | Videos or pictures. A new slot appears when the last one is connected. Several clips from one *Decode* need only one slot. Sizes, lengths and frame rates may differ |
 | `audio` | — | wire | The sound of clips that come as pictures. Beside videos only, it replaces the sound |
 
-## MAGI-2 Home Load Latent
+## MAGI-2 Home Save Latent
 
-Loads a clip whose decoding failed, so that it doesn't have to be computed again. *Decode* saves such a clip in `output/latents`. Connect `samples` to *Decode*.
+Saves video and sound as they come from the sampler, before *Decode*. [*Load Latent*](#magi-2-home-load-latent) opens them again. The numbers stay exactly as they are, so the decoded clip is the same. 5 seconds at 1280×720 take about 12 MB.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `file` | — | saved clips | A clip from that folder, the newest first |
+| `samples` | — | wire | Either output of the sampler. All clips of a batch go into one file, clips of different sizes into one each |
+| `filename_prefix` | MAGI-2 | any name | The file's name in `output/latents`. A number is added. `fox/take` goes into the folder `fox` |
+| `keep_workflow` ᴬ | on | on, off | The file holds the workflow with your prompt: drop it on the page to open it. Turn off before sharing private settings |
+
+## MAGI-2 Home Load Latent
+
+Loads clips from *Save Latent*, and those that *Decode* saved because it failed.
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `file` | — | saved clips | From `output/latents`, the newest first. Clips whose decoding failed come last. A file saved just now appears after pressing *R* |
+
+`samples` goes to *Decode* or *Refiner*. `latent` goes to a sampler: to change the clip with `denoise` below 1, or to do the steps that are missing.
 
 ## MAGI-2 Home Sampler (old)
 

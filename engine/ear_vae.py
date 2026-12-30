@@ -327,7 +327,7 @@ class AudioEncoder(nn.Module):
             raise ValueError(f"Expected stereo waveform [B, 2, S], got {tuple(waveform.shape)}")
         n = waveform.shape[-1] // 1024
         if n < 1:
-            raise ValueError("Reference audio must contain at least 1024 samples at 44.1 kHz")
+            raise ValueError("This sound is too short for a reference. Connect a longer one.")
         device = next(self.parameters()).device
         out = torch.empty(waveform.shape[0], n, 64, dtype=torch.float32, device="cpu")
         for start in range(0, n, chunk):

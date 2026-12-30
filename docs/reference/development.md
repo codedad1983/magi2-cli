@@ -14,6 +14,8 @@
 | `engine/continued.py` | *Continue Clip*, and *Decode* for a continued clip |
 | `engine/scenes.py` | *Scenes* and *Save Scene*: which scene comes next, its files, joining them |
 | `engine/frames.py`, `engine/ear_vae.py`, `engine/rescue.py` | decoding pictures and sound, saving a clip whose decoding failed |
+| `engine/shown.py` | *Save Clip*: the line below the picture, and the settings in the file |
+| `latent_node.py`, `engine/latent_file.py` | *Save Latent*, and ComfyUI's own *Save Latent* and *Load Latent* for clips with sound |
 | `engine/session.py` | one run: checks, planning, new tries, what stays in RAM |
 | `engine/settings.py`, `engine/plan.py` | what fits the PC, bits per step |
 | `engine/parts.py` | a clip computed in pieces |
@@ -35,6 +37,7 @@
 | `web/messages.js` | messages on the page |
 | `web/finished.js`, `engine/time_left.py` | the time left in the browser tab, tone and notification |
 | `web/discord.js` | *Copy for Discord* |
+| `web/shapes.js` | `shape` and `size` in *Empty Latent* |
 | `web/fold.js`, `web/templates.js`, `workflows/*.jpg` | *More settings* on every node; the order and the pictures of the example workflows |
 | `web/docs/` | the help pages of the nodes |
 
@@ -54,7 +57,9 @@ Run them in the folder of the pack, with ComfyUI's Python. `test_sound.py` needs
 | `python tests/test_qtip_mix.py` | |
 | `python tests/test_workflows.py` | |
 | `node tests/test_discord.mjs` | Node.js instead of Python |
-| `node tests/test_finished.mjs` | Node.js instead of Python |
+| `node tests/test_finished.mjs`, `node tests/test_shapes.mjs` | Node.js instead of Python |
+| `node tests/test_clip_handles.mjs` | Node.js instead of Python |
+| `python tests/test_shown.py` | FFmpeg and Node.js |
 | `python tests/test_time_left.py` | |
 | `python tests/test_workflows.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_lora.py` | |
@@ -65,6 +70,7 @@ Run them in the folder of the pack, with ComfyUI's Python. `test_sound.py` needs
 | `python tests/test_parts.py` | |
 | `python tests/test_repeat.py` | |
 | `python tests/test_ready.py` | |
+| `python tests/test_shapes.py` | |
 | `python tests/test_when.py` | |
 | `python tests/test_trouble.py` | |
 | `python tests/test_preview.py` | |
@@ -73,6 +79,7 @@ Run them in the folder of the pack, with ComfyUI's Python. `test_sound.py` needs
 | `python tests/test_continue.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_scenes.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_rescue.py COMFYUI` | ComfyUI's folder |
+| `python tests/test_latent_file.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_notes.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_rates.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_give_back.py COMFYUI` | ComfyUI's folder |

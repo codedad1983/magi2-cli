@@ -44,7 +44,7 @@ def check_full(path, places):
     if empty:
         name = re.sub(r"^.*?layers\.(\d+)\..*?(\w+)$", r"layer \1, \2", empty[0][1])
         raise ValueError(f"{path} has empty parts: {len(empty)} of {len(points)} samples hold only zeros, the first at {empty[0][0] / 1e9:.1f} of {info.st_size / 1e9:.1f} GB ({name}). "
-                         "The download probably broke off. Download the file again.")
+                         "The download probably broke off. Delete the file and download it again.")
     _full.add(key)
 
 
@@ -73,7 +73,7 @@ class SafeFile:
             f.seek(offset)
             data = f.read(size)
         if len(data) < size:
-            raise OSError(f"{self.path} ends too early. Download the file again.")
+            raise OSError(f"{self.path} ends too early. Delete it and download it again.")
         return torch.frombuffer(bytearray(data), dtype=TYPES[dtype]).view(shape)
 
     def row(self, key, i):

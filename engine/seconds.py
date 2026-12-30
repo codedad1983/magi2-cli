@@ -74,7 +74,7 @@ def read(video, audio, fps, start, end, seen, model_fps):
                 some[(at + i) // far.step] = x[i].clone()
         at, last = at + len(x), x[-1].clone()
     if not at:
-        raise SetupError("The clip has no pictures.")
+        raise SetupError("The clip has no pictures. Choose another file, or check what is connected to video.")
     if start >= at / fps:
         raise SetupError(f"The clip is {at / fps:.2f} s long, so nothing begins at {start:g} s. Set 'from' to an earlier moment.")
     if 0 < end <= start:

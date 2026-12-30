@@ -52,7 +52,7 @@ async function update() {
   const a = await call("update");
   updating = false;
   if (a && !a.error) { answer = a; open = false; }
-  problem = a ? a.error : "ComfyUI does not answer.";
+  problem = a ? a.error : "ComfyUI does not answer. If its window is closed, start it again, then reload this page (F5).";
   draw();
 }
 

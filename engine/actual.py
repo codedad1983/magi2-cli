@@ -4,10 +4,13 @@ import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from . import shown
+
 _reports = ContextVar("magi2_sampler_reports", default=None)
 
 
 def collect(reports):
+    shown.remember(reports)
     current = _reports.get()
     if current is not None:
         current.extend(reports)

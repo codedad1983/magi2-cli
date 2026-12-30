@@ -6,7 +6,7 @@
 
 **Needs an NVIDIA card. Non-commercial use only.**
 
-*Click the picture for the sound. The clip was made with MAGI-2 (AI) on an RTX 4090. [More clips, with prompts](samples/README.md). These pages are also a [website with a search](https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/).*
+*Click the picture for the sound. The clip was made with MAGI-2 (AI) on an RTX 4090. [Gallery: more clips, each with its workflow](samples/README.md). These pages are also a [website with a search](https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/).*
 
 ## What you need
 
@@ -15,6 +15,9 @@
 - An NVMe SSD with 340 GB free, or 135 GB with [Alissonerdx's smallest file](docs/weights.md)
 - NVIDIA driver 580 or newer
 - [ComfyUI](https://github.com/comfyanonymous/ComfyUI) 0.50 or newer, with PyTorch for CUDA 12.8 or newer
+
+**The files, in ComfyUI's folder `models`:** MAGI-2 (113 to 318 GB) in `diffusion_models`, the text encoder (18.3 GB) in `text_encoders`, the picture decoder (1.4 GB) in `vae`, the sound decoder (0.6 GB) in `magi2`.\
+*Download* in *Load Model* fetches them all and puts them in place. [Which weights?](docs/weights.md)
 
 ## Your first clip
 

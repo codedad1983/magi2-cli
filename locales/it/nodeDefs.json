@@ -229,6 +229,9 @@
    "memory_seconds": {
     "tooltip": "Quanto del clip il modello vede in dimensioni più piccole, immagine e suono: così continuano movimento, voce, luce e nitidezza. Di più richiede più tempo."
    },
+   "memory_until": {
+    "tooltip": "Per memory_seconds: la parte dei passi in cui il modello vede quella parte del clip. 0.5: la prima metà, che decide il movimento e la luce. In tutti i passi (1.0) copia la trama delle immagini piccole e compaiono dei motivi."
+   },
    "model_fps": {
     "tooltip": "Fotogrammi al secondo che il modello crea. 0: 12.5 o 25, quello più vicino al clip. Il clip finito conserva i suoi."
    },
@@ -302,6 +305,9 @@
    },
    "frame_fit": {
     "tooltip": "Che cosa succede a una prima immagine di forma diversa dal clip."
+   },
+   "frames": {
+    "tooltip": "Il clip ha esattamente questo numero di fotogrammi e seconds non conta. 0: conta seconds. 1: una sola immagine fissa."
    },
    "guide_audio": {
     "tooltip": "Sperimentale: il modello non è fatto per questo. È il suono del clip: 'MAGI-2 Home Decode' lo restituisce invariato, e il modello crea un video che lo accompagna. Se è più corto del clip, il modello continua da lì. Per imitare una voce, usa 'MAGI-2 Home Reference'."
@@ -743,15 +749,18 @@
   }
  },
  "MAGI2HomeLoadLatent": {
-  "description": "Carica un clip che è stato salvato perché la decodifica non è riuscita.",
+  "description": "Carica i clip di 'MAGI-2 Home Save Latent' e quelli che Decode ha salvato perché non è riuscito.",
   "inputs": {
    "file": {
-    "tooltip": "Dalla cartella output/latents. Il più recente viene per primo."
+    "tooltip": "Dalla cartella output/latents, prima i più recenti. I clip la cui decodifica non è riuscita vengono per ultimi."
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "Video e suono. Collegalo a 'MAGI-2 Home Decode'."
+    "tooltip": "Video e suono, per 'MAGI-2 Home Decode', 'MAGI-2 Home Refiner' e i decoder degli altri pacchetti MAGI-2."
+   },
+   "1": {
+    "tooltip": "Video e suono, per un sampler: per cambiare il clip con denoise sotto 1, o per fare i passi che mancano."
    }
   }
  },
@@ -1421,7 +1430,7 @@
     "tooltip": "Un altro numero dà altri dettagli fini. Lo stesso numero ridà gli stessi."
    },
    "size": {
-    "tooltip": "about 2.1 times: le dimensioni che il refiner ha imparato, 896 x 512 diventa 1920 x 1088."
+    "tooltip": "about 2.1 times: le dimensioni che il refiner ha imparato, 896 x 512 diventa 1920 x 1088. same size: solo il doppio dei fotogrammi."
    },
    "text": {
     "tooltip": "plain prompt: il prompt viene codificato ancora una volta, nella forma che il refiner ha imparato. as in the sampler: risparmia questi secondi."
@@ -1529,16 +1538,33 @@
     "tooltip": "Tutti i fotogrammi di Decode, in ordine."
    },
    "keep_workflow": {
-    "tooltip": "Salva nel file il workflow e il prompt, se disponibili. Disattivalo prima di condividere impostazioni private."
+    "tooltip": "Salva nel file il workflow e il prompt, se disponibili. Il file indica allora anche la tua scheda, la RAM, la velocità dell'SSD e il tempo di ogni passo. Disattivalo prima di condividere impostazioni private."
    },
    "quality": {
     "tooltip": "Più alto conserva più dettagli e crea un file più grande."
+   },
+   "show_settings": {
+    "tooltip": "Una riga sotto l'immagine: dimensioni, secondi, passi, forza del LoRA, attenzione, scheda e il tempo da Run al clip finito. L'immagine resta com'è."
    },
    "sound": {
     "tooltip": "AAC per condividere, ALAC senza perdita per il montaggio."
    },
    "ten_bit": {
     "tooltip": "Sfumature più fini. Richiede un codificatore e un lettore compatibili. ProRes usa sempre 10 bit."
+   }
+  }
+ },
+ "MAGI2HomeSaveLatent": {
+  "description": "Salva video e suono così come escono dal sampler, in output/latents. 'MAGI-2 Home Load Latent' li riapre: per decodificarli più tardi o in altro modo, o per proseguire da lì.",
+  "inputs": {
+   "filename_prefix": {
+    "tooltip": "Il nome del file. Viene aggiunto un numero. Con una / va in una cartella propria: fox/take."
+   },
+   "keep_workflow": {
+    "tooltip": "Il file contiene il workflow con il tuo prompt: trascinalo sulla pagina per aprirlo. Disattiva prima di condividere impostazioni private."
+   },
+   "samples": {
+    "tooltip": "Video e suono dal sampler. Va bene una qualsiasi delle sue uscite. Tutti i clip di un gruppo vanno in un solo file."
    }
   }
  },
@@ -1579,6 +1605,9 @@
    "fps": {
     "tooltip": "Fotogrammi al secondo. Il modello è fatto per 12.5 e 25. Con 25 il movimento è più fluido e serve più tempo."
    },
+   "match_detail": {
+    "tooltip": "Mantiene i dettagli fini della parte nuova marcati come in quella vecchia, così non appare nessun motivo dove si uniscono. 0: disattivato."
+   },
    "memory_noise": {
     "tooltip": "Un po' di rumore su ciò che il modello vede del clip vecchio, così luminosità e contrasto non salgono nella parte nuova. 0: nessuno. Richiede memory_seconds."
    },
@@ -1587,6 +1616,9 @@
    },
    "memory_seconds": {
     "tooltip": "Quanto del clip il modello vede in dimensioni più piccole, immagine e suono: così continuano movimento, voce, luce e nitidezza. Di più richiede più tempo."
+   },
+   "memory_until": {
+    "tooltip": "Per memory_seconds: la parte dei passi in cui il modello vede quella parte del clip. 0.5: la prima metà, che decide il movimento e la luce. In tutti i passi (1.0) copia la trama delle immagini piccole e compaiono dei motivi."
    },
    "name": {
     "tooltip": "La cartella in output/magi2_scenes. Un altro nome inizia un clip nuovo."
@@ -1605,6 +1637,9 @@
    },
    "seen_seconds": {
     "tooltip": "Quanto della fine del clip il modello vede a dimensione piena. 0: solo l'ultima immagine. Con di più, il contrasto sale nella parte nuova."
+   },
+   "together": {
+    "tooltip": "Le scene che in tutto non durano più di così vengono fatte in un solo passaggio, senza giunzioni tra loro. 'scene again' le rifà tutte. 0: ogni scena da sola."
    },
    "vae": {
     "tooltip": "Il VAE di Wan 2.2: wan2.2_vae.safetensors."

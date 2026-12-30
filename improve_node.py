@@ -49,7 +49,7 @@ class MAGI2HomeImprove:
                 W, H = continued.size_for(*old, width, height) if width or height else M.size_for(*old, size)
             some.append(M.fit(x, W, H).half())                       # a long clip in 32 bits would fill the RAM
         if old is None:
-            raise SetupError("The clip has no pictures.")
+            raise SetupError("The clip has no pictures. Choose another file, or check what is connected to video.")
         frames = torch.cat(some)
         del some
         n = len(frames)

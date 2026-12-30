@@ -202,9 +202,9 @@ def survey(there, weights=None, where=None, lora=False):
     """What is missing and what we propose. there: from nodes.installed(). weights: a key of WEIGHTS, None: we choose. where: number of the folder for them. Returns (plan, answer for the page)."""
     have, folders, broken = there["have"], {kind: some if kind == "diffusion_models" else _reachable(some) for kind, some in there["folders"].items()}, there["broken"]
     if weights not in (None, *WEIGHTS):
-        raise Failed("These weights are not on the list.")
+        raise Failed("These weights are not on the list of this version. Reload the page (F5) and choose again.")
     if where is not None and not (type(where) is int and 0 <= where < len(folders["diffusion_models"])):
-        raise Failed("This folder is not on the list.")
+        raise Failed("This folder is not on the list of this version. Reload the page (F5) and choose again.")
     size = lambda key: sum(FILES[f].size for f in WEIGHTS[key][0])
     others = [key for key in ALWAYS if key not in have] + (["lora"] if lora and "lora" not in have else [])
     fits = {key: _fit([*files, *others], folders, broken, where) for key, (files, _, _) in WEIGHTS.items()}
@@ -234,10 +234,10 @@ def survey(there, weights=None, where=None, lora=False):
 def survey_extra(name, values=(), weights=None):
     """The same for the files of one node. values: what is chosen in the nodes of this kind."""
     if name not in EXTRAS or name not in finders:
-        raise Failed("These files are not on the list.")
+        raise Failed("These files are not on the list of this version. Reload the page (F5) and choose again.")
     (files, says), there = EXTRAS[name], finders[name](values)
     if weights is not None and weights not in says:
-        raise Failed("These weights are not on the list.")
+        raise Failed("These weights are not on the list of this version. Reload the page (F5) and choose again.")
 
     def place(keys):
         plan = []
@@ -290,7 +290,7 @@ def _alone(path):
                     if e.errno in (errno.EAGAIN, errno.EACCES):      # other errors: a network drive without locks
                         raise
         except OSError:
-            raise Failed(f"Another program is downloading {os.path.basename(path)} already.") from None
+            raise Failed(f"Another program is downloading {os.path.basename(path)} already. Wait until it has finished.") from None
         yield
     finally:
         f.close()
@@ -318,7 +318,7 @@ class Part:
         if not self.replace and os.path.exists(self.path) and whole(self.path, self.file.size):
             if os.path.getsize(self.path) == self.file.size:
                 return
-            raise Failed(f"{self.path} is another version of this file. Rename or delete it, then try again.")
+            raise Failed(f"{self.path} is another version of this file. Rename or delete it, then press Download again.")
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             with _alone(self.path):
@@ -328,7 +328,7 @@ class Part:
                     if self._right(tick):
                         return self._finish()
                 self._note()
-            raise Failed(f"{self.file.name} arrived damaged twice. Try again later.")
+            raise Failed(f"{self.file.name} arrived damaged twice. Press Download again, if possible in another network or without a proxy.")
         except OSError as e:
             raise self._disk_error(e) from e
 
@@ -412,7 +412,7 @@ class Part:
                         return
                     size = answer.headers.get("Content-Length") if plain else answer.headers.get("Content-Range", "").rpartition("/")[2]
                     if size and size.isdigit() and int(size) != self.file.size:
-                        raise Failed(f"{request.host} has another {self.file.name}: {int(size):,} bytes instead of {self.file.size:,}.")
+                        raise Failed(f"{request.host} has another {self.file.name}: {int(size):,} bytes instead of {self.file.size:,}. Update these nodes, then press Download again.")
                     self.near = answer.geturl()
                     while start < end and not self._over():
                         data = answer.read(min(BLOCK, end - start))
@@ -431,7 +431,7 @@ class Part:
                     if code and tries < 2:
                         continue
                 elif code and 400 <= code < 500 and code not in (408, 425, 429) and tries >= 3:
-                    raise Failed(f"{urllib.parse.urlsplit(self.url).netloc} does not give {self.file.name} (error {code}).") from None
+                    raise Failed(f"{urllib.parse.urlsplit(self.url).netloc} does not give {self.file.name} (error {code}). Press Download again later. If it stays so, update these nodes.") from None
                 self.trouble = str(getattr(e, "reason", "") or e) or type(e).__name__
                 wait = e.headers.get("Retry-After", "") if code and e.headers else ""
                 self.stop.wait(min(int(wait), 300) if wait.isdigit() else min(30, .5 * 2 ** min(tries, 6)))
@@ -588,13 +588,13 @@ def routes(server, look):
         if name:
             values, weights = body.get("values", []), body.get("weights")
             if not (isinstance(values, list) and all(isinstance(v, str) for v in values) and isinstance(weights, (str, type(None)))):
-                raise Failed("These files are not on the list.")
+                raise Failed("These files are not on the list of this version. Reload the page (F5) and choose again.")
             if begin:
                 start_extra(name, values, weights)
             return {**survey_extra(name, values, weights)[1], "job": status(name)}
         choice, there = dict(weights=body.get("weights"), where=body.get("where"), lora=body.get("lora") is True), look()
         if not isinstance(choice["weights"], (str, type(None))):
-            raise Failed("These weights are not on the list.")
+            raise Failed("These weights are not on the list of this version. Reload the page (F5) and choose again.")
         if begin:
             start(there, **choice)
         return {**survey(there, **choice)[1], "job": _job and _job.status()}

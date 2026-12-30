@@ -27,9 +27,21 @@ The file is missing, or in another folder than the message names. *Load Model* d
 
 The download waits and tries again until the connection is back. Hold the mouse over the line to read the reason. If Hugging Face is blocked where you live, set `HF_ENDPOINT` to a mirror before you start ComfyUI.
 
-### … arrived damaged twice. / … is another version of this file.
+### … arrived damaged twice. Press Download again, if possible in another network or without a proxy.
 
-Damaged: something between Hugging Face and your PC changes the data. Try another network, or without a proxy. Another version: a complete file with the same name is there, and it stays untouched. Rename or delete it, then press *Download*.
+Something between Hugging Face and your PC changes the data. A VPN or a virus scanner can do that too.
+
+### … is another version of this file. Rename or delete it, then press Download again.
+
+A complete file with the same name is there. *Download* never overwrites it.
+
+### … has another …: … bytes instead of …. / … does not give … (error …).
+
+The file on Hugging Face was changed or moved. [Update the nodes](faq.md#how-do-i-update), then press *Download* again.
+
+### … is a link that leads nowhere. Connect its drive, or delete the link.
+
+The file lies on a drive that is not connected.
 
 ### … was not found. Choose another file in 'Load VAE': the clip needs ….
 
@@ -39,17 +51,17 @@ The workflow names a VAE that is not on your PC. Choose `wan2.2_vae.safetensors`
 
 The download stopped early. Run the same command again.
 
-### … cannot be read as a safetensors file
+### … cannot be read as a safetensors file: …. Delete it and download it again.
 
-The file is damaged, or it is a web page saved under this name. Delete it and download it again.
+The file is damaged, or it is a web page saved under this name.
 
 ### Choose … in '…' first.
 
 A *Load Video*, *Load Image* or *Load Audio* node has no file. Choose yours in the node that the message names.
 
-### … has empty parts: … of … samples hold only zeros, the first at … of … GB (…). The download probably broke off. Download the file again.
+### … has empty parts: … of … samples hold only zeros, the first at … of … GB (…). The download probably broke off. Delete the file and download it again.
 
-Delete the file, then run the same command again.
+The file has its full size, but not all of its contents. That is why it has to be deleted.
 
 ### … was written again by another program: its experts no longer start at a multiple of 4096 bytes. Download the original file.
 
@@ -59,9 +71,17 @@ A tool converted or saved the file. The nodes read experts at fixed places, so o
 
 Only with the four older files: they come from different versions. The single file `magi2_1-2-4bit.safetensors` avoids this.
 
-### This VAE does not fit. Load wan2.2_vae.safetensors.
+### This VAE does not fit MAGI-2. In 'Load VAE', choose wan2.2_vae.safetensors.
 
-Another file is chosen in *Load VAE*.
+The file in *Load VAE* belongs to another model. If the list has no `wan2.2_vae.safetensors`, press *Download* in *Load Model*, then refresh the page.
+
+### … cannot read that: choose another model in 'Load Model'.
+
+The file is made for other nodes. [Weights that work](weights.md)
+
+### ComfyUI does not answer. If its window is closed, start it again, then reload this page (F5).
+
+If it closed by itself while a clip was made, the RAM was probably full: see [RAM and SSD](#ram-and-ssd).
 
 ## The card
 
@@ -84,6 +104,14 @@ Install it in the same Python environment that starts ComfyUI.
 ### CUDA driver error … while loading …. NVIDIA driver 580 or newer is needed.
 
 Update the driver and restart the PC.
+
+### CUDA driver error … in …. Restart ComfyUI. If it happens again, install the newest NVIDIA driver.
+
+Undo any overclocking too. If it stays, please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues).
+
+### Pass … gave values that are not numbers. / Step … gave values that are not numbers.
+
+A LoRA is too strong, the card computes wrong, or a weights file is damaged. In this order: lower `strength_model` of the LoRA; undo any overclocking and restart ComfyUI; delete the weights file and download it again.
 
 ### The self-test failed: … computes different results than ours (…). The clip may be noise. Trying anyway.
 
@@ -127,9 +155,17 @@ The clip will be right, only slow. See [A slow SSD](your-pc.md#a-slow-ssd).
 
 Set `ram_gb` in *Load Model* to 0, or to the number in the message.
 
-### Reading layer … of the trunk from … failed. The file may be incomplete, or the SSD has a problem.
+### Reading … failed. The file may be incomplete, or the SSD has a problem. Press Download in 'Load Model': it completes the file.
 
-Press *Download* in *Load Model*. Or compare the size of the file with [this table](weights.md#by-hand); if it is smaller, download it again.
+Or compare the size of the file with [this table](weights.md#by-hand); if it is smaller, download it again.
+
+### The weights file changed while it was read. Press ComfyUI's 'Unload Models', then Run.
+
+Another program wrote to the file, for example a download. Wait until it has finished.
+
+### Windows did not give … GB of RAM. / Linux did not give … GB of RAM. / The system did not let the card use … GB of RAM directly
+
+Close other programs, or lower `ram_gb` in *Load Model*. On Windows, a larger page file helps too.
 
 ### In the first step the SSD gave about … GB/s, not the … GB/s measured on ….
 
@@ -145,17 +181,21 @@ Nothing to do. The line appears with [Alissonerdx's weights](weights.md).
 
 Use for example 896×512, 640×368 or 1280×720.
 
-### A picture in first_frame or last_frame needs a VAE: connect 'Load VAE' with wan2.2_vae.safetensors.
+### A picture in first_frame or last_frame needs a VAE: add 'Load VAE', choose wan2.2_vae.safetensors and connect it to vae.
 
-Connect *Load VAE* to `vae` of *Empty Latent*.
+The VAE turns the picture into what the model reads.
 
-### … is … x …, but the clip is … x …. Both must have the same size.
+### … is … x …, but the clip is … x …. Both must have the same size: …
 
-A picture that another pack encoded has another size than the clip. Encode it at the size of the clip.
+A picture that another pack encoded has another size than the clip. With *Empty Latent* you need not encode it: connect the picture to `first_frame`.
 
-### The clip is too short for a first and a last frame. Make it longer.
+### The clip is too short for a first and a last frame. Raise 'seconds'.
 
-Raise `seconds` in *Empty Latent*.
+`seconds` is in *Empty Latent*.
+
+### … has no pictures. Choose another file, or check what is connected …
+
+The file is empty or damaged, or holds only sound. Play it in a video player.
 
 ## Decoding
 
@@ -178,6 +218,27 @@ The first try cost time. Next time, set `at_once` to 0 or to a smaller number.
 ### CHANGED: The clip is … x …, not … x …: width and height must be multiples of 16.
 
 Type multiples of 16, such as 896 and 512.
+
+## Saving
+
+### Save Clip needs FFmpeg, and this PC has none.
+
+ComfyUI's *Save Video* needs none. To use *Save Clip*, run this and restart ComfyUI:
+
+- ComfyUI portable, in its folder: `python_embeded\python.exe -m pip install imageio-ffmpeg`
+- Any other, with the Python that starts ComfyUI: `python -m pip install imageio-ffmpeg`
+
+### FFmpeg could not write the clip. Set codec to H.264 and ten_bit off, or use ComfyUI's 'Save Video'.
+
+The rest of the message comes from FFmpeg. For example, the disk is full, or this FFmpeg has no H.265.
+
+### … · too long or too large for Discord's 10 MB
+
+The clip is saved in the `quality` you chose. For Discord, make it shorter or smaller.
+
+### … is not in …. Refresh the page and choose another clip.
+
+The file for *Load Latent* was moved or deleted.
 
 ## Cheaper attention
 
@@ -233,6 +294,10 @@ The node with more `small_steps` needs the larger `scale`, as in [30 seconds at 
 
 With two samplers in a row, connect *Small Steps* to the first one.
 
+### CHANGED: Small steps: … instead of …, which only doubles the size, and here it grows … times.
+
+With one *Small Steps*, set `scale` to 0.5. For any other size, choose another `upscaler`.
+
 ### CHANGED: Small steps: pixels instead of the picture upscaler (mamad8), because its file in these nodes is ….
 
 Install the nodes again. [How to update](faq.md#how-do-i-update)
@@ -274,6 +339,22 @@ Fill the box, or choose fewer `prompts`.
 ### This text was not encoded for MAGI-2. Connect CLIP of 'MAGI-2 Home for KSampler' to 'CLIP Text Encode'.
 
 The prompt went through the text encoder of another model.
+
+### The prompt was not encoded for MAGI-2. Connect 'MAGI-2 Home Text Encode'.
+
+*MAGI-2 Home Sampler* takes prompts from this node.
+
+### … holds … conditionings that belong to one clip. MAGI-2 takes one: connect 'CLIP Text Encode' directly, without a node that combines several.
+
+Write both prompts into one. For several clips, use `prompts` in *Text Encode*.
+
+### Nothing answers at …. Start Ollama, or the server in LM Studio.
+
+*Idea* was told to use a program that is not running. Start it, or set `writer` to `auto`, which needs no other program.
+
+### … is not in your own network. Use Ollama or LM Studio on this PC or at home.
+
+*Idea* sends your sentence to no server on the internet.
 
 ### bits: write auto, rise, a number from 1 to 4, or a plan for the … steps like …, not '…'.
 

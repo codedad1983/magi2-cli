@@ -61,7 +61,7 @@ class MAGI2HomeJoinTexts(io.ComfyNode):
                 if any("pooled_output" in c[1] and not c[1].get(MARK) for c in text):
                     not_tested(OTHER_TEXT)
             if isinstance(text, (list, tuple)) and len(text) != 1:
-                raise SetupError(f"{name} holds {len(text)} conditionings that belong to one clip. MAGI-2 takes one per clip.")
+                raise SetupError(f"{name} holds {len(text)} conditionings that belong to one clip. MAGI-2 takes one: connect 'CLIP Text Encode' directly, without a node that combines several.")
             found = _embeddings(text)
             every += found
             words += (text.get("prompts") or [text.get("prompt") or ""] if hasattr(text, "get") else [""] * len(found))

@@ -6,6 +6,8 @@ Experimental: fine textures come out a little sharper after the join.
 
 **File:** `magi2_home_continue_lora_8_steps.json`
 
+Also as [one block](text-to-video.md#as-one-block) for your own workflows: *MAGI-2 Continue Clip*.
+
 ## Steps
 
 1. Choose the clip in *Your clip*. It can come from any program, with or without sound.

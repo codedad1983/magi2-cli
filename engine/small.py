@@ -245,7 +245,14 @@ class Small:
         own, for_pictures = choice.enlarge or (by_latents(device) if into else None), False
         if choice.network and not choice.enlarge:
             from .upscale import by_network, by_pictures, look
-            for_pictures = look(choice.network, self.full[1] / self.grid[2])[0] == "pictures"  # a wrong file is found before the first step
+            kind, ratio = look(choice.network)[0], self.full[1] / self.grid[2]                 # a wrong file is found before the first step
+            for_pictures = kind == "pictures"
+            if kind == "twice" and ratio != 2:
+                name = os.path.basename(choice.network)
+                changed(f"Small steps: {'a plain filter' if own else 'pixels'} instead of {name}, which only doubles the size, and here it grows {ratio:.3g} times. It needs a step to exactly twice the size, for example scale 0.5 with one Small Steps.")
+                choice = replace(choice, network=None)
+                self.network = None
+        if choice.network and not choice.enlarge:
             own = own if for_pictures else by_network(choice.network, device, check)
         self.enlarge = own or (by_pictures(choice.network, choice.vae, device, check) if for_pictures else by_vae(choice.vae, device, check))
         self.way = "in the latents" if own else "through the pictures"

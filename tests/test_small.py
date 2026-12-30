@@ -221,10 +221,13 @@ with tempfile.TemporaryDirectory() as d:                                        
         s = X.Small(X.Choice(2, scale, None, network=path), 2, 4, w, h, X.small_levels(steps.schedule(4, 7.)[0], scale), cpu, 3)
         out = s.finish(torch.randn(48, 3, *s.grid[1:]))
         assert out.shape == (48, 3, h // 16, w // 16) and torch.isfinite(out).all(), (path, out.shape)
-    for path, scale in ((wrong, .5), (twice, .75)):
-        try: X.Small(X.Choice(2, scale, None, network=path), 2, 4, 1280, 720, X.small_levels(steps.schedule(4, 7.)[0], scale), cpu, 3)
-        except ValueError as e: assert "Choose wan2.2_latent_resizer" in str(e) or "scale to 0.5" in str(e), e
-        else: raise AssertionError(path)
+    make = lambda path, scale: X.Small(X.Choice(2, scale, None, network=path), 2, 4, 1280, 720, X.small_levels(steps.schedule(4, 7.)[0], scale), cpu, 3)
+    try: make(wrong, .5)
+    except ValueError as e: assert "Choose wan2.2_latent_resizer" in str(e), e
+    else: raise AssertionError(wrong)
+    S.told(); s = make(twice, .75); assert s.network is None and s.way == "through the pictures" and "only doubles" in " ".join(S.told()), s.way                                    # pixels, and a note
+    s = X.Small(X.Choice(1, .5, None, network=twice), 1, 4, 1280, 720, X.small_levels(steps.schedule(4, 7.)[0], .5), cpu, 3, into=X.size_for(1280, 720, .75))             # between two small sizes: a plain filter in the latents
+    said = " ".join(S.told()); assert s.network is None and s.way == "in the latents" and "a plain filter instead of twice" in said and "1.5 times" in said, (s.way, said)
 with tempfile.TemporaryDirectory() as d:                                                    # LBH's network trained further: it looks back, so it has to remember the frames before
     ours, lbh, net, clean = os.path.join(d, "ours.safetensors"), os.path.join(d, "lbh.safetensors"), U.Resizer(more=True, fine=64), torch.randn(48, 9, 6, 9)
     def ask(path, clean=clean, together=4):

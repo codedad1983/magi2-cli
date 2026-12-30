@@ -90,9 +90,9 @@ def parse(text, seconds=5., always="", together=0., takes=(), start=None):
                 try:
                     known[name] = value.lower() in YES if name == "cut" else int(value) if name in ("seed", "take") else float(value.rstrip("s"))
                 except ValueError:
-                    raise SetupError(f"Scene {number}: '{name}: {value}' is not a number.") from None
+                    raise SetupError(f"Scene {number}: '{name}: {value}' is not a number. Write it like '{name}: 5'.") from None
                 if name != "cut" and not known[name] >= 0 or name == "seconds" and not known[name]:
-                    raise SetupError(f"Scene {number}: '{name}: {value}' is too small.")
+                    raise SetupError(f"Scene {number}: '{name}: {value}' is too small. {'Write more than 0' if name == 'seconds' else 'Write 0 or more'}.")
             del lines[0]
         prompt = "\n".join(lines).strip()
         if not prompt:
@@ -108,7 +108,8 @@ def grouped(scenes, always, together, takes, start):
     out, ways, last = [], {}, None                                   # last: the id of the take before. None: it is not there yet
     for i, one in enumerate(scenes):                                 # every scene alone, and with those after it
         n = next((j for j in range(i + 1, len(scenes)) if scenes[j].seed is not None or scenes[j].take is not None), len(scenes))
-        ways[i] = [replace(one, text=together_as(scenes[i:j], always), seconds=sum(x.seconds for x in scenes[i:j]), last=scenes[j - 1].last) for j in range(i + 1, n + 1)] if takes else []
+        ends = {t.get("last", t["scene"]) for t in takes if t["scene"] == one.first}
+        ways[i] = [replace(one, text=together_as(scenes[i:j], always), seconds=sum(x.seconds for x in scenes[i:j]), last=scenes[j - 1].last) for j in range(i + 1, n + 1) if j in ends]
 
     def there(i, before):
         """(how the scene was made, its take), as chosen() takes it"""
@@ -134,7 +135,7 @@ def grouped(scenes, always, together, takes, start):
 
 def fits(take, scene, before, start):
     """Was this take made for this scene, after the take named before? start: size, frames per second and first picture, which count where nothing comes before."""
-    return " ".join(take["text"].split()) == " ".join(scene.text.split()) and take["seconds"] == scene.seconds and take["asked"] == scene.seed and take["after"] == before and (before != "" or take["start"] == start)
+    return take["after"] == before and take["seconds"] == scene.seconds and take["asked"] == scene.seed and (before != "" or take["start"] == start) and " ".join(take["text"].split()) == " ".join(scene.text.split())     # the texts last: grouped() asks this very often
 
 
 def chosen(scenes, takes, start):
@@ -314,7 +315,7 @@ def join(files, sound, path, fps, metadata=None):
                     heard = out.add_stream("aac", rate=int(rate))
                     heard.bit_rate = 192000
                 if (source.width, source.height) != size:
-                    raise SetupError(f"The scenes have different sizes: {size[0]} x {size[1]} and {source.width} x {source.height}.")
+                    raise SetupError(f"The scenes have different sizes: {size[0]} x {size[1]} and {source.width} x {source.height}. Make them again with the same width and height.")
                 count, shift = 0, round(start / rate_of(fps) / source.time_base)
                 for packet in one.demux(source):
                     if packet.dts is not None:

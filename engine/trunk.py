@@ -94,7 +94,7 @@ class Feed:
             self.reads.submit([(at, min(part, b - at, whole - at), self.memory.address + start + n + at - a) for a, b, n in self.at[i][0] for at in range(a, min(b, whole), part)])
             self.reads.wait()
         except OSError:
-            raise OSError(f"Reading layer {i} of the trunk from {self.path} failed. The file may be incomplete, or the SSD has a problem.") from None
+            raise OSError(f"Reading layer {i} of the trunk from {self.path} failed. The file may be incomplete, or the SSD has a problem. Press Download in 'Load Model': it completes the file.") from None
         if not self.direct:                                                     # else the file cache would take the RAM that these layers should save
             forget(self.file)
         for a, b, n in self.at[i][0]:

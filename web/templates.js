@@ -1,5 +1,6 @@
 // ComfyUI shows a pack's example workflows under their file names, in the order in which the disk lists them. Here ours get names that say what they do, the simplest first.
 // The files keep their names, because links to them are out in the world. Those of other packs stay as they are.
+import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
 const NAMES = {                                                     // file name without magi2_home_ -> what ComfyUI shows, which also becomes the name of the open workflow
@@ -43,6 +44,7 @@ const PLACE = "/workflow_templates/", FILES = Object.keys(NAMES).map(name => "ma
 const place = file => (FILES.indexOf(file) + 1 || FILES.length + 1);          // a new one comes last, under its file name
 
 const ask = api.getWorkflowTemplates, url = api.apiURL;
+const fetched = new Set(), seen = new Set();                        // the names of our examples that were opened here, and the graphs that have their view
 let ours;                                                           // the name of our folder in custom_nodes
 if (ask && url) {
   api.getWorkflowTemplates = async function () {
@@ -59,7 +61,42 @@ if (ask && url) {
     if (ours && typeof route === "string" && route.startsWith(PLACE + ours + "/")) {
       const [, name, end] = route.slice((PLACE + ours + "/").length).match(/^(.*?)(\.\w+)?$/) ?? [], file = FILES.find(f => shown(f) === name);
       if (file) route = PLACE + ours + "/" + file + (end ?? "");
+      if (end === ".json") fetched.add(file ? name : shown(name));
     }
     return url.call(this, route, ...more);
   };
 }
+
+/** This example opens at a readable size. */
+export const readable = name => fetched.add(name);
+
+/** The part to begin with: the note and the numbered groups from the left, as many as stay readable. */
+export function beginning(graph) {
+  const box = ({ type, pos, size }) => [pos[0], pos[1] - 30, pos[0] + size[0], pos[1] + size[1], !type];
+  const parts = [...graph.nodes.filter(n => n.type === "MarkdownNote"), ...(graph.groups ?? []).filter(g => /^\d/.test(g.title))].map(box).sort((a, b) => a[0] - b[0]);
+  let all = null, groups = 0;
+  for (const [left, top, right, bottom, group] of parts) {
+    const next = all ? [Math.min(all[0], left), Math.min(all[1], top), Math.max(all[2], right), Math.max(all[3], bottom)] : [left, top, right, bottom];
+    if (next[2] - next[0] > 1600 && groups) break;                   // at least the first group, or its left part
+    all = [next[0], next[1], Math.min(next[2], next[0] + 1600), next[3]];
+    if (group) groups++;
+  }
+  return all;
+}
+
+/** ComfyUI opens an example so far away that all of it fits and nothing can be read. */
+async function closer() {
+  await new Promise(r => setTimeout(r, 400));                        // after ComfyUI's own view
+  const { graph, ds, canvas } = app.canvas ?? {}, name = app.extensionManager?.workflow?.activeWorkflow?.filename?.replace(/ \(\d+\)$/, "");
+  if (!graph || seen.has(graph.id) || !fetched.has(name)) return;
+  seen.add(graph.id);
+  const at = beginning(graph), wide = canvas.clientWidth - 90, high = canvas.clientHeight - 130;      // without the menus at the left and on top
+  if (!at || wide < 300 || high < 300) return;
+  const scale = Math.min(1, wide / (at[2] - at[0]), Math.max(high / (at[3] - at[1]), .6));             // a low window shows the upper part
+  if (scale <= ds.scale) return;
+  ds.scale = scale;
+  ds.offset[0] = 70 / scale - at[0];
+  ds.offset[1] = 60 / scale - at[1];
+  app.canvas.setDirty(true, true);
+}
+app.registerExtension?.({ name: "MAGI2Home.Templates", afterConfigureGraph() { closer().catch(e => console.warn("MAGI-2 Home:", e)); } });

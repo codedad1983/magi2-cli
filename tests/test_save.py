@@ -67,14 +67,19 @@ class Save(unittest.TestCase):
         print(details, tried)
 
     def test_no_room(self):
-        with patch.object(save, "DISCORD", 128), self.assertRaisesRegex(ValueError, "10 MB"):
-            save.save(self.root, self.images, 25, fits_discord=True)
-        self.assertFalse(list(self.root.iterdir()))
+        with patch.object(save, "DISCORD", 128):
+            path, details = save.save(self.root, self.images, 25, fits_discord=True)
+        self.assertGreater(path.stat().st_size, 128)
+        self.assertIn("CRF 18 ", details)
+        self.assertIn("too large for Discord", details)
+        self.assertEqual(list(self.root.iterdir()), [path])
 
     def test_paths_and_stop(self):
-        for prefix in ("", "../escape", "/bad", r"..\bad", "x:y", "$(bad)", "a;b", "CON.txt"):
-            with self.assertRaises(ValueError):
-                save.save(self.root, self.images, 25, filename_prefix=prefix)
+        for prefix, name in (("", "MAGI-2"), ("..", "MAGI-2"), ("../escape", "_escape"), ("/bad", "_bad"), (r"..\bad", "_bad"), ("x:y", "x_y"), ("$(bad)", "__bad_"), ("a;b", "a_b"),
+                             ("CON.txt", "_CON.txt"), ("a\0b\nc", "a_b_c"), ("My clip 1.2", "My clip 1.2"), ("\u96ea" * 100, "\u96ea" * 66)):
+            path, _ = save.save(self.root, self.images, 25, filename_prefix=prefix)
+            self.assertEqual((path.parent, path.name), (self.root.resolve(), f"{name}_00001.mp4"))
+            path.unlink()
         def stop():
             raise InterruptedError()
         with self.assertRaises(InterruptedError):

@@ -467,6 +467,13 @@ def _one(graph, at, wires, me):
         clip["seconds"] = {"value": round(max(1., frames - 2) / clip["fps"]["value"], 2), "from": f"{frames:.0f} frames"} if frames else {"value": DEFAULT["seconds"], "from": "assumed"}
         if frames:
             more["latent_frames"] = int((frames - 1) // 4) + 1
+    exact = 0
+    if source and graph[source]["class_type"] == "MAGI2HomeEmptyLatent" and graph[source]["inputs"].get("frames"):      # counts instead of seconds
+        exact = _number(_value(graph, source, "frames")[0])
+        if exact:
+            clip["seconds"] = {"value": round(exact / clip["fps"]["value"], 4) if exact > 1 else 0, "from": f"{exact:.0f} frame{'s' * (exact > 1)}"}
+        elif exact is None:                                          # known only during the run
+            clip["seconds"] = {"value": DEFAULT["seconds"], "from": "assumed"}
     result["latent"] = "" if source else "unread" if latent else "none"
     if result["latent"]:
         for key in ("width", "height", "seconds", "fps"):
@@ -481,6 +488,9 @@ def _one(graph, at, wires, me):
         if any(_link(given.get(n)) for n in names):
             more[key] = True
             also.append(key.replace("_", " "))
+    if exact:
+        from .engine.layout import exact_frames
+        more["latent_frames"] = exact_frames(int(exact), float(clip["fps"]["value"]), more.get("first_frame"), more.get("last_frame"))[0]
 
     # the steps, as written. The formula cuts them like the sampler
     of = lambda where, name: _value(graph, where, name) if where else (None, None, None)
@@ -837,7 +847,7 @@ def answer(graph, tried=None, sampler=None, encoded=None, me=None, real=None, be
     if "width" in real:
         clip.update({k: {**v, "from": "from the latent"} for k, v in clip.items() if k in ("width", "height", "seconds", "fps") and v["from"] == "assumed"})
     written, rate, more = clip["seconds"]["value"], clip["fps"]["value"], found["request"]
-    if "latent_frames" in real and clip_frames(written, rate, more.get("first_frame"), more.get("last_frame"))[0] != real["latent_frames"]:
+    if "latent_frames" in real and (more.get("latent_frames") or clip_frames(written, rate, more.get("first_frame"), more.get("last_frame"))[0]) != real["latent_frames"]:
         found["request"]["latent_frames"] = real["latent_frames"]    # otherwise keep the length as the user wrote it
         clip["seconds"] = {**clip["seconds"], "value": round(max(0, (real["latent_frames"] - 1) * 4 - 1) / clip["fps"]["value"], 2), "from": "from the latent"}
     files = _paths(found["files"])

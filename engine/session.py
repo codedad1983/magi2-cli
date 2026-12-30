@@ -448,7 +448,7 @@ class Session:
         several = isinstance(text, list) and drive is None
         texts, seeds, noise = (text, seed, noise or [None] * len(text)) if several else (text if drive else [text], [seed], [noise])
         if not texts or (several and not len(texts) == len(seeds) == len(noise)) or any(t.ndim != 2 or t.shape[1] != 5120 or not len(t) for t in texts):
-            raise S.SetupError("The text input is not a MAGI-2 text embedding. Connect 'MAGI-2 Home Text Encode'.")
+            raise S.SetupError("The prompt was not encoded for MAGI-2. Connect 'MAGI-2 Home Text Encode'.")
         given, sound = given_parts(frames, sound, width, height, seconds, fps)
         levels = levels or schedule()
         self._join(check)
@@ -772,7 +772,7 @@ class Session:
                 one = clips[which].small if small and tuple(video.shape[1:]) == small.grid else clips[which]
                 v, = model.step([one], [(video, sound)], video_level, sound_level, plan, view, tick)
                 if not (torch.isfinite(v[0]).all() & torch.isfinite(v[1]).all()).item():
-                    raise FloatingPointError(f"Pass {passes + 1} gave values that are not numbers. Lower the strength of the LoRA. Without a LoRA, download the weights again.")
+                    raise FloatingPointError(f"Pass {passes + 1} gave values that are not numbers. Lower the strength of the LoRA. Without a LoRA, undo any overclocking and restart ComfyUI. If it happens again, a weights file is damaged: delete it and download it again.")
                 after(passes, None)
                 passes, left = passes + 1, left - 1
                 return v
@@ -815,7 +815,7 @@ def given_parts(frames, sound, width, height, seconds, fps):
             size = f"{frame.shape[-1] * 16} x {frame.shape[-2] * 16}" if frame.ndim == 4 and tuple(frame.shape[:2]) == (48, 1) else f"a latent of shape {tuple(frame.shape)}"
             raise S.SetupError(f"The {name} is {size}, but the clip is {width} x {height}. Both must have the same size: set width and height to that of the picture, or encode it again.")
         if not -length <= i < length or i % length in given:
-            raise S.SetupError("The clip is too short for a first and a last frame. Make it longer.")
+            raise S.SetupError("The clip is too short for a first and a last frame. Raise 'seconds'.")
         given[i % length] = frame
     if sound is not None and (sound.ndim != 2 or sound.shape[1] != 64 or not len(sound)):
         raise S.SetupError(f"The given sound is not a MAGI-2 sound latent: it has the shape {tuple(sound.shape)}. Connect the sound to guide_audio of 'MAGI-2 Home Empty Latent' instead.")

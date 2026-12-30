@@ -10,7 +10,7 @@ from .nodes import AUTO, _embeddings, _empty_card, _places, _roots, _samples, _s
 log = logging.getLogger("MAGI-2 Home")
 FILES = [download.REFINER[key] for key in ("refiner_bf16", "refiner_int8")]                    # auto takes the first that is there
 LORA = download.REFINER["refiner_lora"]
-SIZES, PLAIN, SAME = ("about 2.1 times", "2 times"), "plain prompt", "as in the sampler"
+SIZES, PLAIN, SAME = ("about 2.1 times", "2 times", "same size"), "plain prompt", "as in the sampler"
 _kept = {}                                                           # the last prompts, encoded: another seed needs no second encoding
 
 
@@ -106,7 +106,7 @@ class MAGI2HomeRefiner:
             "samples": ("MAGI2_SAMPLES,LATENT", {"tooltip": "Video and sound from the sampler. Either of its outputs fits."}),
             "positive": ("CONDITIONING,MAGI2_COND,MAGI2_TEXT", {"tooltip": "The same text as for the sampler."}),
             "refiner": ([AUTO, *_installed()], {"default": AUTO, "tooltip": "From models/diffusion_models/magi2_refiner. auto: BF16 if it is there, otherwise INT8."}),
-            "size": (list(SIZES), {"default": SIZES[0], "tooltip": "about 2.1 times: the sizes that the refiner learned, 896 x 512 becomes 1920 x 1088."}),
+            "size": (list(SIZES), {"default": SIZES[0], "tooltip": "about 2.1 times: the sizes that the refiner learned, 896 x 512 becomes 1920 x 1088. same size: only twice the frames."}),
             "seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True, "tooltip": "Another number gives other fine details. The same number gives the same ones again."}),
         }, "optional": {
             "noise": ("INT", {"default": 220, "min": 1, "max": 998, "advanced": True, "tooltip": "How much is drawn anew. The refiner learned 220. Less stays closer to the clip."}),
@@ -134,7 +134,8 @@ class MAGI2HomeRefiner:
         given, clips, sizes = [c for s in samples for c in _samples(s)], [], []
         weights = R.Weights(_model(refiner[0]), _lora())             # a wrong file shows before the text is encoded
         for video, *_ in given:
-            sizes.append(R.larger(video.shape[3] * 16, video.shape[2] * 16, size[0] == SIZES[1]))
+            w, h = video.shape[3] * 16, video.shape[2] * 16
+            sizes.append((w, h) if size[0] == SIZES[2] else R.larger(w, h, size[0] == SIZES[1]))
         fast = sorted({fps for video, _, fps, _ in given if video.shape[1] > 1 and abs(fps - 12.5) > .01})
         if fast:
             not_tested(f"The refiner learned to go from 12.5 to 25 fps. This clip goes from {' and '.join(f'{f:g}' for f in fast)} to {' and '.join(f'{2 * f:g}' for f in fast)} fps.")

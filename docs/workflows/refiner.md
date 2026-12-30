@@ -18,7 +18,7 @@ In your own workflow, connect *MAGI-2 Home Refiner* between the sampler and *Dec
 
 | Setting | What to do |
 |---|---|
-| `size` | *about 2.1 times*: the sizes that the refiner learned. *2 times*: exactly twice |
+| `size` | *about 2.1 times*: the sizes that the refiner learned. *2 times*: exactly twice. *same size*: only twice the frames |
 | `seed` | Another seed draws other details |
 | `noise`, advanced | 220. Less stays closer to the clip |
 | `seconds_at_once`, advanced | 0: a long clip that doesn't fit on the card is refined in parts that overlap |

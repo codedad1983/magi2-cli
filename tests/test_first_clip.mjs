@@ -1,0 +1,50 @@
+// Run with node tests/test_first_clip.mjs. 'Empty Latent' notices another length in the prompt, a chosen picture switches the way to 'References' on, and 'Text Encode' puts it into the prompt: on the real main workflow.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const read = name => readFileSync(new URL("../" + name, import.meta.url), "utf8"), module = text => "data:text/javascript," + encodeURIComponent(text);
+
+class Element {
+  constructor(tag) { this.tag = tag; this.children = []; this.style = {}; }
+  append(...some) { this.children.push(...some); }
+  replaceChildren(...some) { this.children = some; }
+  addEventListener() {}
+  remove() {}
+}
+globalThis.document = { hidden: false, createElement: tag => new Element(tag) };
+globalThis.requestAnimationFrame = f => f(); globalThis.cancelAnimationFrame = () => {};
+let tick, extension, saved = 0;
+globalThis.setInterval = f => { tick = f; };
+const graph = { setDirtyCanvas() {} }, w = JSON.parse(read("workflows/magi2_home_main.json"));
+globalThis.app = { registerExtension: e => extension = e, canvas: { graph }, extensionManager: { workflow: { activeWorkflow: { changeTracker: { checkState: () => saved++ } } } } };
+const parts = { "./shots.js": module(read("web/shots.js")), "./row.js": module(read("web/row.js")) };
+await import(module(read("web/first_clip.js").replace(/^import \{ app \}.*$/m, "").replace(/from "(\.\/\w+\.js)"/g, (_, name) => `from ${JSON.stringify(parts[name])}`)));
+
+const names = { MAGI2HomeTextEncode: ["text_encoder", "prompt"], MAGI2HomeEmptyLatent: ["width", "height", "seconds"], LoadImage: ["image"] };
+graph.getNodeById = id => graph.nodes.find(n => n.id === id) ?? null;
+graph.links = new Map(w.links.map(([id, origin_id, , target_id]) => [id, { id, origin_id, target_id }]));
+graph.getLink = id => graph.links.get(id);
+graph.nodes = w.nodes.map(n => ({ ...n, comfyClass: n.type, graph, widgets: (names[n.type] ?? []).map((name, i) => ({ name, value: n.widgets_values[i], options: {} })),
+  computeSize: () => [300, 100], setSize(size) { this.size = size; }, addDOMWidget(name, type, box) { const it = { name, box }; this.widgets.push(it); return it; } }));
+for (const n of graph.nodes) extension.nodeCreated(n);
+extension.setup();
+const of = type => graph.nodes.find(n => n.type === type), text = of("MAGI2HomeTextEncode"), latent = of("MAGI2HomeEmptyLatent"), value = (n, name) => n.widgets.find(x => x.name === name);
+const line = n => n.widgets.find(x => /^magi2_/.test(x.name))?.box.children[0].children, press = (n, name) => line(n).find(b => b.textContent === name).onclick();
+const prompt = value(text, "prompt"), seconds = value(latent, "seconds"), whole = prompt.value;
+
+tick(); assert.equal(line(latent), undefined); assert.equal(line(text), undefined);      // as shipped, there is nothing to say
+seconds.value = 5; tick(); assert.deepEqual(line(latent).map(e => e.textContent), ["The prompt describes 30 s.", "Only shot 1 (8 s)", "Set 30 s", "×"]);
+press(latent, "Set 30 s"); tick(); assert.equal(seconds.value, 30); assert.equal(line(latent), undefined); assert.equal(prompt.value, whole);
+seconds.value = 5; tick(); press(latent, "×"); tick(); assert.equal(line(latent), undefined);
+seconds.value = 18; tick(); press(latent, "Only shots 1 and 2 (18 s)"); tick(); assert.doesNotMatch(prompt.value, /SHOT 3/); assert.equal(seconds.value, 18); assert.equal(line(latent), undefined); assert.equal(saved, 4);
+seconds.options.max = 10; prompt.value = "Duration: 20 seconds\nA cat."; seconds.value = 5; tick(); assert.deepEqual(line(latent).map(e => e.textContent), ["The prompt describes 20 s.", "×"]);
+prompt.value = whole; seconds.value = 30; seconds.options = {};
+
+const picture = title => graph.nodes.find(n => n.title === title), choose = (n, name) => { const image = value(n, "image"); image.value = name; image.callback(name); };
+value(picture("ref_1: Bruno"), "image").callback("example.png"); assert.equal(picture("ref_1: Bruno").mode, 4);                                       // not another picture
+choose(picture("ref_1: Bruno"), "me.png");
+assert.deepEqual(graph.nodes.filter(n => n.mode === 4).map(n => n.title), ["ref_2: Olga", "ref_3: Kofi", "ref_4: Mei"]);
+tick(); assert.deepEqual(line(text).map(e => e.textContent), ["The prompt still describes Bruno in words.", "Use the picture", "×"]);
+choose(picture("ref_2: Olga"), "you.png"); tick(); assert.equal(line(text)[0].textContent, "The prompt still describes Bruno and Olga in words.");
+press(text, "Use the pictures"); tick(); assert.equal(line(text), undefined);
+assert.match(prompt.value, /^ref_1 Named \[Bruno\]: .*\nref_2 Named \[Olga\]: .*\n\[Kofi\]: a tall/m);
+console.log("ok");

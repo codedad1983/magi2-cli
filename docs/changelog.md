@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.8.4
+
+**New**
+
+- A finished clip goes on with one press: *Continue it*, *Change some seconds* or *Improve it* below the video
+- [*Save Clip*](workflows/save.md): `show_settings` puts size, steps, LoRA, card and time in a line below the picture. *Copy for Discord* copies them as text
+- [Your own people](workflows/main.md#your-own-people): choose a picture, and it switches itself on and goes into the prompt
+- [Gallery](../samples/README.md): twelve clips, each with its prompt, settings, time and workflow
+- Three more MAGI-2 [blocks](workflows/text-to-video.md#as-one-block): *Continue Clip*, *Improve Clip* and *References*
+- [*Change Seconds*](workflows/change-seconds.md): drag two handles below the clip
+- [*Improve Clip*](workflows/improve.md): *Paint the area* opens the mask editor on the frame you stopped at
+- *Empty Latent*: choose `shape` and `size`, such as 9:16 at 720p or the shape of your picture
+- *Empty Latent*: `frames` gives a clip exactly that many frames
+- *Save Latent* keeps a clip before decoding, all clips of a batch in one file. *Load Latent* opens it again for *Decode*, *Refiner* or a sampler. ComfyUI's own *Save Latent* and *Load Latent* work with our clips too
+
+**Better**
+
+- Examples open at a readable size. In the main workflow, prompt, download and finished video stand side by side
+- *Empty Latent* says when the prompt describes another length, and makes them match
+- [*Refiner*](workflows/refiner.md): `size` *same size* doubles the frames and leaves the size. Experimental
+- *Scenes*: a project with many takes starts without a wait
+- Messages say what is wrong and what to press. [Troubleshooting](troubleshooting.md) has an entry for each
+
+**Fixed**
+
+- Nodes no longer grow when a workflow is loaded again or a change is undone
+- *Decode*: loud peaks no longer crackle; they are lowered softly
+- *Test full size* works again
+- *Improve Clip*: an area painted in ComfyUI's mask editor is now made completely new. Before, part of the old picture stayed in it
+
 ## 2.8.3
 
 **Start here**

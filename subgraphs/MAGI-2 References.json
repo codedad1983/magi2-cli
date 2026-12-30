@@ -1,0 +1,1075 @@
+{
+ "revision": 0,
+ "last_node_id": 1,
+ "last_link_id": 0,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "ff2bffce-d849-5adb-9211-fdccf0192aab",
+   "pos": [
+    100,
+    100
+   ],
+   "size": [
+    460,
+    480
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "ref_1",
+     "type": "IMAGE,VIDEO,AUDIO",
+     "link": null
+    },
+    {
+     "name": "ref_2",
+     "type": "IMAGE,VIDEO,AUDIO",
+     "link": null
+    },
+    {
+     "name": "ref_3",
+     "type": "IMAGE,VIDEO,AUDIO",
+     "link": null
+    },
+    {
+     "name": "prompt",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "prompt"
+     }
+    },
+    {
+     "name": "width",
+     "type": "INT",
+     "link": null,
+     "widget": {
+      "name": "width"
+     }
+    },
+    {
+     "name": "height",
+     "type": "INT",
+     "link": null,
+     "widget": {
+      "name": "height"
+     }
+    },
+    {
+     "name": "seconds",
+     "type": "FLOAT",
+     "link": null,
+     "widget": {
+      "name": "seconds"
+     }
+    },
+    {
+     "name": "quality",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "quality"
+     }
+    },
+    {
+     "name": "seed",
+     "type": "INT",
+     "link": null,
+     "widget": {
+      "name": "seed"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "VIDEO",
+     "links": []
+    }
+   ],
+   "properties": {
+    "previewExposures": [
+     {
+      "name": "$$canvas-image-preview",
+      "sourceNodeId": "11",
+      "sourcePreviewName": "$$canvas-image-preview"
+     }
+    ]
+   },
+   "widgets_values": [
+    "The person in ref_1 walks through a sunny park and smiles at the camera, which moves along. Audio: footsteps on gravel, birds.",
+    640,
+    368,
+    5.0,
+    "Good",
+    42
+   ],
+   "title": "MAGI-2 References"
+  }
+ ],
+ "links": [],
+ "version": 0.4,
+ "definitions": {
+  "subgraphs": [
+   {
+    "id": "ff2bffce-d849-5adb-9211-fdccf0192aab",
+    "version": 1,
+    "state": {
+     "lastGroupId": 0,
+     "lastNodeId": 14,
+     "lastLinkId": 25,
+     "lastRerouteId": 0
+    },
+    "revision": 0,
+    "config": {},
+    "name": "MAGI-2 References",
+    "inputNode": {
+     "id": -10,
+     "bounding": [
+      200,
+      110,
+      120,
+      220
+     ]
+    },
+    "outputNode": {
+     "id": -20,
+     "bounding": [
+      3260,
+      110,
+      120,
+      60
+     ]
+    },
+    "inputs": [
+     {
+      "id": "c23bc98e-4981-58f1-852c-cf216b3a0b5e",
+      "name": "ref_1",
+      "type": "IMAGE,VIDEO,AUDIO",
+      "linkIds": [
+       16
+      ],
+      "pos": [
+       300,
+       130
+      ]
+     },
+     {
+      "id": "68471132-0e75-5353-9252-4122cc23e539",
+      "name": "ref_2",
+      "type": "IMAGE,VIDEO,AUDIO",
+      "linkIds": [
+       17
+      ],
+      "pos": [
+       300,
+       150
+      ]
+     },
+     {
+      "id": "4d4183dc-2094-51d3-a081-82ac816b9564",
+      "name": "ref_3",
+      "type": "IMAGE,VIDEO,AUDIO",
+      "linkIds": [
+       18
+      ],
+      "pos": [
+       300,
+       170
+      ]
+     },
+     {
+      "id": "e2547989-9463-53c0-bdd0-14b1e124a7da",
+      "name": "prompt",
+      "type": "STRING",
+      "linkIds": [
+       19
+      ],
+      "pos": [
+       300,
+       190
+      ]
+     },
+     {
+      "id": "5223692e-3eab-5f8f-b789-997628d21d5e",
+      "name": "width",
+      "type": "INT",
+      "linkIds": [
+       20
+      ],
+      "pos": [
+       300,
+       210
+      ]
+     },
+     {
+      "id": "586d4322-fc05-556e-a29a-e38d5a3b0d7d",
+      "name": "height",
+      "type": "INT",
+      "linkIds": [
+       21
+      ],
+      "pos": [
+       300,
+       230
+      ]
+     },
+     {
+      "id": "baefe507-e1aa-57c8-8c8c-a8e1ebfefbe8",
+      "name": "seconds",
+      "type": "FLOAT",
+      "linkIds": [
+       22
+      ],
+      "pos": [
+       300,
+       250
+      ]
+     },
+     {
+      "id": "3ae3580d-321c-5da3-91a9-657fa321f321",
+      "name": "quality",
+      "type": "COMBO",
+      "linkIds": [
+       23
+      ],
+      "pos": [
+       300,
+       270
+      ]
+     },
+     {
+      "id": "4fe559f7-e715-5452-b31b-7ea9b7bc328c",
+      "name": "seed",
+      "type": "INT",
+      "linkIds": [
+       24
+      ],
+      "pos": [
+       300,
+       290
+      ]
+     }
+    ],
+    "outputs": [
+     {
+      "id": "c8285386-c603-507f-a4c0-5c03c2124041",
+      "name": "video",
+      "type": "VIDEO",
+      "linkIds": [
+       25
+      ],
+      "pos": [
+       3280,
+       130
+      ]
+     }
+    ],
+    "widgets": [],
+    "nodes": [
+     {
+      "id": 3,
+      "type": "MAGI2HomeReferences",
+      "pos": [
+       420,
+       110
+      ],
+      "size": [
+       280,
+       140
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "refs.ref_1",
+        "label": "ref_1",
+        "type": "IMAGE,VIDEO,AUDIO",
+        "link": 16
+       },
+       {
+        "name": "refs.ref_2",
+        "label": "ref_2",
+        "type": "IMAGE,VIDEO,AUDIO",
+        "link": 17
+       },
+       {
+        "name": "refs.ref_3",
+        "label": "ref_3",
+        "type": "IMAGE,VIDEO,AUDIO",
+        "link": 18
+       },
+       {
+        "name": "references",
+        "type": "MAGI2_REFERENCES,MAGI2_REF_SPEC",
+        "link": null,
+        "shape": 7
+       }
+      ],
+      "outputs": [
+       {
+        "name": "references",
+        "type": "MAGI2_REFERENCES",
+        "links": [
+         1,
+         2
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeReferences"
+      },
+      "widgets_values": [
+       false,
+       "whole",
+       "one video",
+       12.5
+      ]
+     },
+     {
+      "id": 5,
+      "type": "MAGI2HomeLoadModel",
+      "pos": [
+       1300,
+       530
+      ],
+      "size": [
+       400,
+       114
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+       {
+        "name": "model",
+        "type": "MAGI2_HOME_MODEL",
+        "links": [
+         12
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeLoadModel"
+      },
+      "widgets_values": [
+       "auto",
+       "auto",
+       0,
+       -1,
+       -1.0,
+       0.0,
+       "auto",
+       3,
+       true,
+       true,
+       true,
+       1.0,
+       "auto"
+      ]
+     },
+     {
+      "id": 6,
+      "type": "MAGI2HomeTextEncode",
+      "pos": [
+       760,
+       110
+      ],
+      "size": [
+       460,
+       260
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "references",
+        "type": "MAGI2_REFERENCES,MAGI2_REF_SPEC",
+        "link": 1
+       },
+       {
+        "name": "prompt",
+        "type": "STRING",
+        "widget": {
+         "name": "prompt"
+        },
+        "link": 19
+       }
+      ],
+      "outputs": [
+       {
+        "name": "text",
+        "type": "CONDITIONING,MAGI2_COND,MAGI2_TEXT",
+        "links": [
+         4
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeTextEncode",
+       "models": [
+        {
+         "name": "qwen3.5_27b_w4a8_int.safetensors",
+         "url": "https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/56b78a60c4d55a9777d7a5eaa51a47ff7e3136d6/qwen3.5_27b_w4a8_int.safetensors",
+         "directory": "text_encoders"
+        }
+       ]
+      },
+      "widgets_values": [
+       "qwen3.5_27b_w4a8_int.safetensors",
+       "The person in ref_1 walks through a sunny park and smiles at the camera, which moves along. Audio: footsteps on gravel, birds."
+      ]
+     },
+     {
+      "id": 7,
+      "type": "VAELoader",
+      "pos": [
+       1300,
+       1040
+      ],
+      "size": [
+       300,
+       60
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+       {
+        "name": "VAE",
+        "type": "VAE",
+        "links": [
+         3,
+         7,
+         13
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "VAELoader",
+       "models": [
+        {
+         "name": "wan2.2_vae.safetensors",
+         "url": "https://huggingface.co/Comfy-Org/Wan-2.2/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae/wan2.2_vae.safetensors",
+         "directory": "vae"
+        }
+       ]
+      },
+      "widgets_values": [
+       "wan2.2_vae.safetensors"
+      ]
+     },
+     {
+      "id": 8,
+      "type": "MAGI2HomeEncodeReferences",
+      "pos": [
+       1300,
+       1160
+      ],
+      "size": [
+       460,
+       136
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "references",
+        "type": "MAGI2_REFERENCES,MAGI2_REF_SPEC",
+        "link": 2
+       },
+       {
+        "name": "vae",
+        "type": "VAE",
+        "link": 3
+       }
+      ],
+      "outputs": [
+       {
+        "name": "ref_latents",
+        "type": "MAGI2_REF_LATENTS",
+        "links": [
+         11
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeEncodeReferences"
+      },
+      "widgets_values": [
+       0.5,
+       1.0,
+       0,
+       12.5,
+       "pad",
+       -31.0
+      ]
+     },
+     {
+      "id": 9,
+      "type": "MAGI2HomeEmptyLatent",
+      "pos": [
+       760,
+       440
+      ],
+      "size": [
+       460,
+       240
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "first_frame",
+        "type": "IMAGE,MAGI2_FRAME,MAGI2_FIRST_FRAME",
+        "link": null
+       },
+       {
+        "name": "guide_audio",
+        "type": "AUDIO",
+        "link": null
+       },
+       {
+        "name": "vae",
+        "type": "VAE",
+        "link": null
+       },
+       {
+        "name": "width",
+        "type": "INT",
+        "widget": {
+         "name": "width"
+        },
+        "link": 20
+       },
+       {
+        "name": "height",
+        "type": "INT",
+        "widget": {
+         "name": "height"
+        },
+        "link": 21
+       },
+       {
+        "name": "seconds",
+        "type": "FLOAT",
+        "widget": {
+         "name": "seconds"
+        },
+        "link": 22
+       }
+      ],
+      "outputs": [
+       {
+        "name": "latent",
+        "type": "LATENT",
+        "links": [
+         5
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeEmptyLatent"
+      },
+      "widgets_values": [
+       640,
+       368,
+       5.0,
+       12.5,
+       "crop",
+       1
+      ]
+     },
+     {
+      "id": 11,
+      "type": "MAGI2HomeKSampler",
+      "pos": [
+       2180,
+       110
+      ],
+      "size": [
+       360,
+       264
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "model",
+        "type": "MAGI2_HOME_MODEL",
+        "link": 14
+       },
+       {
+        "name": "positive",
+        "type": "CONDITIONING,MAGI2_TEXT,MAGI2_COND",
+        "link": 4
+       },
+       {
+        "name": "latent_image",
+        "type": "LATENT",
+        "link": 5
+       },
+       {
+        "name": "ref_latents",
+        "type": "MAGI2_REF_LATENTS",
+        "link": 11
+       },
+       {
+        "name": "steps",
+        "type": "INT",
+        "widget": {
+         "name": "steps"
+        },
+        "link": 15
+       },
+       {
+        "name": "seed",
+        "type": "INT",
+        "widget": {
+         "name": "seed"
+        },
+        "link": 24
+       }
+      ],
+      "outputs": [
+       {
+        "name": "latent",
+        "type": "LATENT",
+        "links": [
+         6
+        ]
+       },
+       {
+        "name": "samples",
+        "type": "MAGI2_SAMPLES",
+        "links": []
+       },
+       {
+        "name": "report",
+        "type": "STRING",
+        "links": []
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeKSampler"
+      },
+      "widgets_values": [
+       42,
+       "fixed",
+       16,
+       "euler",
+       "simple",
+       1.0,
+       "balanced"
+      ]
+     },
+     {
+      "id": 12,
+      "type": "MAGI2HomeDecode",
+      "pos": [
+       2600,
+       110
+      ],
+      "size": [
+       260,
+       100
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "samples",
+        "type": "MAGI2_SAMPLES,LATENT",
+        "link": 6
+       },
+       {
+        "name": "vae",
+        "type": "VAE",
+        "link": 7
+       }
+      ],
+      "outputs": [
+       {
+        "name": "images",
+        "type": "IMAGE",
+        "links": [
+         8
+        ]
+       },
+       {
+        "name": "audio",
+        "type": "AUDIO",
+        "links": [
+         10
+        ]
+       },
+       {
+        "name": "fps",
+        "type": "FLOAT",
+        "links": [
+         9
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeDecode"
+      },
+      "widgets_values": [
+       "all",
+       true
+      ]
+     },
+     {
+      "id": 13,
+      "type": "CreateVideo",
+      "pos": [
+       2920,
+       110
+      ],
+      "size": [
+       260,
+       190
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "images",
+        "type": "IMAGE",
+        "link": 8
+       },
+       {
+        "name": "fps",
+        "type": "FLOAT",
+        "link": 9,
+        "widget": {
+         "name": "fps"
+        }
+       },
+       {
+        "name": "audio",
+        "type": "AUDIO",
+        "link": 10
+       }
+      ],
+      "outputs": [
+       {
+        "name": "VIDEO",
+        "type": "VIDEO",
+        "links": [
+         25
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "CreateVideo"
+      },
+      "widgets_values": [
+       12.5,
+       "auto",
+       "sRGB",
+       "auto",
+       "none"
+      ]
+     },
+     {
+      "id": 14,
+      "type": "MAGI2HomeQuality",
+      "pos": [
+       1760,
+       530
+      ],
+      "size": [
+       360,
+       200
+      ],
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "model",
+        "type": "MAGI2_HOME_MODEL",
+        "link": 12
+       },
+       {
+        "name": "vae",
+        "type": "VAE",
+        "link": 13
+       },
+       {
+        "name": "quality",
+        "type": "COMBO",
+        "widget": {
+         "name": "quality"
+        },
+        "link": 23
+       }
+      ],
+      "outputs": [
+       {
+        "name": "model",
+        "type": "MAGI2_HOME_MODEL",
+        "links": [
+         14
+        ]
+       },
+       {
+        "name": "steps",
+        "type": "INT",
+        "links": [
+         15
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeQuality",
+       "models": [
+        {
+         "name": "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
+         "url": "https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/362e27c6d2750dec5cdbe06752180253da6315e7/loras/magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
+         "directory": "loras"
+        }
+       ]
+      },
+      "widgets_values": [
+       "Good",
+       0,
+       -1,
+       "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
+       0.8,
+       "0,1",
+       5
+      ],
+      "flags": {},
+      "order": 9
+     }
+    ],
+    "groups": [],
+    "links": [
+     {
+      "id": 1,
+      "origin_id": 3,
+      "origin_slot": 0,
+      "target_id": 6,
+      "target_slot": 0,
+      "type": "MAGI2_REFERENCES"
+     },
+     {
+      "id": 2,
+      "origin_id": 3,
+      "origin_slot": 0,
+      "target_id": 8,
+      "target_slot": 0,
+      "type": "MAGI2_REFERENCES"
+     },
+     {
+      "id": 3,
+      "origin_id": 7,
+      "origin_slot": 0,
+      "target_id": 8,
+      "target_slot": 1,
+      "type": "VAE"
+     },
+     {
+      "id": 4,
+      "origin_id": 6,
+      "origin_slot": 0,
+      "target_id": 11,
+      "target_slot": 1,
+      "type": "CONDITIONING,MAGI2_COND,MAGI2_TEXT"
+     },
+     {
+      "id": 5,
+      "origin_id": 9,
+      "origin_slot": 0,
+      "target_id": 11,
+      "target_slot": 2,
+      "type": "LATENT"
+     },
+     {
+      "id": 6,
+      "origin_id": 11,
+      "origin_slot": 0,
+      "target_id": 12,
+      "target_slot": 0,
+      "type": "LATENT"
+     },
+     {
+      "id": 7,
+      "origin_id": 7,
+      "origin_slot": 0,
+      "target_id": 12,
+      "target_slot": 1,
+      "type": "VAE"
+     },
+     {
+      "id": 8,
+      "origin_id": 12,
+      "origin_slot": 0,
+      "target_id": 13,
+      "target_slot": 0,
+      "type": "IMAGE"
+     },
+     {
+      "id": 9,
+      "origin_id": 12,
+      "origin_slot": 2,
+      "target_id": 13,
+      "target_slot": 1,
+      "type": "FLOAT"
+     },
+     {
+      "id": 10,
+      "origin_id": 12,
+      "origin_slot": 1,
+      "target_id": 13,
+      "target_slot": 2,
+      "type": "AUDIO"
+     },
+     {
+      "id": 11,
+      "origin_id": 8,
+      "origin_slot": 0,
+      "target_id": 11,
+      "target_slot": 3,
+      "type": "MAGI2_REF_LATENTS"
+     },
+     {
+      "id": 12,
+      "origin_id": 5,
+      "origin_slot": 0,
+      "target_id": 14,
+      "target_slot": 0,
+      "type": "MAGI2_HOME_MODEL"
+     },
+     {
+      "id": 13,
+      "origin_id": 7,
+      "origin_slot": 0,
+      "target_id": 14,
+      "target_slot": 1,
+      "type": "VAE"
+     },
+     {
+      "id": 14,
+      "origin_id": 14,
+      "origin_slot": 0,
+      "target_id": 11,
+      "target_slot": 0,
+      "type": "MAGI2_HOME_MODEL"
+     },
+     {
+      "id": 15,
+      "origin_id": 14,
+      "origin_slot": 1,
+      "target_id": 11,
+      "target_slot": 4,
+      "type": "INT"
+     },
+     {
+      "id": 16,
+      "origin_id": -10,
+      "origin_slot": 0,
+      "target_id": 3,
+      "target_slot": 0,
+      "type": "IMAGE,VIDEO,AUDIO"
+     },
+     {
+      "id": 17,
+      "origin_id": -10,
+      "origin_slot": 1,
+      "target_id": 3,
+      "target_slot": 1,
+      "type": "IMAGE,VIDEO,AUDIO"
+     },
+     {
+      "id": 18,
+      "origin_id": -10,
+      "origin_slot": 2,
+      "target_id": 3,
+      "target_slot": 2,
+      "type": "IMAGE,VIDEO,AUDIO"
+     },
+     {
+      "id": 19,
+      "origin_id": -10,
+      "origin_slot": 3,
+      "target_id": 6,
+      "target_slot": 1,
+      "type": "STRING"
+     },
+     {
+      "id": 20,
+      "origin_id": -10,
+      "origin_slot": 4,
+      "target_id": 9,
+      "target_slot": 3,
+      "type": "INT"
+     },
+     {
+      "id": 21,
+      "origin_id": -10,
+      "origin_slot": 5,
+      "target_id": 9,
+      "target_slot": 4,
+      "type": "INT"
+     },
+     {
+      "id": 22,
+      "origin_id": -10,
+      "origin_slot": 6,
+      "target_id": 9,
+      "target_slot": 5,
+      "type": "FLOAT"
+     },
+     {
+      "id": 23,
+      "origin_id": -10,
+      "origin_slot": 7,
+      "target_id": 14,
+      "target_slot": 2,
+      "type": "COMBO"
+     },
+     {
+      "id": 24,
+      "origin_id": -10,
+      "origin_slot": 8,
+      "target_id": 11,
+      "target_slot": 5,
+      "type": "INT"
+     },
+     {
+      "id": 25,
+      "origin_id": 13,
+      "origin_slot": 0,
+      "target_id": -20,
+      "target_slot": 0,
+      "type": "VIDEO"
+     }
+    ],
+    "extra": {},
+    "category": "MAGI-2 Home",
+    "description": "Makes a video with the person, movement or voice from your pictures, videos and sounds. Call them ref_1, ref_2 and ref_3 in the prompt."
+   }
+  ]
+ },
+ "extra": {
+  "BlueprintDescription": "Makes a video with the person, movement or voice from your pictures, videos and sounds. Call them ref_1, ref_2 and ref_3 in the prompt.",
+  "BlueprintSearchAliases": [
+   "reference",
+   "character",
+   "motion transfer",
+   "voice"
+  ]
+ }
+}

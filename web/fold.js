@@ -39,8 +39,8 @@ function fold(node) {
 
   const text = node.widgets.some(w => w.type === "customtext" || w.options?.multiline);   // a box to write in takes the height that is left, so the node keeps the saved one
   const high = () => node.computeSize()[1];
-  let least = high();
-  const show = (loaded) => {
+  const show = (loaded, saved) => {                                  // loaded: made, or saved before there was this button. saved: loaded with its height, which already holds everything
+    const before = high();
     const used = method && !wired(node, "method") ? USED[method.value] : null;      // another node chooses the method: show everything
     const all = !!setting("Comfy.Node.AlwaysShowAdvancedWidgets");
     let folded = 0;
@@ -55,20 +55,18 @@ function fold(node) {
     }
     button.hidden = all || !folded;
     button.label = node.showAdvanced ? "▴ Fewer settings" : `▾ More settings (${folded})`;
-    const before = least;
-    least = high();
-    const height = loaded && !text ? 0 : node.size[1] + least - before;       // whoever made the node higher keeps that
-    if (LiteGraph.vueNodesMode ? loaded || method && before !== least : loaded || before !== least)
+    const least = high(), height = saved ? node.size[1] : loaded && !text ? 0 : node.size[1] + least - before;       // whoever made the node higher keeps that
+    if (LiteGraph.vueNodesMode ? loaded || method && before !== least : loaded || saved || before !== least)
       node.setSize([node.size[0], LiteGraph.vueNodesMode && !text ? LOW : Math.max(least, height)]);
     node.graph?.setDirtyCanvas(true, true);
   };
 
   for (const w of values) after(w, "callback", () => node.showAdvanced && show());  // else a value would vanish under the mouse
   if (method) after(method, "callback", () => show());
-  after(node, "onConnectionsChange", () => show());
+  after(node, "onConnectionsChange", () => show(false, app.configuringGraph));
   after(node, "onConfigure", saved => {                              // loaded, copied or undone
     if (saved?.showAdvanced === undefined) node.showAdvanced = false;
-    show(saved?.showAdvanced === undefined);
+    show(saved?.showAdvanced === undefined, saved?.showAdvanced !== undefined);
   });
   show(true);
 }

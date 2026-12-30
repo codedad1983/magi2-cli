@@ -93,6 +93,14 @@ def clip_frames(seconds, fps, first=False, last=False):
     return (lengths(seconds + (STILL + (fps == 25)) / fps, fps)[0], STILL, 0) if seconds else (1, 0, 0)
 
 
+def exact_frames(count, fps, first=False, last=False):
+    """As clip_frames(), for a clip of exactly so many frames: what the model makes beyond them counts as still frames, which Decode takes away. 1: one picture."""
+    frames, still, lead = clip_frames(count / fps if count > 1 or last else 0, fps, first, last)
+    if first and last:
+        frames = max(2, math.ceil((count + 7) / 4))
+    return frames, 4 * frames - 3 - lead - count, lead
+
+
 def token_count(width, height, seconds, text, fps=FPS, refs=None):
     """All tokens of a clip. text: how many the prompt has. refs: reference latents, which add their own."""
     from .references import count

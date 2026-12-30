@@ -6,7 +6,7 @@ def _d():
     if _drv is None: _drv = ctypes.WinDLL("nvcuda.dll") if sys.platform == "win32" else ctypes.CDLL("libcuda.so.1")
     return _drv
 def _ck(r, what):
-    if r: raise RuntimeError(f"CUDA driver error {r} in {what}")
+    if r: raise RuntimeError(f"CUDA driver error {r} in {what}. Restart ComfyUI. If it happens again, install the newest NVIDIA driver.")
 def driver_version():
     """CUDA version of the driver, such as 13020 for 13.2."""
     v = ctypes.c_int(); _ck(_d().cuDriverGetVersion(ctypes.byref(v)), "cuDriverGetVersion"); return v.value

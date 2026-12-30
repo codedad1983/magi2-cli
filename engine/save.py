@@ -25,14 +25,14 @@ def ffmpeg():
         from imageio_ffmpeg import get_ffmpeg_exe
         return get_ffmpeg_exe()
     except (ImportError, RuntimeError) as error:
-        raise RuntimeError("Save Clip needs FFmpeg. Install FFmpeg on PATH or imageio-ffmpeg in ComfyUI's Python and restart ComfyUI.") from error
+        raise RuntimeError("Save Clip needs FFmpeg, and this PC has none. Run pip install imageio-ffmpeg with ComfyUI's Python and restart ComfyUI. Or use ComfyUI's 'Save Video', which needs none.") from error
 
 
 def _metadata(path, metadata):
     # A workflow can exceed the command-line length on Windows and Linux.
     with path.open("w", encoding="utf-8", newline="\n") as out:
         out.write(";FFMETADATA1\n")
-        for key in ("prompt", "workflow"):
+        for key in ("prompt", "workflow", "magi2"):
             if key in metadata:
                 value = json.dumps(metadata[key], ensure_ascii=False, separators=(",", ":"))
                 escaped = re.sub(r"([\\=;#])", r"\\\1", value)
@@ -44,7 +44,7 @@ def _sound(path, audio, seconds):
         return []
     wave, rate = audio["waveform"], int(audio["sample_rate"])
     if wave.ndim != 3 or wave.shape[0] != 1 or wave.shape[1] not in (1, 2) or rate <= 0:
-        raise ValueError("Save Clip takes one mono or stereo track with a positive sample rate.")
+        raise ValueError("Save Clip takes one sound, mono or stereo. Connect audio of 'MAGI-2 Home Decode', or leave audio open.")
     wave = wave[0, :, :round(seconds * rate)]
     if not wave.shape[-1]:
         return []
@@ -79,7 +79,7 @@ def _encode(command, images, deep, path, limit, interrupt):
             raise
         if child.wait() or not complete:
             errors.seek(0)
-            raise RuntimeError("Save Clip failed. Check that FFmpeg supports the selected encoder and bit depth.\n"
+            raise RuntimeError("FFmpeg could not write the clip. Set codec to H.264 and ten_bit off, or use ComfyUI's 'Save Video'. FFmpeg says:\n"
                                + errors.read(2000).decode("utf-8", "replace"))
     return not limit or path.stat().st_size <= limit
 
@@ -94,9 +94,13 @@ def _fit(attempt):
         else:
             low = crf + 1
         crf = (low + high) // 2
-    if best is None:
-        raise ValueError("Even the smallest H.264 file exceeds 10 MB. Shorten the clip or reduce its dimensions.")
-    return best
+    return best                                                      # None: even the smallest file is too large
+
+
+def _plain(prefix):
+    """A name that every system takes, always inside the output folder: everything else becomes _."""
+    name = re.sub(r"[^\w .-]", "_", prefix).encode("utf-8", "ignore")[:200].decode("utf-8", "ignore").strip(" .") or "MAGI-2"        # Linux takes 255 bytes per name
+    return "_" + name if re.match(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9]) *(\.|$)", name) else name
 
 
 def _publish(movie, folder, prefix, extension):
@@ -118,13 +122,11 @@ def _publish(movie, folder, prefix, extension):
 
 def save(folder, images, fps, audio=None, codec="H.264", quality="high", ten_bit=False, sound="AAC",
          fits_discord=False, filename_prefix="MAGI-2", metadata=None, interrupt=lambda: None):
-    if (not re.fullmatch(r"[\w-][\w .-]{0,99}", filename_prefix) or filename_prefix.endswith((" ", "."))
-            or re.match(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9]) *\.", filename_prefix)):
-        raise ValueError("Use a plain file prefix with letters, digits, spaces, dots, underscores or dashes, without a folder.")
+    filename_prefix, notes = _plain(filename_prefix), []
     if images.ndim != 4 or images.shape[-1] not in (3, 4) or min(images.shape) < 1:
-        raise ValueError("Save Clip needs at least one RGB image.")
+        raise ValueError("Save Clip got no pictures. Connect images of 'MAGI-2 Home Decode'.")
     if not math.isfinite(fps) or fps <= 0:
-        raise ValueError("Save Clip needs a positive frame rate.")
+        raise ValueError("Save Clip needs more than 0 frames per second. Connect fps of 'MAGI-2 Home Decode'.")
     if fits_discord:
         codec, ten_bit, sound = "H.264", False, "AAC"
     prores = codec == "ProRes"
@@ -158,21 +160,24 @@ def save(folder, images, fps, audio=None, codec="H.264", quality="high", ten_bit
                     *options, "-movflags", "use_metadata_tags+faststart", "-f", extension]
         trial, best = Path(work) / "trial", Path(work) / "best"
 
-        def attempt(value):
+        def attempt(value, limit=DISCORD if fits_discord else None):
             setting = ["-profile:v", str(profile)] if prores else ["-crf", str(value)]
-            if _encode(command + setting, images, deep, trial, DISCORD if fits_discord else None, interrupt):
+            if _encode(command + setting, images, deep, trial, limit, interrupt):
                 os.replace(trial, best)
                 return True
             trial.unlink()
             return False
 
-        if fits_discord:
-            crf = _fit(attempt)
+        best_crf = _fit(attempt) if fits_discord else None
+        if best_crf is None:
+            attempt(crf, None)
+            if fits_discord:
+                notes.append("too long or too large for Discord's 10 MB")
         else:
-            attempt(crf)
+            crf = best_crf
         interrupt()
         path = _publish(best, folder, filename_prefix, extension)
     details = ["Proxy", "LT", "422", "HQ"][profile] if prores else f"CRF {crf}"
     size = path.stat().st_size
     label = f"{size / 1e6:.2f} MB" if size >= 100_000 else f"{size / 1000:.1f} kB"
-    return path, f"{codec} {details} · {10 if deep else 8} bit · {label}"
+    return path, f"{codec} {details} · {10 if deep else 8} bit · {label}" + "".join(f" · {one}" for one in notes)

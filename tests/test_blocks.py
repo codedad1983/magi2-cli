@@ -92,29 +92,82 @@ class Block:
         return dict(revision=0, last_node_id=1, last_link_id=0, nodes=[outer], links=[], version=.4, definitions=dict(subgraphs=[inner]), extra=dict(BlueprintDescription=self.says, BlueprintSearchAliases=self.words))
 
 
-def clip(name, title, says, words, picture=False):
-    s = Block(name, title, says, words)
-    choice = next(x for x in workflow("quality")["nodes"] if x["type"] == HOME + "Quality")
-    s.drop("SaveVideo", "PreviewAny", "LoadImage", HOME + "LoadLoRA")
-    model, text, latent, sampler, vae, video = (s.one(k) for k in (HOME + "LoadModel", HOME + "TextEncode", HOME + "EmptyLatent", HOME + "KSampler", "VAELoader", "CreateVideo"))
+def frame(name, title, says, words, prompt=None):
+    """What all blocks with a sampler share: 'Choose Quality' in the place of the LoRA, prompt, quality and seed outside. Returns (the block, its place for a clip, its text)"""
+    s, choice = Block(name, title, says, words), next(x for x in workflow("quality")["nodes"] if x["type"] == HOME + "Quality")
+    model, text, sampler, vae, video = (s.one(HOME + k) if k[0] != "/" else s.one(k[1:]) for k in ("LoadModel", "TextEncode", "KSampler", "/VAELoader", "/CreateVideo"))
+    lora = [x["widgets_values"] for x in s.nodes.values() if x["type"] == HOME + "LoadLoRA"]
+    values = list(choice["widgets_values"])
+    if lora:                                                         # its strength and its first step in this workflow
+        values[3:7] = (lora[0] + [1])[:4]
+    s.drop("SaveVideo", "PreviewAny", "LoadImage", "LoadVideo", HOME + "LoadLoRA")
     x, y = s.nodes[model]["pos"]
-    steps = s.add(HOME + "Quality", [x + s.nodes[model]["size"][0] + 60, y], [360, 200], [("model", MODEL), ("vae", "VAE")], [("model", MODEL), ("steps", "INT")], choice["widgets_values"], choice["properties"].get("models"))
+    quality = s.add(HOME + "Quality", [x + s.nodes[model]["size"][0] + 60, y], [360, 200], [("model", MODEL), ("vae", "VAE")], [("model", MODEL), ("steps", "INT")], values, choice["properties"].get("models"))
     start = s.nodes[sampler]["pos"][0]
     for i, n in s.nodes.items():                                     # room for it
-        if i != steps and n["pos"][0] >= start:
+        if i != quality and n["pos"][0] >= start:
             n["pos"][0] += max(0, x + s.nodes[model]["size"][0] + 480 - start)
-    s.wire(model, 0, steps, "model"); s.wire(steps, 0, sampler, "model"); s.wire(steps, 1, sampler, "steps"); s.wire(vae, 0, steps, "vae")
-    width, height, seconds = s.nodes[latent]["widgets_values"][:3]
-    if picture:
-        s.outside("picture", "IMAGE", latent, "first_frame")
-    s.outside("prompt", "STRING", text, "prompt", s.nodes[text]["widgets_values"][1])
-    s.outside("width", "INT", latent, "width", width)
-    s.outside("height", "INT", latent, "height", height)
-    s.outside("seconds", "FLOAT", latent, "seconds", seconds)
-    s.outside("quality", "COMBO", steps, "quality", choice["widgets_values"][0])
-    s.outside("seed", "INT", sampler, "seed", s.nodes[sampler]["widgets_values"][0])
+    s.wire(model, 0, quality, "model"); s.wire(vae, 0, quality, "vae"); s.wire(quality, 0, sampler, "model"); s.wire(quality, 1, sampler, "steps")
     s.give("video", "VIDEO", video, 0)
+    if prompt:                                                       # the example's own tells of its clip, not of the user's
+        s.nodes[text]["widgets_values"][1] = prompt
+    s.ask = lambda: s.outside("prompt", "STRING", text, "prompt", s.nodes[text]["widgets_values"][1])
+
+    def end():
+        s.outside("quality", "COMBO", quality, "quality", values[0])
+        s.outside("seed", "INT", sampler, "seed", s.nodes[sampler]["widgets_values"][0])
+        return s
+    s.end = end
     return s
+
+
+def size(s):
+    latent = s.one(HOME + "EmptyLatent")
+    for (name, kind), value in zip((("width", "INT"), ("height", "INT"), ("seconds", "FLOAT")), s.nodes[latent]["widgets_values"]):
+        s.outside(name, kind, latent, name, value)
+
+
+def clip(name, title, says, words, picture=False):
+    s = frame(name, title, says, words)
+    if picture:
+        s.outside("picture", "IMAGE", s.one(HOME + "EmptyLatent"), "first_frame")
+    s.ask(); size(s)
+    return s.end()
+
+
+def go_on():
+    s = frame("continue_lora_8_steps", "MAGI-2 Continue Clip", "Adds seconds to a finished clip, with its movement, light and voice. Out comes the whole clip.", ["continue", "extend", "longer video"],
+              "The scene goes on, with the same people, the same place and the same light. Audio: the sounds of the place go on.")
+    node = s.one(HOME + "Continue")
+    s.outside("clip", "VIDEO", node, "video")
+    s.ask()
+    s.outside("seconds", "FLOAT", node, "seconds", s.nodes[node]["widgets_values"][0])
+    s.high = 380
+    return s.end()
+
+
+def improve():
+    s = frame("improve", "MAGI-2 Improve Clip", "Gives a finished clip cleaner detail and enlarges it if you like. With a mask, only that area changes.", ["improve", "video to video", "v2v", "inpaint", "upscale"],
+              "The same scene, with clear, natural faces, fine textures and clean edges.")
+    node = s.one(HOME + "Improve")
+    s.outside("clip", "VIDEO", node, "video")
+    s.outside("area", "MASK", node, "area")
+    s.ask()
+    s.outside("strength", "FLOAT", node, "strength", s.nodes[node]["widgets_values"][0])
+    s.outside("size", "COMBO", node, "size", s.nodes[node]["widgets_values"][1])
+    s.high = 420
+    return s.end()
+
+
+def references():
+    s = frame("references", "MAGI-2 References", "Makes a video with the person, movement or voice from your pictures, videos and sounds. Call them ref_1, ref_2 and ref_3 in the prompt.", ["reference", "character", "motion transfer", "voice"],
+              "The person in ref_1 walks through a sunny park and smiles at the camera, which moves along. Audio: footsteps on gravel, birds.")
+    node = s.one(HOME + "References")
+    for name in ("ref_1", "ref_2", "ref_3"):
+        s.outside(name, "IMAGE,VIDEO,AUDIO", node, "refs." + name)
+    s.ask(); size(s)
+    s.high = 480
+    return s.end()
 
 
 def refine():
@@ -138,7 +191,7 @@ def refine():
 def blocks():
     return [clip("lora_8_steps", "MAGI-2 Text to Video", "Makes a video with sound from your prompt.", ["t2v", "text to video", "video with sound"]),
             clip("first_frame", "MAGI-2 Picture to Video", "Makes a video with sound that starts with your picture.", ["i2v", "image to video", "first frame"], picture=True),
-            refine()]
+            go_on(), improve(), references(), refine()]
 
 
 def whole(block):

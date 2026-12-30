@@ -32,6 +32,10 @@ Yes. The browser tab shows the time left, then "Finished". For a soft tone or a 
 
 ## Quality
 
+### Why does a clip of 5 seconds have 65 frames?
+
+5 seconds at 12.5 frames per second are 63 frames. The nodes compute two more, which nearly stand still, and *Decode* removes them.
+
 ### 12.5 or 25 frames per second?
 
 `fps` in *Empty Latent* is 12.5 by default, which can look choppy. 25 is smoother and has twice the frames: with a fast SSD it takes about twice as long, with a slow one hardly longer. The model was made for both.
@@ -60,7 +64,7 @@ The average bits per expert weight in that step. The first step takes 1, because
 
 ### Does it run on my card?
 
-On NVIDIA cards of the RTX 30, 40 and 50 generation, [from 8 GB](your-pc.md#your-card). AMD, Intel and Apple do not work. For AMD there is a [fork of Alissonerdx's nodes](https://github.com/patientx/MAGI-2-ComfyUI).
+On NVIDIA cards of the RTX 30, 40 and 50 generation, [from 8 GB](your-pc.md#your-card). AMD, Intel and Macs do not work; [a rented card](without-a-card.md) does. For AMD there is a [fork of Alissonerdx's nodes](https://github.com/patientx/MAGI-2-ComfyUI).
 
 ### Does the model have to fit in VRAM or RAM?
 
@@ -68,7 +72,7 @@ No. The nodes read what each step needs from the SSD. 32 GB of RAM are enough, a
 
 ### Why is part of my card's memory free?
 
-1 GB stays free for the screen and other programs (`keep_free_gb`), and more is needed only at the peak of a step. If the clip waits for the SSD, more memory in use would not make it faster.
+That is normal, also while the card computes at 99%: the model is read in pieces, so it never has to fill the card. 1 GB stays free for the screen and other programs (`keep_free_gb`), and more is needed only at the peak of a step. If the clip waits for the SSD, more memory in use would not make it faster.
 
 ### What do I gain with 128 GB of RAM or more?
 
@@ -116,7 +120,7 @@ Yes, in ComfyUI's settings: *Say when a new version is out*. Then the nodes don'
 
 ### Can I use the files of Alissonerdx or mesmertech?
 
-Yes, and then you need no other weights. [Which weights?](weights.md)
+Yes, and then you need no other weights. The names tell whose they are: `magi2_1-2-4bit` is ours, `magi2_qtip_…`, `magi2_w4a8_int` and `entropack_…` are by Alissonerdx, *INT4 ConvRot* is by mesmertech. All are made from Sand.ai's MAGI-2. [Which weights?](weights.md)
 
 ### Does your file work in other nodes?
 

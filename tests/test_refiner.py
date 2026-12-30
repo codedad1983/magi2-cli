@@ -151,5 +151,9 @@ if len(sys.argv) > 1:
     free = 1.; again, = tool.refine(clips, [words], **wait); assert given[0] and len(asked) == 1 and all(torch.equal(a[0], b[0]) for a, b in zip(out, again))        # a second run: RAM given back, no second encoding, the same clips
     alone, = tool.refine([clips[0]], [words], **wait); assert torch.equal(alone[0][0], out[0][0])
     theirs = dict(video_lat=clips[0][0], audio_lat=clips[0][1], fps=12.5); one, = tool.refine([theirs], [words], **wait); assert torch.equal(one[0][0], out[0][0]) and one[0].still == 0
+    same, = tool.refine([clips[0]], [words], **{**wait, "size": ["same size"]}); assert tuple(same[0][0].shape) == (48, 5, 4, 7) and same[0][2] == 25.
+    L = importlib.import_module("magi2_pack.engine.latent_file"); fresh = L.together([clips[0]]); L.write(fresh, str(folder / "saved.latent"))      # from 'Save Latent'
+    kept, saved = (tool.refine([x], [words], **wait)[0][0] for x in (fresh, L.read(str(folder / "saved.latent"))))
+    assert torch.equal(kept[0], saved[0]) and torch.equal(kept[1], saved[1]) and (saved[2], saved.still, saved.lead) == (25., 3, 2)
     print("node: several clips, frames, a second run with little RAM: all right")
 print("all right")

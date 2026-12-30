@@ -257,7 +257,7 @@
         "links": [
          1,
          5,
-         12
+         10
         ]
        }
       ],
@@ -465,7 +465,7 @@
        {
         "name": "model",
         "type": "MAGI2_HOME_MODEL",
-        "link": 10
+        "link": 11
        },
        {
         "name": "positive",
@@ -488,7 +488,7 @@
         "widget": {
          "name": "steps"
         },
-        "link": 11
+        "link": 12
        },
        {
         "name": "seed",
@@ -663,7 +663,7 @@
        {
         "name": "vae",
         "type": "VAE",
-        "link": 12
+        "link": 10
        },
        {
         "name": "quality",
@@ -679,14 +679,14 @@
         "name": "model",
         "type": "MAGI2_HOME_MODEL",
         "links": [
-         10
+         11
         ]
        },
        {
         "name": "steps",
         "type": "INT",
         "links": [
-         11
+         12
         ]
        }
       ],
@@ -789,6 +789,14 @@
      },
      {
       "id": 10,
+      "origin_id": 2,
+      "origin_slot": 0,
+      "target_id": 9,
+      "target_slot": 1,
+      "type": "VAE"
+     },
+     {
+      "id": 11,
       "origin_id": 9,
       "origin_slot": 0,
       "target_id": 6,
@@ -796,20 +804,12 @@
       "type": "MAGI2_HOME_MODEL"
      },
      {
-      "id": 11,
+      "id": 12,
       "origin_id": 9,
       "origin_slot": 1,
       "target_id": 6,
       "target_slot": 4,
       "type": "INT"
-     },
-     {
-      "id": 12,
-      "origin_id": 2,
-      "origin_slot": 0,
-      "target_id": 9,
-      "target_slot": 1,
-      "type": "VAE"
      },
      {
       "id": 13,

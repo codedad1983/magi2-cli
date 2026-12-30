@@ -99,7 +99,7 @@ def check_experts(source):
     try:
         return read_index(source)
     except (ValueError, KeyError, TypeError, AttributeError) as e:
-        raise SetupError(str(e) if type(e) is ValueError else f"The description of the experts in {source} cannot be read: {e!r}") from None
+        raise SetupError(str(e) if type(e) is ValueError else f"The description of the experts in {source} cannot be read ({e!r}). Download it again.") from None
 
 
 OTHERS = re.compile(r"(codes|scale|mix|table|error)_[124]bit$|^padding$")          # in the file with the whole model: not the trunk's
@@ -125,9 +125,9 @@ def check_trunk(path):
     try:
         file = SafeFile(path)
     except (ValueError, KeyError, OSError) as e:
-        raise SetupError(f"{path} cannot be read as a safetensors file: {e}") from None
+        raise SetupError(f"{path} cannot be read as a safetensors file: {e}. Delete it and download it again.") from None
     if "block.layers.0.attention.linear_qkv.weight_scale" not in file.at or "post_adapter.final_linear_video.weight" not in file.at:
-        raise SetupError(f"{path} holds no 8-bit trunk of MAGI-2. It is in magi2_1-2-4bit.safetensors, or alone in magi2_trunk_int8.safetensors.")
+        raise SetupError(f"{path} holds no 8-bit trunk of MAGI-2. It is in magi2_1-2-4bit.safetensors, or alone in magi2_trunk_int8.safetensors. Set trunk to auto in 'Load Model'.")
     if not file.complete:
         raise SetupError(f"{path} is incomplete: {os.path.getsize(path) / 1e9:.1f} of {file.end / 1e9:.1f} GB. Download it again.")
     file.at = {key: place for key, place in file.at.items() if not OTHERS.search(key)}

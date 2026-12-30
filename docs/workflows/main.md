@@ -8,7 +8,7 @@ Up to 30 seconds with sound in one go, 720×512, 8 steps with [Alissonerdx's LoR
 
 1. In ComfyUI, open *Templates*, then *ComfyUI-MAGI2-Mamad*, then *Main workflow (start here)*.
 2. Press *Download* in *Load Model*. It fetches all files of the workflow.
-3. For a first try, set `seconds` to 5.
+3. For a first try, set `seconds` to 5 and press *Only shot 1*: the prompt describes 30 seconds, this makes its first 8.
 4. Press Run.
 
 ## Your own prompt
@@ -24,22 +24,22 @@ Keep the form of the example, change what it says:
 | SHOT 1, 2, 3 | start and end, what happens at which second, the camera |
 | NEGATIVE CONSTRAINTS | what must not appear |
 
-About 10 seconds per shot. For 5 seconds, write one shot. [More on prompts](../prompts.md)
+About 10 seconds per shot. If `seconds` and the shots differ, *Empty Latent* says so and offers to change one of them. [More on prompts](../prompts.md)
 
 ## Your own people
 
-1. Hold Ctrl and drag a box around the six purple nodes at the bottom. Press Ctrl+B.
-2. Choose a picture in *ref_1* to *ref_4*.
-3. In the prompt, replace the four lines under SUBJECT. Use the same names in the shots:
+1. Choose a picture in *ref_1*, below the prompt. It switches itself on.
+2. Press *Use the picture* under the prompt. The description of that person becomes this line:
 
 ```
 ref_1 Named [Bruno]: real face and body, consistent throughout.
-ref_2 Named [Olga]: real face and body, consistent throughout.
-ref_3 Named [Kofi]: real face and body, consistent throughout.
-ref_4 Named [Mei]: real face and body, consistent throughout.
 ```
 
-For fewer people, switch off the last pictures again. Every picture makes each step longer.
+Do the same in *ref_2* to *ref_4* for up to four people. Another name: change it in this line and in the shots. To leave a person out again, select the picture and press Ctrl+B. Every picture makes each step longer.
+
+## Go on with a finished clip
+
+Under the clip in *Save Video*, press *Continue it*, *Change some seconds* or *Improve it*. The example for it opens with your clip.
 
 ## Faster, or more detail
 

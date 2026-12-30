@@ -86,6 +86,11 @@ takes = []
 apart = "One.\n---\nTwo.\n---\ncut: yes\nThree."
 made(S.parse(apart), 3, [])                                           # after a cut, a scene stands by itself: its take stays though those before it are missing
 assert [(x.first, x.last) for x in S.parse(apart, together=100, takes=[dict(t, start=[*START[:3], ""]) for t in takes], start=START)] == [(1, 2), (3, 3)]
+import time
+many = "\n---\n".join(f"Scene {i}. " + "The fox runs through the wood. " * 20 for i in range(100))
+takes = [dict(id=f"t{i}", scene=i + 1, take=1, text=x.text, seconds=5., seed=1, asked=None, after=f"t{i - 1}" if i else "", start=START) for i, x in enumerate(S.parse(many))]
+begin = time.process_time()
+assert len(S.parse(many, together=30, takes=takes, start=START)) == 100 and time.process_time() - begin < 5     # a long project doesn't wait before it starts
 takes = before
 cut = S.parse("One.\n---\ncut: yes\nTwo.\n---\nThree.")
 takes = []
@@ -171,7 +176,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert len(images) == 63 and end.get_frame_rate() == 12.5 and torch.allclose(images[:25, 0, 0, 0] * 255, wanted[:25], atol=.01), "the end is not lossless"
     assert heard[0].shape == (2, round(63 / 12.5 * 44100)), heard[0].shape
     os.rename(base + "scene_02_take_1.latent", os.path.join(folder, "latents", "MAGI-2_x.latent"))
-    assert 41 <= len(Decode.decode([Load.load("MAGI-2_x.latent")[0]], [Vae])[0][0]) < 45           # with the seconds that were cut off
+    assert 41 <= len(Decode.decode(Load.load("MAGI-2_x.latent")[0], [Vae])[0][0]) < 45           # with the seconds that were cut off
 
     done = run()                                                     # nothing left: the finished clip, and nothing is computed
     assert done["ui"]["images"] == third[3]["ui"]["images"] and all(type(x).__name__ == "ExecutionBlocker" for x in done["result"])

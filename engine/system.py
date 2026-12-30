@@ -226,7 +226,7 @@ class _Block:
     def __init__(self, size):
         self.address = _k.VirtualAlloc(None, size, 0x3000, 4)
         if not self.address:
-            raise MemoryError(f"Windows did not give {size / 1e9:.1f} GB of RAM. Lower 'ram_gb', close other programs, or make the page file larger.")
+            raise MemoryError(f"Windows did not give {size / 1e9:.1f} GB of RAM. Lower 'ram_gb' in 'Load Model', close other programs, or make the page file larger.")
 
     def __del__(self):
         if getattr(self, "address", None) and not sys.is_finalizing():
@@ -245,7 +245,7 @@ def pages(size, huge=True):
     try:
         area = mmap.mmap(-1, size, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
     except OSError:                                                              # more than all RAM and swap, or than a limit of this system
-        raise MemoryError(f"Linux did not give {size / 1e9:.1f} GB of RAM. Lower 'ram_gb', or close other programs.") from None
+        raise MemoryError(f"Linux did not give {size / 1e9:.1f} GB of RAM. Lower 'ram_gb' in 'Load Model', or close other programs.") from None
     if hasattr(mmap, "MADV_HUGEPAGE"):
         try:
             area.madvise(mmap.MADV_HUGEPAGE if huge else mmap.MADV_NOHUGEPAGE)

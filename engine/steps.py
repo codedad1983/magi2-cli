@@ -15,7 +15,7 @@ def schedule(steps=STEPS, shift=SHIFT, sound_shift=SOUND_SHIFT, sigmas=None, sho
     else:
         video = [float(v) for v in sigmas]
         if len(video) < 2 or not 0 < video[0] <= 1 or video[-1] != 0 or any(a <= b for a, b in zip(video, video[1:])):
-            raise ValueError("sigmas must fall from 1 or less to 0.")
+            raise ValueError("sigmas must begin at 1 or less, fall with every step and end at 0.")
         even = [v / (shift - (shift - 1) * v) for v in video]
     return tuple(video), tuple(sound_shift * t / (1 + (sound_shift - 1) * t) for t in even)
 
@@ -59,7 +59,7 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
         clean = [[a - b * c for a, b, c in zip(*pair, t)] for pair in zip(x, v)]
         hold(clean, [frames] * len(clips))                                                  # so they also stay in the update below
         if not all((torch.isfinite(d[0]).all() & torch.isfinite(d[1]).all()).item() for d in clean):
-            raise FloatingPointError(f"Step {i + 1} gave values that are not numbers. Check the model files.")
+            raise FloatingPointError(f"Step {i + 1} gave values that are not numbers. Lower the strength of the LoRA. Without a LoRA, undo any overclocking and restart ComfyUI. If it happens again, a weights file is damaged: delete it and download it again.")
         for j, level in enumerate(levels):
             r = level[i + 1] / t[j]
             for state, d in zip(x, clean):

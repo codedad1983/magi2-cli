@@ -51,6 +51,12 @@ if __package__:                                     # ComfyUI imports a package;
     except Exception as e:                          # clips are made without it
         logging.getLogger("MAGI-2 Home").warning("ComfyUI's button 'Unload Models' will not give back our RAM: %r", e)
     try:
+        from execution import PromptQueue
+        from .engine.shown import watch as watch_runs
+        watch_runs(PromptQueue)
+    except Exception as e:                          # clips are made without it
+        logging.getLogger("MAGI-2 Home").warning("'Save Clip' can't show how long a clip took: %r", e)
+    try:
         from comfy import model_management as mm
         from .engine.give_back import watch_memory
         watch_memory(mm)

@@ -20,9 +20,27 @@ function pathOf(node, graph = workflow(), up = []) {
 const menu = node => node.widgets?.find(w => w.name === "quality");
 const takes = c => !c || c.assumed ? "" : c.fits ? spoken(c, 1) : /does not fit/.test(c.why) ? "does not fit" : "";
 
+/** The same menu on the blocks (subgraphs) around the node, if it is shown there. */
+function outside(node, name = "quality", graph = workflow()) {
+  const found = [];
+  for (const block of graph?.nodes ?? []) {
+    if (!block.subgraph) continue;
+    found.push(...outside(node, name, block.subgraph));
+    if (block.subgraph !== node.graph) continue;
+    block.subgraph.inputs.forEach((slot, k) => {
+      const shown = slot.linkIds?.some(id => {
+        const link = block.subgraph.links.get(id);
+        return String(link?.target_id) === String(node.id) && node.inputs[link.target_slot]?.widget?.name === name;
+      }), widget = shown && block.widgets?.find(w => w.name === (block.inputs[k]?.widget?.name ?? slot.name));
+      if (widget) found.push(widget);
+    });
+  }
+  return found;
+}
+
 function draw(node, item) {
-  const a = item.answer ?? {}, widget = menu(node), times = a.choices ?? {}, now = times[widget?.value];
-  if (widget?.options) widget.options.getOptionLabel = v => takes(times[v]) ? `${v}, ${takes(times[v])}` : String(v ?? "");
+  const a = item.answer ?? {}, widget = menu(node), times = a.choices ?? {}, now = times[a.chosen];                 // chosen: in a block, the choice outside counts
+  for (const { options } of [widget, ...outside(node)]) if (options) options.getOptionLabel = v => takes(times[v]) ? `${v}, ${takes(times[v])}` : String(v ?? "");
   const line = (text, bad) => text ? el("p", { className: bad ? "bad" : "soft", textContent: text }) : null;
   item.panel.show([
     line(a.says ?? "Fast, Good or Best"),
@@ -38,7 +56,7 @@ function draw(node, item) {
 async function ask() {
   if (document.hidden || running || waiting || app.configuringGraph) return;
   for (const [node, item] of items) {
-    if (!node.graph) continue;
+    if (!node.graph || !pathOf(node)) continue;                       // of a workflow that is closed
     let body;
     try { body = JSON.stringify({ graph: read(workflow(), null, true).graph, me: pathOf(node) }); } catch { continue; }                // the workflow is just changing
     if (body !== item.seen) { item.seen = body; continue; }

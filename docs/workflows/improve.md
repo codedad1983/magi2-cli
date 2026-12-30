@@ -4,6 +4,8 @@ A finished clip, also from another model, goes through MAGI-2's last steps once 
 
 **File:** `magi2_home_improve.json`
 
+Also as [one block](text-to-video.md#as-one-block) for your own workflows: *MAGI-2 Improve Clip*.
+
 ## Steps
 
 1. Choose the clip in *Your clip*.
@@ -15,8 +17,8 @@ In your own workflow, *Improve Clip* takes the place of *Empty Latent*. Leave `d
 
 ## Change only one area
 
-1. Put a picture of the clip into *Load Image*, right-click it, choose *Open in Mask Editor* and paint the area.
-2. Connect its `MASK` to `area` of *Improve Clip*.
+1. Stop the clip in *Load Video* at a frame that shows the area well.
+2. Click *Paint the area* in *Improve Clip*, paint it in the mask editor, and save.
 3. Set `strength` to 0.7 or more, and say in the prompt what should be there.
 
 One mask counts for the whole clip. If the thing moves, connect one mask for each frame, from any node that follows objects.

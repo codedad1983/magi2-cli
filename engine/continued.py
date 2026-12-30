@@ -90,7 +90,7 @@ def read(video, audio, fps, seconds):
         while len(kept) > 1 and sum(map(len, kept[1:])) >= math.ceil(seconds * fps) + 1:
             del kept[0]
     if not count:
-        raise SetupError("The clip to continue has no pictures.")
+        raise SetupError("The clip to continue has no pictures. Choose another file, or check what is connected to video.")
     if audio is not None:
         whole_sound = [audio["waveform"], audio["sample_rate"]]
     wave = whole_sound[0] if whole_sound else None

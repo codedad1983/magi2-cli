@@ -106,7 +106,7 @@ class Memory:
             error = int(torch.cuda.cudart().cudaHostRegister(self.address, self.size, 0))
             if error:
                 raise MemoryError(f"The system did not let the card use {self.size / 1e9:.1f} GB of RAM directly (CUDA error {error}). "
-                                  "Lower 'ram_gb'.")
+                                  "Lower 'ram_gb' in 'Load Model', or close other programs.")
             self.pinned = True
 
     def close(self):
@@ -143,7 +143,7 @@ class Reads:
         """Until the oldest job is done."""
         job, lists = self.flying.popleft()
         if self.lib.wait_for(job):                                 # ctypes lets the other Python threads run meanwhile
-            raise OSError("Reading the experts file failed. It may be incomplete, or the SSD has a problem.")
+            raise OSError("Reading the experts file failed. It may be incomplete, or the SSD has a problem. Press Download in 'Load Model': it completes the file.")
 
     def drain(self):
         """Until every job is done. False if one failed."""
@@ -187,7 +187,7 @@ class MultiReads(Reads):
             copy = self.copies[slot]
             if not replicas.matches(copy, self.fds[slot], self.fds[primary]):
                 if not replicas.unchanged(copy, self.fds[primary]):
-                    raise OSError("Primary weights changed during a read. Reload the model.")
+                    raise OSError("The weights file changed while it was read. Press ComfyUI's 'Unload Models', then Run.")
                 failed = True
         if failed and used:
             if self.slots:
@@ -197,10 +197,10 @@ class MultiReads(Reads):
             retry, lists = self._send(pieces)
             failed = self.lib.wait_for(retry)
         if failed:
-            raise OSError("Reading the experts file failed. Check the file and drive.")
+            raise OSError("Reading the experts file failed. The file may be incomplete, or the SSD has a problem. Press Download in 'Load Model': it completes the file.")
         for primary in {at // FILE for at, _, _ in pieces}:
             if primary in self.primaries and not replicas.unchanged(self.primaries[primary], self.fds[primary]):
-                raise OSError("Primary weights changed during a read. Reload the model.")
+                raise OSError("The weights file changed while it was read. Press ComfyUI's 'Unload Models', then Run.")
 
 
 def _readers(lib, fds, threads, files):

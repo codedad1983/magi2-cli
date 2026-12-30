@@ -229,6 +229,9 @@
    "memory_seconds": {
     "tooltip": "模型以较小尺寸看到片段的多少，包括画面和声音：这样动作、人声、光线和清晰度都能延续。越多越慢。"
    },
+   "memory_until": {
+    "tooltip": "用于 memory_seconds：在多大比例的步中，模型能看到那部分片段。0.5：前一半的步，决定动作和光线。如果在所有步中（1.0），它会从缩小的画面复制纹理，出现纹路。"
+   },
    "model_fps": {
     "tooltip": "模型每秒生成的帧数。0：12.5 或 25，取更接近片段的那个。完成的片段保持自己的帧率。"
    },
@@ -302,6 +305,9 @@
    },
    "frame_fit": {
     "tooltip": "首帧图片与片段形状不同时怎么处理。"
+   },
+   "frames": {
+    "tooltip": "片段正好有这么多帧，seconds 不起作用。0：使用 seconds。1：一张静态图片。"
    },
    "guide_audio": {
     "tooltip": "实验性：模型不是为此制作的。这就是片段的声音：'MAGI-2 Home Decode' 会原样返回，模型为它生成视频。如果它比片段短，模型会从那里继续。要模仿某个人声，请用 'MAGI-2 Home Reference'。"
@@ -743,15 +749,18 @@
   }
  },
  "MAGI2HomeLoadLatent": {
-  "description": "载入因解码失败而保存的片段。",
+  "description": "加载由 'MAGI-2 Home Save Latent' 保存的片段，以及因解码失败而由 Decode 保存的片段。",
   "inputs": {
    "file": {
-    "tooltip": "来自文件夹 output/latents。最新的排在最前。"
+    "tooltip": "来自 output/latents 文件夹，最新的在前。解码失败的片段排在最后。"
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "视频和声音。接到 'MAGI-2 Home Decode'。"
+    "tooltip": "视频和声音，用于 'MAGI-2 Home Decode'、'MAGI-2 Home Refiner' 和其他 MAGI-2 节点包的解码器。"
+   },
+   "1": {
+    "tooltip": "视频和声音，用于采样器：把 denoise 设为低于 1 来改变片段，或完成缺少的步骤。"
    }
   }
  },
@@ -1421,7 +1430,7 @@
     "tooltip": "换一个数字会得到不同的细节。相同的数字会再次得到相同的细节。"
    },
    "size": {
-    "tooltip": "about 2.1 times：refiner 训练时的尺寸，896 x 512 变成 1920 x 1088。"
+    "tooltip": "about 2.1 times：refiner 训练时的尺寸，896 x 512 变成 1920 x 1088。same size：尺寸不变，只把帧数变为两倍。"
    },
    "text": {
     "tooltip": "plain prompt：按 refiner 训练时的形式再编码一次提示词。as in the sampler：省下这几秒。"
@@ -1529,16 +1538,33 @@
     "tooltip": "来自 Decode 的全部视频帧，按顺序。"
    },
    "keep_workflow": {
-    "tooltip": "可用时把工作流和提示词写入文件。分享前如果不想公开设置，请关闭。"
+    "tooltip": "如果有，则嵌入工作流和提示词。文件还会包含您的显卡、内存、SSD 速度和每一步的时间。分享前若不想公开设置，请关闭。"
    },
    "quality": {
     "tooltip": "越高细节越多，文件越大。"
+   },
+   "show_settings": {
+    "tooltip": "画面下方的一行文字：尺寸、秒数、步数、LoRA 强度、注意力、显卡，以及从 Run 到片段完成的时间。画面保持不变。"
    },
    "sound": {
     "tooltip": "AAC 适合分享，无损的 ALAC 适合剪辑。"
    },
    "ten_bit": {
     "tooltip": "渐变更细腻。编码器和播放器需要支持。ProRes 始终使用 10 位。"
+   }
+  }
+ },
+ "MAGI2HomeSaveLatent": {
+  "description": "把采样器输出的视频和声音原样保存到 output/latents。'MAGI-2 Home Load Latent' 可以重新打开：以后再解码、换一种方式解码，或从这里继续。",
+  "inputs": {
+   "filename_prefix": {
+    "tooltip": "文件名。会自动加上编号。带 / 时放入单独的文件夹：fox/take。"
+   },
+   "keep_workflow": {
+    "tooltip": "文件包含带有您提示词的工作流：把它拖到页面上即可打开。分享前若不想公开设置，请关闭。"
+   },
+   "samples": {
+    "tooltip": "来自采样器的视频和声音。它的两个输出都可以。一批中的所有片段存入一个文件。"
    }
   }
  },
@@ -1579,6 +1605,9 @@
    "fps": {
     "tooltip": "每秒帧数。模型是为 12.5 和 25 制作的。25 动作更流畅，用时更长。"
    },
+   "match_detail": {
+    "tooltip": "让新部分的细节与旧部分一样强，衔接处不会出现纹路。0：关闭。"
+   },
    "memory_noise": {
     "tooltip": "在模型看到的旧片段上加一点噪声，避免新部分的亮度和对比度越来越高。0：不加。需要 memory_seconds。"
    },
@@ -1587,6 +1616,9 @@
    },
    "memory_seconds": {
     "tooltip": "模型以较小尺寸看到片段的多少，包括画面和声音：这样动作、人声、光线和清晰度都能延续。越多越慢。"
+   },
+   "memory_until": {
+    "tooltip": "用于 memory_seconds：在多大比例的步中，模型能看到那部分片段。0.5：前一半的步，决定动作和光线。如果在所有步中（1.0），它会从缩小的画面复制纹理，出现纹路。"
    },
    "name": {
     "tooltip": "output/magi2_scenes 中的文件夹。换一个名称就开始新的片段。"
@@ -1605,6 +1637,9 @@
    },
    "seen_seconds": {
     "tooltip": "模型以完整尺寸看到片段结尾的多少。0：只看最后一帧。越多，新部分的对比度越容易升高。"
+   },
+   "together": {
+    "tooltip": "总长不超过这个值的场景会一次生成，中间没有衔接处。'scene again' 会把它们全部重做。0：每个场景单独生成。"
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"

@@ -1,5 +1,5 @@
 """An output node for the three wires from Decode."""
-from .engine import save as movie
+from .engine import save as movie, shown
 
 
 class MAGI2HomeSaveClip:
@@ -19,10 +19,11 @@ class MAGI2HomeSaveClip:
             "filename_prefix": ("STRING", {"default": "MAGI-2", "advanced": True, "tooltip": "A name without a folder or extension. A number is added automatically."}),
             "ten_bit": ("BOOLEAN", {"default": False, "advanced": True, "tooltip": "Finer gradients. Needs a compatible encoder and player. ProRes always uses 10 bits."}),
             "sound": (["AAC", "lossless"], {"advanced": True, "tooltip": "AAC for sharing, lossless ALAC for editing."}),
-            "keep_workflow": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Embed the workflow and prompt when available. Turn off before sharing private settings."}),
+            "keep_workflow": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Embed the workflow and prompt when available. The file then also tells your card, RAM, SSD speed and the time of each step. Turn off before sharing private settings."}),
         }, "optional": {
             "audio": ("AUDIO", {"tooltip": "Sound from Decode. Leave unconnected for a silent movie."}),
-        }, "hidden": {"graph": "PROMPT", "extra": "EXTRA_PNGINFO"}}
+            "show_settings": (shown.CHOICES, {"default": shown.OFF, "tooltip": "A line below the picture: size, seconds, steps, LoRA strength, attention, card and the time from Run to the finished clip. The picture stays as it is."}),
+        }, "hidden": {"graph": "PROMPT", "extra": "EXTRA_PNGINFO", "me": "UNIQUE_ID"}}
 
     @classmethod
     def VALIDATE_INPUTS(cls):
@@ -33,22 +34,32 @@ class MAGI2HomeSaveClip:
         return True
 
     def save(self, images, fps, codec, quality, fits_discord, filename_prefix, ten_bit, sound,
-             keep_workflow, audio=None, graph=None, extra=None):
+             keep_workflow, audio=None, show_settings=shown.OFF, graph=None, extra=None, me=None):
         import folder_paths
         from comfy.cli_args import args
         from comfy.model_management import throw_exception_if_processing_interrupted
-        metadata = {}
+        metadata, about = {}, None
+        try:
+            height, width = images.shape[1:3]
+            wire = ((graph or {}).get(str(me)) or {}).get("inputs", {}).get("images")
+            parts, about = shown.about(graph, wire, width, height, len(images) / fps, show_settings == shown.SEED)
+            if show_settings != shown.OFF:
+                images = shown.Below(images, shown.strip(parts, width))
+        except Exception as e:                                       # the clip is worth more than its line
+            shown.log.warning("Save Clip: the settings can't be shown: %r", e)
         if keep_workflow and not args.disable_metadata:
             if graph is not None:
                 metadata["prompt"] = graph
             if extra and "workflow" in extra:
                 metadata["workflow"] = extra["workflow"]
+            if about:
+                metadata["magi2"] = about                            # for 'Copy for Discord' from the file
         path, details = movie.save(folder_paths.get_output_directory(), images, fps, audio=audio, codec=codec,
                                    quality=quality, fits_discord=fits_discord, filename_prefix=filename_prefix,
                                    ten_bit=ten_bit, sound=sound, metadata=metadata,
                                    interrupt=throw_exception_if_processing_interrupted)
         return {"ui": {"images": [{"filename": path.name, "subfolder": "", "type": "output"}],
-                       "animated": [True], "magi2_saved": [details]}}
+                       "animated": [True], "magi2_saved": [details], "magi2_about": [about or {}]}}
 
 
 NODE_CLASS_MAPPINGS = {"MAGI2HomeSaveClip": MAGI2HomeSaveClip}

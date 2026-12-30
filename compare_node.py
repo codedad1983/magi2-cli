@@ -31,7 +31,7 @@ class Clip:
         self.source, self.part, self.at = pieces(video, self.heard if audio is None else None, AT_ONCE), None, 0
         self._more()
         if self.part is None:
-            raise SetupError("One of the clips has no pictures.")
+            raise SetupError("One of the clips has no pictures. Check what is connected to 'MAGI-2 Home Compare Clips'.")
         self.size = self.part.shape[2], self.part.shape[1]
         self.shape = lambda x: x
 
@@ -283,7 +283,7 @@ class MAGI2HomeCompareClips(io.ComfyNode):
         layout, which, zoom = layout[0], sound_from[0], zoom[0]
         found = [x for name in sorted(clips, key=lambda n: int(n.rsplit("_", 1)[1])) for x in (clips[name] if isinstance(clips[name], (list, tuple)) else [clips[name]]) if x is not None]
         if not found:
-            raise SetupError("Connect at least one clip.")
+            raise SetupError("There is nothing to compare. Connect at least one clip to 'MAGI-2 Home Compare Clips'.")
         audio, loose = [x for x in audio or [] if x is not None], [i for i, x in enumerate(found) if isinstance(x, torch.Tensor)]
         turn = {i: k for k, i in enumerate(loose)}
         films = [Clip(x, fps[min(turn.get(i, 0), len(fps) - 1)], audio[turn[i]] if i in turn and turn[i] < len(audio) else audio[0] if audio and not loose else None) for i, x in enumerate(found)]

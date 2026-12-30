@@ -183,7 +183,7 @@ async function call(what, body, wait, signal) {
   try {
     return await (await api.fetchApi(`/magi2_home/${what}`, { method: "POST", headers: { "Content-Type": "application/json" }, body, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(wait)]) : AbortSignal.timeout(wait) })).json();
   } catch {
-    return { error: "ComfyUI does not answer." };
+    return { error: "ComfyUI does not answer. If its window is closed, start it again, then reload this page (F5)." };
   }
 }
 
@@ -519,7 +519,7 @@ export function installQuick(node) {
   caption(item, "Estimating the time…");
   for (const event of ["pointerdown", "mousedown", "dblclick"]) box.addEventListener(event, e => e.stopPropagation());
   button.onclick = () => openAdvisor(node);
-  const height = () => 28;
+  const height = () => node.subgraph && !globalThis.LiteGraph?.vueNodesMode ? 42 : 28;       // a block has no more fields below it: the line would stick out in the classic look
   const advisor = node.addDOMWidget("magi2_advisor", "magi2_home_advisor", box, { getMinHeight: height, getMaxHeight: height, hideOnZoom: false, serialize: false });
   advisor.serialize = false;                                         // takes no place among the saved values: a later version would read it as the value of a new input
   // An item is discovered through the active graph, including after a move into a subgraph.

@@ -1,14 +1,17 @@
 """A clip whose decoding fails is saved, can be loaded again and is decoded to the same numbers.
 python tests/test_rescue.py COMFYUI, without a card"""
-import os, sys, tempfile
-sys.path[:0] = [sys.argv[1], os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")]
+import asyncio, importlib, os, sys, tempfile
+ROOT, COMFY = os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.abspath(sys.argv[1])
+sys.path.insert(0, COMFY); os.chdir(COMFY); sys.argv = ["main.py"]
 import comfy.cli_args
 comfy.cli_args.args.cpu = True
 import folder_paths, torch
+import nodes as comfy_nodes
 from comfy.latent_formats import Wan22
 from comfy.model_management import InterruptProcessingException
-from engine import rescue as R
-from engine.alisson import Samples
+assert asyncio.run(comfy_nodes.load_custom_node(ROOT)), "the nodes did not load"
+R = sys.modules[comfy_nodes.NODE_CLASS_MAPPINGS["MAGI2HomeLoadLatent"].__module__]
+Samples = importlib.import_module(R.__package__ + ".alisson").Samples
 
 with tempfile.TemporaryDirectory() as out:
     folder_paths.set_output_directory(out)
@@ -20,11 +23,12 @@ with tempfile.TemporaryDirectory() as out:
     names = R._names()[1]
     assert len(names) == 1 and "no memory" in said and names[0] in said and R.NODE in said, said
     print(said.replace(out, "output"))
-    back, = R.MAGI2HomeLoadLatent().load(names[0])
+    (back,), whole = R.MAGI2HomeLoadLatent().load(names[0])
     assert torch.equal(back[1], clip[1]) and (back.still, back.lead, back[2]) == (2, 3, 12.5) and (back[0] - clip[0]).abs().max() < 1e-5
     a, b = (Wan22().process_out(x[0][None]) for x in (clip, back))
     assert (a - b).abs().max() < 1e-5
-    import nodes as comfy_nodes                                  # ComfyUI's own node reads the picture
+    assert torch.equal(whole["samples"].unbind()[1][0].T, clip[1]) and (whole["magi2_still"], whole["magi2_lead"]) == (2, 3)
+    # ComfyUI's own node reads the picture
     folder_paths.set_input_directory(os.path.join(out, R.FOLDER))
     assert torch.equal(comfy_nodes.LoadLatent().load(names[0])[0]["samples"], a)
     try:

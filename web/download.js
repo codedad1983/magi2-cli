@@ -91,7 +91,7 @@ class Files {
 
   take(a) {
     if (a.gone && !this.answer) return;
-    if (a.gone || a.error) this.answer = { ...(this.answer ?? {}), starting: false, error: a.error ?? "ComfyUI does not answer." };
+    if (a.gone || a.error) this.answer = { ...(this.answer ?? {}), starting: false, error: a.error ?? "ComfyUI does not answer. If its window is closed, start it again, then reload this page (F5)." };
     else this.answer = a;
     if (this.answer.job?.state === "running") this.watch();
     this.draw();
@@ -138,7 +138,7 @@ class Files {
       return [
         el("b", { textContent: checking ? "Checking" : "Downloading" }),
         el("div", { className: "bar" }, el("i", { style: `width:${100 * share}%` })),
-        el("p", { textContent: a.away ? "ComfyUI does not answer." : checking ? `${job.file}: ${Math.floor(100 * share)} %`
+        el("p", { textContent: a.away ? "ComfyUI does not answer. If its window is closed, start it again, then reload this page (F5)." : checking ? `${job.file}: ${Math.floor(100 * share)} %`
           : `${job.done >= 9.95e9 ? Math.round(job.done / 1e9) : (job.done / 1e9).toFixed(1)} of ${gb(job.total)}` + (job.speed ? `, ${Math.round(job.speed / 1e6)} MB/s` : "") + (job.left != null ? `, ${time(job.left)}` : "") }),
         job.waiting && !a.away ? el("p", { className: "bad", textContent: "No connection. It goes on by itself.", title: job.waiting }) : null,
         el("button", { textContent: a.stopping ? "Stopping" : "Stop", disabled: !!a.stopping, onclick: this.stop }),
@@ -224,7 +224,15 @@ export class Panel {
   constructor(node, name = "magi2_files", look = "m2d") {
     this.node = node;
     this.name = name;
-    if (!heights.has(node)) heights.set(node, {});
+    if (!heights.has(node)) {
+      const high = { added: 0 }, { onSerialize } = node;
+      heights.set(node, high);
+      node.onSerialize = function (saved) {                          // a workflow is saved without the height of the panels: they add it again when it is opened
+        const result = onSerialize?.apply(this, arguments);
+        if (high.added > 0 && saved?.size) saved.size = [saved.size[0], saved.size[1] - high.added];
+        return result;
+      };
+    }
     this.high = heights.get(node);
     this.root = el("div", { className: look });
     this.box = el("div", {}, el("style", { textContent: STYLE }), this.root);
@@ -261,6 +269,7 @@ export class Panel {
       this.high.before = null;
       if (this.node.flags?.collapsed) return;
       this.high.least = this.node.computeSize()[1];
+      this.high.added += this.high.least - least;
       if (this.high.least !== least || high !== this.node.size[1]) this.node.setSize([this.node.size[0], Math.max(this.high.least, high + this.high.least - least)]);
       this.node.setDirtyCanvas?.(true, true);
     });

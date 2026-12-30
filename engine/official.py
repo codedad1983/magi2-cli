@@ -12,7 +12,7 @@ from . import cancel as C, continued, improve
 from .actual import timed
 from .alisson import Samples, carried, check_layer, ids, numbers, own_encoder
 from .inputs import INPUTS, NOTES, REFS, kept, put_in
-from .layout import SHIFT, SOUND_SHIFT, clip_frames, lengths, noise as seeded
+from .layout import SHIFT, SOUND_SHIFT, clip_frames, exact_frames, lengths, noise as seeded
 from .references import latents
 from .report import Changed
 from .settings import TEXT_FILE, TEXT_OWN, bits_per_pass, changed, not_tested, note
@@ -927,7 +927,8 @@ class MAGI2HomeEmptyLatent:
         sizes = MAGI2HomeSampler.INPUT_TYPES()["required"]
         return {"required": {name: sizes[name] for name in ("width", "height", "seconds", "fps")},
                 "optional": {**INPUTS, "frame_fit": (INPUTS["frame_fit"][0], {**INPUTS["frame_fit"][1], "advanced": True}), "batch_size": ("INT", {"advanced": True, "default": 1, "min": 1, "max": 4096, "tooltip": "How many clips: one prompt with seed, seed + 1 and so on, or one prompt for each. Several together take less time per clip if the PC waits for the SSD; "
-                                                                                                      "with another sampler than euler or cfg above 1, they run one after the other. All get the same pictures and sound."})},
+                                                                                                      "with another sampler than euler or cfg above 1, they run one after the other. All get the same pictures and sound."}),
+                             "frames": ("INT", {"display_name": "frames (0: seconds)", "advanced": True, "default": 0, "min": 0, "max": 100000, "tooltip": "The clip gets exactly this many frames, and seconds does not count. 0: seconds counts. 1: one still picture."})},
                 "hidden": {"node_id": "UNIQUE_ID"}}
 
     def make(self, width, height, seconds, fps, batch_size=1, node_id=None, **given):
@@ -937,9 +938,12 @@ class MAGI2HomeEmptyLatent:
         if (width, height) != asked:
             notes.append(Changed(f"The clip is {width} x {height}, not {asked[0]} x {asked[1]}: width and height must be multiples of 16."))
         first, last = (given.get(name) is not None for name in ("first_frame", "last_frame"))
-        frames, still, lead = clip_frames(seconds, fps, first, last)
+        count = given.pop("frames", 0)
+        frames, still, lead = exact_frames(count, fps, first, last) if count else clip_frames(seconds, fps, first, last)
+        if count:
+            seconds = count / fps if count > 1 or last else 0
         if first and not last and not seconds:
-            notes.append(Changed("With seconds at 0 the clip is one picture, and first_frame is that picture: nothing new is made. Raise seconds, or use the picture as a reference."))
+            notes.append(Changed(f"With {'frames at 1' if count else 'seconds at 0'} the clip is one picture, and first_frame is that picture: nothing new is made. Raise {'frames' if count else 'seconds'}, or use the picture as a reference."))
         if last:
             shown = 4 * frames - 3 - still - lead
             if abs(shown - seconds * fps) >= 1:

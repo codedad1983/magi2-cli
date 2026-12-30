@@ -107,7 +107,7 @@ def noise_levels(steps, shift=7., denoise=1., start=0, end=10000, leftover=False
             levels[-1] = 0.
     levels = levels[int(start):]
     if len(levels) < 2:
-        raise S.SetupError("With these settings no step is computed.")
+        raise S.SetupError("With these settings no step is computed. Raise steps or denoise.")
     return tuple(levels)
 
 
@@ -489,7 +489,7 @@ def _passes(c, levels):
     c.noise_at = [min(c.steps - 1, -(-(i // passes) // per)) for i in range(c.calls)]
     c.levels = [levels[i] for i in c.noise_at] + [levels[-1]]
     if c.levels[0] == c.levels[-1] or len(set(c.levels)) == 1:
-        raise S.SetupError("The noise levels must fall.")
+        raise S.SetupError("In sigmas, every value must be lower than the one before.")
     bits = "auto" if c.bits is None else str(c.bits)
     if c.calls != c.steps:
         bits = S.bits_per_pass(bits, levels[:-1], c.levels[:-1])
@@ -530,7 +530,7 @@ def read_clip(wish):
         raise S.SetupError(f"Quality: one of {', '.join(S.QUALITY)}, not '{c.quality}'.")
     c.sampler, c.attention = c.sampler.removeprefix("sample_"), _attention(c.attention)
     if c.sampler == "dpm_adaptive":
-        raise S.SetupError("dpm_adaptive chooses its own number of steps, so its time cannot be estimated.")
+        raise S.SetupError("dpm_adaptive chooses its own number of steps, so its time cannot be estimated. You can still press Run.")
     if isinstance(c.loras, (int, float)):
         c.loras = [dict(rank=32, matrices=160)] * int(c.loras)
     c.loras = [{"strength": 1., **x} for x in c.loras if x and x.get("strength", 1.)]

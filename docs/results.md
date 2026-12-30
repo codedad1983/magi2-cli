@@ -47,6 +47,9 @@ From Run to the finished MP4, for the first clip after a start of ComfyUI. All w
 | RTX PRO 4500 | 32 GB | 61 GB | 6.5 GB/s | 1440×1072 | 5 s | 8 | 8 steps with Alissonerdx's LoRA and Mamad-Attn | 7 min 57 s | 50.0 s |
 | RTX 5090 | 32 GB | 60 GB | 9.9 GB/s | 640×368 | 6 s | 8 | Several scenes: 2 | 3 min 37 s | — |
 | RTX 5090 | 32 GB | 60 GB | 9.7 GB/s | 640×368 | 9 s | 8 | Several scenes: 3 | 4 min 35 s | — |
+| RTX 5090 | 32 GB | 60 GB | 11.5 GB/s | 896×512 | 5 s | 16 | Text to video: [dancer](../samples/README.md#dancer) | 2 min 10 s | 6.8 s |
+| RTX 5090 | 32 GB | 60 GB | 10 GB/s | 896×512 | 5 s | 8 | 25 fps with Mamad-Attn: [knight](../samples/README.md#knight) | 2 min | — |
+| RTX 5090 | 32 GB | 31 GB | 6.6 GB/s | 640×368 | 9 s | 8 | Scenes in one pass: [harbour](../samples/README.md#harbour) | 2 min 28 s | — |
 | RTX 5090 | 32 GB | 94 GB | 12.2 GB/s | 1280×720 ³ | 30 s | 8 | 30 seconds at 1280×720 | 10 min 39 s | — |
 
 ¹ Of 32 GB. ² Of 96 GB. ³ Step 1 at 640×368, steps 2 to 6 at 960×544. ⁴ Of 24 GB. ⁵ The steps at 896×512.

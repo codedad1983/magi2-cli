@@ -47,7 +47,7 @@ class MAGI2HomeEncodeClip:
             if take:
                 kept.append(inputs.fitted(some[take], W, H, "crop").clone())                   # a copy: the pieces of a large video would fill the RAM
         if not seen:
-            raise SetupError("The video has no pictures.")
+            raise SetupError("The video has no pictures. Choose another file, or check what is connected to video.")
         if not kept:                                                 # shorter than one frame at the new rate
             kept = [inputs.fitted(some[-1:], W, H, "crop").clone()]
         frames = torch.cat(kept)

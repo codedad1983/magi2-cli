@@ -9,4 +9,9 @@ Saves a clip as H.264, H.265 or ProRes in ComfyUI's folder `output`, with a numb
 - **`filename_prefix`** (advanced, default MAGI-2): the name before the number
 - **`ten_bit`** (advanced, default off): finer gradients, if your player shows them. ProRes always has them
 - **`sound`** (advanced, default AAC): AAC for sharing, lossless for editing
-- **`keep_workflow`** (advanced, default on): puts prompt and workflow into the file. Off: before you share private settings
+- **`keep_workflow`** (advanced, default on): puts prompt and workflow into the file. The file then also tells your card, RAM, SSD speed and the time of each step. Off: before you share private settings
+- **`show_settings`** (default off): a line below the picture with size, seconds, steps, LoRA strength, attention, card and the time from *Run* to the finished clip. The picture stays as it is. Leave it off for a clip that you want to continue or improve: the line would go into the next one
+
+*Copy for Discord* copies the settings and times of the clip just saved, *Copy settings from a file…* those of an earlier one (MP4 or MOV).
+
+Drop a clip onto ComfyUI's empty canvas to open its workflow. From Discord, take the clip with *Download*: a copy that was made smaller has lost it.

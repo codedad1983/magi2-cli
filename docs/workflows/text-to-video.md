@@ -32,6 +32,9 @@ MAGI-2 in a single node, for your own workflows. Press N, open *Comfy Blueprints
 |---|---|---|
 | *MAGI-2 Text to Video* | a prompt | a clip |
 | *MAGI-2 Picture to Video* | a picture and a prompt | a clip that starts with it |
+| *MAGI-2 References* | up to three pictures, videos or sounds, and a prompt that names them | [a clip that follows them](references.md) |
+| *MAGI-2 Continue Clip* | a clip, and what happens next | [the whole clip, old part and new](continue.md) |
+| *MAGI-2 Improve Clip* | a clip, and the clip as it should be; a painted area, if you like | [cleaner detail or a larger size](improve.md) |
 | *MAGI-2 Refine* | a clip from any program, and its prompt | [about twice the size, twice the frames](refiner.md) |
 
 Connect `video` to *Save Video*. `quality` is Fast, Good or Best. To see and change what is inside, click the icon at the top right of the block.

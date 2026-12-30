@@ -66,7 +66,7 @@ def read_index(source):
         try:
             file = files[path] = files.get(path) or SafeFile(path)
         except (ValueError, KeyError, OSError) as e:
-            raise ValueError(f"{path} cannot be read as a safetensors file: {e}") from None
+            raise ValueError(f"{path} cannot be read as a safetensors file: {e}. Delete it and download it again.") from None
         want = {_name(layer, f"experts.codes_{tag}"): ("U8", [4096, size]) for layer in range(2, 38)}
         for w, rows in zip(("W_gate_up", "W_down"), ROWS):
             want.update({_name(layer, f"{w}.scale_{tag}"): ("F32", [4096, rows]) for layer in range(2, 38)})
@@ -77,7 +77,7 @@ def read_index(source):
             if key not in file.at or (file.at[key][0], list(file.at[key][1])) != (dtype, shape):
                 if not any(".experts." in name for name in file.at) and "block.layers.0.attention.linear_qkv.weight_scale" in file.at:
                     raise ValueError(f"{path} holds only the trunk, 4% of the model: the experts are missing. Download magi2_1-2-4bit.safetensors again from https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit.")
-                raise ValueError(f"{path} is not the file with the experts' {('1 bit', '2 bits', '2 more bits')[p]} that this version can read: {key} is missing or has another form.")
+                raise ValueError(f"{path} is not the file with the experts' {('1 bit', '2 bits', '2 more bits')[p]} that this version can read: {key} is missing or has another form. Choose another model in 'Load Model'.")
         if not file.complete:
             raise ValueError(f"{path} is incomplete: {os.path.getsize(path) / 1e9:.1f} of {file.end / 1e9:.1f} GB. Download it again.")
         check_full(path, {key: file.at[key][2:] for key in want if ".codes_" in key})
@@ -101,7 +101,7 @@ def _planes(folder):
         raise ValueError(f"{folder}/index.json does not describe an experts file that this version can read. Choose another model in Load Model.")
     done = len(set(index.get("heads_done", range(heads))))
     if done < heads:
-        raise ValueError(f"The experts file in {folder} is not finished: {done} of {heads} parts are written.")
+        raise ValueError(f"The experts file in {folder} is not finished: {done} of {heads} parts are written. Let the program that writes it finish, or choose another model in 'Load Model'.")
     for name, size in ((path, heads * whole), (side, heads * index["side_bytes"])):
         there = os.path.getsize(name) if os.path.isfile(name) else 0
         if there < size:

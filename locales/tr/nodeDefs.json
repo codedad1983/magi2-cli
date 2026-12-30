@@ -229,6 +229,9 @@
    "memory_seconds": {
     "tooltip": "Modelin klibin ne kadarını daha küçük boyutta gördüğü, görüntü ve ses olarak: böylece hareket, konuşma sesi, ışık ve keskinlik sürer. Fazlası daha uzun sürer."
    },
+   "memory_until": {
+    "tooltip": "memory_seconds için: modelin klibin o kısmını gördüğü adımların payı. 0.5: hareketi ve ışığı belirleyen ilk yarı. Tüm adımlarda (1.0) küçük görüntülerin dokusunu kopyalar ve desenler oluşur."
+   },
    "model_fps": {
     "tooltip": "Modelin saniyede yaptığı kare sayısı. 0: 12.5 ya da 25, hangisi klibinkine yakınsa. Biten klip kendi değerini korur."
    },
@@ -302,6 +305,9 @@
    },
    "frame_fit": {
     "tooltip": "Klipten farklı biçimdeki bir ilk resme ne olacağı."
+   },
+   "frames": {
+    "tooltip": "Klip tam olarak bu kadar kareden oluşur ve seconds dikkate alınmaz. 0: seconds geçerlidir. 1: tek bir durağan görüntü."
    },
    "guide_audio": {
     "tooltip": "Deneysel: model bunun için yapılmadı. Bu, klibin sesidir: 'MAGI-2 Home Decode' onu değiştirmeden geri verir, model de ona uygun bir video yapar. Klipten kısaysa model oradan devam eder. Bir sesi taklit etmek için 'MAGI-2 Home Reference' kullanın."
@@ -743,15 +749,18 @@
   }
  },
  "MAGI2HomeLoadLatent": {
-  "description": "Kod çözme başarısız olduğu için kaydedilmiş bir klibi yükler.",
+  "description": "'MAGI-2 Home Save Latent' ile kaydedilen klipleri ve Decode başarısız olduğu için kaydettiklerini yükler.",
   "inputs": {
    "file": {
-    "tooltip": "output/latents klasöründen. En yenisi en başta gelir."
+    "tooltip": "output/latents klasöründen, en yeniler önce. Çözülemeyen klipler en sonda gelir."
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "Video ve ses. 'MAGI-2 Home Decode' düğümüne bağlayın."
+    "tooltip": "Video ve ses; 'MAGI-2 Home Decode', 'MAGI-2 Home Refiner' ve diğer MAGI-2 paketlerinin çözücüleri için."
+   },
+   "1": {
+    "tooltip": "Video ve ses, bir sampler için: klibi denoise 1 altındayken değiştirmek ya da eksik adımları yapmak için."
    }
   }
  },
@@ -1421,7 +1430,7 @@
     "tooltip": "Başka bir sayı başka ince ayrıntılar verir. Aynı sayı yine aynılarını verir."
    },
    "size": {
-    "tooltip": "about 2.1 times: refiner'ın öğrendiği boyutlar, 896 x 512, 1920 x 1088 olur."
+    "tooltip": "about 2.1 times: refiner'ın öğrendiği boyutlar, 896 x 512, 1920 x 1088 olur. same size: yalnızca iki kat kare."
    },
    "text": {
     "tooltip": "plain prompt: prompt, refiner'ın öğrendiği biçimde bir kez daha kodlanır. as in the sampler: bu saniyeleri kazandırır."
@@ -1529,16 +1538,33 @@
     "tooltip": "Decode düğümünün bütün kareleri, sırayla."
    },
    "keep_workflow": {
-    "tooltip": "Varsa workflow'u ve promptu dosyaya ekler. Özel ayarlarınızı paylaşmadan önce kapatın."
+    "tooltip": "Varsa workflow'u ve promptu dosyaya ekler. Dosya o zaman kartınızı, RAM'i, SSD hızını ve her adımın süresini de gösterir. Özel ayarlarınızı paylaşmadan önce kapatın."
    },
    "quality": {
     "tooltip": "Yükseği daha çok ayrıntı korur ve daha büyük dosya yapar."
+   },
+   "show_settings": {
+    "tooltip": "Görüntünün altında bir satır: boyut, saniye, adım, LoRA gücü, attention, ekran kartı ve Run'dan biten klibe kadar geçen süre. Görüntü olduğu gibi kalır."
    },
    "sound": {
     "tooltip": "Paylaşmak için AAC, kurgu için kayıpsız ALAC."
    },
    "ten_bit": {
     "tooltip": "Daha ince renk geçişleri. Uyumlu bir kodlayıcı ve oynatıcı gerekir. ProRes her zaman 10 bit kullanır."
+   }
+  }
+ },
+ "MAGI2HomeSaveLatent": {
+  "description": "Video ve sesi sampler'dan çıktıkları gibi output/latents içine kaydeder. 'MAGI-2 Home Load Latent' onları yeniden açar: sonra ya da başka biçimde çözmek veya oradan devam etmek için.",
+  "inputs": {
+   "filename_prefix": {
+    "tooltip": "Dosyanın adı. Sonuna bir numara eklenir. / ile kendi klasörüne gider: fox/take."
+   },
+   "keep_workflow": {
+    "tooltip": "Dosya, prompt'unuzla birlikte workflow'u içerir: açmak için sayfaya bırakın. Özel ayarları paylaşmadan önce kapatın."
+   },
+   "samples": {
+    "tooltip": "Sampler'dan gelen video ve ses. İki çıkışı da uyar. Bir gruptaki tüm klipler tek dosyaya gider."
    }
   }
  },
@@ -1579,6 +1605,9 @@
    "fps": {
     "tooltip": "Saniyedeki kare sayısı. Model 12.5 ve 25 için yapıldı. 25 daha akıcı hareket eder ve daha uzun sürer."
    },
+   "match_detail": {
+    "tooltip": "Yeni kısmın ince ayrıntılarını eskisindeki kadar belirgin tutar, böylece birleştikleri yerde bir desen oluşmaz. 0: kapalı."
+   },
    "memory_noise": {
     "tooltip": "Modelin eski klipten gördüğüne biraz gürültü ekler, böylece yeni kısımda parlaklık ve kontrast yükselmez. 0: yok. memory_seconds gerektirir."
    },
@@ -1587,6 +1616,9 @@
    },
    "memory_seconds": {
     "tooltip": "Modelin klibin ne kadarını daha küçük boyutta gördüğü, görüntü ve ses olarak: böylece hareket, konuşma sesi, ışık ve keskinlik sürer. Fazlası daha uzun sürer."
+   },
+   "memory_until": {
+    "tooltip": "memory_seconds için: modelin klibin o kısmını gördüğü adımların payı. 0.5: hareketi ve ışığı belirleyen ilk yarı. Tüm adımlarda (1.0) küçük görüntülerin dokusunu kopyalar ve desenler oluşur."
    },
    "name": {
     "tooltip": "output/magi2_scenes içindeki klasör. Başka bir ad yeni bir klip başlatır."
@@ -1605,6 +1637,9 @@
    },
    "seen_seconds": {
     "tooltip": "Modelin klibin sonundan ne kadarını tam boyutta gördüğü. 0: yalnızca son resim. Fazlası yeni kısımda kontrastı yükseltir."
+   },
+   "together": {
+    "tooltip": "Toplamda bundan uzun sürmeyen sahneler, aralarında birleşme yeri olmadan tek geçişte yapılır. 'scene again' hepsini yeniden yapar. 0: her sahne ayrı ayrı."
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."

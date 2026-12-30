@@ -2,7 +2,7 @@ Makes a few seconds of a finished clip again. Everything before and after them s
 
 - **`video`** (wire): the clip: from *Load Video*, or the frames from *Decode*
 - **`vae`** (wire): the Wan 2.2 VAE
-- **`from`, `to`** (default 2 and 3.5): the seconds between which the clip changes. `to` at 0: up to the end. The model makes four frames at a time, so the new part can end up to three frames later; the report says when
+- **`from`, `to`** (default 2 and 3.5): the seconds between which the clip changes. Type them, or drag the two handles below the clip; drag between them to move the whole part. `to` at 0: up to the end. The model makes four frames at a time, so the new part can end up to three frames later; the report says when
 - **`change`** (default picture and sound): what is made again: both, the picture, or the sound. The other one stays
 - **`seen_seconds`** (advanced, default 3): how much of the clip the model sees before and after the new part. More takes longer
 - **`width`, `height`** (advanced, default 0): the size at which the new part is made. 0: as the clip, at most 1280×720 in area. The finished clip keeps its own

@@ -72,7 +72,7 @@ def soft_area(area, w, h, W, H, soft):
     for x in area.float().cpu().split(8):
         if x.shape[1:] != (h, w):
             x = F.interpolate(x[:, None], size=(h, w), mode="bilinear", antialias=True)[:, 0]
-        x = fit(x[..., None].expand(-1, -1, -1, 3), W, H)[..., 0].clamp(0, 1)
+        x = (fit(x[..., None].expand(-1, -1, -1, 3), W, H)[..., 0] * 2).clamp(0, 1)   # ComfyUI's mask editor paints with 70 % opacity: half and more is painted
         if soft > 1:
             r = soft // 2
             x = _wide(_wide(x, r).transpose(1, 2), r).transpose(1, 2)

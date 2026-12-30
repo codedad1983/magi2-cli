@@ -45,7 +45,7 @@ def look(video, audio, fps, first, last, name):
         while len(tail) > 1 and sum(map(len, tail[1:])) >= math.ceil(last * fps) + 1:
             del tail[0]
     if not count:
-        raise SetupError(f"{name} has no pictures.")
+        raise SetupError(f"{name} has no pictures. Choose another file, or check what is connected.")
     if audio is not None:
         heard = [audio["waveform"], audio["sample_rate"]]
     sound = R.sound({"waveform": heard[0], "sample_rate": heard[1]}) if heard and heard[0].numel() else None

@@ -14,6 +14,8 @@ In ComfyUI, they are under *Templates*, *ComfyUI-MAGI2-Mamad*. Or get one here a
 
 ¹ RTX 5090 limited to 8 GB. A slower card takes longer. ² Limited to 24 GB. [Your PC](your-pc.md) shows what fits.
 
+**Seen a clip you like?** The [gallery](../samples/README.md) has the prompt, the settings and the workflow of each.
+
 **On your own PC:** [*Choose Quality*](workflows/text-to-video.md#fast-good-or-best) shows how long your clip takes with Fast, Good and Best.
 
 ## The main workflow

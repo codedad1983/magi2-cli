@@ -1,10 +1,12 @@
 """An hour of computing must not be lost because decoding fails: video and sound go into a file in ComfyUI's output folder, which 'MAGI-2 Home Load Latent' reads.
-ComfyUI's own 'Load Latent' reads the picture part of it as well."""
+ComfyUI's own 'Load Latent' reads the picture part of it as well. For the files of 'MAGI-2 Home Save Latent' see latent_file.py."""
 import json
 import logging
 import os
 
 import torch
+
+from . import latent_file
 
 log = logging.getLogger("MAGI-2 Home")
 FOLDER = "latents"
@@ -13,8 +15,14 @@ NODE = "MAGI-2 Home Load Latent"
 
 def _names():
     import folder_paths
-    folder = os.path.join(folder_paths.get_output_directory(), FOLDER)
-    return folder, sorted((f for f in (os.listdir(folder) if os.path.isdir(folder) else ()) if f.startswith("MAGI-2") and f.endswith(".latent")), reverse=True)
+    folder, saved, rescued = os.path.join(folder_paths.get_output_directory(), FOLDER), [], []
+    for at, _, files in os.walk(folder):
+        for file in files:
+            if file.endswith(".latent"):
+                path = os.path.join(at, file)
+                about = latent_file.about(path)
+                (saved if latent_file.KEY in about else rescued if "magi2" in about else []).append((os.path.getmtime(path), os.path.relpath(path, folder).replace(os.sep, "/")))
+    return folder, [name for some in (saved, rescued) for _, name in sorted(some, reverse=True)]
 
 
 def save(samples):
@@ -34,14 +42,19 @@ def save(samples):
     return path
 
 
+def _found(name):
+    folder, names = _names()
+    if name not in names:
+        raise FileNotFoundError(f"{name} is not in {folder}. Refresh the page and choose another clip.")
+    return folder, latent_file.KEY in latent_file.about(os.path.join(folder, name))
+
+
 def load(name):
-    """Name in the output folder -> Samples."""
+    """Name of a clip whose decoding failed -> Samples."""
     from comfy.latent_formats import Wan22
     from safetensors import safe_open
     from .alisson import Own, Samples
-    folder, names = _names()
-    if name not in names:
-        raise FileNotFoundError(f"{name} is not in {folder}.")
+    folder, _ = _found(name)
     with safe_open(os.path.join(folder, name), "pt") as f:
         about = json.loads(f.metadata()["magi2"])
         own = about.get("own")
@@ -89,15 +102,16 @@ class Rescue:
 
 class MAGI2HomeLoadLatent:
     CATEGORY = "MAGI-2 Home"
-    RETURN_TYPES = ("MAGI2_SAMPLES",)
-    RETURN_NAMES = ("samples",)
-    OUTPUT_TOOLTIPS = ("Video and sound. Connect to 'MAGI-2 Home Decode'.",)
+    RETURN_TYPES = ("MAGI2_SAMPLES", "LATENT")
+    RETURN_NAMES = ("samples", "latent")
+    OUTPUT_IS_LIST = (True, False)                                   # samples: the clips of a batch, one by one, as from the sampler
+    OUTPUT_TOOLTIPS = ("Video and sound, for 'MAGI-2 Home Decode', 'MAGI-2 Home Refiner' and the decoders of other MAGI-2 packs.", "Video and sound, for a sampler: to change the clip with denoise below 1, or to do the steps that are missing.")
     FUNCTION = "load"
-    DESCRIPTION = "Loads a clip that was saved because decoding failed."
+    DESCRIPTION = "Loads clips from 'MAGI-2 Home Save Latent', and those that Decode saved because it failed."
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"file": (_names()[1], {"tooltip": f"From the folder output/{FOLDER}. The newest comes first."})}}
+        return {"required": {"file": (_names()[1], {"tooltip": f"From the folder output/{FOLDER}, the newest first. Clips whose decoding failed come last."})}}
 
     @classmethod
     def IS_CHANGED(cls, file):
@@ -105,4 +119,12 @@ class MAGI2HomeLoadLatent:
         return os.path.getmtime(path) if os.path.isfile(path) else ""
 
     def load(self, file):
-        return (load(file),)
+        folder, whole = _found(file)
+        if not whole:
+            clip = load(file)
+            return [clip], latent_file.together([clip])
+        latent = latent_file.read(os.path.join(folder, file))
+        if not latent_file.fits(latent):
+            return [None], latent                                     # without sound, as from the sampler
+        from ..nodes import _samples
+        return _samples(latent), latent

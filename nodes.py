@@ -526,8 +526,8 @@ def _samples(samples):
 
 
 SEED = "Another number gives another clip. The same number and settings give the same clip again, with the same card and version of these nodes."
-NEEDS_VAE = "A picture in first_frame or last_frame needs a VAE: connect 'Load VAE' with wan2.2_vae.safetensors."
-WRONG_VAE = "This VAE does not fit. Load wan2.2_vae.safetensors."
+NEEDS_VAE = "A picture in first_frame or last_frame needs a VAE: add 'Load VAE', choose wan2.2_vae.safetensors and connect it to vae."
+WRONG_VAE = "This VAE does not fit MAGI-2. In 'Load VAE', choose wan2.2_vae.safetensors."
 
 
 class MAGI2HomeLoadModel:
@@ -773,7 +773,7 @@ class MAGI2HomeSampler:
             from .engine.session import Session
         except ImportError as e:
             from .engine.system import CHECK, WINDOWS
-            raise RuntimeError(f"A part of PyTorch is missing: {e}. The sampler needs PyTorch with CUDA 12.8 or newer." + (f"\n{CHECK}" if WINDOWS else "")) from e
+            raise RuntimeError(f"A part of PyTorch is missing: {e}. Install PyTorch with CUDA 12.8 or newer in ComfyUI's Python." + (f"\n{CHECK}" if WINDOWS else "")) from e
         model = dict(model)
         self.keep_timings, _ = model.pop("keep_timings", True), model.pop("small", None)          # small: the caller makes it, see engine/small.py
         self.keep_ram &= model.pop("keep_ram", True)                 # several generations share the RAM: one that is off is enough
@@ -948,6 +948,7 @@ class MAGI2HomeDecode:
         from .engine import frames, inputs, report
         from .engine.rescue import Rescue
         from .engine.settings import free_ram_gb
+        from .engine.soft_limit import limit
         start = time.time()
         video, sound, fps, stats = samples
         picture = video.shape[1] == 1                                # a still: it has no sound
@@ -976,6 +977,7 @@ class MAGI2HomeDecode:
                 images[-4] = images[-1]
             images = images[samples.lead:max(samples.lead + 1, len(images) - samples.still)]    # after decoding: with one latent less, the frames before would change too
         start = samples.lead / fps if drop_last_frames else 0
+        wave = limit(wave, 44100)
         wave, rate = inputs.own_sound(None if picture else samples.own, sound, wave, start + len(images) / fps)
         start = round(start * rate)
         return images, {"waveform": wave[..., start:start + round(len(images) * rate / fps)], "sample_rate": rate}, fps

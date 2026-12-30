@@ -95,6 +95,7 @@
    "memory_noise": "A little noise on what the model sees of the old clip, so that brightness and contrast don't climb in the new part. 0: none. Needs memory_seconds.",
    "memory_scale": "For memory_seconds: the size at which the model sees that part of the clip. 0.5: half the width and height.",
    "memory_seconds": "How much of the clip the model sees at a smaller size, picture and sound: so movement, voice, light and sharpness go on. More takes longer.",
+   "memory_until": "For memory_seconds: the part of the steps in which the model sees that part of the clip. 0.5: the first half, which decides movement and light. In all steps (1.0) it copies texture from the small pictures, and patterns appear.",
    "model_fps": "Frames per second that the model makes. 0: 12.5 or 25, whichever is nearer to the clip's own. The finished clip keeps its own.",
    "seconds": "How much to add.",
    "seen_seconds": "How much of the clip's end the model sees at full size. 0: only the last picture. More lets contrast rise in the new part.",
@@ -129,6 +130,7 @@
    "first_frame": "Experimental. The clip starts with this picture.",
    "fps": "Frames per second. The model was made for 12.5 and 25. 25 moves more smoothly and takes longer.",
    "frame_fit": "What happens to a first picture of another shape than the clip.",
+   "frames": "The clip gets exactly this many frames, and seconds does not count. 0: seconds counts. 1: one still picture.",
    "guide_audio": "Experimental: the model was not made for it. This is the clip's sound: 'MAGI-2 Home Decode' gives it back unchanged, and the model makes a video with it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use 'MAGI-2 Home Reference'.",
    "last_frame": "Experimental: the model was not made for it. The clip ends just before this picture, so another clip can start from it. It works better together with first_frame.",
    "seconds": "Length of the clip, rounded up to what the model can make. Longer takes longer and needs more memory. 0: one still picture, without sound.",
@@ -329,12 +331,13 @@
   }
  },
  "MAGI2HomeLoadLatent": {
-  "description": "Loads a clip that was saved because decoding failed.",
+  "description": "Loads clips from 'MAGI-2 Home Save Latent', and those that Decode saved because it failed.",
   "inputs": {
-   "file": "From the folder output/latents. The newest comes first."
+   "file": "From the folder output/latents, the newest first. Clips whose decoding failed come last."
   },
   "outputs": {
-   "0": "Video and sound. Connect to 'MAGI-2 Home Decode'."
+   "0": "Video and sound, for 'MAGI-2 Home Decode', 'MAGI-2 Home Refiner' and the decoders of other MAGI-2 packs.",
+   "1": "Video and sound, for a sampler: to change the clip with denoise below 1, or to do the steps that are missing."
   }
  },
  "MAGI2HomeLoadLoRA": {
@@ -598,7 +601,7 @@
    "samples": "Video and sound from the sampler. Either of its outputs fits.",
    "seconds_at_once": "How many seconds of the clip are computed together. 0: auto, the whole clip if the card has room, otherwise parts that overlap.",
    "seed": "Another number gives other fine details. The same number gives the same ones again.",
-   "size": "about 2.1 times: the sizes that the refiner learned, 896 x 512 becomes 1920 x 1088.",
+   "size": "about 2.1 times: the sizes that the refiner learned, 896 x 512 becomes 1920 x 1088. same size: only twice the frames.",
    "text": "plain prompt: the prompt is encoded once more, in the form that the refiner learned. as in the sampler: saves these seconds."
   },
   "outputs": {
@@ -648,10 +651,19 @@
    "fits_discord": "Find the best H.264 quality under 10 MB. Overrides codec, quality, bit depth and sound. May encode several times.",
    "fps": "Connect fps from Decode to keep the picture and sound together.",
    "images": "All frames from Decode, in order.",
-   "keep_workflow": "Embed the workflow and prompt when available. Turn off before sharing private settings.",
+   "keep_workflow": "Embed the workflow and prompt when available. The file then also tells your card, RAM, SSD speed and the time of each step. Turn off before sharing private settings.",
    "quality": "Higher keeps more detail and makes a larger file.",
+   "show_settings": "A line below the picture: size, seconds, steps, LoRA strength, attention, card and the time from Run to the finished clip. The picture stays as it is.",
    "sound": "AAC for sharing, lossless ALAC for editing.",
    "ten_bit": "Finer gradients. Needs a compatible encoder and player. ProRes always uses 10 bits."
+  }
+ },
+ "MAGI2HomeSaveLatent": {
+  "description": "Saves video and sound as they come from the sampler, in output/latents. 'MAGI-2 Home Load Latent' opens them again: to decode them later or in another way, or to go on from them.",
+  "inputs": {
+   "filename_prefix": "The file's name. A number is added. With a / it goes into a folder of its own: fox/take.",
+   "keep_workflow": "The file holds the workflow with your prompt: drop it on the page to open it. Turn off before sharing private settings.",
+   "samples": "Video and sound from the sampler. Either of its outputs fits. All clips of a batch go into one file."
   }
  },
  "MAGI2HomeSaveScene": {
@@ -673,15 +685,18 @@
    "first_frame": "Experimental. The clip starts with this picture.",
    "first_seed": "Seed of the first scene. The second one gets the next, and so on. Takes made again get others.",
    "fps": "Frames per second. The model was made for 12.5 and 25. 25 moves more smoothly and takes longer.",
+   "match_detail": "Keeps the fine detail of the new part as strong as in the old one, so that no pattern appears where they meet. 0: off.",
    "memory_noise": "A little noise on what the model sees of the old clip, so that brightness and contrast don't climb in the new part. 0: none. Needs memory_seconds.",
    "memory_scale": "For memory_seconds: the size at which the model sees that part of the clip. 0.5: half the width and height.",
    "memory_seconds": "How much of the clip the model sees at a smaller size, picture and sound: so movement, voice, light and sharpness go on. More takes longer.",
+   "memory_until": "For memory_seconds: the part of the steps in which the model sees that part of the clip. 0.5: the first half, which decides movement and light. In all steps (1.0) it copies texture from the small pictures, and patterns appear.",
    "name": "The folder in output/magi2_scenes. Another name begins a new clip.",
    "run": "What the next Run makes. next scene: the first scene that isn't made yet, or whose text, length or seed changed. scene again: one scene once more with another seed; the scenes after it then have to be made again too. all scenes: all that 'next scene' would make, one after the other.",
    "scene": "For 'scene again': which one. 0: the last one made.",
    "scenes": "A line --- begins the next scene. Say who does what, and name people as they look. A scene can begin with lines such as seconds: 8, seed: 7, take: 1 or cut: yes.",
    "seconds": "Length of a scene that has no 'seconds:' of its own.",
    "seen_seconds": "How much of the clip's end the model sees at full size. 0: only the last picture. More lets contrast rise in the new part.",
+   "together": "Scenes that last no longer than this in all are made in one pass, without a join between them. 'scene again' makes all of them again. 0: every scene by itself.",
    "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
    "width": "In pixels, in steps of 16. 896 x 512 is a good start. Larger shows more detail, takes longer and needs more memory."
   },

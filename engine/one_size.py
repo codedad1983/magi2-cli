@@ -90,7 +90,7 @@ def _check_convrot(file, name, packed):
             and weight and weight[0] == "I8" and weight[1] == packed and weight[3] == math.prod(packed)
             and scale and scale[0] == "F32" and scale[1] == packed[:-1] and scale[3] == 4 * math.prod(packed[:-1])
             and _convrot(file, name)):
-        raise ValueError(f"{name} needs INT4 ConvRot weights and one FP32 scale per row.")
+        raise ValueError(f"{name} needs INT4 ConvRot weights with one scale per row, and this file has others. Choose another model in 'Load Model'.")
 
 
 def is_one(path):
@@ -143,7 +143,7 @@ def read_index(path):
             form.append((bits, group, table))
             codes, weights = codes + size, weights + 4096 * rows * width
         if form[0][0] != form[1][0]:
-            raise ValueError(f"Layer {layer} has different bit widths for gate/up and down. This version needs the same width within each layer.")
+            raise ValueError(f"Layer {layer} has different bit widths for gate/up and down. These nodes cannot read that: choose another model in 'Load Model'.")
         for h in range(16):
             ram, card, pieces = 0, 0, []
             for at, size in places:
@@ -204,7 +204,7 @@ class OneSizeLoader(Loader):
                     f.seek(first)
                     data = f.read(place + size - first)
                     if len(data) != place + size - first:
-                        raise OSError("Short read at the end of the experts file. Check the download.")
+                        raise OSError("The experts file ends too early. Press Download in 'Load Model': it completes the file.")
                 room[n * PAGE:n * PAGE + len(data)] = torch.frombuffer(bytearray(data), dtype=torch.uint8)
                 self.tails.setdefault(k, []).append((room, n * PAGE, len(data), card + first - place))
 

@@ -229,6 +229,9 @@
    "memory_seconds": {
     "tooltip": "모델이 작은 크기로 보는 클립의 길이(화면과 소리). 움직임, 목소리, 빛, 선명도가 이어집니다. 길수록 오래 걸립니다."
    },
+   "memory_until": {
+    "tooltip": "memory_seconds용: 전체 스텝 중 모델이 그 부분을 보는 비율. 0.5: 움직임과 빛을 정하는 앞쪽 절반. 모든 스텝(1.0)에서 보면 작은 화면의 질감을 베껴 무늬가 생깁니다."
+   },
    "model_fps": {
     "tooltip": "모델이 만드는 초당 프레임 수. 0: 12.5와 25 중 클립에 더 가까운 쪽. 완성된 클립은 원래 값을 유지합니다."
    },
@@ -302,6 +305,9 @@
    },
    "frame_fit": {
     "tooltip": "첫 이미지의 화면비가 클립과 다를 때 어떻게 할지."
+   },
+   "frames": {
+    "tooltip": "클립의 프레임 수가 정확히 이만큼이 되며, seconds는 쓰지 않습니다. 0: seconds를 씁니다. 1: 정지 이미지 한 장."
    },
    "guide_audio": {
     "tooltip": "실험적: 모델이 이 용도로 만들어지지 않았습니다. 이것이 클립의 소리가 됩니다. 'MAGI-2 Home Decode'가 그대로 내보내고, 모델은 여기에 맞는 비디오를 만듭니다. 클립보다 짧으면 그다음은 모델이 이어 갑니다. 목소리를 흉내 내려면 'MAGI-2 Home Reference'를 쓰세요."
@@ -743,15 +749,18 @@
   }
  },
  "MAGI2HomeLoadLatent": {
-  "description": "디코딩에 실패해서 저장된 클립을 불러옵니다.",
+  "description": "'MAGI-2 Home Save Latent'로 저장한 클립과, 디코드에 실패해 Decode가 저장한 클립을 불러옵니다.",
   "inputs": {
    "file": {
-    "tooltip": "output/latents 폴더에서. 최신 것이 맨 앞에 옵니다."
+    "tooltip": "output/latents 폴더에서 최신순으로 보여 줍니다. 디코드에 실패한 클립은 맨 뒤에 있습니다."
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "비디오와 소리. 'MAGI-2 Home Decode'에 연결하세요."
+    "tooltip": "비디오와 소리. 'MAGI-2 Home Decode', 'MAGI-2 Home Refiner' 및 다른 MAGI-2 팩의 디코더용입니다."
+   },
+   "1": {
+    "tooltip": "샘플러용 비디오와 소리: denoise를 1보다 낮춰 클립을 바꾸거나, 빠진 스텝을 마저 합니다."
    }
   }
  },
@@ -1421,7 +1430,7 @@
     "tooltip": "숫자를 바꾸면 디테일이 달라집니다. 같은 숫자면 같은 디테일이 나옵니다."
    },
    "size": {
-    "tooltip": "about 2.1 times: refiner가 학습한 크기. 896 x 512가 1920 x 1088이 됩니다."
+    "tooltip": "about 2.1 times: refiner가 학습한 크기. 896 x 512가 1920 x 1088이 됩니다. same size: 크기는 그대로, 프레임만 두 배."
    },
    "text": {
     "tooltip": "plain prompt: refiner가 학습한 형태로 프롬프트를 한 번 더 인코딩합니다. as in the sampler: 그 몇 초를 아낍니다."
@@ -1529,16 +1538,33 @@
     "tooltip": "Decode에서 온 모든 프레임, 순서대로."
    },
    "keep_workflow": {
-    "tooltip": "가능하면 워크플로와 프롬프트를 파일에 넣습니다. 설정을 공개하고 싶지 않으면 공유하기 전에 끄세요."
+    "tooltip": "워크플로와 프롬프트가 있으면 넣습니다. 파일에는 카드, RAM, SSD 속도와 각 스텝의 시간도 들어갑니다. 공개하고 싶지 않은 설정이 있으면 공유하기 전에 끄세요."
    },
    "quality": {
     "tooltip": "높을수록 디테일이 더 남고 파일이 커집니다."
+   },
+   "show_settings": {
+    "tooltip": "화면 아래의 한 줄: 크기, 초, 스텝, LoRA 강도, 어텐션, 카드, Run부터 완성까지의 시간. 화면은 그대로입니다."
    },
    "sound": {
     "tooltip": "공유에는 AAC, 편집에는 무손실 ALAC."
    },
    "ten_bit": {
     "tooltip": "색 변화가 더 부드럽습니다. 지원하는 인코더와 플레이어가 필요합니다. ProRes는 항상 10비트입니다."
+   }
+  }
+ },
+ "MAGI2HomeSaveLatent": {
+  "description": "샘플러에서 나온 비디오와 소리를 그대로 output/latents에 저장합니다. 'MAGI-2 Home Load Latent'로 다시 열어 나중에 또는 다른 방식으로 디코드하거나, 거기서 이어 갈 수 있습니다.",
+  "inputs": {
+   "filename_prefix": {
+    "tooltip": "파일 이름. 번호가 붙습니다. /를 넣으면 별도의 폴더에 들어갑니다: fox/take."
+   },
+   "keep_workflow": {
+    "tooltip": "파일에는 프롬프트가 든 워크플로가 들어 있어, 페이지에 끌어다 놓으면 열립니다. 공개하고 싶지 않은 설정이 있으면 공유하기 전에 끄세요."
+   },
+   "samples": {
+    "tooltip": "샘플러에서 나온 비디오와 소리. 두 출력 중 아무거나 됩니다. 배치의 모든 클립이 한 파일에 들어갑니다."
    }
   }
  },
@@ -1579,6 +1605,9 @@
    "fps": {
     "tooltip": "초당 프레임 수. 모델은 12.5와 25에 맞춰 만들어졌습니다. 25는 움직임이 더 부드럽고 더 오래 걸립니다."
    },
+   "match_detail": {
+    "tooltip": "새 부분의 디테일을 이전 부분과 같은 세기로 유지해, 이어지는 곳에 무늬가 생기지 않게 합니다. 0: 끄기."
+   },
    "memory_noise": {
     "tooltip": "모델이 보는 이전 클립에 노이즈를 조금 넣어, 새 부분에서 밝기와 대비가 점점 올라가지 않게 합니다. 0: 없음. memory_seconds가 필요합니다."
    },
@@ -1587,6 +1616,9 @@
    },
    "memory_seconds": {
     "tooltip": "모델이 작은 크기로 보는 클립의 길이(화면과 소리). 움직임, 목소리, 빛, 선명도가 이어집니다. 길수록 오래 걸립니다."
+   },
+   "memory_until": {
+    "tooltip": "memory_seconds용: 전체 스텝 중 모델이 그 부분을 보는 비율. 0.5: 움직임과 빛을 정하는 앞쪽 절반. 모든 스텝(1.0)에서 보면 작은 화면의 질감을 베껴 무늬가 생깁니다."
    },
    "name": {
     "tooltip": "output/magi2_scenes 안의 폴더. 다른 이름을 쓰면 새 클립이 시작됩니다."
@@ -1605,6 +1637,9 @@
    },
    "seen_seconds": {
     "tooltip": "모델이 원래 크기로 보는 클립 끝부분의 길이. 0: 마지막 한 장만. 길면 새 부분의 대비가 올라가기 쉽습니다."
+   },
+   "together": {
+    "tooltip": "모두 합쳐 이 길이를 넘지 않는 장면들은 이음매 없이 한 번에 만듭니다. 'scene again'은 그 장면들을 모두 다시 만듭니다. 0: 장면마다 따로."
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."

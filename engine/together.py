@@ -172,7 +172,7 @@ class Seat:
         if width % 16 or height % 16:
             raise S.SetupError(f"Width and height must be multiples of 16, not {width} x {height}.")
         if any(t.ndim != 2 or t.shape[1] != 5120 or not len(t) for t in texts):
-            raise S.SetupError("The text input is not a MAGI-2 text embedding. Connect 'MAGI-2 Home Text Encode'.")
+            raise S.SetupError("The prompt was not encoded for MAGI-2. Connect 'MAGI-2 Home Text Encode'.")
         frames, sound = given_parts(frames, sound, width, height, seconds, fps)
         self.progress, passes = progress, len(levels[0]) - 1
         with torch.inference_mode(False), torch.no_grad():
@@ -226,7 +226,7 @@ class Seat:
                 one = clips[which].small if small and tuple(video.shape[1:]) == small.grid else clips[which]
                 v, = self.step([one], [(video, sound)], video_level, sound_level)
                 if not (torch.isfinite(v[0]).all() & torch.isfinite(v[1]).all()).item():
-                    raise FloatingPointError(f"Pass {count} gave values that are not numbers.")
+                    raise FloatingPointError(f"Pass {count} gave values that are not numbers. Lower the strength of the LoRA. Without a LoRA, undo any overclocking and restart ComfyUI. If it happens again, a weights file is damaged: delete it and download it again.")
                 self._show(None)
                 return v
             call.change = change if small else None

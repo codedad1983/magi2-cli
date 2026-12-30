@@ -80,7 +80,7 @@ def times(body):
     chosen = given.get("quality") if given.get("quality") in preset.CHOICES else preset.DEFAULT
     r = preset.recipe(chosen, preset._number(given.get("steps"), 0), preset._number(given.get("small_steps"), -1), preset._link(given.get("vae")))
     name = given.get("lora_name") if isinstance(given.get("lora_name"), str) else preset.LORA
-    out = {"sampler": None, "choices": {}, "says": preset.words(r), "advice": "", "lora": name if r["lora"] and not _installed(name) else None, "steps": r["steps"]}
+    out = {"sampler": None, "choices": {}, "says": preset.words(r), "advice": "", "lora": name if r["lora"] and not _installed(name) else None, "steps": r["steps"], "chosen": chosen}
     nodes_ = {str(k): {"class_type": str(n.get("class_type")), "inputs": n.get("inputs") or {}} for k, n in graph.items() if isinstance(n, dict)}
     behind = [at for at in nodes_ if N._runs(nodes_, at) and me in N._above(nodes_, at)]
     if not behind:
