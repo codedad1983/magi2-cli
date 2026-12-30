@@ -116,7 +116,7 @@ except torch.cuda.OutOfMemoryError:
 print("pieces: OK")
 
 # ---- Mamad-Attn in pieces: what happens when it cannot go on
-from engine import mamad, mamad_check, sparse
+from engine import mamad, mamad05, mamad_check, sparse
 levels, calls, version = [1., .9, .7, 0.], [], "0.6"
 def give(c, full_layers=(0, 1, 38, 39)):
     c.sparse = sparse.Sparse(sparse.Choice("mamad", version=version, first=1, full_layers=full_layers), levels, 7., c.rope, sum(c.sizes[1:]))
@@ -145,16 +145,20 @@ def look(fail):
     calls.clear()
     keep = sparse.Sparse.report
     sparse.Sparse.report = lambda self, on: (found.append(self), keep(self, on))
-    mamad.run_ranges = ranges(fail)
+    mamad.run_ranges = mamad05.run_ranges = ranges(fail)
     _, _, parts = one_step(31000, 8192)
     sparse.Sparse.report = keep
     return found.pop()
 s = look(lambda n, take: None)
 assert len(calls) == 36 and len(s.shares) == 36 and not s.notes and not s.full and not s.broken, (len(calls), s.notes)
 usual, give.__defaults__ = give.__defaults__, ((),)                        # 0.7 computes all 40 layers, but not in pieces
-version = "0.7"                                                           # computes only whole clips: 0.6 does it, and one line says so
+version = "0.7"                                                           # computes only whole clips: 0.5 does it, and one line says so
+old, mamad_check.exact_rows, mamad_check.judge = (mamad_check.exact_rows, mamad_check.judge), lambda *a: 1, lambda layer, c, want, have: setattr(c.sparse, "error", .04)
+for name in ("value_matrix", "pack_keys", "pack_values", "value_sizes", "exact_rows"):
+    setattr(mamad05, name, getattr(mamad, name))
 s = look(lambda n, take: None)
-assert len(calls) == 36 and len(s.shares) == 36 and not s.full and not s.broken and len(s.notes) == 1 and "0.6 instead of 0.7, because this clip is computed in pieces" in s.notes[0], (len(calls), s.notes)
+assert len(calls) == 36 and len(s.shares) == 36 and not s.full and not s.broken and s.choice.version == "0.5" and s.error == .04 and len(s.notes) == 1 and "0.5 instead of 0.7, because this clip is computed in pieces" in s.notes[0], (len(calls), s.notes)
+mamad_check.exact_rows, mamad_check.judge = old
 version, give.__defaults__ = "0.6", usual
 
 def full_card(n, take):

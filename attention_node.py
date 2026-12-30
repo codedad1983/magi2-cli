@@ -17,7 +17,7 @@ class MAGI2HomeAttention:
             "model": ("MAGI2_HOME_MODEL",),
             "method": (["full", "mamad 0.7", "mamad", "sol", "spark", "spark adaptive"], {"tooltip": "Choose the method, the node sets the rest. The report shows what it used.\n"
                 "full: nothing left out, as without this node.\n"
-                "mamad 0.7: experimental, our newest Mamad-Attn, made for this model. RTX 50 for now; other cards, very long clips and clips computed in pieces use 0.6 by themselves. Specks or dark spots: use full.\n"
+                "mamad 0.7: experimental, our newest Mamad-Attn, made for this model. RTX 50 for now; clips of more than 5 seconds or computed in pieces use 0.5 by themselves, other cards 0.6. Specks or dark spots: use full.\n"
                 "mamad: version 0.5, for clips that must stay as they were.\n"
                 "sol: keeps the comparisons that matter most.\n"
                 "spark: keeps a fixed share of them, set with keep.\n"

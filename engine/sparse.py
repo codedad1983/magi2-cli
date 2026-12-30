@@ -209,11 +209,12 @@ def give(clip, choice, levels, together=1, name="", cfg=False):
         return clip
     other, lacking = "", []
     if choice.version == "0.7":
-        from .mamad07 import unusable
-        why = "needs a larger clip." if own < LEAST else "needs an RTX 50 card." if _without_kernels(clip.rope.device) else unusable(clip)
-        other = f" 0.6 instead of 0.7, which {why}" if why else ""
+        from .mamad07 import beyond, unusable
+        instead = "0.5" if beyond(clip) else "0.6"
+        why = None if instead == "0.5" else "needs a larger clip." if own < LEAST else "needs an RTX 50 card." if _without_kernels(clip.rope.device) else unusable(clip)
+        other = f" 0.6 instead of 0.7, which {why}" if why else "" if instead == "0.6" else " 0.5 instead of 0.7: this clip is longer or larger than 0.7 can take so far."
     if other:
-        choice = replace(choice, version="0.6")
+        choice = replace(choice, version=instead)
         log.warning("Attention: Mamad-Attn%s", other)
         if "full_layers" not in (choice.typed or ()):
             choice = replace(choice, full_layers=SEPARATE)
@@ -274,7 +275,6 @@ class Sparse:
         self.first, self.note = _start(choice, len(levels) - 1)
         self.name, self.roomless, self.told = name, 0, None                  # how the report calls the clip; layers without room in all steps, and the line about them
         self.long = False                                                    # whether the report already names the table for long clips, see mamad.table()
-        self.told_pieces = False                                             # whether the report already says that 0.6 computes a clip in pieces instead of 0.7
         self.error, self.notes = None, []                                    # what mamad_check.py found on this card; the notes of the clip's report
         self.kept, self.full, self.failed, self.plain, self.broken = {}, 0, 0, False, False   # for Mamad-Attn: what a clip keeps from step to step; this step's layers without room and after an error; without our kernels; an error ended it
         V = len(rope) - tail

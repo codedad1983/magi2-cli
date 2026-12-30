@@ -40,8 +40,8 @@ The node sets everything but `method` by itself. *More settings* shows what the 
 Our own method, `mamad 0.7`: tokens are grouped, and in every step each group picks the single tokens that matter most to it and compares them exactly, about 1 in 5 pairs. The rest counts through averages. Sound, text and references always see everything, and the first frame gets more pairs than the rest.
 
 - **Speed:** on an RTX 5090, for 5 seconds of video at 1280×720, attention takes 4.5 s per step, full attention 9.3 s, and `mamad` (0.5) 5.2 s. Attention is only a part of each step, so the whole clip gains less.
-- **Cards:** RTX 50 for now. RTX 30 and 40 use version 0.6 by themselves, and the report says so. On older cards it is much slower than full attention.
-- **Long clips:** version 0.6 also takes over in very long clips and in those computed in [pieces](../your-pc.md#how-the-nodes-use-your-memory).
+- **Cards:** RTX 50 for now. RTX 30 and 40 use version 0.6 by themselves. The report names the version. On older cards it is much slower than full attention.
+- **Long clips:** 0.7 computes clips of up to 5 seconds at 12.5 fps and up to 1280×720. Longer or larger ones, and those computed in [pieces](../your-pc.md#how-the-nodes-use-your-memory), use version 0.5 by themselves.
 - **Saved workflows:** `mamad` stays version 0.5 and gives the same clip.
 - **Check:** in every clip, the first result is compared with full attention. If the error is above 30%, the clip gets full attention, and the report says so.
 

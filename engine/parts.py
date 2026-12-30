@@ -7,6 +7,7 @@ If the card's memory runs out, the streams of one more piece go to RAM and only 
 import os
 import time
 import traceback
+from dataclasses import replace
 
 from types import SimpleNamespace
 
@@ -943,15 +944,18 @@ def chosen_pairs(parts, layer, c, whole, pieces, lora_out):
     -> the result in 8 bits [T, 8192] with its scales, as k.quant_blocks() gives it, and what the LoRA of the output matrix takes from it."""
     from . import mamad_check as check, sparse
     M = sparse.engine_of(c.sparse.choice)
-    if not hasattr(M, "run_ranges"):                                    # 0.7 computes only whole clips
-        from . import mamad as M
-        if not c.sparse.told_pieces:
-            c.sparse.told_pieces = True
-            c.sparse.say(f"Attention: Mamad-Attn 0.6 instead of {c.sparse.choice.version}, because this clip is computed in pieces.", True)
+    other = not hasattr(M, "run_ranges")                                # 0.7 computes only whole clips: 0.5 does this one from now on, with its own check
+    if other:
+        from . import mamad05 as M
+        c.sparse.say(f"Attention: Mamad-Attn 0.5 instead of {c.sparse.choice.version}, because this clip is computed in pieces.", True)
+        c.sparse.choice, c.sparse.error = replace(c.sparse.choice, version="0.5"), None
     s, T, V, d = c.sparse, c.T, c.V // TILE * TILE, parts.device
     # What a layer keeps for its next step (1.6 MB) waits in RAM. On the card it would lie between the large tensors, and ComfyUI's pool (cudaMallocAsync) could
     # neither give those places back nor join them: in a clip of 30 s more and more layers found no room, from step 5 on
     kept, want, rows, made = parts.take_kept(s, layer.i), None, None, []
+    if other:
+        s.kept.clear()                                                  # what 0.7 keeps for a step is not what 0.5 needs
+        kept = SimpleNamespace()
     if not hasattr(kept, "size"):
         kept.size = parts.safe(lambda: M.value_matrix(*layer.proj()))
     gate = parts.safe(lambda: torch.cat([p.g for p in pieces]))

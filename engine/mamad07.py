@@ -20,7 +20,7 @@ BINS, SLOT, CK, TOGETHER = 1024, 2 * (16384 + 512), 512, 8           # CK: entri
 CUTS = 4                                                             # rounds for each cut of the sorting: 8 cost 0.8 ms more and choose no better
 SHARE = {0: .15, 1: .15, 38: .25, 39: .25}                            # the layers with a matrix each for picture, sound and text; PAIRS for all others
 CELLS = 0                                                            # so many rounds of the sorting are left out from the second step on: their cells come from the step before
-_plans, _streams = {}, {}
+_plans = {}
 
 
 def _plan(V, first, device):
@@ -158,14 +158,17 @@ def run(packed, sinks, T, V, gate, size, kept, level, first=0, exact=True, pairs
 
 # ---- in the clip
 
-def _side(device):
-    if device not in _streams:
-        _streams[device] = torch.cuda.Stream(device)
-    return _streams[device]
-
-
 def pick(w, kind):
     return w[kind if len(w) > 1 else 0]
+
+
+RAN = 61200, 17, 3600, 3900                                      # picture tokens, latent frames, tokens per frame, other tokens (sound, text, references): the most that 0.6 and 0.7 have run. 0.7 crashed in a clip of 30 s
+
+
+def beyond(clip):
+    """Whether this clip is larger than all that 0.6 and 0.7 have run. Then 0.5 computes it."""
+    frames, high, wide = clip.grid
+    return any(n > most for n, most in zip((clip.V, frames, high * wide, sum(clip.sizes) - clip.V), RAN))
 
 
 def unusable(clip):
@@ -175,8 +178,6 @@ def unusable(clip):
     lacking = [file for file in map(m.FILES[50].get, m.NEWER) if not os.path.exists(os.path.join(m.HERE, file))]
     if lacking:
         return f"is not complete: engine/ lacks {', '.join(lacking)}. Install this pack again."
-    if clip.V >= m.LONG_FROM:
-        return "cannot compute a clip of this length yet."
 
 
 def _kinds(layer, sizes, T):
@@ -235,14 +236,10 @@ def branch(layer, x, clip, gate, kinds):
             s.say("Mamad-Attn was not checked on this card: no room for it.")
     first, (key, sk) = m.first_frame(clip), m.pack_keys(key, max(layer.k_norm, key=lambda w: float(w.float().square().mean())))
     alone = first if FIRST is None else 0                            # so many picture tokens get all their pairs, beside sound, text and references
-    side, here = _side(gate.device), torch.cuda.current_stream()
-    side.wait_stream(here)
-    with torch.cuda.stream(side):                                    # beside the small launches of the sorting, which leave most of the card idle
-        rows = m.exact_rows(q, sq, key, sk, v, layer.sinks, gate, T, V, alone)
-    packed = [q, sq, key, sk, *m.pack_values(v)]                     # q to v stay until the other stream has read them
-    out, share = run(packed, layer.sinks, T, V, gate, kept.size, kept, s.level, first, False, SHARE.get(layer.i))
-    here.wait_stream(side)
+    rows = m.exact_rows(q, sq, key, sk, v, layer.sinks, gate, T, V, alone)            # not on a second stream: with cudaMallocAsync its results could be freed there while this one still read them
+    packed = [q, sq, key, sk, *m.pack_values(v)]
     del q, sq, key, sk, v
+    out, share = run(packed, layer.sinks, T, V, gate, kept.size, kept, s.level, first, False, SHARE.get(layer.i))
     for a, part in rows:
         out[a:a + len(part)] = part
     if want is not None:

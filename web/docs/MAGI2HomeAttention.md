@@ -4,7 +4,7 @@ Choose `method`; the node sets the rest, and the report shows what it used. *Mor
 
 It is faster only when the card, not the SSD, sets the pace: long or large clips, or experts in RAM. *Time Estimate* counts it. Sound and text always use full attention.
 
-- **mamad 0.7**, our own, for RTX 50: compares about 1 in 5 pairs exactly, chosen token by token in every step; the rest counts through averages. Sound, text and references are always exact, and the first frame gets more pairs than the rest. Version 0.6 runs instead on RTX 30 and 40, in very long, very small and piecewise computed clips, and when the card has no room for 0.7. The report says so. On older cards it is much slower than full attention. If you see specks or dark spots, use full
+- **mamad 0.7**, our own, for RTX 50: compares about 1 in 5 pairs exactly, chosen token by token in every step; the rest counts through averages. Sound, text and references are always exact, and the first frame gets more pairs than the rest. Clips of more than 5 seconds at 12.5 fps, larger than 1280×720 or computed in pieces use version 0.5 instead. Version 0.6 runs on RTX 30 and 40, in very small clips, and when the card has no room for 0.7. The report says so. On older cards it is much slower than full attention. If you see specks or dark spots, use full
 - **mamad**: version 0.5, for RTX 30, 40 and 50. Saved workflows keep it and give the same clip
 - **sol**, **spark** and **spark adaptive** need a current ComfyUI. Parts of references can be left out. A clip that is computed in pieces gets full attention, and a clip that has begun cannot change to pieces when the card gets full: after the `retries` of *Load Model*, it stops with an error
 

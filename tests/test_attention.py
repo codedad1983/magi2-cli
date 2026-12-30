@@ -1,5 +1,5 @@
 """The attention node without a card: which steps and layers use the cheaper attention, for one clip, several with different choices, given frames, and samplers with two passes per step. python tests/test_attention.py"""
-import os, sys, types
+import math, os, sys, types
 import torch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import tests.fake_card  # noqa
@@ -13,8 +13,8 @@ full = lambda layer, x, clip: calls.append((clip.name, clip.sparse.step, layer.i
 levels = steps.schedule()[0]
 
 
-def clip(name, choice, refs=(None, None), sizes=(2560, 100, 28), **more):
-    return S.give(types.SimpleNamespace(name=name, V=sizes[0], sizes=list(sizes), rope=torch.zeros(sum(sizes), 96), refs=refs, sparse=None), choice, levels, **more)
+def clip(name, choice, refs=(None, None), sizes=(2560, 100, 28), grid=None, behind=0, **more):      # behind: tokens of references
+    return S.give(types.SimpleNamespace(name=name, V=sizes[0] - behind, sizes=list(sizes), grid=grid or (10, 1, sizes[0] // 10), rope=torch.zeros(sum(sizes), 96), refs=refs, sparse=None), choice, levels, **more)
 
 
 def passes(clips, some):
@@ -165,18 +165,23 @@ assert S.engine_of(S.choose("mamad")) is mamad05 and S.engine_of(S.choose("mamad
 from engine import mamad07
 assert S.engine_of(S.choose("mamad 0.7")) is mamad07
 was = S._without_kernels, S._card, mamad07.unusable                                                      # 0.7 where it cannot run: 0.6, and one line says why
-there, longest = os.path.exists, mamad.LONG_FROM
-for lack, card, whole_pack, long, sizes, want, why in ((None, 50, True, 190000, (9000, 100, 28), "0.7", None), (None, 40, True, 190000, (9000, 100, 28), "0.6", "kernels for this card later"), ("none", 0, True, 190000, (9000, 100, 28), "0.6", "RTX 50"),
-                                                       (None, 50, True, 9000, (9000, 100, 28), "0.6", "this length"), (None, 50, False, 190000, (9000, 100, 28), "0.6", "lacks mamad_score.cubin, mamad_near7.cubin"), (None, 50, True, 190000, (1900, 100, 28), "0.6", "larger clip")):
-    S._without_kernels, S._card, mamad.card, mamad.LONG_FROM = (lambda device: lack), (lambda: card), (lambda: card), long
+there = os.path.exists
+some, over = lambda *grid, more=0: (grid, (math.prod(grid) + more, 100, 28)), "this clip is longer or larger than 0.7 can take so far."
+for lack, card, whole_pack, (grid, sizes), behind, want, why in ((None, 50, True, some(5, 45, 40), 0, "0.7", None), (None, 40, True, some(5, 45, 40), 0, "0.6", "kernels for this card later"), ("none", 0, True, some(5, 45, 40), 0, "0.6", "RTX 50"),
+        (None, 50, False, some(5, 45, 40), 0, "0.6", "lacks mamad_score.cubin, mamad_near7.cubin"), (None, 50, True, some(1, 38, 50), 0, "0.6", "larger clip"),
+        (None, 50, True, some(17, 45, 80), 0, "0.7", None), (None, 50, True, some(17, 80, 45), 0, "0.7", None), (None, 50, True, some(17, 45, 80, more=3600), 3600, "0.7", None),      # 5 s at 1280x720, upright, with a picture as reference
+        (None, 50, True, some(18, 45, 80), 0, "0.5", over), (None, 50, True, some(20, 32, 56), 0, "0.5", over), (None, 50, True, some(95, 25, 34), 0, "0.5", over), (None, 50, True, some(95, 32, 45), 0, "0.5", over),     # the main workflow's 30 s, both sizes: 2.8.7 crashed there
+        (None, 50, True, some(95, 17, 23), 0, "0.5", over), (None, 50, True, some(7, 68, 120), 0, "0.5", over), (None, 50, True, some(17, 45, 80, more=7200), 7200, "0.5", over),
+        (None, 40, True, some(17, 45, 80), 0, "0.6", "kernels for this card later"), (None, 40, True, some(95, 32, 45), 0, "0.5", over)):
+    S._without_kernels, S._card, mamad.card = (lambda device: lack), (lambda: card), (lambda: card)
     os.path.exists = lambda path: there(path) if whole_pack else not str(path).endswith(("mamad_score.cubin", "mamad_near7.cubin")) and there(path)
-    q = clip("v", S.choose("mamad 0.7", first_step=1), sizes=sizes)
-    keeps = want == "0.6" or not S.OUTER
+    q = clip("v", S.choose("mamad 0.7", first_step=1), sizes=sizes, grid=grid, behind=behind)
+    keeps = want != "0.7" or not S.OUTER
     assert q.sparse.choice.full_layers == ((0, 1, 38, 39) if keeps else ()) and [q.sparse.whole(i) for i in (0, 5, 38)] == [keeps, False, keeps] and q.sparse.whole(39, True) and not q.sparse.whole(5, True)
-    few = clip("v", S.choose("mamad 0.7", first_step=1, full_layers="5"), sizes=sizes)                 # what the user sets wins
+    few = clip("v", S.choose("mamad 0.7", first_step=1, full_layers="5"), sizes=sizes, grid=grid, behind=behind)                 # what the user sets wins
     assert few.sparse.choice.full_layers == ((0, 1, 5, 38, 39) if keeps else (5,)) and ("Layers 0, 1, 38, 39 keep full" in few.attention_note) == keeps, few.attention_note
-    assert q.sparse.choice.version == want and isinstance(q.attention_note, Changed) == bool(why) and ("0.6 instead of 0.7" in q.attention_note) == bool(why) and (not why or why in q.attention_note), (want, q.attention_note)
-os.path.exists, mamad.LONG_FROM, mamad.card = there, longest, lambda: 30
+    assert q.sparse.choice.version == want and isinstance(q.attention_note, Changed) == bool(why) and (f"{want} instead of 0.7" in q.attention_note) == bool(why) and (not why or why in q.attention_note), (want, q.attention_note)
+os.path.exists, mamad.card = there, lambda: 30
 S._without_kernels, S._card, mamad07.unusable = lambda device: None, lambda: 50, lambda c: None          # no room for 0.7: 0.6 does this layer and all that follow
 def fast(layer, x, clip):
     clip.sparse.kept[layer.i] = types.SimpleNamespace(level=clip.sparse.level)

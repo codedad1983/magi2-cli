@@ -18,7 +18,7 @@
     "tooltip": "Yöntemin kullanıldığı son adım; sonraki adımlar hiçbir şeyi atlamaz. Düşük: bu düğüm olmadan çıkan klibe daha yakın, daha yavaş. 10000: sona kadar."
    },
    "method": {
-    "tooltip": "Yöntemi seçin, gerisini düğüm ayarlar. Rapor ne kullandığını gösterir.\nfull: hiçbir şey atlanmaz, bu düğüm yokmuş gibi.\nmamad 0.7: deneysel, bu model için yapılmış en yeni Mamad-Attn'imiz. Şimdilik RTX 50 için; diğer kartlar, çok uzun klipler ve parça parça hesaplanan klipler kendiliğinden 0.6 kullanır. Benek ya da koyu leke çıkarsa full kullanın.\nmamad: sürüm 0.5, olduğu gibi kalması gereken klipler için.\nsol: en önemli karşılaştırmaları korur.\nspark: bunların sabit bir payını korur, pay keep ile ayarlanır.\nspark adaptive: spark gibi, ama paya klip karar verir."
+    "tooltip": "Yöntemi seçin, gerisini düğüm ayarlar. Rapor ne kullandığını gösterir.\nfull: hiçbir şey atlanmaz, bu düğüm yokmuş gibi.\nmamad 0.7: deneysel, bu model için yapılmış en yeni Mamad-Attn'imiz. Şimdilik RTX 50 için; 5 saniyeden uzun ya da parça parça hesaplanan klipler kendiliğinden 0.5, diğer kartlar 0.6 kullanır. Benek ya da koyu leke çıkarsa full kullanın.\nmamad: sürüm 0.5, olduğu gibi kalması gereken klipler için.\nsol: en önemli karşılaştırmaları korur.\nspark: bunların sabit bir payını korur, pay keep ile ayarlanır.\nspark adaptive: spark gibi, ama paya klip karar verir."
    },
    "tau": {
     "tooltip": "Kaç karşılaştırmanın atlandığı. Yüksek: daha hızlı ve bu düğüm olmadan çıkan klipten daha uzak. 0: otomatik."

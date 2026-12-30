@@ -18,7 +18,7 @@
     "tooltip": "O último passo com o método; os seguintes não deixam nada de fora. Mais baixo: mais próximo do clipe sem este nó, mais lento. 10000: até o fim."
    },
    "method": {
-    "tooltip": "Escolha o método, o nó ajusta o resto. O relatório mostra o que ele usou.\nfull: nada fica de fora, como sem este nó.\nmamad 0.7: experimental, nosso Mamad-Attn mais novo, feito para este modelo. Por enquanto para RTX 50; outras placas, clipes muito longos e clipes calculados em partes usam 0.6 sozinhos. Pontos ou manchas escuras: use full.\nmamad: versão 0.5, para clipes que devem ficar como estavam.\nsol: mantém as comparações que mais importam.\nspark: mantém uma parte fixa delas, definida com keep.\nspark adaptive: como spark, e o clipe decide a parte."
+    "tooltip": "Escolha o método, o nó ajusta o resto. O relatório mostra o que ele usou.\nfull: nada fica de fora, como sem este nó.\nmamad 0.7: experimental, nosso Mamad-Attn mais novo, feito para este modelo. Por enquanto para RTX 50; clipes de mais de 5 segundos ou calculados em partes usam 0.5 sozinhos, outras placas 0.6. Pontos ou manchas escuras: use full.\nmamad: versão 0.5, para clipes que devem ficar como estavam.\nsol: mantém as comparações que mais importam.\nspark: mantém uma parte fixa delas, definida com keep.\nspark adaptive: como spark, e o clipe decide a parte."
    },
    "tau": {
     "tooltip": "Quantas comparações ficam de fora. Mais alto: mais rápido, e mais longe do clipe sem este nó. 0: automático."

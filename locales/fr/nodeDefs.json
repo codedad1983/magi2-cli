@@ -18,7 +18,7 @@
     "tooltip": "La dernière étape avec la méthode ; les étapes suivantes ne laissent rien de côté. Plus bas : plus proche du clip sans ce nœud, plus lent. 10000 : jusqu'à la fin."
    },
    "method": {
-    "tooltip": "Choisissez la méthode, le nœud règle le reste. Le rapport montre ce qu'il a utilisé.\nfull : rien n'est laissé de côté, comme sans ce nœud.\nmamad 0.7 : expérimental, notre Mamad-Attn le plus récent, fait pour ce modèle. Pour RTX 50 pour l’instant ; les autres cartes, les clips très longs et ceux calculés par morceaux utilisent 0.6 d’eux-mêmes. Points ou taches sombres : utilisez full.\nmamad : version 0.5, pour les clips qui doivent rester comme ils étaient.\nsol : garde les comparaisons qui comptent le plus.\nspark : en garde une part fixe, réglée avec keep.\nspark adaptive : comme spark, et le clip décide de la part."
+    "tooltip": "Choisissez la méthode, le nœud règle le reste. Le rapport montre ce qu'il a utilisé.\nfull : rien n'est laissé de côté, comme sans ce nœud.\nmamad 0.7 : expérimental, notre Mamad-Attn le plus récent, fait pour ce modèle. Pour RTX 50 pour l’instant ; les clips de plus de 5 secondes ou calculés par morceaux utilisent 0.5 d’eux-mêmes, les autres cartes 0.6. Points ou taches sombres : utilisez full.\nmamad : version 0.5, pour les clips qui doivent rester comme ils étaient.\nsol : garde les comparaisons qui comptent le plus.\nspark : en garde une part fixe, réglée avec keep.\nspark adaptive : comme spark, et le clip décide de la part."
    },
    "tau": {
     "tooltip": "Combien de comparaisons sont laissées de côté. Plus haut : plus rapide, et plus loin du clip sans ce nœud. 0 : automatique."

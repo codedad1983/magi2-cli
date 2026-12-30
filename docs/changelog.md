@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.8
+
+**Fixed**
+
+- `mamad 0.7` could stop ComfyUI and the graphics driver, mostly in long clips. The likely cause is repaired. In addition, clips of more than 5 seconds at 12.5 fps, or larger than 1280×720, now use version 0.5 by themselves
+
 ## 2.8.7
 
 **New**

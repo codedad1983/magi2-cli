@@ -258,9 +258,9 @@ Set `last_step` in *Attention* to 10000 and `first_step` to 0.
 
 The clip is too small for Mamad-Attn: there is nothing to choose from.
 
-### CHANGED: … 0.6 instead of 0.7, …
+### CHANGED: … 0.6 or 0.5 instead of 0.7, …
 
-Nothing to do. Mamad-Attn 0.7 runs on RTX 50 for now. Version 0.6 takes over on other cards, in clips that are very long, very small or computed in pieces, and when the card has no room for 0.7.
+Nothing to do. Mamad-Attn 0.7 runs on RTX 50 for now. Version 0.5 takes over in clips of more than 5 seconds at 12.5 fps, larger than 1280×720 or computed in pieces, version 0.6 on other cards, in very small clips, and when the card has no room for 0.7.
 
 ### CHANGED: Attention: … times a layer got full attention instead of Mamad-Attn …, because the card had no room for it, first in step ….
 

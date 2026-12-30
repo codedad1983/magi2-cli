@@ -78,6 +78,8 @@ for setting, short, long in ((dict(method="spark", keep=.1), 36, 1327), (dict(me
     for tokens, full, ms in ((30714, 70.5, short), (343755, 7396, long)):
         left = full - 1000 * E.attention_saved(one, 0, tokens) / E.LAYERS
         assert abs(left - ms) < max(4, .04 * full), (setting, tokens, left, ms)
+long = [E.estimate({"clip": dict(width=720, height=512, seconds=30, steps=8, attention=dict(method=m, first_step=5)), "pc": dict(card="RTX 5090", card_free_gb=31.3, ram_free_gb=100, ssd_gb_s=5.6)})["total_s"] for m in ("mamad 0.7", "mamad", "full")]
+assert long[0] == long[1] < long[2], long                                                  # 0.5 computes long clips for 0.7
 one = E._attention({"method": "sol", "tau_noise": .4, "first_step": 7})
 from engine import sparse
 for method in sparse.METHODS[1:]:                                                           # the same automatic values as the attention node, from its inputs and from its object
