@@ -36,12 +36,12 @@
   "3": {
     "class_type": "MAGI2HomeEmptyLatent",
     "inputs": {
-      "width": 896,
-      "height": 512,
+      "width": 640,
+      "height": 368,
       "seconds": 5.0,
       "fps": 12.5,
       "frame_fit": "crop",
-      "batch_size": 1
+      "batch_size": 4
     },
     "_meta": {
       "title": "MAGI-2 Home Empty Latent"
@@ -64,7 +64,7 @@
         0
       ],
       "lora_name": "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
-      "strength_model": 1.0,
+      "strength_model": 0.8,
       "skip_layers": "0,1"
     },
     "_meta": {
@@ -79,7 +79,7 @@
         0
       ],
       "seed": 42,
-      "steps": 6,
+      "steps": 8,
       "sampler_name": "euler",
       "scheduler": "simple",
       "positive": [

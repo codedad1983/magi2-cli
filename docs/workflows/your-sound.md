@@ -1,6 +1,6 @@
 # A video for your sound
 
-The model makes a video for your sound, and *Decode* puts your original sound into it, unchanged.
+The model makes a video for your sound, and the clip keeps the original sound, unchanged.
 
 **File:** `magi2_home_guide_audio.json`
 
@@ -8,36 +8,32 @@ The model makes a video for your sound, and *Decode* puts your original sound in
 
 1. Choose the sound in *Load Audio*.
 2. In the prompt, say what happens and what one hears: who speaks and what they say, or what makes the noise.
-3. Set `seconds` to the length of the sound.
+3. Set `seconds` in *Empty Latent* to the length of the sound. The end of a longer sound is not used. After a shorter one, the model makes the sound itself.
 4. Press Run.
 
-## Settings that matter
+For the voice from your sound, but with other words, see [A voice](references.md#a-voice).
 
-| Setting | Node | What to do |
-|---|---|---|
-| `seconds` | *Empty Latent* | If the sound is longer, its end is not used. If it is shorter, the model makes the sound after it, and yours fades into it within 0.03 s |
-| `width`, `height` | *Empty Latent* | As in [text to video](text-to-video.md#settings-that-matter) |
-| `seed` | *Sampler* | Another number gives another picture for the same sound |
+## With your picture
+
+A person in your picture speaks or sings your sound, in 8 steps with [Alissonerdx's LoRA](lora-8-steps.md).
+
+**File:** `magi2_home_first_frame_guide_audio.json`
+
+1. In *Load Image*, choose the person, seen from the front. For an upright picture, set `width` to 512 and `height` to 896.
+2. Choose the sound in *Load Audio*, and set `seconds` to its length.
+3. In the prompt, write the words that one hears. Press Run.
 
 ## Time
 
-About the same as [text to video](text-to-video.md#time).
+As for [text to video](text-to-video.md#time).
 
-## What we saw
+## Problems
 
-A basketball fell through the net with the loud hit in the sound. The letters on the shirt were garbled.
+**The sound is a little changed.** You then hear it as the model's decoder makes it. This happens
 
-## When the original doesn't come back
+- with *VAE Decode Audio* or the decoder of another pack. Use *MAGI-2 Home Decode*;
+- after *Load Latent*, with a clip saved by version 2.5.0 or older;
+- if another node between *Empty Latent* and *Decode* passes on only the latent;
+- if you sample again and the sound changes too, or a second sampler goes on from leftover noise.
 
-You then hear your sound as the model's decoder makes it, a little changed. Except with the first two, the log says so.
-
-- *VAE Decode Audio* and the decoders of other MAGI-2 packs don't know the original. Use *MAGI-2 Home Decode*.
-- *Load Latent* with a clip that was saved by version 2.5.0 or older: its file has no original.
-- A node between *Empty Latent* and *Decode* keeps only the latent itself.
-- You sample again and the sound changes too, or a second sampler goes on from leftover noise.
-
-The sound keeps its sample rate. It becomes 44.1 kHz only if an MP4 can't hold its rate, or if its rate is lower and the model makes the sound after it. More than two channels become stereo.
-
-## What goes wrong most often
-
-- **You want the voice, but other words.** That is another task: give the voice as a [reference](references.md).
+The sound keeps its sample rate, or gets 44.1 kHz if an MP4 can't hold it. More than two channels become stereo.

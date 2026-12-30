@@ -27,23 +27,38 @@ def wan(vae, frames):
     return Wan22().process_in(latent.float().cpu())[0]
 
 
+def scaled(pictures, width, height, how):
+    """Pictures [n, 3, H, W] at another size. how: crop what is too much, pad with black, or stretch."""
+    from comfy.utils import common_upscale
+    if how != "pad":
+        return common_upscale(pictures, width, height, "lanczos", "center" if how == "crop" else "disabled")
+    h, w = pictures.shape[2:]
+    scale = min(width / w, height / h)
+    inner = common_upscale(pictures, max(1, round(w * scale)), max(1, round(h * scale)), "lanczos", "disabled")
+    out = torch.zeros(len(pictures), 3, height, width)
+    top, left = (height - inner.shape[2]) // 2, (width - inner.shape[3]) // 2
+    out[:, :, top:top + inner.shape[2], left:left + inner.shape[3]] = inner
+    return out
+
+
+def fitted(frames, width, height, how="crop"):
+    """Pictures [n, H, W, 3] at the clip's size. Up to 15 pixels too many are cut off without scaling, so nothing gets softer."""
+    h, w = frames.shape[1:3]
+    if how == "crop" and 0 <= w - width < 16 and 0 <= h - height < 16:
+        top, left = (h - height) // 2, (w - width) // 2
+        return frames[:, top:top + height, left:left + width]
+    return frames if (w, h) == (width, height) else scaled(frames.movedim(-1, 1), width, height, how).movedim(1, -1)
+
+
 def latent_frame(name, frame, vae, width, height, how, say, notes=None):
     """A picture -> [48, 1, height / 16, width / 16], normalised. Encoded frames of the other MAGI-2 packs pass through.
     The first latent frame stands for one frame of the clip, every other for four: so a last frame is encoded as the end of a still video. notes: a list that gets lines for the report."""
     if not _is_picture(frame):
         return frame
-    from comfy.utils import common_upscale
     if vae is None:
         raise ValueError(NEEDS_VAE)
-    picture, (h, w) = frame[:1, :, :, :3].movedim(-1, 1), frame.shape[1:3]
-    if how == "pad":
-        scale = min(width / w, height / h)
-        inner = common_upscale(picture, max(1, round(w * scale)), max(1, round(h * scale)), "lanczos", "disabled")
-        picture = torch.zeros(1, 3, height, width)
-        top, left = (height - inner.shape[2]) // 2, (width - inner.shape[3]) // 2
-        picture[:, :, top:top + inner.shape[2], left:left + inner.shape[3]] = inner
-    else:
-        picture = common_upscale(picture, width, height, "lanczos", "center" if how == "crop" else "disabled")
+    h, w = frame.shape[1:3]
+    picture = scaled(frame[:1, :, :, :3].movedim(-1, 1), width, height, how)
     more = f" Only the first of {len(frame)} pictures is used." if len(frame) > 1 else ""
     say(f"{name}: {w} x {h} -> {width} x {height} ({how}).{more}")
     if more and notes is not None:
@@ -117,7 +132,7 @@ def put_in(latent, seconds, node_id=None, first_frame=None, last_frame=None, fra
     """An empty LATENT of video and sound -> the same with the given pictures and sound in it, and with a noise mask that keeps them."""
     from comfy.latent_formats import Wan22
     from comfy.nested_tensor import NestedTensor
-    from .official import clip_fps
+    from .official import RATE, clip_fps
     if first_frame is None and last_frame is None and guide_audio is None:
         return latent
     video, sound = (x.clone() for x in latent["samples"].unbind())
@@ -131,7 +146,7 @@ def put_in(latent, seconds, node_id=None, first_frame=None, last_frame=None, fra
             frame_size(name, frame, video.shape[4] * 16, video.shape[3] * 16)
             video[:, :, i], new[0][:, :, i] = Wan22().process_out(frame.float().cpu()[None])[:, :, 0], 0          # as ComfyUI's own latents
     if guide_audio is not None:
-        own = guide(guide_audio, seconds, say, latent.get("magi2_lead", 0) / clip_fps(video.shape[2], sound.shape[2]), notes)
+        own = guide(guide_audio, seconds, say, latent.get("magi2_lead", 0) / clip_fps(video.shape[2], sound.shape[2], latent.get(RATE)), notes)
         latent, given = {**latent, OWN: own}, own.latent[:sound.shape[2]]
         sound[:, :, :len(given)], new[1][:, :, :len(given)] = given.T, 0
     return {**latent, "samples": NestedTensor([video, sound]), "noise_mask": NestedTensor(new), **({NOTES: notes} if notes else {})}
@@ -166,7 +181,7 @@ class MAGI2HomeReference:
             "image": ("IMAGE", {"tooltip": "Experimental: face, hair and clothes come through. Hard cuts happen: make several seeds and pick one. Name each picture in the prompt (ref_1, ref_2) and say what to keep. Every picture of a batch is a reference of its own."}),
             "video": ("VIDEO,IMAGE", {"tooltip": "Experimental: the clip follows the movements, but can lose them after a sudden change of direction. 2 to 30 s. From 'Load Video', or frames with the fps below."}),
             "audio": ("AUDIO", {"tooltip": "2 to 30 s. Beside a video, it replaces the video's own sound."}),
-            "fps": ("FLOAT", {"default": 12.5, "min": 1.0, "max": 120.0, "step": 0.01, "tooltip": "Only for a video that comes as frames."}),
+            "fps": ("FLOAT", {"default": 12.5, "min": 0.01, "max": 1000.0, "step": 0.01, "tooltip": "Only for a video that comes as frames."}),
             "video_sound": ("BOOLEAN", {"default": True, "tooltip": "Also take the sound inside the video."}),
             "too_long": (["stop", "cut"], {"default": "stop", "tooltip": "The model was made for at most 30 s of a video or sound. stop: a longer one is used whole, and a notice says so. cut: only its first 30 s are used."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
@@ -190,15 +205,18 @@ class MAGI2HomeEncodeReferences:
         return {"required": {
             "references": ("MAGI2_REFERENCES,MAGI2_REF_SPEC",),
             "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE: wan2.2_vae.safetensors."}),
-            "video_scale": ("FLOAT", {"default": 1.0, "min": 0.05, "max": 4.0, "step": 0.05, "tooltip": "1: the size the model was made for, at most 896 x 512 pixels in area. 0.5 has a quarter of the tokens: faster steps, less detail. Above 1 is larger, and not tested yet."}),
-            "image_scale": ("FLOAT", {"default": 1.0, "min": 0.05, "max": 4.0, "step": 0.05, "tooltip": "The same for pictures. 1: about 1 megapixel, 4,096 tokens each."}),
+            "video_scale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.05, "round": 0.001, "tooltip": "1: the size the model was made for, at most 896 x 512 pixels in area. 0.5 has a quarter of the tokens: faster steps, less detail. Above 1 is larger, and not tested yet."}),
+            "image_scale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.05, "round": 0.001, "tooltip": "The same for pictures. 1: about 1 megapixel, 4,096 tokens each."}),
             "longest_side": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "The most pixels on the long side of a video or picture. 0: no limit."}),
-            "video_fps": ("FLOAT", {"default": 12.5, "min": 1.0, "max": 120.0, "step": 0.5, "advanced": True, "tooltip": "Frames taken from every second of a reference video. 12.5 is what the model was made for. Fewer are faster to compute, but quick movements get lost. Other values work only with 'MAGI-2 Home Sampler'."}),
+            "video_fps": ("FLOAT", {"default": 12.5, "min": 0.01, "max": 1000.0, "step": 0.5, "round": 0.001, "advanced": True, "tooltip": "Frames taken from every second of a reference video. 12.5 is what the model was made for. Fewer are faster to compute, but quick movements get lost. Other values work only with 'MAGI-2 Home Sampler'."}),
             "image_fit": (["pad", "crop", "stretch"], {"default": "pad", "advanced": True, "tooltip": "How a picture gets one of the model's 14 shapes. pad: black around it, as Sand.ai's own code does."}),
-            "loudest": ("FLOAT", {"default": -31.0, "min": -60.0, "max": 0.0, "step": 1.0, "advanced": True, "tooltip": "Louder reference sounds are turned down to this mean, in dB. -31 is Sand.ai's own value. 0: never."}),
+            "loudest": ("FLOAT", {"default": -31.0, "min": -200.0, "max": 0.0, "step": 1.0, "advanced": True, "tooltip": "Louder reference sounds are turned down to this mean, in dB. -31 is Sand.ai's own value. 0: never."}),
+        }, "optional": {
+            "detail": (list(R.DETAIL), {"default": R.DETAIL[0], "tooltip": "all: every token of the pictures and videos. leave out what looks alike: smooth areas, black borders and what a video repeats. Shorter steps; the clip and the sounds keep every token."}),
+            "leave_out": ("FLOAT", {"default": R.LEAVE_OUT, "min": 0.0, "max": 0.95, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "For 'leave out what looks alike': the most that goes, as a share of each picture and video. 0.5 is half of the tokens. Where less looks alike, less goes."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
 
-    def encode(self, references, vae, video_scale=1., image_scale=1., longest_side=0, video_fps=12.5, image_fit="pad", loudest=-31., node_id=None):
+    def encode(self, references, vae, video_scale=1., image_scale=1., longest_side=0, video_fps=12.5, image_fit="pad", loudest=-31., detail=R.DETAIL[0], leave_out=R.LEAVE_OUT, node_id=None):
         from comfy.utils import ProgressBar
         references, say = R.bundle(references), _say(node_id)
         R.check(references.groups)
@@ -213,7 +231,7 @@ class MAGI2HomeEncodeReferences:
 
         try:
             with torch.inference_mode():
-                result = R.encode(references, lambda frames: wan(vae, frames), listen, step, say, image_scale, video_scale, longest_side, image_fit, loudest or None, video_fps)
+                result = R.encode(references, lambda frames: wan(vae, frames), listen, step, say, image_scale, video_scale, longest_side, image_fit, loudest or None, video_fps, R.share(detail, leave_out))
             say(f"All references: {R.count(result):,} tokens")
             return (result,)
         finally:

@@ -89,7 +89,7 @@
   "7": {
     "inputs": {
       "lora_name": "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
-      "strength_model": 1,
+      "strength_model": 0.8,
       "skip_layers": "0,1",
       "model": [
         "4",
@@ -104,7 +104,7 @@
   "8": {
     "inputs": {
       "seed": 42,
-      "steps": 6,
+      "steps": 8,
       "sampler_name": "euler",
       "scheduler": "simple",
       "denoise": 1,

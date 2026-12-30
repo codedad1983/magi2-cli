@@ -1,5 +1,5 @@
 {
-  "1": {
+  "2": {
     "inputs": {
       "file": "example.mp4"
     },
@@ -9,18 +9,19 @@
     }
   },
   "3": {
-    "class_type": "MAGI2HomeReference",
+    "class_type": "MAGI2HomeReferences",
     "inputs": {
-      "video": [
-        "1",
+      "refs.ref_1": [
+        "2",
         0
       ],
-      "fps": 12.5,
       "video_sound": false,
-      "too_long": "stop"
+      "too_long": "whole",
+      "several_pictures": "one video",
+      "fps": 12.5
     },
     "_meta": {
-      "title": "MAGI-2 Home Reference"
+      "title": "MAGI-2 Home References"
     }
   },
   "5": {
@@ -192,6 +193,18 @@
     },
     "_meta": {
       "title": "Save Video"
+    }
+  },
+  "16": {
+    "class_type": "PreviewAny",
+    "inputs": {
+      "source": [
+        "11",
+        2
+      ]
+    },
+    "_meta": {
+      "title": "Preview as Text"
     }
   }
 }

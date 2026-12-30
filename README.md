@@ -4,22 +4,22 @@
 
 [MAGI-2](https://huggingface.co/sand-ai/MAGI-2) turns a text into a video with sound. These ComfyUI nodes run the whole model on your PC, optimized for small and large setups: from 8 GB cards to workstations.
 
-**Needs an NVIDIA card. Windows: [tell us how it runs](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues). Non-commercial use only.**
+**Needs an NVIDIA card. Non-commercial use only.**
 
-| My card | My RAM | Clip of 5 seconds | Takes |
-|---|---|---|---|
-| 8 GB ¹ | 32 GB | 640×368, 6 steps | **2 min 35 s** |
-| 12 GB ¹ | 32 GB | 640×368, 6 steps | **2 min 33 s** |
-| 16 GB ¹ | 32 GB | 640×368, 6 steps | **2 min 30 s** |
-| 20 GB, RTX 4000 Ada | 71 GB | 896×512, 16 steps | **9 min 26 s** |
-| 24 GB, RTX PRO 4000 | 24 GB | 896×512, 16 steps | **5 min 54 s** |
-| 24 GB, RTX 4090 | 61 GB | 896×512, 16 steps | **3 min 45 s** |
-| 32 GB, RTX 5090 | 60 GB | 896×512, 16 steps | **2 min 4 s** |
-| 32 GB, RTX 5090 | 60 GB | 896×512, 6 steps | **1 min 10 s** |
+| My card | My RAM | 5 seconds at | Steps | Take |
+|---|---|---|---|---|
+| 8 GB ¹ | 32 GB | 640×368 | 8 | **1 min 54 s** |
+| 12 GB ¹ | 32 GB | 640×368 | 8 | **1 min 46 s** |
+| 16 GB ¹ | 32 GB | 640×368 | 8 | **1 min 43 s** |
+| 20 GB, RTX 4000 Ada | 71 GB | 896×512 | 16 | **9 min 26 s** |
+| 24 GB, RTX PRO 4000 | 24 GB | 896×512 | 16 | **5 min 54 s** |
+| 24 GB, RTX 4090 | 61 GB | 896×512 | 16 | **3 min 45 s** |
+| 32 GB, RTX 5090 | 60 GB | 896×512 | 16 | **2 min 4 s** |
+| 32 GB, RTX 5090 | 60 GB | 896×512 | 8 | **1 min 24 s** |
 
-SSD at 5.6 to 10 GB/s; a slower one takes longer. 6 steps: with [Alissonerdx's LoRA](docs/workflows/lora-6-steps.md). [All measurements](docs/results.md)
+SSD at 6.4 to 10.3 GB/s; a slower one takes longer. 16 steps give the best quality, 8 need [Alissonerdx's LoRA](docs/workflows/lora-8-steps.md). [Your PC](docs/your-pc.md), [all times](docs/results.md)
 
-¹ RTX 4090 limited to this memory.
+¹ RTX 5090 limited to this memory. A slower card takes longer.
 
 *Click the picture for the sound. The clip was made with MAGI-2 (AI) on an RTX 4090. [More clips, with prompts](samples/README.md). These pages are also a [website with a search](https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/).*
 
@@ -33,120 +33,93 @@ SSD at 5.6 to 10 GB/s; a slower one takes longer. 6 steps: with [Alissonerdx's L
 
 ## Your first clip
 
-**1. Install the nodes.** In the ComfyUI folder, with its Python environment active:
+**1. Install the nodes.** The installer finds ComfyUI, installs these nodes and offers the weights that fit. It asks before it changes anything.
+
+- **Windows:** right-click [install_windows.bat](https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/install_windows.bat), choose *Save link as*, and double-click the file.
+- **Linux:**
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/installer.py
+python3 installer.py
+```
+
+Or by hand, in the ComfyUI folder:
 
 ```bash
 git clone https://github.com/mamad8c/ComfyUI-MAGI2-Mamad custom_nodes/ComfyUI-MAGI2-Mamad
 ```
 
-**2. Download the files.** Which weights do you have?
+**2. Open the first workflow.** Restart ComfyUI. Under *Templates*, choose *ComfyUI-MAGI2-Mamad* and *Text to video (start here)*. It already holds a prompt.
 
-| I have | What to do |
-|---|---|
-| none | run all commands |
-| a file by Alissonerdx: `magi2_qtip_2bit`, `magi2_qtip_15_mix` or `magi2_w4a8_int` | leave out the second command. *Load Model* finds your file by itself. [More](docs/weights.md) |
+**3. Download the files,** if the installer hasn't. In *Load Model*, press *Download*. It proposes the best weights that fit your SSD: 133 to 338 GB with everything else. You can stop it or close the page: *Continue* goes on from there. [Which weights?](docs/weights.md)
 
-Leave out every other file that you already have, too.
+**4. Press Run.** If you prefer a simple form to the nodes, change from *Graph* to *App* at the top left.
 
-```bash
-cd models
-hf download Mamad8/MAGI-2-experts-1-2-4-bit magi2_1-2-4bit.safetensors --local-dir diffusion_models
-hf download Alissonerdx/MAGI-2-ComfyUI qwen3.5_27b_w4a8_int.safetensors --local-dir text_encoders
-curl -L --create-dirs -o vae/wan2.2_vae.safetensors https://huggingface.co/Comfy-Org/Wan-2.2/resolve/main/split_files/vae/wan2.2_vae.safetensors
-curl -L --create-dirs -o magi2/ear_vae.pyt https://huggingface.co/earlab/EAR_VAE/resolve/main/pretrained_weight/ear_vae_44k.pyt
-```
+**What you should see.** The sampler [plays the unfinished clip](docs/workflows/text-to-video.md#the-preview) after every step. The finished video appears in *Save Video* and in ComfyUI's folder `output/video`.
 
-| File | Size | What it does |
-|---|---|---|
-| `magi2_1-2-4bit` | 318 GB | MAGI-2. Put it on your fastest SSD; a link works |
-| `qwen3.5_27b_w4a8_int` | 18.3 GB | reads the prompt |
-| `wan2.2_vae` | 1.4 GB | makes the pictures. Sand.ai also has a faster decoder: in the same 390 frames, it damaged 28 faces, this one 13 |
-| `ear_vae.pyt` | 0.6 GB | makes the sound |
-
-**3. Make a clip.** Restart ComfyUI. Under *Templates*, choose *ComfyUI-MAGI2-Mamad* and the first picture, *Text to video, start here* (`magi2_home_t2v`). It already holds a prompt. Press Run. If you prefer a simple form to the nodes, change from *Graph* to *App* at the top left.
-
-**What you should see.** Before the first clip, the nodes test your card for up to 30 seconds, once. Then the sampler [plays the clip](docs/workflows/text-to-video.md#the-preview) after every step, as it is so far, and shows a line such as "Step 3 of 16, 7.7 s per step". The finished video appears in *Save Video* and in ComfyUI's folder `output/video`.
-
-Next, write [your own prompt](docs/workflows/text-to-video.md). If a message stops you, look it up in [Troubleshooting](docs/troubleshooting.md). Other questions: [FAQ](docs/faq.md).
+Next, write [your own prompt](docs/prompts.md). If a message stops you, look it up in [Troubleshooting](docs/troubleshooting.md).
 
 ## I want to …
 
-| Goal | Page |
+[All workflows](docs/workflows.md) shows every example with a picture. Or look for what you want:
+
+| Make a clip | |
 |---|---|
-| make a video from a text | [Text to video](docs/workflows/text-to-video.md) |
-| start or end with my picture | [Start or end with your picture](docs/workflows/first-picture.md) |
-| give the clip my own sound | [A video for your sound](docs/workflows/your-sound.md) |
-| show a person, object, place, movement or voice to follow | [References](docs/workflows/references.md) |
-| put several reference pictures into several clips, in 6 steps | [Several pictures and prompts](docs/workflows/references.md#several-pictures-several-prompts-6-steps) |
-| make several clips from several prompts or seeds | [Several clips in one run](docs/workflows/several-clips.md) |
-| try prompts in fewer steps | [6 steps with Alissonerdx's LoRA](docs/workflows/lora-6-steps.md) |
-| make clips of different size, length or steps in one run | [Clips with different settings](docs/workflows/different-clips.md) |
-| have a larger picture | [1280×720](docs/workflows/720p.md) |
-| make a clip of 30 seconds | [30 seconds at 1280×720](docs/workflows/30-seconds.md) |
-| make a longer clip | [The longest clip for your card](docs/your-pc.md#the-longest-clip) |
-| try cheaper attention | [Mamad-Attn, Spark and Sol](docs/workflows/attention.md) |
-| use *KSampler* or other sampler nodes | [ComfyUI's own samplers](docs/workflows/comfyui-samplers.md) |
-| keep nodes by Alissonerdx or mesmerlord | [With other MAGI-2 nodes](docs/workflows/other-packs.md) |
-| know the time before I start | [Time estimate](docs/workflows/time-estimate.md) |
+| from a text | [Text to video](docs/workflows/text-to-video.md), [write a prompt](docs/prompts.md) |
+| that starts or ends with my picture | [Start or end with your picture](docs/workflows/first-picture.md) |
+| that goes on where another one ends | [Continue a clip](docs/workflows/continue.md) |
+| of several scenes, one after the other | [Several scenes](docs/workflows/scenes.md) |
+| in which my picture speaks or sings my sound | [With your picture](docs/workflows/your-sound.md#with-your-picture) |
+| with a person, object, place, movement or voice that I show | [References](docs/workflows/references.md) |
+| for my own sound | [A video for your sound](docs/workflows/your-sound.md) |
+| in several versions, or from several prompts | [Several clips in one run](docs/workflows/several-clips.md) |
+| of another size, length or number of steps, in the same run | [Clips with different settings](docs/workflows/different-clips.md) |
 
-## I have …
-
-| PC | What to do |
+| Faster or larger | |
 |---|---|
-| a card with 8 to 16 GB | [close other programs](docs/your-pc.md#a-card-with-less-than-20-gb) |
-| a card with 20 GB | [nothing: layers that do not fit wait in RAM](docs/your-pc.md#a-card-with-20-gb) |
-| a card with 24 or 32 GB | [nothing](docs/your-pc.md#a-card-with-24-or-32-gb) |
-| a card with 48 to 96 GB | [nothing: the nodes use the memory](docs/your-pc.md#a-card-with-48-to-96-gb) |
-| less than 32 GB of RAM | [close other programs](docs/your-pc.md#less-than-32-gb-of-ram) |
-| a slow SSD | [make several clips in one run, or add RAM](docs/your-pc.md#a-slow-ssd) |
-| a rented machine or a container | [check its SSD, RAM and driver](docs/your-pc.md#a-rented-machine-or-a-container) |
-| Windows | [try it: a check shows whether the nodes run](docs/your-pc.md#windows) |
+| half the steps | [8 steps with Alissonerdx's LoRA](docs/workflows/lora-8-steps.md) |
+| more detail | [1280×720](docs/workflows/720p.md) |
+| 1920×1088 at 25 fps, from a finished clip | [The refiner](docs/workflows/refiner.md) |
+| longer | [30 seconds at 1280×720](docs/workflows/30-seconds.md), [the longest clip for your card](docs/your-pc.md#the-longest-clip) |
+| less computing for large clips | [Cheaper attention](docs/workflows/attention.md) |
+| the time before I start | [Time estimate](docs/workflows/time-estimate.md) |
 
-## What it can do
+| With other nodes | |
+|---|---|
+| *KSampler*, *SamplerCustomAdvanced* | [ComfyUI's own samplers](docs/workflows/comfyui-samplers.md) |
+| the nodes of Alissonerdx or mesmerlord | [With other MAGI-2 nodes](docs/workflows/other-packs.md) |
 
-### Faster, with less memory
+## Look it up
 
-- **[30 seconds at 1280×720 in one go](docs/workflows/30-seconds.md),** our test on an RTX 5090 took 10 min 39 s. The first steps are made at a smaller size.
-- **[Several generations at once](docs/workflows/several-clips.md).** They share what is read from the SSD: four prompts in one run took 2 min 11 s per clip, one alone 6 min 56 s (RTX 5090 with 24 GB in use, 32 GB of RAM, SSD at 3.5 GB/s). The slower the SSD, the more you save. Each generation can have [its own prompt, seed, size, length and steps](docs/workflows/different-clips.md).
-- **[1, 2 or 4 bits per expert, chosen in every step](docs/reference/how-it-works.md#one-step).** The experts that matter most for your clip get more bits. Against 2 bits for all: a fifth less to read, the same error in the picture, about half in the sound.
-- **[Our own kernels](docs/reference/how-it-works.md#the-kernels)** for experts, attention and shared matrices, in 8-bit math, compiled for RTX 30, 40 and 50. Attention runs 2.5 times as fast as in 16 bits.
-- **[Loading ahead](docs/reference/how-it-works.md#one-step).** 64 reads at once, straight from the SSD, while the card computes. RAM and card keep as much as fits for the next step.
-- **[Memory planned for you](docs/your-pc.md#how-the-nodes-use-your-memory).** The nodes choose the fastest way that fits your card, RAM, size and length. A clip too large for the card is computed in pieces; with full attention, the steps give the same result, bit for bit. If the card fills up, only the current step is repeated.
-
-### More control
-
-- **[Your own sound](docs/workflows/your-sound.md).** Give a voice or music: it is kept, and the model makes a video with it.
-- **[Your own first picture](docs/workflows/first-picture.md).** The clip starts with it. Experimental: [a last picture](docs/workflows/first-picture.md#the-last-picture), and [a person, object, place, movement or voice to follow](docs/workflows/references.md).
-- **[A moving preview](docs/workflows/text-to-video.md#the-preview)** in the sampler after every step.
-- **[The time before you start](docs/workflows/time-estimate.md),** for your PC, prompt and size.
-- **[Your nodes and weights](docs/workflows/other-packs.md).** [ComfyUI's *KSampler*](docs/workflows/comfyui-samplers.md), [LoRAs](docs/workflows/lora-6-steps.md) without converting anything, [Alissonerdx's QTIP and 4-bit files](docs/weights.md), and the nodes of Alissonerdx and mesmerlord.
-- **[Every choice is yours](docs/reference/settings.md).** The nodes choose what fits your PC and [tell you what they chose](docs/reference/report.md). You can set every value yourself.
-
-## Details
-
-- [Which weights?](docs/weights.md): our file or one of Alissonerdx's
 - [Every setting](docs/reference/settings.md): default, range and effect. In ComfyUI, select a node and press *i*
-- [The report](docs/reference/report.md): what the nodes chose for your clip, and which setting overrules it
-- [How it works](docs/reference/how-it-works.md)
-- [Development](docs/reference/development.md): files, tests, repeating our times
+- [The report](docs/reference/report.md): what the nodes chose for your clip, and how to choose yourself
+- [Which weights?](docs/weights.md)
+- [FAQ](docs/faq.md)
+- [How it works](docs/reference/how-it-works.md) and [development](docs/reference/development.md)
 - [Changelog](docs/changelog.md) and [roadmap](docs/roadmap.md)
+
+## Why it runs on a home PC
+
+- **[Reading while computing](docs/reference/how-it-works.md#one-step).** The model stays on the SSD. Every step reads what it needs, 64 reads at once, and RAM and card keep as much as fits.
+- **[1, 2 or 4 bits per expert](docs/reference/how-it-works.md#one-step),** chosen in every step. The experts that matter most for your clip get more.
+- **[Memory planned for you](docs/your-pc.md#how-the-nodes-use-your-memory).** The nodes choose the fastest way for your card, RAM, size and length. A clip too large for the card is computed in pieces.
+- **[Shared reading](docs/workflows/several-clips.md).** With a slow SSD, four clips in one run took 2 min 11 s each instead of 6 min 56 s.
+- **[Kernels for RTX 30, 40 and 50](docs/reference/how-it-works.md#the-kernels),** ready compiled.
 
 ## Limits
 
-- Fast turns of a body came out wrong in half of our 12 test clips.
-- In a crowd at 1280×720, a small face can smear for a few frames, after somebody walks past.
-- Ending on a given picture is experimental: 2 of 5 test clips came out right.
-- References are experimental: with a picture, one of five clips came out without a hard cut; with a video, two of three followed the dancer's turns for 3.4 seconds, none her sudden change of direction.
-- At 640×368, small faces break. For people far from the camera, use 896×512.
+- Fast turns of a body often come out wrong.
+- Small faces break at 640×368. For people far from the camera, use 896×512. In a crowd, they can smear at 1280×720 too.
 - Writing in the picture can be misspelled.
-- The same seed gives the same clip only with the same version on the same kind of card. ComfyUI's KSampler makes another clip from the same seed.
+- [A last picture](docs/workflows/first-picture.md#the-last-picture) and [references](docs/workflows/references.md) are experimental: make several seeds and keep the best.
+- The same seed gives the same clip only with the same version on the same kind of card.
 
 [What worked and what failed](docs/results.md#what-was-judged)
 
 ## Whose work is inside
 
 - **MAGI-2:** Sand.ai
-- **Text encoder file, 4-bit and QTIP weights, 6-step LoRA:** Alissonerdx. Their [nodes](https://github.com/alisson-anjos/MAGI-2-ComfyUI) work together with ours
+- **Text encoder file, 4-bit and QTIP weights, LoRA for fewer steps, converted refiner:** Alissonerdx. Their [nodes](https://github.com/alisson-anjos/MAGI-2-ComfyUI) work together with ours
 - **Sizes and rules for references:** Sand.ai's code, through mesmerlord's [ComfyUI-MAGI2Wrapper](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)
 - **Decoders:** Wan 2.2 for pictures, earlab's EAR_VAE for sound
 - **[1, 2 and 4-bit weights](https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit) and these nodes:** mamad8

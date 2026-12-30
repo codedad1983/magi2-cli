@@ -34,11 +34,11 @@ class MAGI2HomeSmallSteps:
         return {"required": {
             "model": ("MAGI2_HOME_MODEL",),
             "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE. It enlarges the clip between the small and the large steps."}),
-            "small_steps": ("INT", {"default": 4, "min": 0, "max": 10000, "tooltip": "How many steps are small, counted from the start of the clip. More is faster and a little softer. 0: none. 'Attention' counts all steps: with 6 here, first_step 7 there keeps full attention in the small ones."}),
-            "scale": ("FLOAT", {"default": 0.75, "min": 0.05, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "Width and height of the small steps, as a part of the clip's own. 0.5 damaged fine details in our test."}),
+            "small_steps": ("INT", {"default": 4, "min": 0, "max": 10000, "tooltip": "How many steps, from the first on, are small. More is faster and a little softer. 0: none."}),
+            "scale": ("FLOAT", {"default": 0.75, "min": 0.01, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "Size of the small steps: 0.75 is three quarters of the width and height. Smaller is faster, but below 0.75 fine details suffer."}),
         }, "optional": {
-            "upscaler": (_upscalers(), {"default": PIXELS, "tooltip": "How the clip grows. pixels: decoded, enlarged and encoded again, 6 s for 5 s of video at 1280 x 720. Or a small network in models/latent_upscale_models, which takes 0.1 s "
-                                                                      "and is softer where things move: wan2.2_latent_resizer_fp16.safetensors, 102 MB, from huggingface.co/LBH-123-AI/Wan-latent-Resizer."}),
+            "upscaler": (_upscalers(), {"default": PIXELS, "tooltip": "How the clip grows. pixels: cleanest, about 6 s for 5 s of video at 1280 x 720. Or a small network from models/latent_upscale_models, which takes 0.1 s "
+                                                                      "but blurs the borders of people who move: wan2.2_latent_resizer_fp16.safetensors, 102 MB, from huggingface.co/LBH-123-AI/Wan-latent-Resizer."}),
         }}
 
     def set(self, model, vae, small_steps, scale, upscaler=None):

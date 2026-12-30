@@ -345,11 +345,11 @@ def load(specs, trunk, device, log=lambda line: None):
             note(f"skip_layers leaves nothing of {name}, so this LoRA changes nothing.")
             continue
         if wrong and not fits:
-            raise ValueError(f"{name} was not made for MAGI-2: {wrong[0]}")
+            raise ValueError(f"{name} was not made for MAGI-2, choose another LoRA: {wrong[0]}")
         if wrong:
             not_tested(f"{len(wrong)} matrices of {name} have another shape than MAGI-2's layers and are left out: {wrong[0]}")
         if not fits:
-            raise ValueError(f"{name} has no LoRA for MAGI-2" + (f": its layers have names like {others[0]}." if others else "."))
+            raise ValueError(f"{name} has no LoRA for MAGI-2" + (f": its layers have names like {others[0]}." if others else ".") + " Choose another one.")
         if others or unknown:
             changed(f"{name}: {len(others)} matrices for other layers and {len(unknown)} tensors of other kinds are not used, such as {(others or unknown)[0]}.")
         log(f"{name}: {fits} matrices, strength {picture:g}" + (f", sound {sound:g}" if sound != picture else "") + (f", {skipped} left out in the layers {_ranges(skip)}" if skip else "") + (f". {len(others)} others are NOT used, such as {others[0]}" if others else ""))
@@ -367,7 +367,7 @@ def check(path):
     file, _ = _open(path)
     layers = [key.rsplit(".lora_", 1)[0] for key in file.at if ".lora_" in key]
     if not any(layer.endswith(tuple(PARTS)) or ".moe_mlp.W_" in layer for layer in layers):
-        raise ValueError(f"{os.path.basename(path)} is not a LoRA for MAGI-2" + (f": its layers have names like {layers[0]}." if layers else "."))
+        raise ValueError(f"{os.path.basename(path)} is not a LoRA for MAGI-2" + (f": its layers have names like {layers[0]}." if layers else ".") + " Choose another one.")
 
 
 def size_gb(specs, experts=False):

@@ -1,10 +1,49 @@
 # Changelog
 
+## 2.8.0
+
+**New**
+
+- *Refiner* makes a finished clip larger and smoother: 1920×1088 at 25 fps from 896×512. [Refiner](workflows/refiner.md)
+- *Continue Clip* makes a clip longer and keeps its movement, light and voice. Experimental: fine detail still gets a little sharper after the join. [Continue a clip](workflows/continue.md)
+- *Scenes* makes several scenes in a row: look at each one, repeat it or go on, and get one clip. Experimental: fine textures come out a little sharper from scene to scene. [Several scenes](workflows/scenes.md)
+- After a cancel, a crash or a restart, the next *Run* with the same settings and seed goes on after the last finished step. `resume` in *Load Model* switches it off
+- *Prompt* writes the prompt from single fields, or from an answer of ChatGPT. [Prompts](prompts.md)
+- Installer: finds ComfyUI, installs or updates the nodes and downloads the weights that fit. On Windows double-click `install_windows.bat`, on Linux run `python3 installer.py`
+- *Load Model* downloads missing files itself, proposes the best weights for your SSD and goes on after an interruption. Without a browser: `download.py`. [Download](weights.md#download)
+- Before *Run*, every sampler says whether all files are there, whether the clip fits and how long it takes
+- Alissonerdx's EntroPack weights run: 1.7 to 3.4 bits, 114 to 213 GB. mesmertech's INT4 ConvRot loads too, 245 GB, experimental. [Which weights?](weights.md)
+- New example workflows, among them 1280×720 in 8 steps, a picture that speaks your sound, a given voice, tall clips and four clips to choose from. The list of templates says what each one does. [All workflows](workflows.md)
+- `fps` takes any number, and `seconds` at 0 makes one still picture
+- *References* takes all pictures, videos and sounds in one node
+- `keep_ram` off in *Load Model* gives the RAM back after every clip. ComfyUI's *Unload Models* does it too
+
+**Better**
+
+- The workflows with Alissonerdx's LoRA make 8 steps instead of 6, at strength 0.8, for better movement and detail. `lora_6_steps` in their names is now `lora_8_steps`
+- Less is read from the SSD: what lies on the card stays there for the next clip and while *Small Steps* changes the size, and the RAM is shared better
+- The same weights on several SSDs are read from all of them: `python engine/replicas.py FILE COPY`
+- Shorter steps with many references: `detail` leaves out what looks alike
+- Clips that are computed in pieces copy less and need less card memory
+- *Time Estimate* knows more cards and is closer for the first clip
+- Clearer tooltips and messages, with a button that repairs what is missing
+- Samples also pass through the *Refiner* of MAGI-2-ComfyUI. [With other MAGI-2 nodes](workflows/other-packs.md)
+- Wider ranges for typed values. `ram_gb` is used as you typed it; more than the PC has stops with a message
+- Mamad-Attn also runs on small clips
+- Shorter, clearer docs and website
+
+**Fixed**
+
+- Saved clips no longer hold the path of your model file
+- Unfinished downloads of Alissonerdx's files are always noticed
+- After a run that was stopped while the text was encoded, `keep_ram` off gives the RAM back too
+- `piece_tokens` set by hand reserved too much card memory for a short clip
+
 ## 2.7.0
 
 **New**
 
-- *Small Steps*: `upscaler` enlarges the clip directly in the latents with [LBH's small network](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB), in 0.1 s instead of 6 s for 5 s of video
+- *Small Steps*: `upscaler` enlarges the clip directly in the latents with [LBH's small network](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB), in 0.1 s instead of 6 s for 5 s of video. It blurs the borders of people who move, so pixels stays the default
 - *Load LoRA*: `sound_strength` gives the sound another strength than the picture. `skip_layers` can also weaken single layers, such as `38:0.5`, and `auto` leaves out the layers that are known to do harm. [Settings](reference/settings.md#magi-2-home-load-lora)
 
 **Fixed**

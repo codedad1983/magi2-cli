@@ -5,7 +5,7 @@ import weakref
 from comfy_api.latest import io
 
 from ..nodes import TEXTS, MAGI2HomeSampler, conditioning, look_ahead
-from .official import MAGI2HomeKSampler, MAGI2HomeKSamplerAdvanced, clip_count, clip_fps, clips_of, prompts_of
+from .official import RATE, MAGI2HomeKSampler, MAGI2HomeKSamplerAdvanced, clip_count, clip_fps, clips_of, prompts_of
 from .settings import SetupError, not_tested, note
 
 MOST = 100
@@ -71,7 +71,7 @@ def _name(sampler):
 
 def _length(latent):
     video, sound = latent["samples"].unbind()[:2] if getattr(latent["samples"], "is_nested", False) else (latent["samples"], None)
-    fps = clip_fps(video.shape[2], sound.shape[2]) if sound is not None else 12.5
+    fps = clip_fps(video.shape[2], sound.shape[2], latent.get(RATE)) if sound is not None else 12.5
     return f"{(video.shape[2] - 1) * 4 / fps:.3g} s"
 
 
@@ -90,7 +90,7 @@ class CustomGeneration(Generation):
             return latent, None
         video, sound = latent["samples"].unbind()[:2]
         raw = i["guider"].model_patcher.model.raw or [(Wan22().process_in(video.float())[0], sound[0].T.float().contiguous())]
-        return latent, Samples.of(*raw[0], clip_fps(video.shape[2], sound.shape[2]), **carried(latent))
+        return latent, Samples.of(*raw[0], clip_fps(video.shape[2], sound.shape[2], latent.get(RATE)), **carried(latent))
 
     def _positive(self):
         return (getattr(self.inputs["guider"], "original_conds", None) or {}).get("positive")
@@ -214,6 +214,13 @@ class MAGI2HomeRunTogether(io.ComfyNode):
 
     @classmethod
     def execute(cls, generations, at_once):
+        try:
+            return cls._run(generations, at_once)
+        finally:
+            cls._mine(cls.hidden.unique_id).home.rest()              # keep_ram of 'Load Model'
+
+    @classmethod
+    def _run(cls, generations, at_once):
         from comfy import model_management as mm
         from comfy.utils import ProgressBar
         from .preview import Player

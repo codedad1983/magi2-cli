@@ -29,6 +29,14 @@ app.registerExtension({
                 const files = { LoadVideo: "a video in 'Load Video'", LoadImage: "a picture in 'Load Image'", LoadAudio: "a sound in 'Load Audio'" };
                 const nodes = Object.values(arguments[1]?.output ?? {}); // the workflow: a node without a file stops ours too
                 const without = Object.values(e.response?.node_errors ?? {}).filter((n) => files[n.class_type] && nodes.some((m) => m.class_type?.startsWith("MAGI2Home")));
+                const all = Object.entries(e.response?.node_errors ?? {}), ours = nodes.some((m) => m.class_type?.startsWith("MAGI2Home"));
+                const leaf = (v) => String(v).split(/[\\/]/).at(-1);
+                const gone = ours ? all.filter(([, n]) => !files[n.class_type]).flatMap(([, n]) => n.errors.filter((x) => x.type === "value_not_in_list" && /\.\w{2,12}$/.test(x.extra_info?.received_value)).map((x) => leaf(x.extra_info.received_value))) : [];
+                for (const name of new Set(gone)) show(`${name} is not installed. If 'MAGI-2 Home Load Model' offers it, press Download there. Otherwise choose another file.`);
+                for (const [id, n] of all.filter(([, n]) => n.class_type?.startsWith("MAGI2Home"))) {
+                    const open = n.errors.filter((x) => x.type === "required_input_missing").map((x) => x.extra_info?.input_name ?? x.details);
+                    if (open.length) show(`Connect ${open.join(" and ")} to '${arguments[1]?.output?.[id]?._meta?.title ?? n.class_type}'.`);
+                }
                 for (const text of new Set(without.map((n) => `Choose ${files[n.class_type]} first.`))) show(text);
                 const texts = found.filter((x) => x.type === "custom_validation_failed").map((x) => x.details.replace(/^\w+ - /, ""));
                 for (const text of new Set(texts)) show(text);

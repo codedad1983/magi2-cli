@@ -8,6 +8,7 @@ import copy
 import contextlib
 import ctypes
 import json
+import logging
 import os
 import queue
 import sys
@@ -18,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import torch
 
-from .pieces import HEADS, read_index, read_side
+from .pieces import FILE, HEADS, read_index, read_side
 from .system import PAGE, close_file, forget, library, open_direct, pages
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -128,11 +129,14 @@ class Reads:
     def __init__(self, lib, fds, threads):
         self.lib, self.fds, self.threads, self.flying = lib, (ctypes.c_int * len(fds))(*fds), threads, deque()
 
-    def submit(self, pieces):
-        """pieces: (file offset, bytes, address). Returns at once."""
+    def _send(self, pieces):
         n = len(pieces)
         lists = (ctypes.c_int64 * n)(*[p[0] for p in pieces]), (ctypes.c_int64 * n)(*[p[1] for p in pieces]), (ctypes.c_void_p * n)(*[p[2] for p in pieces])
-        self.flying.append((self.lib.submit(self.fds, ctypes.c_long(n), *lists, self.threads), lists))
+        return self.lib.submit(self.fds, ctypes.c_long(n), *lists, self.threads), lists
+
+    def submit(self, pieces):
+        """pieces: (file offset, bytes, address). Returns at once."""
+        self.flying.append(self._send(pieces))
         return sum(p[1] for p in pieces)
 
     def wait(self):
@@ -150,6 +154,81 @@ class Reads:
             except OSError:
                 good = False
         return good
+
+
+class MultiReads(Reads):
+    """Interleave groups within each head. Waiting on the head still covers every byte in it."""
+    def __init__(self, lib, fds, threads, slots, copies):
+        super().__init__(lib, fds, threads)
+        self.slots, self.copies, self.next = slots, copies, 0
+        self.primaries = {file: copies[options[1]] for file, options in slots.items()}
+
+    def submit(self, pieces):
+        slots, turn, used, jobs = self.slots, self.next, set(), []
+        for at, size, address in pieces:
+            file, offset = divmod(at, FILE)
+            if file in slots:
+                options = slots[file]
+                slot = options[turn % len(options)]
+                turn += 1
+                if slot != file:
+                    used.add((slot, file))
+                    at = slot * FILE + offset
+            jobs.append((at, size, address))
+        self.next = turn
+        self.flying.append((*self._send(jobs), pieces, used))
+        return sum(p[1] for p in pieces)
+
+    def wait(self):
+        from . import replicas
+        job, lists, pieces, used = self.flying.popleft()
+        failed = self.lib.wait_for(job)
+        for slot, primary in used:
+            copy = self.copies[slot]
+            if not replicas.matches(copy, self.fds[slot], self.fds[primary]):
+                if not replicas.unchanged(copy, self.fds[primary]):
+                    raise OSError("Primary weights changed during a read. Reload the model.")
+                failed = True
+        if failed and used:
+            if self.slots:
+                logging.getLogger("MAGI-2 Home").warning("A copy failed or changed. Reading from the primary drive only.")
+            self.slots = {}
+            # The first job is finished. Refill every destination before the card sees any of it.
+            retry, lists = self._send(pieces)
+            failed = self.lib.wait_for(retry)
+        if failed:
+            raise OSError("Reading the experts file failed. Check the file and drive.")
+        for primary in {at // FILE for at, _, _ in pieces}:
+            if primary in self.primaries and not replicas.unchanged(self.primaries[primary], self.fds[primary]):
+                raise OSError("Primary weights changed during a read. Reload the model.")
+
+
+def _readers(lib, fds, threads, files):
+    """The loader owns the handles, including extra ones, until all pending reads finish."""
+    from . import replicas
+    opened, slots, copies = {}, {}, {}
+    for primary, path in enumerate(files):
+        if not path:
+            continue
+        for copy in replicas.verified(path):
+            key = replicas.key(copy)
+            if key not in opened:
+                try:
+                    fd, direct = open_direct(copy)
+                except OSError:
+                    continue
+                if not direct or not replicas.matches(copy, fd, fds[primary]):
+                    close_file(fd)
+                    continue
+                opened[key] = len(fds)
+                copies[len(fds)] = copy
+                fds.append(fd)
+                forget(fd)
+            slots.setdefault(primary, [primary]).append(opened[key])
+    if not slots:
+        return Reads(lib, fds, threads)
+    logging.getLogger("MAGI-2 Home").info("Reading expert groups across up to %d drives using verified copies.", max(map(len, slots.values())))
+    return MultiReads(lib, fds, threads, slots, copies)
 
 
 class Ring:
@@ -322,6 +401,41 @@ class Region:
         return new, late
 
 
+def head_rooms(typical, bits, least):
+    """The minimum applies to all 256 experts. Only the bits above it vary by head."""
+    if least <= 1:
+        return typical
+    extra = max(0., bits - least) / (max(bits, least) - 1)
+    return [256 * least + (r - 256) * extra for r in typical]
+
+
+def padded_room(units, least):
+    """Only pieces above a 2- or 4-bit floor can vary in number."""
+    fixed = 256 * least if least > 1 else 0
+    return fixed + (units - fixed) * 17 / 16
+
+
+def divide_rooms(want, least, units):
+    """Whole units per head, in order. With a floor, cover it evenly before giving extra room to busy heads."""
+    if least <= 1:
+        share = units / sum(want)
+        return [int(r * share) for r in want]
+    base = int(256 * least)
+    extra = units - base * len(want)
+    above = sum(r - base for r in want)
+    if extra <= 0 or above <= 0:
+        # A 2-bit or 4-bit piece takes two units. Give whole pieces to as many heads as possible.
+        each, spare = divmod(units // 2, len(want))
+        return [2 * (each + (k < spare)) + (units % 2 if k == spare else 0) for k in range(len(want))]
+    result, total, used = [], 0., 0
+    for r in want:
+        total += r - base
+        end = int((extra // 2) * (total / above))
+        result.append(base + 2 * (end - used))
+        used = end
+    return result
+
+
 class Loader:
     """start() begins a clip, get() delivers the next head, stop() ends the clip and frees the card, close() frees the RAM."""
 
@@ -334,7 +448,7 @@ class Loader:
         self.level_bits = torch.tensor(sorted(float(b) for b in self.index["levels"]))
         self.slot_bytes = slot_size(self.index)
         self.lib, self.fds, self.memory, self.running, self.ring = library(), [], [], False, None
-        self.regions, self.shared_for, self.card, self.card_bytes, self.margin = {}, None, None, 0, None
+        self.regions, self.shared_for, self.card, self.card_bytes, self.margin, self.kept = {}, None, None, 0, None, None
         with open(os.path.join(HERE, "rooms.json")) as f:
             self.typical = json.load(f)                             # units per head at several mean numbers of bits
         self.direct = True
@@ -348,6 +462,7 @@ class Loader:
             self.reads = Reads(self.lib, self.fds, threads)
             self.side = self._memory(self.N * self.index["side_bytes"]).view(self.N, -1)
             self._fill_side()
+            self.reads = _readers(self.lib, self.fds, threads, self.index["files"])
             self.ring = Ring(self._memory(max(HOST_SLOTS * self.slot_bytes, int(ring_gb * 1e9) // UNIT * UNIT)))
             size = int(ram_gb * 1e9) // UNIT * UNIT
             self.arena = self._memory(size) if size else None
@@ -406,22 +521,24 @@ class Loader:
                 need[p].add(e)
         return [(e, p) for p in range(len(self.sizes)) for e in sorted(need[p])], level
 
-    def _share(self, bits):
+    def _share(self, bits, least=1):
         """Gives every head room in proportion to what heads usually need at this mean number of bits (rooms.json, from other clips): a few
         heads all of it on the card, the others the same part of it in RAM. What does not fit is read in every step."""
         for region in self.regions.values():
             region.idle.wait()
         self.regions = {}
+        target = bits
         known = sorted(self.typical, key=float)
         bits = min(max(bits, float(known[0])), float(known[-1]))
         high = next(b for b in known if float(b) >= bits - 1e-9)
         low = known[max(0, known.index(high) - 1)]
         part = (bits - float(low)) / (float(high) - float(low)) if high != low else 0.
         want, most = [(1 - part) * a + part * b for a, b in zip(self.typical[low], self.typical[high])], self.slot_bytes // UNIT
+        want = head_rooms(want, target, least)
         left, start = list(range(self.N)), self.card_start
         for n in range(self.N, 0, -1):
             chosen = [k for k in left if (k + 1) * n // self.N > k * n // self.N]
-            size = {k: min(most, int(want[k] * 17 / 16)) for k in chosen}
+            size = {k: min(most, int(padded_room(want[k], least))) for k in chosen}
             if sum(size.values()) <= self.card_bytes // UNIT:
                 for k in chosen:
                     self.regions[k] = Region(start, size[k], True)
@@ -429,18 +546,21 @@ class Loader:
                 break
         left = [k for k in left if k not in self.regions]
         if self.arena is not None and left:
-            share, start = len(self.arena) // UNIT / sum(want[k] for k in left), 0
-            for k in left:
-                n = min(most, int(want[k] * share))
+            sizes = divide_rooms([want[k] for k in left], least, len(self.arena) // UNIT)
+            start = 0
+            for k, size in zip(left, sizes):
+                n = min(most, size)
                 self.regions[k] = Region(start, n)
                 start += n * UNIT
 
     def _share_for(self):
         """Shares are made for the bits that most steps of the clip use, and kept while the next clip wants nearly the same."""
-        bits = sorted(self.plan.budget)[len(self.plan.budget) // 2]
-        if self.shared_for is None or self.shared_for[1] != self.card_bytes or abs(bits - self.shared_for[0]) > .3:
-            self._share(bits)
-            self.shared_for = bits, self.card_bytes
+        lows = getattr(self.plan, "lows", None)
+        floors = self.level_bits[lows].tolist() if lows else [1] * len(self.plan.budget)
+        bits, least = sorted((max(b, m), m) for b, m in zip(self.plan.budget, floors))[len(floors) // 2]
+        if self.shared_for is None or self.shared_for[1:] != (self.card_bytes, least) or abs(bits - self.shared_for[0]) > .3:
+            self._share(bits, least)
+            self.shared_for = bits, self.card_bytes, least
 
     def _keep(self, k, region, need):
         """Finds room for what this step needs, first for the pieces that will stay useful the longest. Returns the new pieces that got
@@ -550,18 +670,24 @@ class Loader:
 
     # ---- a clip
 
+    def fit_card(self, card_gb):
+        """Release incompatible storage before the trunk and clip tensors are allocated."""
+        if self.kept is not None and len(self.kept) != CARD_SLOTS * self.slot_bytes + int(card_gb * 1e9) // UNIT * UNIT:
+            self.let_go()
+
     def start(self, plan, passes, card_gb=0.):
-        self.stop()
+        if self.running:
+            self.stop()
+        self.fit_card(card_gb)
         self.plan, self.passes, self.stopping, self.error, self.trust = plan, passes, False, None, True
         self.card_bytes, self.card_start = int(card_gb * 1e9) // UNIT * UNIT, CARD_SLOTS * self.slot_bytes
-        self.card = torch.empty(self.card_start + self.card_bytes, dtype=torch.uint8, device=self.device)        # slots, then what stays
         self.stream = torch.cuda.Stream(self.device)
         self.free, self.pending, self.ready, self.ahead = queue.Queue(), queue.Queue(), queue.Queue(), threading.Semaphore(min(AHEAD, self.N // 2))
         plan.late = min(AHEAD, self.N // 2) // 16 + 1
         self.ring.reset()
         for i in range(CARD_SLOTS):
             self.free.put((i * self.slot_bytes, None))
-        self.gaps, self.gap_ms, self.per_step, self.running = deque(), 0., [], True
+        self.gaps, self.gap_ms, self.per_step, self.finished = deque(), 0., [], False
 
         def reader():
             try:
@@ -607,6 +733,7 @@ class Loader:
                         region.idle.set()
                     self.ring.give(back)
                     self.ahead.release()
+                self.finished = True
             except OSError as e:
                 self.error, self.trust = e, False
                 self.ready.put(None)
@@ -615,8 +742,16 @@ class Loader:
                 self.ready.put(None)
 
         self.workers = [threading.Thread(target=f, daemon=True, name=f"MAGI-2 {f.__name__}") for f in (reader, loader)]
-        for t in self.workers:
-            t.start()
+        # Until the stream and both workers exist, stop() must still be able to invalidate the old regions.
+        self.card = torch.empty(self.card_start + self.card_bytes, dtype=torch.uint8, device=self.device) if self.kept is None else self.kept
+        self.kept, self.running = None, True
+        try:
+            for t in self.workers:
+                t.start()
+        except BaseException:
+            self.trust = False
+            self.stop()
+            raise
 
     def waited(self):
         """Seconds in which the card stood still until a head was there, as far as it has worked. Timed on the card: this thread runs ahead of it."""
@@ -650,28 +785,40 @@ class Loader:
     def release(self):
         self.free.put((self.held, torch.cuda.current_stream().record_event()))
 
-    def stop(self):
-        """Ends a clip, finished or not: both threads are over and the card's memory is free. What is in RAM stays valid."""
+    def let_go(self):
+        """Gives up the experts that stop(keep=True) left on the card."""
+        if self.kept is not None:
+            self.kept = None
+            for region in self.regions.values():
+                if region.on_card:
+                    region.clear()
+
+    def stop(self, keep=False):
+        """Ends a clip, finished or not: both threads are over and the card's memory is free. What is in RAM stays valid.
+        keep: what stays on the card stays there for the next start(), if every pass was finished and there is room for the same share."""
         if not self.running:
-            return
+            return keep or self.let_go()
         self.stopping, self.running, self.plan.cancelled = True, False, True
         reader, loader = self.workers
         self.pending.put(None)                                                      # wakes both wherever they wait
         self.free.put(None)
         self.ring.close()
-        loader.join()
+        if loader.ident is not None:
+            loader.join()
         self.stream.synchronize()
         for region in self.regions.values():                                        # nothing is being copied any more
             region.idle.set()
         self.ahead.release()
-        reader.join()
+        if reader.ident is not None:
+            reader.join()
         torch.cuda.current_stream().synchronize()
         if not self.reads.drain() or not self.trust:                                # a read failed: do not trust the RAM share
             self.regions, self.shared_for = {}, None
         for region in self.regions.values():
             region.idle.set()                                                       # also the one that the reader took last
-            if region.on_card:
-                region.clear()
+        self.kept = self.card
+        if not (keep and self.finished and self.card_bytes and any(r.on_card for r in self.regions.values())):
+            self.let_go()
         self.card = self.plan = self.stream = self.free = self.pending = self.ready = self.ahead = self.workers = None
         self.error = None
 

@@ -1,6 +1,6 @@
 # The report
 
-The samplers have an output `report`. It says what every step did, what was chosen for you, and which setting changes it. If something runs differently from what you chose, a line with CHANGED at the top says what and why. In most of our workflows it is connected to *Preview as Text*.
+The samplers have an output `report`. It says what every step did, what was chosen for you, and which setting changes it. If something runs differently from what you chose, a line with CHANGED at the top says what and why. In most of our workflows, *Preview as Text* shows it.
 
 ## An example
 
@@ -23,7 +23,7 @@ Loading: 5.6 s. Steps: 113.1 s.
 | `read` | GB that came from the SSD. More RAM or card memory for experts lowers it |
 | `card waited for the SSD` | If this is a large part of `time`, the SSD sets the pace: see [A slow SSD](../your-pc.md#a-slow-ssd). Near 0, the card does |
 
-The first line of the report, not shown here, names the version. 65 frames are computed and 63 delivered: *MAGI-2 Home Decode* removes the last two, which nearly stand still.
+65 frames are computed and 63 delivered: *MAGI-2 Home Decode* removes the last two, which nearly stand still.
 
 ## The lines below the table
 

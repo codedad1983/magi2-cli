@@ -39,6 +39,9 @@ def read_index(source):
     """source: a folder with planes.bin, the file with the whole model, the 1-bit file with the others beside it, or the three paths, where the third may be None. Raises ValueError with a text for the user."""
     from . import one_size
     first = source if isinstance(source, (str, os.PathLike)) else source[0]
+    from . import entropack
+    if first and entropack.is_entropack(first):
+        return entropack.read_index(first)
     if first and one_size.is_one(first):
         return one_size.read_index(first)
     if isinstance(source, (str, os.PathLike)):
@@ -51,7 +54,7 @@ def read_index(source):
     paths = [str(p) if p and os.path.isfile(p) else None for p in source]
     if not paths[0] or not paths[1]:
         name = NAMES[0] if not paths[0] else os.path.basename(partners(paths[0])[1])
-        raise ValueError(f"The experts file {name} is missing. Put it beside the other one.")
+        raise ValueError(f"The experts file {name} is missing. Download it and put it beside the other one.")
     index = dict(name=os.path.dirname(paths[0]), files=[p or "" for p in paths], pieces=PIECES, side_bytes=SIDE, side=None, at=[], parts=[], error={}, folder=None,
                  levels={b: level for b, level in LEVELS.items() if all(paths[p] for p in level)}, id=str([(p, os.path.getsize(p), os.stat(p).st_mtime_ns) for p in paths if p]))
     files = {}
@@ -89,13 +92,13 @@ def read_index(source):
 
 def _planes(folder):
     if not os.path.isfile(os.path.join(folder, "index.json")):
-        raise ValueError(f"{folder} holds neither {NAMES[0]} nor index.json.")
+        raise ValueError(f"{folder} holds neither {NAMES[0]} nor index.json. Choose another model in Load Model.")
     with open(os.path.join(folder, "index.json"), encoding="utf-8") as f:
         index = json.load(f)
     path, side = os.path.join(folder, "planes.bin"), os.path.join(folder, "side.bin")
     heads, whole = index.get("heads", HEADS), 256 * sum(index["pieces"])
     if "have" in index or index.get("format", "magi2-pieces-1") != "magi2-pieces-1":
-        raise ValueError(f"{folder}/index.json does not describe an experts file that this version can read.")
+        raise ValueError(f"{folder}/index.json does not describe an experts file that this version can read. Choose another model in Load Model.")
     done = len(set(index.get("heads_done", range(heads))))
     if done < heads:
         raise ValueError(f"The experts file in {folder} is not finished: {done} of {heads} parts are written.")

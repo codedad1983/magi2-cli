@@ -3,7 +3,7 @@
 const STYLE = `
 .m2e { --ink: var(--input-text, #ddd); --soft: color-mix(in srgb, var(--ink) 72%, transparent); --line: color-mix(in srgb, var(--ink) 18%, transparent);
   --rest: color-mix(in srgb, var(--ink) 50%, transparent); --main: color-mix(in srgb, var(--primary-background, #0b8ce9) 80%, var(--ink)); --field: var(--comfy-input-bg, #222);
-  box-sizing: border-box; padding: 4px 6px 6px; color: var(--ink); font: 12px/1.45 Inter, Arial, sans-serif; font-variant-numeric: tabular-nums; cursor: default; user-select: text; }
+  box-sizing: border-box; container-type: inline-size; overflow-wrap: anywhere; padding: 4px 6px 6px; color: var(--ink); font: 12px/1.45 Inter, Arial, sans-serif; font-variant-numeric: tabular-nums; cursor: default; user-select: text; }
 .lg-node .m2e { --field: var(--component-node-widget-background, #313235); }
 .m2e * { box-sizing: border-box; }
 .m2e [hidden] { display: none !important; }
@@ -22,7 +22,7 @@ const STYLE = `
 .m2e .parts i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; background: var(--rest); }
 .m2e .why { margin-top: 8px; }
 .m2e .fit { margin-top: 6px; }
-.m2e .hint { justify-content: space-between; margin-bottom: 8px; padding: 6px 8px; border: 1px solid var(--main); border-radius: 4px; }
+.m2e .hint { flex-wrap: wrap; justify-content: space-between; margin-bottom: 8px; padding: 6px 8px; border: 1px solid var(--main); border-radius: 4px; }
 .m2e .hint button { flex: none; border-color: var(--main); font-weight: 600; padding: 4px 10px; }
 .m2e h4 { margin: 0; font-size: 12px; font-weight: 600; }
 .m2e section { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -54,8 +54,8 @@ const STYLE = `
 .m2e input:hover, .m2e select:hover { border-color: var(--line); }
 .m2e select { max-width: 170px; }
 .m2e .typed input, .m2e .typed select { border-color: var(--main); }
-.m2e .whatif { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; padding: 6px 8px; border: 1px solid var(--main); border-radius: 4px; }
-.m2e .whatif p { flex: 1; min-width: 0; }
+.m2e .whatif { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; padding: 6px 8px; border: 1px solid var(--main); border-radius: 4px; }
+.m2e .whatif p { flex: 1 1 130px; min-width: 0; }
 .m2e .whatif button { flex: none; }
 .m2e .which { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .m2e .which .name { padding: 0 2px; background: none; border: 0; text-decoration: underline; text-decoration-color: var(--rest); text-underline-offset: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -65,9 +65,28 @@ const STYLE = `
 .m2e details[open] > summary::before { transform: rotate(90deg); }
 .m2e summary h4 { flex: none; }
 .m2e summary .soft { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m2e dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 4px 0 0; }
+.m2e dl { display: grid; grid-template-columns: minmax(40%, 1fr) auto; gap: 2px 12px; margin: 4px 0 0; }
 .m2e dt { color: var(--soft); }
-.m2e dd { margin: 0; text-align: right; }
+.m2e dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.m2e .advisor { overflow-wrap: anywhere; }
+.m2e .advisor a { color: inherit; text-decoration: underline; }
+.m2e .advisor p + p { margin-top: 4px; }
+.m2e .advisor .head { margin-top: 6px; flex-wrap: wrap; }
+.m2e .advisor .rows { max-height: 220px; overflow-y: auto; }
+.m2e .advisor summary .soft { white-space: normal; }
+.m2e .checks { margin: 6px 0 10px; }
+.m2e .checks button { padding: 4px 8px; }
+.m2e .checks .head + p { margin-top: 3px; }
+.m2e .checks .head + p + .head { margin-top: 10px; }
+.m2e .advisor .plan { white-space: pre-line; }
+.m2e .advisor .action { font-weight: 600; color: var(--ink); }
+@container (max-width: 350px) {
+  .m2e .row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; margin-top: 5px; }
+  .m2e .row > .soft { grid-column: 1 / -1; text-align: right; }
+  .m2e .row .in span:empty { display: none; }
+  .m2e .row select { max-width: 145px; }
+  .m2e .sweep div.all { grid-template-columns: repeat(2, 1fr); }
+}
 `;
 
 /** 402 -> "6 min 42 s". An estimate is rounded to what it can know: 6 min 40 s. */
@@ -89,10 +108,13 @@ function between(low, high) {
 /** 410 -> "7 min", 160 -> "2.5 min": beside such a time. */
 const coarse = s => s < 120 ? `${Math.ceil(s / 10) * 10} s` : s < 3600 ? `${s < 300 ? Math.round(s / 30) / 2 : Math.round(s / 60)} min` : `${Math.round(s / 360) / 10} h`;
 
+/** The time as one says it, the same on the sampler and in the panel. n: how many clips it stands for. */
+export const spoken = (r, n = 1) => r.exact === false && r.low_s != null ? between(r.low_s * n, r.high_s * n) : `about ${time(r.per_clip_s * n, true)}`;
+
 const round = (x, n = 1) => String(Number(Number(x).toFixed(n)));
 
 /** { seconds: 12, clips: 1 } -> "12 s": what a button offers. */
-const said = c => [c.width && `${c.width} × ${c.height}`, c.seconds && `${round(c.seconds)} s`, c.clips === 1 && !c.width && !c.seconds && "one clip at a time"].filter(Boolean).join(", ");
+export const said = c => [c.width && `${c.width} × ${c.height}`, c.seconds && `${round(c.seconds)} s`, c.clips === 1 && !c.width && !c.seconds && "one clip at a time"].filter(Boolean).join(", ");
 
 function el(tag, props = {}, ...children) {
   const e = document.createElement(tag);
@@ -104,8 +126,8 @@ function el(tag, props = {}, ...children) {
 // key, label, unit after the field, kind of value, tooltip
 const CLIP = [
   ["size", "Size", "", null, "Width and height, in steps of 16."],
-  ["seconds", "Length", "s", "number", "0.1 to 3600 seconds."],
-  ["fps", "Frames per second", "", [12.5, 25], "25 doubles the frames to compute."],
+  ["seconds", "Length", "s", "number", "0: one still picture."],
+  ["fps", "Frames per second", "", "number", "The model was made for 12.5 and 25."],
   ["steps", "Steps", "", "number", "The model is made for 16."],
   ["bits", "Bits per weight", "", "text", "How precisely the experts are read. fast: 1.4, balanced: 1.58, best: 2.25."],
   ["clips", "Clips at once", "", "number", "More at once: longer until the first is done, less time per clip."],
@@ -119,8 +141,23 @@ const PC = [
 const FROM = { read: "read now", measured: "measured", typed: "typed", guessed: "assumed", learned: "from your clips" };
 const PARTS = { load: "Loading", text: "Prompt", check: "First-time test", decode: "Decoding and saving" };
 
+function fileRow({ role, state, optional, name, note, gb, url }) {
+  const label = state === "ready" ? "installed" : state === "alternative" ? "installed alternative available" : state;
+  const size = gb == null ? "" : gb < 1 ? ` · ${round(gb * 1000, 0)} MB` : ` · ${round(gb)} GB`;
+  const download = state !== "ready" && /^https:\/\/huggingface\.co\/[\w.-]+\/[\w.-]+\/resolve\/[\w./-]+$/.test(url) && !url.includes("..");
+  return el("p", {}, el("b", { textContent: role }), ` · ${label}${optional ? " (optional)" : ""}${size}`,
+    el("br"), name, download ? el("a", { href: url, target: "_blank", rel: "noopener noreferrer", textContent: " Download" }) : null,
+    note ? el("br") : null, note);
+}
+
+function stepText({ first, last, pass, width, height, bits, loras, attention }) {
+  const range = first === last ? `Step ${first}` : `Steps ${first}–${last}`;
+  const adapters = loras.length ? `LoRA ${loras.join(", ")}` : "no LoRA";
+  return `${range}${pass ? `, pass ${pass}` : ""} · ${width}×${height}, ${bits.join(" / ")} bits, ${adapters}, ${attention} attention`;
+}
+
 export class Panel {
-  /** on: { change(part, key, value), back(), apply(), measure(), pick(id), point(id), open(part, isOpen), grown() } */
+  /** on: { change(part, key, value), back(), apply(), measure(), test(), cancel(), pick(id), point(id), open(part, isOpen), grown() } */
   constructor(on) {
     this.on = on;
     this.fields = {};
@@ -138,17 +175,31 @@ export class Panel {
     this.note = el("p", { className: "why soft" });
     this.whatif = el("div", { className: "whatif" }, this.iftext = el("p"), this.use = el("button", { textContent: "Set in the workflow", onclick: () => on.apply() }), el("button", { textContent: "Undo", onclick: () => on.back() }));
     this.time = el("span", { className: "time" }); this.unit = el("span", { className: "unit" });
-    this.hint = el("div", { className: "head hint" }, this.hinttext = el("span"), this.first = el("button", { textContent: "Measure this PC", onclick: () => on.measure() }));
+    this.hint = el("div", { className: "head hint" }, this.hinttext = el("span"), this.first = el("button", { textContent: "Measure it, 10 s", title: "Checks the speed of the card and the SSD. Longer the first time.", onclick: () => on.measure() }));
     this.range = el("p", { className: "soft" }); this.all = el("p", { className: "why" }); this.bar = el("div", { className: "bar", "aria-hidden": "true" }); this.parts = el("ul", { className: "parts" });
     this.why = el("p", { className: "why" }); this.fit = el("button", { className: "fit" }); this.last = el("p", { className: "why soft" });
     this.sweep = el("section", { className: "sweep" }); this.each = el("section", { className: "each" });
     this.faster = el("section", { className: "faster" });
     [this.clip, this.clipline] = fold("clip", "Clip", ...rows("clip", CLIP), this.also = el("p", { className: "soft" }));
-    this.button = el("button", { textContent: "Measure this PC", title: "Reads from the SSD and computes on the card, for about 10 seconds. The first time takes longer.", onclick: () => on.measure() });
-    [this.pc, this.pcline] = fold("pc", "This PC", ...rows("pc", PC), el("div", { className: "head" }, this.when = el("span", { className: "soft" }), this.button));
-    [this.more, this.moreline] = fold("more", "Numbers", this.numbers = el("dl"));
-    this.root = el("div", { className: "m2e new" }, el("style", { textContent: STYLE }), this.which, this.none, this.assumed, this.refs, this.hint, this.whatif, el("div", { className: "top" }, this.time, this.unit), this.range, this.all, this.bar, this.parts, this.why, this.fit, this.note, this.last,
-      this.each, this.sweep, this.faster, this.sectionClip = el("section", {}, this.clip), this.sectionPC = el("section", {}, this.pc), this.sectionMore = el("section", {}, this.more));
+    this.button = el("button", { textContent: "Measure this PC", onclick: () => on.measure() });
+    this.test = el("button", { onclick: () => on.test() });
+    this.cancel = el("button", { textContent: "Cancel test", onclick: () => on.cancel() });
+    const checks = el("div", { className: "advisor checks" },
+      el("div", { className: "head" }, this.button, this.when = el("span", { className: "soft" })),
+      el("p", { textContent: "Checks graphics card and SSD speeds for a better estimate. About 10 s, longer the first time." }),
+      el("div", { className: "head" }, this.test, this.cancel),
+      this.scope = el("p", { title: "Uses full attention. Excludes real weights, LoRAs, streaming and decoding." }), this.reason = el("p", { className: "soft" }), this.result = el("p", { role: "status" }));
+    [this.pc, this.pcline] = fold("pc", "This PC", checks, ...rows("pc", PC));
+    [this.files, this.fileline] = fold("files", "Files", this.inventory = el("div", { className: "rows" }));
+    [this.steps, this.stepline] = fold("steps", "Step plan", this.spans = el("div", { className: "rows plan" }));
+    [this.more, this.moreline] = fold("more", "Numbers", this.memory = el("p"), this.planNote = el("p"), this.reads = el("p"), this.steps, this.provisional = el("p", { className: "soft" }), this.numbers = el("dl"));
+    this.more.addEventListener("toggle", () => { if (this.more.open && !this.steps.hidden) this.steps.open = true; });
+    this.advisor = el("section", { className: "advisor" }, this.fitline = el("p"), this.warning = el("p"), this.fit, this.files);
+    this.root = el("div", { className: "m2e new" }, el("style", { textContent: STYLE }), this.which, this.none, this.assumed, this.whatif,
+      el("div", { className: "top" }, this.time, this.unit), this.range, this.all, this.advisor,
+      this.why, this.bar, this.parts, this.refs, this.note, this.last, this.hint,
+      this.each, this.sweep, this.faster, this.sectionClip = el("section", {}, this.clip), this.sectionPC = el("section", {}, this.pc),
+      this.sectionMore = el("section", { className: "advisor" }, this.more));
     this.which.hidden = this.whatif.hidden = this.hint.hidden = this.fit.hidden = this.faster.hidden = this.last.hidden = this.sweep.hidden = this.each.hidden = true;
   }
 
@@ -185,9 +236,54 @@ export class Panel {
     if (!this.a) return;
     const v = k => this.a.clip?.[k]?.value, pc = (this.a.tried ?? this.a.now).pc ?? {}, p = k => pc[k]?.value;
     this.clipline.textContent = this.clip.open ? "" : `${v("width")} × ${v("height")}, ${v("seconds")} s, ${v("steps")} steps, ${[...(this.a.also ?? []).map(x => x.split(",")[0]), ""].join(", ")}${v("bits")} bits${this.a.clip?.bits?.fixed ? " (set by the file)" : ""}, ${v("clips") > 1 ? `${v("clips")} clips at once` : "one clip"}`;
-    this.pcline.textContent = this.pc.open ? "" : [p("card") ?? "no RTX card", p("ram_free_gb") != null && `${round(p("ram_free_gb"), 0)} GB of RAM free`, p("ssd_gb_s") != null && `SSD ${round(p("ssd_gb_s"))} GB/s`].filter(Boolean).join(", ");
-    const s = (this.a.tried ?? this.a.now).step?.s;
-    this.moreline.textContent = this.more.open || s == null ? "" : `${round(s)} s per step`;
+    this.pcline.textContent = this.pc.open ? "" : [this.a.busy === "testing" ? "Testing…" : this.a.busy === "measuring" ? "Measuring…" : "Measure or test", p("card") ?? "no RTX card", p("ram_free_gb") != null && `${round(p("ram_free_gb"), 0)} GB of RAM free`, p("ssd_gb_s") != null && `SSD ${round(p("ssd_gb_s"))} GB/s`].filter(Boolean).join(", ");
+    const r = this.a.tried ?? this.a.now, spans = r.plan?.spans ?? [];
+    this.stepline.textContent = this.steps.open || !spans.length ? "" : spans.length === 1 ? stepText(spans[0]) :
+      `${spans.length} ranges · ${[...new Set(spans.map(x => `${x.width}×${x.height}`))].join(" → ")}`;
+    this.moreline.textContent = this.more.open || r.step?.s == null ? "" : `${round(r.step.s)} s per pass`;
+  }
+
+  #advisor(a, r) {
+    const files = a.files, items = files?.items ?? [], required = items.filter(x => !x.optional && x.state !== "ready");
+    const problems = ["missing", "incomplete", "alternative", "unverified"].map(state => {
+      const count = required.filter(x => x.state === state).length;
+      return count ? `${count} ${state === "alternative" ? "can use installed files" : state}` : "";
+    }).filter(Boolean);
+    this.files.hidden = !items.length && !a.sampler;
+    this.fileline.classList.toggle("action", files?.ready !== true);
+    this.fileline.textContent = (problems.join(", ") || (files?.ready ? "Required files installed" : "Could not verify files")) +
+      (files?.max_bits ? ` · up to ${files.max_bits} bits` : "");
+    this.inventory.replaceChildren(...items.map(fileRow));
+
+    const p = r.plan ?? {}, s = r.step ?? {}, free = p.usable_gb ?? r.pc?.card_free_gb?.value;
+    const line = (e, text) => { e.textContent = text; e.hidden = !text; };
+    const budget = free == null ? " GB" : ` of ${round(free)} GB (${round(free - p.card_gb)} GB left)`;
+    line(this.memory, p.card_gb == null ? "" : `${r.fits ? "Predicted to fit in memory" : "Planned memory"} · VRAM ${round(p.card_gb)}${budget}. RAM ${round(p.ram_gb)} GB, including ${round(p.kept_in_ram_gb)} GB for experts.`);
+    const pass = s.number == null ? "Typical pass" : `Step ${s.number}, one pass`;
+    line(this.reads, s.read_gb == null ? "" : `${pass} · ${s.expert_gb == null ? "" : `${round(s.expert_gb)} GB of experts. `}${round(s.read_gb)} GB read from SSD in about ${round(s.read_s)} s. Reads overlap computation.`);
+    const left = p.card_gb != null && free != null ? free - p.card_gb : null;
+    const fit = left != null && left < 0 ? "Card memory may be tight." : "Should fit in memory.";
+    line(this.fitline, r.fits ? fit + (left != null && left >= 0 ? ` About ${round(left)} GB to spare on the card.` : "") : r.why);
+    // The planner starts with a sentence about tokens. Leave any warnings that follow in view.
+    const detail = p.why?.match(/^The (?:whole )?clip is computed [^.]*\btokens\b[^.]*\./)?.[0];
+    const more = p.why?.slice(detail?.length ?? 0).trim(), again = r.sentence?.includes("read from the SSD again") && more?.match(/\d+ of \d+ layers are read from the SSD [^.]*\./)?.[0];
+    line(this.planNote, [detail, again].filter(Boolean).join(" "));
+    line(this.warning, again ? more.replace(again, "").trim() : more);             // the sentence below says it
+    const spans = p.spans ?? [];
+    this.steps.hidden = !spans.length;
+    this.spans.textContent = spans.map(stepText).join("\n");
+    line(this.provisional, p.provisional);
+
+    const testing = a.busy === "testing", stopping = a.busy === "cancelling";
+    const reason = a.tried ? "Apply or undo changes to test the workflow on this PC." : !a.sampler ? "Connect a sampler to test." :
+      a.test_unavailable || (a.latent ? "A known latent size is required." : a.busy ? "Wait until ComfyUI is idle." : "");
+    this.test.disabled = !!reason;
+    this.test.textContent = stopping ? "Cancelling…" : testing ? "Testing…" : "Test full size";
+    this.cancel.hidden = !testing;
+    const duration = a.test_seconds ? `About ${time(a.test_seconds, true)}` : "Allow several minutes";
+    this.scope.textContent = `Checks card memory at this clip size. ${duration} for one synthetic pass. Excludes real model files and video decoding, so the run may need more memory.`;
+    line(this.reason, testing || stopping ? "" : reason);
+    line(this.result, a.testResult);
   }
 
   /** a: the answer of the server. { samplers, sampler, note, clip: {key: {value, from}}, also, now: estimate, tried: estimate or null, tries: [text], cards, busy } */
@@ -198,13 +294,13 @@ export class Panel {
     const samplers = a.samplers ?? [], choice = samplers.length > 1;
     this.which.hidden = !samplers.length;
     this.none.hidden = !!samplers.length || !!r.wrong;
-    this.assumed.hidden = !a.latent || !samplers.length || !!r.wrong;
+    this.assumed.hidden = !a.latent || !samplers.length || !a.clip?.width;
     if (!this.assumed.hidden) {
       const { width, height, seconds } = a.clip;
       this.assumed.textContent = `${a.latent === "none" ? "No latent is connected" : "The size of the latent is known only during the run"}: this is the time for ${round(seconds.value)} s at ${width.value} × ${height.value}.`;
     }
     this.refs.textContent = a.references ?? "";
-    this.refs.hidden = !a.references || !!r.wrong;
+    this.refs.hidden = !a.references;
     this.name.hidden = choice;
     this.picker.hidden = this.show.hidden = !choice;
     if (choice) { this.picker.replaceChildren(...samplers.map(s => el("option", { value: s.id, textContent: `${s.name} (#${s.id})` }))); this.picker.value = a.sampler; }
@@ -216,11 +312,13 @@ export class Panel {
     this.use.hidden = !a.set?.length;
     this.use.disabled = !a.sampler;
 
-    const fits = r.fits !== false, clips = a.clip?.clips?.value ?? 1;
+    this.#advisor(a, r);
+    const fits = r.fits !== false && r.per_clip_s != null, clips = a.clip?.clips?.value ?? 1;
     const several = a.generations ?? [], n = several.length && fits ? r.total_s / r.per_clip_s : 1;       // low_s and high_s are per clip
     const rough = r.exact === false, about = s => rough ? coarse(s) : time(s, true);
-    this.time.textContent = fits ? rough ? between(r.low_s * n, r.high_s * n) : time(several.length ? r.total_s : r.per_clip_s, true) : r.wrong ? "No estimate" : r.try ? "May not fit" : "Not on this PC";
-    this.unit.textContent = !fits ? "" : several.length ? `for all ${several.length} generations` : rough ? "per clip" : `per clip${a.tried && a.now?.fits !== false ? `, instead of ${time(a.now.per_clip_s, true)}` : ""}`;
+    this.time.textContent = fits ? rough ? between(r.low_s * n, r.high_s * n) : time(several.length ? r.total_s : r.per_clip_s, true) : r.wrong || r.fits ? "No time estimate" : r.try ? "May not fit" : "Not on this PC";
+    this.unit.textContent = !fits ? "" : several.length ? `for all ${several.length} generations` : rough ? "per clip" : `per clip${a.tried && a.now?.per_clip_s != null ? `, instead of ${time(a.now.per_clip_s, true)}` : ""}`;
+    if (fits && !a.files?.ready) this.unit.textContent += " if files are ready";
     this.range.textContent = fits && !rough && r.low_s != null ? `Between ${time(r.low_s, true)} and ${time(r.high_s, true)}.` : "";
     this.all.textContent = `All ${clips} clips: ${about(r.total_s)}`;
     this.all.hidden = !fits || clips < 2 || several.length > 0;
@@ -230,7 +328,8 @@ export class Panel {
     const parts = fits ? [...r.parts.filter(p => p.key !== "decode" && p.key !== "save"), { key: "decode", s: after }].filter(p => p.s >= .5) : [];
     this.bar.replaceChildren(...parts.map(p => { const i = el("i", { className: p.key, title: `${p.label ?? PARTS[p.key] ?? p.name}: ${time(p.s)}` }); i.style.flex = `${p.s} 1 0`; return i; }));
     this.parts.replaceChildren(...parts.map(p => el("li", {}, el("i", { className: p.key }), `${p.label ?? PARTS[p.key] ?? p.name} `, el("span", { className: "soft", textContent: rough ? coarse(p.s) : time(p.s) }))));
-    this.why.textContent = fits ? r.sentence ?? "" : r.why;
+    this.why.textContent = fits ? r.sentence ?? "" : "";
+    this.why.hidden = !this.why.textContent;
     this.fit.hidden = fits || !r.largest;
     if (!this.fit.hidden) { this.fit.textContent = `Try ${said(r.largest.clip)}`; this.fit.onclick = () => this.on.change("clip", null, r.largest.clip); }
     const l = a.now?.learned;
@@ -283,13 +382,15 @@ export class Panel {
         : newDisk ? "the speed of your SSD is not known yet" : pc.card_speed?.from === "measured" ? "this PC has not made a clip yet" : "";
     this.hinttext.textContent = wide && because ? `The range is wide because ${because}.` : newCard ? "This card has not been measured yet, so this is a rough guess." : newDisk ? "How fast your SSD reads is not known yet." : (r.note ?? "").replace(/ Measure this PC.*$/, "");
     this.hint.hidden = !fits || !this.hinttext.textContent;
-    this.first.hidden = !newCard && !newDisk;
-    for (const button of [this.button, this.first]) { button.disabled = !!a.busy; button.textContent = a.busy === "measuring" ? "Measuring, about 10 s" : "Measure this PC"; }
+    this.sectionPC.hidden = !a.cards && !a.sampler;
+    this.first.hidden = this.sectionPC.hidden || (!newCard && !newDisk);
+    this.button.disabled = this.first.disabled = !!a.busy;
+    this.first.textContent = a.busy === "measuring" ? "Measuring…" : "Measure it, 10 s";
+    this.button.textContent = a.busy === "measuring" ? "Measuring…" : "Measure this PC";
 
     this.sectionClip.hidden = several.length > 0 || !a.clip?.width;
-    this.sectionPC.hidden = !a.cards;
     const numbers = this.#numbers(r);
-    this.sectionMore.hidden = !numbers.length || !fits;
+    this.sectionMore.hidden = !numbers.length && this.steps.hidden && this.reads.hidden && this.planNote.hidden && this.provisional.hidden;
     this.numbers.replaceChildren(...numbers.flatMap(([k, x]) => [el("dt", { textContent: k }), el("dd", { textContent: x })]));
     this.#lines();
     this.on.grown?.();
@@ -297,11 +398,13 @@ export class Panel {
 
   #numbers(r) {
     const s = r.step ?? {}, p = r.plan ?? {}, have = (x, f) => x == null ? null : f(x);
-    return [["Per step", have(s.s, x => `${round(x)} s`)],
-      ["Reading from the SSD, per step", have(s.read_s, x => `${round(x)} s${s.read_gb != null ? `, ${round(s.read_gb, 0)} GB` : ""}`)],
-      ["Computing on the card, per step", have(s.card_s, x => `${round(x)} s`)],
+    return [["Per pass", have(s.s, x => `${round(x)} s`)],
+      ["Reading from the SSD, per pass", have(s.read_s, x => `${round(x)} s${s.read_gb != null ? `, ${round(s.read_gb)} GB` : ""}`)],
+      ["Computing on the card, per pass", have(s.card_s, x => `${round(x)} s`)],
+      ["RAM to card, per pass", have(s.link_s, x => `${round(x)} s`)],
       ["Tokens", have(p.tokens, x => x.toLocaleString("en"))],
-      ["Bits per weight, by step", have(p.bits, b => b.length > 2 && b.slice(1).every(x => x === b[1]) ? `${round(b[0], 2)}, then ${round(b[1], 2)}` : b.map(x => round(x, 2)).join(" "))],
+      ["Bits per weight, by pass", have(p.bits, b => b.length > 2 && b.slice(1).every(x => x === b[1]) ? `${round(b[0], 2)}, then ${round(b[1], 2)}` : b.map(x => round(x, 2)).join(" "))],
+      ["Experts kept in VRAM", have(p.kept_on_card_gb, x => `${round(x)} GB`)],
       ["Experts kept in RAM", have(p.kept_in_ram_gb, x => `${round(x)} GB`)],
       ["Layers that wait in RAM", have(p.layers_in_ram, x => `${x} of 40`)],
       ["Layers read from the SSD, per step", have(p.layers_from_ssd || null, x => `${x} of 40`)],

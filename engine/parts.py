@@ -4,8 +4,11 @@ As in Model.step, with the same kernels in the same order, so the clip has the s
 own tensors, which go as soon as they are used, and the experts' inputs wait in 8 bits. The residual streams, 49 KB per token and by far the largest
 part, can wait in locked RAM: a piece of them comes to the card before its attention and before its experts, and goes back changed.
 If the card's memory runs out, the streams of one more piece go to RAM and only the work of the current piece is done again."""
+import os
 import time
 import traceback
+
+from types import SimpleNamespace
 
 import torch
 import torch.nn.functional as F
@@ -19,6 +22,37 @@ TILE = 128                                                          # keys in on
 ROW = 2 * STREAMS * WIDTH                                           # bytes of one token's streams
 
 
+def _flag(name, default=True):
+    """Runtime env toggle (0/false/off/no -> False, 1/true/on/yes -> True)."""
+    v = os.environ.get(name)
+    return default if v is None or v == "" else v.strip().lower() not in ("0", "false", "off", "no")
+
+
+def _quant_kv_chunk(chunk):
+    """Bit-exact k.quant_blocks(..., G=1024) on a [m, 1024] BF16 KV-group chunk via zero-copy [m//2, 2048] view
+    (uses the precompiled D=2048, G=1024 kernel already in triton.zip & triton.sm86.zip)."""
+    m = len(chunk)
+    if m == 0:
+        return torch.empty((0, 1024), dtype=torch.int8, device=chunk.device), torch.empty(0, device=chunk.device)
+    if m % 2 == 0:
+        q, s = k.quant_blocks(chunk.contiguous().view(m // 2, 2048))
+        return q.view(m, 1024), s.view(m)
+    pad = torch.zeros((m + 1, 1024), dtype=chunk.dtype, device=chunk.device)
+    pad[:m] = chunk
+    q, s = k.quant_blocks(pad.view((m + 1) // 2, 2048))
+    return q.view(m + 1, 1024)[:m], s.view(m + 1)[:m]
+
+
+def _lora_slice_1024(lora, kv):
+    """Slices a K=8192 Lora to KV group `kv` (cols kv*1024..(kv+1)*1024), zero-padded to K=2048 to match precompiled _lora_in_k."""
+    parts = []
+    for a, b in lora.parts:
+        p = torch.zeros((a.shape[0], 2048), dtype=a.dtype, device=a.device)
+        p[:, :1024] = a[:, kv * 1024:(kv + 1) * 1024]
+        parts.append((p, b))
+    return type(lora)(parts)
+
+
 class Piece:
     """Tokens a to b of clip number j, and what the layer has made of them so far."""
     def __init__(self, j, clip, a, b):
@@ -26,7 +60,7 @@ class Piece:
         for n in clip.sizes:
             self.sizes.append(max(0, min(b, start + n) - max(a, start)))
             start += n
-        self.s = self.room = self.last = None
+        self.s = self.room = self.last = self._d2h_ev = None
 
 
 class Parts:
@@ -40,6 +74,371 @@ class Parts:
         self.piece, self.waiting, self.device, self.pieces, self.moved = piece, waiting, torch.device(device), None, []
         self.memory, self.rooms, self.free, self.shapes = memory, [], [], None                         # memory(bytes): locked RAM
         self.copied = self.copy_seconds = self.repeated = 0
+        self._h2d_stream = self._d2h_stream = self._spare = None
+        self._slots, self._slot_state, self._slot_d2h_ev, self._slot_d2h_busy, self._slot_next = [], [], [], [], 0
+        self._prefetched, self._active_slot, self._d2h_pending = {}, {}, []
+        self._kept_h2d, self._kept_d2h_ev = None, {}
+
+    def _use_async(self):
+        return self.device.type == "cuda" and _flag("MAGI2_ASYNC_COPY", True)
+
+    def _streams(self):
+        if self._h2d_stream is None:
+            self._h2d_stream = torch.cuda.Stream(self.device)
+            self._d2h_stream = torch.cuda.Stream(self.device)
+        return self._h2d_stream, self._d2h_stream
+
+    def _reap_d2h(self, force_order=False):
+        """Frees pending async D2H/H2D buffers on the default stream once done (or stream-ordered via wait_event), with zero record_stream()."""
+        if not self._d2h_pending:
+            return
+        if not force_order:
+            self._d2h_pending = [(buf, ev) for buf, ev in self._d2h_pending if not ev.query()]
+            return
+        if self.device.type == "cuda":
+            cur = torch.cuda.current_stream(self.device)
+            for _, ev in self._d2h_pending:
+                if not ev.query():
+                    cur.wait_event(ev)
+        self._d2h_pending.clear()
+
+    def _drain_async(self):
+        """Synchronizes async copy streams and releases all double-buffered piece slots and pending buffers."""
+        if self.device.type == "cuda":
+            if self._h2d_stream is not None:
+                self._h2d_stream.synchronize()
+            if self._d2h_stream is not None:
+                self._d2h_stream.synchronize()
+        self._prefetched.clear()
+        self._active_slot.clear()
+        self._d2h_pending.clear()
+        self._slots.clear()
+        self._slot_state.clear()
+        self._slot_d2h_ev.clear()
+        self._slot_d2h_busy.clear()
+        self._slot_next = 0
+        self._kept_h2d = None
+        self._kept_d2h_ev.clear()
+        for p in (p for some in self.pieces or [] for p in some):
+            p._d2h_ev = None
+
+    def _can_alloc_second_slot(self, slot_bytes):
+        """Returns True if allocating a 2nd piece slot fits in already-reserved pool or leaves comfortable headroom above keep_free_gb."""
+        cached = torch.cuda.memory_reserved(self.device) - torch.cuda.memory_allocated(self.device)
+        if cached >= slot_bytes:
+            return True
+        free = torch.cuda.mem_get_info(self.device)[0]
+        spare = self._spare
+        keep = spare.keep if (spare is not None and hasattr(spare, "keep")) else 1.0e9
+        return free - (slot_bytes - cached) >= keep + 5e8
+
+    def _pick_free_slot(self, n, allow_second=True):
+        """Picks an idle free slot, allocates a 2nd slot for full-duplex overlap if allowed & Spare headroom permits, or falls back to the oldest free slot."""
+        # piece is a cap. A clip or its final piece may have far fewer rows.
+        # Grow an existing buffer only when a larger piece actually needs it.
+        for idx, st in enumerate(self._slot_state):
+            if st == "free" and (self._slot_d2h_ev[idx] is None or self._slot_d2h_ev[idx].query()):
+                if self._slots[idx].shape[0] < n:
+                    self._slots[idx] = torch.empty((n, STREAMS * WIDTH), dtype=torch.bfloat16, device=self.device)
+                    self._slot_d2h_ev[idx] = torch.cuda.current_stream(self.device).record_event()
+                    self._slot_d2h_busy[idx] = False
+                return idx
+        if len(self._slots) == 0:
+            buf = torch.empty((n, STREAMS * WIDTH), dtype=torch.bfloat16, device=self.device)
+            self._slots.append(buf)
+            self._slot_state.append("free")
+            self._slot_d2h_ev.append(torch.cuda.current_stream(self.device).record_event())
+            self._slot_d2h_busy.append(False)
+            return 0
+        if len(self._slots) == 1 and allow_second:
+            if self._can_alloc_second_slot(n * ROW):
+                try:
+                    buf = torch.empty((n, STREAMS * WIDTH), dtype=torch.bfloat16, device=self.device)
+                    self._slots.append(buf)
+                    self._slot_state.append("free")
+                    self._slot_d2h_ev.append(torch.cuda.current_stream(self.device).record_event())
+                    self._slot_d2h_busy.append(False)
+                    return 1
+                except torch.cuda.OutOfMemoryError:
+                    pass
+        count = len(self._slots)
+        for off in range(count):
+            idx = (self._slot_next + off) % count
+            if self._slot_state[idx] == "free":
+                if self._slots[idx].shape[0] < n:
+                    old_ev = self._slot_d2h_ev[idx]
+                    if self._slot_d2h_busy[idx] and old_ev is not None and not old_ev.query():
+                        self._d2h_pending.append((self._slots[idx], old_ev))
+                    self._slots[idx] = torch.empty((n, STREAMS * WIDTH), dtype=torch.bfloat16, device=self.device)
+                    self._slot_d2h_ev[idx] = torch.cuda.current_stream(self.device).record_event()
+                    self._slot_d2h_busy[idx] = False
+                return idx
+        return None
+
+    def prefetch(self, p):
+        """Best-effort async H2D of waiting piece p into a free double-buffered slot on h2d_stream. Returns True if launched."""
+        if not self._use_async() or p is None or p.room is None or id(p) in self._prefetched or id(p) in self._active_slot:
+            return False
+        self._reap_d2h()
+        try:
+            idx = self._pick_free_slot(p.n, allow_second=True)
+        except torch.cuda.OutOfMemoryError:
+            return False
+        if idx is None:
+            return False
+        h2d, _ = self._streams()
+        slot_ev = self._slot_d2h_ev[idx]
+        if slot_ev is not None:
+            h2d.wait_event(slot_ev)
+        if p._d2h_ev is not None:
+            h2d.wait_event(p._d2h_ev)
+        buf = self._slots[idx][:p.n]
+        with torch.cuda.stream(h2d):
+            buf.copy_(p.room, non_blocking=True)
+            h2d_ev = h2d.record_event()
+        self.copied += buf.nbytes
+        self._slot_state[idx] = "prefetched"
+        self._slot_d2h_ev[idx] = None
+        self._slot_d2h_busy[idx] = False
+        self._slot_next = (idx + 1) % len(self._slots)
+        self._prefetched[id(p)] = (idx, buf, h2d_ev)
+        return True
+
+    def load_slot(self, p):
+        """Loads piece p into a double-buffered slot (consuming any completed H2D prefetch). Must be paired with store() or release()."""
+        if p.room is None:
+            return p.s
+        if not self._use_async():
+            return self.load(p)
+        cur = torch.cuda.current_stream(self.device)
+        hit = self._prefetched.pop(id(p), None)
+        if hit is None:
+            idx = self._pick_free_slot(p.n, allow_second=False)
+            if idx is None:
+                return self.load(p)
+            h2d, _ = self._streams()
+            slot_ev = self._slot_d2h_ev[idx]
+            if slot_ev is not None:
+                h2d.wait_event(slot_ev)
+            if p._d2h_ev is not None:
+                h2d.wait_event(p._d2h_ev)
+            buf = self._slots[idx][:p.n]
+            with torch.cuda.stream(h2d):
+                buf.copy_(p.room, non_blocking=True)
+                h2d_ev = h2d.record_event()
+            self.copied += buf.nbytes
+            self._slot_d2h_ev[idx] = None
+            self._slot_d2h_busy[idx] = False
+            self._slot_next = (idx + 1) % len(self._slots)
+        else:
+            idx, buf, h2d_ev = hit
+        t0, t1 = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        t0.record(cur)
+        cur.wait_event(h2d_ev)
+        t1.record(cur)
+        self.moved.append((t0, t1))
+        self._slot_state[idx] = "in_use"
+        self._active_slot[id(p)] = idx
+        return buf
+
+    def release(self, p, s):
+        """Releases a slot whose streams were read-only (unmodified in mix_in), skipping a redundant D2H copy."""
+        if p.room is None:
+            p.s = s
+            return
+        if not self._use_async():
+            return
+        idx = self._active_slot.pop(id(p), None)
+        if idx is not None:
+            self._slot_d2h_ev[idx] = torch.cuda.current_stream(self.device).record_event()
+            self._slot_d2h_busy[idx] = False
+            self._slot_state[idx] = "free"
+
+    def release_other_slots(self, keep_piece):
+        """Releases any idle slot not backing keep_piece's in-flight D2H (cuts Loop 2 peak by 1 slot before the last piece's feed_forward)."""
+        if not self._use_async() or len(self._slots) <= 1 or self._active_slot or self._prefetched:
+            return
+        cur = torch.cuda.current_stream(self.device)
+        keep_ev = keep_piece._d2h_ev if keep_piece is not None else None
+        kept_slots, kept_state, kept_ev_list, kept_busy = [], [], [], []
+        for idx, buf in enumerate(self._slots):
+            st, ev, busy = self._slot_state[idx], self._slot_d2h_ev[idx], self._slot_d2h_busy[idx]
+            if st == "free" and (keep_ev is None or ev is not keep_ev):
+                if busy and ev is not None and not ev.query():
+                    cur.wait_event(ev)
+                continue
+            kept_slots.append(buf)
+            kept_state.append(st)
+            kept_ev_list.append(ev)
+            kept_busy.append(busy)
+        self._slots, self._slot_state, self._slot_d2h_ev, self._slot_d2h_busy = kept_slots, kept_state, kept_ev_list, kept_busy
+        self._slot_next = 0
+
+    def release_slots(self):
+        """Stream-orders and immediately frees all phase-scoped piece slots on the default stream so zero 1.2 GB buffers leak into chosen_pairs/experts."""
+        if not self._slots and not self._prefetched:
+            self._reap_d2h(force_order=True)
+            return
+        if self.device.type == "cuda":
+            cur = torch.cuda.current_stream(self.device)
+            pref_ev = {idx: h2d_ev for idx, _, h2d_ev in self._prefetched.values()}
+            for idx in range(len(self._slots)):
+                st = self._slot_state[idx]
+                if st == "prefetched":
+                    ev = pref_ev.get(idx)
+                    if ev is not None and not ev.query():
+                        cur.wait_event(ev)
+                elif st == "free" and self._slot_d2h_busy[idx]:
+                    ev = self._slot_d2h_ev[idx]
+                    if ev is not None and not ev.query():
+                        cur.wait_event(ev)
+        self._slots.clear()
+        self._slot_state.clear()
+        self._slot_d2h_ev.clear()
+        self._slot_d2h_busy.clear()
+        self._slot_next = 0
+        self._prefetched.clear()
+        self._active_slot.clear()
+        self._reap_d2h(force_order=True)
+
+    def prefetch_kept(self, sparse_obj, layer_i):
+        """Asynchronously prefetches pinned s.kept[layer_i] (~1.6 MB) onto the GPU during attention Loop 1, allocating strictly on the default stream."""
+        if not self._use_async() or sparse_obj is None or layer_i not in sparse_obj.kept:
+            return
+        src = sparse_obj.kept[layer_i]
+        if not vars(src):
+            return
+        if self._kept_h2d is not None:
+            _, _, old_ns, old_ev = self._kept_h2d
+            self._kept_h2d = None
+            if not old_ev.query():
+                self._d2h_pending.append((old_ns, old_ev))
+        h2d, _ = self._streams()
+
+        def pin_host(x):
+            if torch.is_tensor(x):
+                return x.pin_memory() if x.device.type == "cpu" and not x.is_pinned() else x
+            if isinstance(x, (tuple, list)):
+                return type(x)(pin_host(v) for v in x)
+            return x
+        pinned_src = SimpleNamespace(**{name: pin_host(v) for name, v in vars(src).items()})
+        sparse_obj.kept[layer_i] = pinned_src
+
+        copies = []
+
+        def alloc_on_cur(x):
+            if torch.is_tensor(x):
+                dst = torch.empty(x.shape, dtype=x.dtype, device=self.device)
+                copies.append((dst, x))
+                return dst
+            if isinstance(x, (tuple, list)):
+                return type(x)(alloc_on_cur(v) for v in x)
+            return x
+        try:
+            gpu_ns = SimpleNamespace(**{name: alloc_on_cur(v) for name, v in vars(pinned_src).items()})
+        except torch.cuda.OutOfMemoryError:
+            self._kept_h2d = None
+            return
+        prev_ev = self._kept_d2h_ev.pop((id(sparse_obj), layer_i), None)
+        alloc_ev = torch.cuda.current_stream(self.device).record_event()
+        with torch.cuda.stream(h2d):
+            h2d.wait_event(alloc_ev)
+            if prev_ev is not None:
+                h2d.wait_event(prev_ev)
+            for dst, src_t in copies:
+                dst.copy_(src_t, non_blocking=True)
+            h2d_ev = h2d.record_event()
+        self._kept_h2d = (id(sparse_obj), layer_i, gpu_ns, h2d_ev)
+
+    def take_kept(self, sparse_obj, layer_i):
+        """Consumes prefetched s.kept[layer_i] (0 ms stall) or loads it onto the GPU."""
+        if self._kept_h2d is not None and self._kept_h2d[0] == id(sparse_obj) and self._kept_h2d[1] == layer_i:
+            _, _, gpu_ns, h2d_ev = self._kept_h2d
+            self._kept_h2d = None
+            torch.cuda.current_stream(self.device).wait_event(h2d_ev)
+            return gpu_ns
+        if self._kept_h2d is not None:
+            _, _, old_ns, old_ev = self._kept_h2d
+            self._kept_h2d = None
+            if not old_ev.query():
+                self._d2h_pending.append((old_ns, old_ev))
+        if not self._use_async():
+            return _moved(sparse_obj.kept.get(layer_i, SimpleNamespace()), self.device)
+        prev_ev = self._kept_d2h_ev.pop((id(sparse_obj), layer_i), None)
+        if prev_ev is not None:
+            torch.cuda.current_stream(self.device).wait_event(prev_ev)
+        return _moved(sparse_obj.kept.get(layer_i, SimpleNamespace()), self.device)
+
+    def store_kept(self, sparse_obj, layer_i, kept):
+        """Asynchronously copies kept (~1.6 MB) back to reusable pinned host tensors on d2h_stream without record_stream()."""
+        if not self._use_async():
+            sparse_obj.kept[layer_i] = _moved(kept, "cpu")
+            return
+        prev = sparse_obj.kept.get(layer_i)
+        cur = torch.cuda.current_stream(self.device)
+        _, d2h = self._streams()
+        ready_ev = cur.record_event()
+        old_ev = self._kept_d2h_ev.pop((id(sparse_obj), layer_i), None)
+        copies = []
+
+        def make_pinned(x, reuse):
+            if torch.is_tensor(x):
+                if reuse is not None and torch.is_tensor(reuse) and reuse.device.type == "cpu" and reuse.is_pinned() and reuse.shape == x.shape and reuse.dtype == x.dtype:
+                    dst = reuse
+                else:
+                    dst = torch.empty(x.shape, dtype=x.dtype, pin_memory=True)
+                copies.append((dst, x))
+                return dst
+            if isinstance(x, (tuple, list)):
+                prev_seq = reuse if isinstance(reuse, (tuple, list)) and len(reuse) == len(x) else [None] * len(x)
+                return type(x)(make_pinned(v, r) for v, r in zip(x, prev_seq))
+            return x
+        host_ns = SimpleNamespace(**{name: make_pinned(v, getattr(prev, name, None) if prev is not None else None) for name, v in vars(kept).items()})
+        with torch.cuda.stream(d2h):
+            d2h.wait_event(ready_ev)
+            if old_ev is not None:
+                d2h.wait_event(old_ev)
+            for dst, src_t in copies:
+                dst.copy_(src_t, non_blocking=True)
+            done_ev = d2h.record_event()
+        self._d2h_pending.append((kept, done_ev))
+        sparse_obj.kept[layer_i] = host_ns
+        self._kept_d2h_ev[(id(sparse_obj), layer_i)] = done_ev
+
+    def record_share(self, sparse_obj, val):
+        """Records Mamad-Attn exact-pair scalar without stalling the compute stream or using record_stream()."""
+        if not self._use_async() or not torch.is_tensor(val) or not val.is_cuda:
+            sparse_obj.shares.append(val.cpu() if torch.is_tensor(val) else val)
+            return
+        cur = torch.cuda.current_stream(self.device)
+        _, d2h = self._streams()
+        ready_ev = cur.record_event()
+        dst = torch.empty(val.shape, dtype=val.dtype, pin_memory=True)
+        with torch.cuda.stream(d2h):
+            d2h.wait_event(ready_ev)
+            dst.copy_(val, non_blocking=True)
+            done_ev = d2h.record_event()
+        self._d2h_pending.append((val, done_ev))
+        sparse_obj.shares.append(dst)
+
+    def _make_look(self, model):
+        """Gates Spare checks in async mode so we avoid ~9,700 cuMemGetInfo calls/step while still checking at every phase boundary and pool growth."""
+        self._spare = model.look
+        if not self._use_async():
+            return lambda force=False: model.look(max(self.layer, 0))
+        d = self.device
+        state = {"reserved": -1}
+
+        def gated(force=False):
+            self._reap_d2h()
+            if not force:
+                reserved = torch.cuda.memory_reserved(d)
+                allocated = torch.cuda.memory_allocated(d)
+                if reserved <= state["reserved"] or reserved - allocated <= 3e8:
+                    return
+            model.look(max(self.layer, 0))
+            state["reserved"] = torch.cuda.memory_reserved(d)
+        return gated
 
     # ---- where the streams are
 
@@ -53,7 +452,7 @@ class Parts:
                     self.lock(p)
                     left -= self.piece
         for p in (p for some in self.pieces for p in some):
-            p.s = p.last = None
+            p.s = p.last = p._d2h_ev = None
         return self.pieces
 
     def lock(self, p):
@@ -79,8 +478,9 @@ class Parts:
 
     def close(self):
         """Gives the RAM back."""
+        self._drain_async()
         for p in (p for some in self.pieces or [] for p in some):
-            p.s = p.room = p.last = None
+            p.s = p.room = p.last = p._d2h_ev = None
         for room in self.rooms:
             room.close()
         self.rooms, self.free, self.pieces = [], [], None
@@ -99,6 +499,14 @@ class Parts:
     def load(self, p):
         if p.room is None:
             return p.s
+        if p._d2h_ev is not None and self.device.type == "cuda":
+            cur = torch.cuda.current_stream(self.device)
+            t0, t1 = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+            t0.record(cur)
+            cur.wait_event(p._d2h_ev)
+            t1.record(cur)
+            self.moved.append((t0, t1))
+            p._d2h_ev = None
         s = torch.empty((p.n, STREAMS * WIDTH), dtype=torch.bfloat16, device=self.device)
         self.copy(s, p.room)
         return s
@@ -106,8 +514,40 @@ class Parts:
     def store(self, p, s):
         if p.room is None:
             p.s = s
-        else:
+            return
+        if not self._use_async():
             self.copy(p.room, s)
+            return
+        cur = torch.cuda.current_stream(self.device)
+        _, d2h = self._streams()
+        idx = self._active_slot.pop(id(p), None)
+        ready_ev = cur.record_event()
+        with torch.cuda.stream(d2h):
+            d2h.wait_event(ready_ev)
+            p.room.copy_(s, non_blocking=True)
+            d2h_ev = d2h.record_event()
+        p._d2h_ev = d2h_ev
+        self.copied += s.nbytes
+        if idx is not None:
+            self._slot_d2h_ev[idx] = d2h_ev
+            self._slot_d2h_busy[idx] = True
+            self._slot_state[idx] = "free"
+        else:
+            self._reap_d2h()
+            self._d2h_pending.append((s, d2h_ev))
+            large = [i for i, (b, _) in enumerate(self._d2h_pending) if torch.is_tensor(b) and b.nbytes >= 10_000_000]
+            while len(large) >= 2:
+                pos = large.pop(0)
+                old_buf, old_ev = self._d2h_pending.pop(pos)
+                large = [i - 1 if i > pos else i for i in large]
+                if not old_ev.query():
+                    t0, t1 = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+                    t0.record(cur)
+                    cur.wait_event(old_ev)
+                    t1.record(cur)
+                    self.moved.append((t0, t1))
+                    old_ev.synchronize()
+                del old_buf
 
     def timed(self):
         """Seconds of the step that went into copies."""
@@ -125,6 +565,7 @@ class Parts:
             except torch.cuda.OutOfMemoryError as e:
                 traceback.clear_frames(e.__traceback__)
                 error = e.with_traceback(None)
+            self._drain_async()
             if tries:
                 p = next((p for some in reversed(self.pieces) for p in reversed(some) if p.s is not None and p is not here), None)
                 if p is not None and not self.free and self.ram() < p.n * ROW / 1e9 + LEAVE:
@@ -197,28 +638,35 @@ class Parts:
 
     def step(self, model, clips, states, tv, ta, plan, loader, tick):
         each = lambda t: t if isinstance(t, list) else [t] * len(clips)
-        cut, self.look = self.cut(clips), lambda: model.look(max(self.layer, 0))      # keeps a part of the card free: after every piece, because each lets the pool grow
-        for c, some, state, *t in zip(clips, cut, states, each(tv), each(ta)):
-            self.embed(model, c, some, *state, *t)
-        for i in range(LAYERS):
-            self.layer, layer = i, model.layer(i)
-            shared = layer.lora
-            for c, some in zip(clips, cut):
-                if getattr(c, "loras", None) is not None:               # all clips of a pass have the same
-                    layer.lora = c.loras.get(i, {})
-                attention(self, layer, c, some)
-                if c.sparse and i == LAYERS - 1:
-                    c.sparse.report(c.sparse.first <= c.sparse.step <= c.sparse.choice.last)
-            if layer.moe:
-                self.experts(model, layer, clips, [p for some in cut for p in some], plan, loader)
-            layer.lora = shared
-            del layer
-            model.layer_done(i)
-            tick()
-        self.layer = -1
-        out = [self.velocities(model, c, some) for c, some in zip(clips, cut)]
-        for p in (p for some in cut for p in some):
-            p.s = p.last = None
+        cut, self.look = self.cut(clips), self._make_look(model)      # keeps a part of the card free without ~9,700 redundant driver queries
+        try:
+            for c, some, state, *t in zip(clips, cut, states, each(tv), each(ta)):
+                self.embed(model, c, some, *state, *t)
+            for i in range(LAYERS):
+                self.layer, layer = i, model.layer(i)
+                shared = layer.lora
+                for c, some in zip(clips, cut):
+                    if getattr(c, "loras", None) is not None:               # all clips of a pass have the same
+                        layer.lora = c.loras.get(i, {})
+                    attention(self, layer, c, some)
+                    if c.sparse and i == LAYERS - 1:
+                        if self._d2h_stream is not None:
+                            self._d2h_stream.synchronize()
+                        c.sparse.report(c.sparse.first <= c.sparse.step <= c.sparse.choice.last)
+                if layer.moe:
+                    self.experts(model, layer, clips, [p for some in cut for p in some], plan, loader)
+                layer.lora = shared
+                del layer
+                model.layer_done(i)
+                tick()
+            self.layer = -1
+            out = [self.velocities(model, c, some) for c, some in zip(clips, cut)]
+        finally:
+            self.layer = -1
+            self._spare = None
+            self._drain_async()
+            for p in (p for some in cut for p in some):
+                p.s = p.last = None
         if self.moved:
             torch.cuda.synchronize()
         self.timed()
@@ -226,6 +674,7 @@ class Parts:
 
     def experts(self, model, layer, clips, pieces, plan, loader):
         split, note = getattr(plan, "split", None), getattr(plan, "note", None)
+        async_mode = self._use_async()
         for h in range(HEADS):
             bank = loader.get((layer.i, h))
             found = [None] * len(clips)
@@ -235,17 +684,25 @@ class Parts:
                     calls = []
                     for p in (p for p in pieces if p.j == j):
                         calls.append(self.safe(lambda: head(layer, weights, p, h), p))
-                        self.look()
+                        if not async_mode:
+                            self.look()
                     found[j] = energies([p for p in pieces if p.j == j], calls, h, clips[j].sizes)
                     del calls
                 weights = None
             note(layer.i - 2, h, found) if note else model.note(plan, layer.i, h, found)
             loader.release()
             del bank
+            if async_mode:
+                if h % 4 == 3:
+                    self.look(True)
+                else:
+                    self._reap_d2h()
         for p in pieces:
             p.last = self.safe(lambda: finish(layer, p.hidden, p.sizes, p), p), p.post, p.res
             p.hidden = p.results = p.tok = p.w = p.counts = p.post = p.res = p.raw = p.after = None
             self.look()
+        if async_mode:
+            self.look(True)
 
 
 def attention(parts, layer, c, pieces, may=True):
@@ -262,6 +719,7 @@ def attention(parts, layer, c, pieces, may=True):
     if chosen:
         whole = parts.safe(lambda: [torch.empty((64, n * TILE, 128), dtype=torch.int8, device=d), torch.empty((64, n * TILE), device=d)])
         key, sk = parts.safe(lambda: torch.empty_like(v)), None
+        parts.prefetch_kept(c.sparse, layer.i)
     elif plain:
         key, sk = parts.safe(lambda: (torch.empty((8, n, TILE, 128), dtype=torch.int8, device=d), torch.empty((8, n), device=d)))
     else:
@@ -282,14 +740,28 @@ def attention(parts, layer, c, pieces, may=True):
                 yield kind, sl, raw
             start += m
 
-    for p in pieces:
+    first_w = next((q for q in pieces if q.room is not None), None)
+    if first_w is not None:
+        parts.prefetch(first_w)
+
+    for idx_p, p in enumerate(pieces):
+        next_w = next((pieces[j] for j in range(idx_p + 1, len(pieces)) if pieces[j].room is not None), None)
+
         def begin():
-            s = parts.load(p)
+            s = parts.load_slot(p)
+            modified = p.last is not None
             x, post, res = k.mix(s, p.last, layer.mixers[0], p.sizes)
             p.last, p.post, p.res = None, post, res                         # the streams have it now
-            parts.store(p, s)
+            if modified or not parts._use_async():
+                parts.store(p, s)
+            else:
+                parts.release(p, s)
             return x
         x = parts.safe(begin, p)
+        if next_w is not None:
+            parts.prefetch(next_w)
+        elif p.room is not None:
+            parts.release_other_slots(p)
 
         def quantise():
             p.g, start = torch.empty((p.n, 64), device=d), 0
@@ -322,6 +794,7 @@ def attention(parts, layer, c, pieces, may=True):
         if chosen:
             p.xq = p.sx = p.more = None
         parts.look()
+    parts.release_slots()
 
     if chosen:
         whole += [key, v]
@@ -333,6 +806,7 @@ def attention(parts, layer, c, pieces, may=True):
             c.sparse.missed(layer, e)
         if result is None:
             whole.clear()
+            parts._drain_async()
             torch.cuda.empty_cache()
             for p in pieces:
                 p.g = p.xq = p.sx = p.more = None
@@ -341,8 +815,17 @@ def attention(parts, layer, c, pieces, may=True):
         key, sk = parts.safe(lambda: k.pack(key, False))
     if not chosen:
         v, sv = parts.safe(lambda: k.pack(v, True))
+        if parts._use_async():
+            parts._reap_d2h(force_order=True)
+            parts.look(True)
 
-    for p in pieces:
+    first_w = next((q for q in pieces if q.room is not None), None)
+    if first_w is not None:
+        parts.prefetch(first_w)
+
+    for idx_p, p in enumerate(pieces):
+        next_w = next((pieces[j] for j in range(idx_p + 1, len(pieces)) if pieces[j].room is not None), None)
+
         def attend():
             if chosen:
                 x8, s8, low = result
@@ -371,13 +854,17 @@ def attention(parts, layer, c, pieces, may=True):
         p.xq = p.sx = p.g = p.more = None
 
         def between():
-            s = parts.load(p)
+            s = parts.load_slot(p)
             y, post, res = k.mix(s, (x, p.post, p.res), layer.mixers[1], p.sizes)
             p.post, p.res = post, res
             if layer.moe:
                 parts.store(p, s)
             return y, s
         x, s = parts.safe(between, p)
+        if next_w is not None:
+            parts.prefetch(next_w)
+        elif p.room is not None and layer.moe:
+            parts.release_other_slots(p)
         if layer.moe:
             del s
             hidden, src = parts.safe(lambda: feed_forward(layer, x, p.sizes), p)
@@ -399,6 +886,9 @@ def attention(parts, layer, c, pieces, may=True):
             p.post = p.res = None
             del x, s, ff
         parts.look()
+    parts.release_slots()
+    if parts._use_async():
+        parts.look(True)
 
 
 def by_choice(layer, c):
@@ -413,14 +903,12 @@ def by_choice(layer, c):
 def chosen_pairs(parts, layer, c, whole, pieces, lora_out):
     """mamad.branch() from the queries and their scales, keys and values that the pieces have made. whole: a list with them, emptied here.
     -> the result in 8 bits [T, 8192] with its scales, as k.quant_blocks() gives it, and what the LoRA of the output matrix takes from it."""
-    from types import SimpleNamespace
-
     from . import mamad as M
     from . import mamad_check as check
     s, T, V, d = c.sparse, c.T, c.V // TILE * TILE, parts.device
     # What a layer keeps for its next step (1.6 MB) waits in RAM. On the card it would lie between the large tensors, and ComfyUI's pool (cudaMallocAsync) could
     # neither give those places back nor join them: in a clip of 30 s more and more layers found no room, from step 5 on
-    kept, want, rows, made = _moved(s.kept.get(layer.i, SimpleNamespace()), d), None, None, []
+    kept, want, rows, made = parts.take_kept(s, layer.i), None, None, []
     if not hasattr(kept, "size"):
         kept.size = parts.safe(lambda: M.value_matrix(*layer.proj()))
     gate = parts.safe(lambda: torch.cat([p.g for p in pieces]))
@@ -457,18 +945,75 @@ def chosen_pairs(parts, layer, c, whole, pieces, lora_out):
             check.judge(layer, c, want, out[rows])
         made.extend(parts.safe(lambda: shrink(out)))
 
+    if _flag("MAGI2_OUT_KV", True) and M.has_near4_kv():
+        state = {}
+
+        def prepare():
+            state["x8"], state["s8"] = parts.safe(lambda: (torch.empty((T, 8192), dtype=torch.int8, device=d), torch.empty((T, 8), device=d)))
+            if lora_out:
+                rank = lora_out.part()[0].shape[0]
+                state["low"] = parts.safe(lambda: torch.zeros((T, rank), dtype=torch.float32, device=d))
+                state["buf_x"] = parts.safe(lambda: torch.zeros((min(max(V, 1), CHUNK), 2048), dtype=torch.bfloat16, device=d))
+            else:
+                state["low"] = state["buf_x"] = None
+            if want is not None:
+                state["have"] = parts.safe(lambda: torch.empty((len(rows), 8192), dtype=torch.bfloat16, device=d))
+                in_v = rows < V
+                state["in_v"], state["rows_v"] = in_v, rows[in_v]
+            else:
+                state["have"] = None
+
+        def take_kv(kv, out_kv):
+            x8, s8, low, buf_x, have = state["x8"], state["s8"], state["low"], state["buf_x"], state["have"]
+            col = slice(kv * 1024, (kv + 1) * 1024)
+            if have is not None and len(state["rows_v"]):
+                have[state["in_v"], col] = out_kv[state["rows_v"]]
+            lora_kv = parts.safe(lambda: _lora_slice_1024(lora_out, kv)) if lora_out else None
+            for i in range(0, V, CHUNK):
+                j = min(V, i + CHUNK)
+                m, chunk = j - i, out_kv[i:j]
+                q_c, s_c = parts.safe(lambda: _quant_kv_chunk(chunk))
+                x8[i:j, col] = q_c
+                s8[i:j, kv] = s_c
+                if lora_kv:
+                    buf_x[:m, :1024] = chunk
+                    a = parts.safe(lambda: lora_kv.down(buf_x[:m], [m, 0, 0]))
+                    low[i:j].add_(a)
+
+        def take_exact(base, out_chunk):
+            x8, s8, low, have = state["x8"], state["s8"], state["low"], state["have"]
+            count = len(out_chunk)
+            end = base + count
+            if have is not None:
+                hit = (rows >= base) & (rows < end)
+                if hit.any():
+                    have[hit] = out_chunk[rows[hit] - base]
+            q_c, s_c = parts.safe(lambda: k.quant_blocks(out_chunk))
+            x8[base:end], s8[base:end] = q_c, s_c
+            if lora_out:
+                low[base:end] = parts.safe(lambda: lora_out.down(out_chunk, [count, 0, 0]))
+
+        def take_done():
+            state["buf_x"] = None
+            if want is not None:
+                check.judge(layer, c, want, state["have"])
+            made.extend((state["x8"], state["s8"], state["low"]))
+
+        take.kv_stream = (prepare, take_kv, take_exact, take_done)
+
     read, chosen = M.shares(s.level, layer.i, M.table(s, c.V))
-    parts.look()
+    parts._reap_d2h(force_order=True)
+    parts.look(True)
     first = M.first_frame(c)
     share = M.run_ranges(parts.safe, packed, layer.sinks, T, V, gate, read, chosen, kept, s.level, take, first)
-    s.kept[layer.i] = _moved(kept, "cpu")
-    s.shares.append(M.pairs(share, V, T, first).cpu())
+    parts.store_kept(s, layer.i, kept)
+    parts.record_share(s, M.pairs(share, V, T, first))
+    parts._reap_d2h(force_order=True)
     return made
 
 
 def _moved(kept, device):
     """A copy of what a layer keeps, with its tensors there."""
-    from types import SimpleNamespace
     there = lambda x: x.to(device) if torch.is_tensor(x) else type(x)(map(there, x)) if isinstance(x, (tuple, list)) else x
     return SimpleNamespace(**{name: there(x) for name, x in vars(kept).items()})
 

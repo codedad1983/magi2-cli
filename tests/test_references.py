@@ -1,0 +1,79 @@
+"""'MAGI-2 Home References': one input per picture, video or sound, with the names that the prompt uses. Alone, with gaps, and mixed with the old node.
+python tests/test_references.py COMFYUI, without a card and without weights"""
+import asyncio, importlib, os, sys
+from fractions import Fraction
+ROOT, COMFY = os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.abspath(sys.argv[1])
+sys.path.insert(0, COMFY); os.chdir(COMFY); sys.argv = ["main.py"]
+from comfy.cli_args import args
+args.cpu = True
+import torch
+import nodes
+assert asyncio.run(nodes.load_custom_node(ROOT)), "the nodes did not load"
+from comfy_api.latest import InputImpl, Types, _io as io
+Old = nodes.NODE_CLASS_MAPPINGS["MAGI2HomeReference"]
+M, R, S, T, N = (importlib.import_module(Old.__module__.removesuffix(".engine.inputs") + "." + name) for name in ("engine.many_references", "engine.references", "engine.settings", "engine.text", "nodes_estimate"))
+picture = lambda v=.5, n=1: torch.full((n, 48, 64, 3), v)
+sound = lambda s=3: {"waveform": torch.full((1, 2, s * 16000), .1), "sample_rate": 16000}
+video = lambda s=3, own=None: InputImpl.VideoFromComponents(Types.VideoComponents(images=torch.rand(s * 10, 32, 32, 3), audio=own, frame_rate=Fraction(10)))
+kinds, told = lambda b: [g.kind for g in b.groups], lambda: [str(x) for x in S.told()]
+same = lambda a, b: kinds(a) == kinds(b) and all((x.image is None or (x.image == y.image).all()) and (x.video_frames is None or (x.video_frames == y.video_frames).all()) and x.video_fps == y.video_fps
+                                                 and (x.audio is None) == (y.audio is None) and (x.audio is None or torch.equal(x.audio.waveform, y.audio.waveform)) for x, y in zip(a.groups, b.groups))
+
+# the same as a chain of the old node
+film, a, b = video(own=sound()), picture(.2), picture(.7)
+chain = None
+for more in (dict(image=a), dict(video=film), dict(audio=sound()), dict(image=b)):
+    chain = Old().add(chain, **more)[0]
+told()
+all_ = M.gather({"ref_1": a, "ref_2": film, "ref_3": sound(), "ref_4": b, "ref_5": None})
+assert same(all_, chain) and kinds(all_) == ["image", "video", "audio", "image"] and not told()
+assert M.gather({f"ref_{i}": picture(i / 20) for i in (10, 2, 1, 3, 4, 5, 6, 7, 8, 9)}).groups[9].image[0, 0, 0] == round(255 / 2 + .01)           # 10 after 9
+assert M.gather({"ref_1": film}, video_sound=False).groups[0].audio is None
+
+# the names: a gap, several pictures on one input, the old node beside it
+gap = M.gather({"ref_1": a, "ref_3": film, "ref_12": b})
+assert kinds(gap) == ["image", "video", "image"] and gap.shown == (1, 3, 12) and not told() and not all_.shown
+lost = []
+assert R.translated("ref_1 and ref_3, @Ref12, xref_3 a.ref_3 ref_2 @Image2 ref_31", gap, lost.append) == "ref_1 and ref_2, @Ref3, xref_3 a.ref_3 ref_5 @Image2 ref_34" and lost == ["ref_2", "ref_31"]
+assert R.translated("ref_2 ref_9", all_, lost.append) == "ref_2 ref_9" and len(lost) == 2
+more = Old().add(gap, image=a)[0]; assert more.shown == (1, 3, 12, 13) and R.translated("ref_13", more) == "ref_4"              # the old node behind it, and before it
+said = []; more = M.gather({"ref_2": b}, chain, say=said.append); assert more.shown == (2, 3, 4, 5, 6) and said == ["The references of the other node are ref_3 to ref_6 in the prompt"]
+import folder_paths                                                                        # what the text encoder gets
+seen = []
+T.encode = lambda path, prompts, *a: seen.append((prompts, a[-1])) or [torch.zeros(3, 5120) for _ in prompts]
+folder_paths.get_full_path_or_raise = lambda *a: "x"
+E = sys.modules[nodes.NODE_CLASS_MAPPINGS["MAGI2HomeTextEncode"].__module__]
+E.encode_prompts("q", ["the woman from ref_3", "ref_2"], None, gap)
+assert seen[0][0] == ["the woman from ref_2", "ref_5"] and seen[0][1] == gap.groups and told() == ["The prompt names ref_2, but nothing is connected there."]
+E.encode_prompts("q", ["ref_3 ref_7"], None, all_); assert seen[1][0] == ["ref_3 ref_7"] and not told()
+frames = M.gather({"ref_1": picture(n=30), "ref_2": a}, fps=10.)
+assert kinds(frames) == ["video", "image"] and frames.groups[0].video_fps == 10 and not told()
+assert kinds(M.gather({"ref_1": picture(n=3), "ref_2": film}, several_pictures=M.EACH)) == ["image"] * 3 + ["video"] and told() == ["References: in the prompt, write ref_1 to ref_3 for the input ref_1, ref_4 for the input ref_2."]
+said = []
+mixed = M.gather({"ref_1": b}, chain, say=said.append)
+assert kinds(mixed) == ["image", *kinds(chain)] and mixed.groups[0].image[0, 0, 0] == b[0, 0, 0, 0].mul(255).round() and said == ["The references of the other node are ref_2 to ref_5 in the prompt"]
+assert kinds(Old().add(all_, image=a)[0]) == [*kinds(all_), "image"] and same(M.gather({}, chain), chain)
+long = M.gather({"ref_1": sound(40)}, too_long="cut"); assert long.groups[0].audio.seconds == 30 and M.gather({"ref_1": sound(40)}).groups[0].audio.seconds == 40
+try:
+    M.gather({}); raise SystemExit("no error")
+except S.SetupError as e:
+    assert "Ctrl+B" in str(e)
+
+# as ComfyUI calls it: the inputs that a prompt names arrive as one
+C = nodes.NODE_CLASS_MAPPINGS["MAGI2HomeReferences"]
+kind = C.INPUT_TYPES()
+grown = kind["required"]["refs"][1]["template"]
+assert grown["names"][:2] == ["ref_1", "ref_2"] and len(grown["names"]) == 100 and next(iter(grown["input"]["required"].values()))[0] == "IMAGE,VIDEO,AUDIO", grown
+assert kind["required"]["too_long"][1]["default"] == "whole" and "references" in kind["optional"]
+
+# the time estimate counts it like the chain
+load = lambda size: {"class_type": "LoadImage", "inputs": {"image": size}}
+N._media = lambda graph, at, name: (832, 480, 60, 12.5, 4.8) if graph[at]["class_type"] == "LoadVideo" else (None, None, None, None, 5.) if graph[at]["class_type"] == "LoadAudio" else (900, 700, 1, None, None)
+graph = {"1": load("a"), "2": {"class_type": "LoadVideo", "inputs": {"file": "b"}}, "3": {"class_type": "LoadAudio", "inputs": {"audio": "c"}}, "9": {"class_type": "MAGI2HomeEncodeReferences", "inputs": {"references": ["6", 0], "image_scale": .5, "video_scale": .5, "longest_side": 0, "video_fps": 12.5}},
+         "4": {"class_type": "MAGI2HomeReference", "inputs": {"image": ["1", 0]}}, "5": {"class_type": "MAGI2HomeReference", "inputs": {"video": ["2", 0], "references": ["4", 0]}}, "6": {"class_type": "MAGI2HomeReference", "inputs": {"audio": ["3", 0], "references": ["5", 0]}}}
+old = N._references(graph, "9")
+new = N._references({**{k: graph[k] for k in "1239"}, "6": {"class_type": "MAGI2HomeReferences", "inputs": {"refs.ref_1": ["1", 0], "refs.ref_2": ["2", 0], "refs.ref_3": ["3", 0], "too_long": "whole", "video_sound": True}}}, "9")
+assert old == new and (new["pictures"], new["videos"], new["sounds"], new["unread"]) == (1, 1, 1, 0), (old, new)
+both = N._references({**graph, "7": {"class_type": "MAGI2HomeReferences", "inputs": {"refs.ref_1": ["1", 0], "references": ["6", 0]}}, "9": {**graph["9"], "inputs": {**graph["9"]["inputs"], "references": ["7", 0]}}}, "9")
+assert both["pictures"] == 2 and both["videos"] == 1
+print("one node for all references: the same as the old ones in a row, and the names on its inputs hold")

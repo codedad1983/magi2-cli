@@ -1,0 +1,554 @@
+"""Fetches the files of MAGI-2: which there are, which weights fit the disk, and the download. For the node 'Load Model' and for download.py.
+
+A file comes in pieces over several connections into NAME.part. NAME.part.json notes how far every piece is, so a download goes on after a stop, a lost connection or a
+restart. It gets its name when its size and its SHA-256 are right. Only the files in FILES are ever fetched. Needs neither torch nor ComfyUI.
+
+Not with huggingface_hub: it deletes an unfinished file (version 2.8), and 16 connections are nearly as fast as its hf_xet: 0.9 and 1.1 GB/s on the same line."""
+import contextlib
+import hashlib
+import http.client
+import json
+import logging
+import os
+import shutil
+import ssl
+import struct
+import threading
+import time
+import urllib.parse
+import urllib.request
+import zlib
+from collections import deque
+from typing import NamedTuple
+
+from .system import long as _long, replace as _replace
+
+log = logging.getLogger("MAGI-2 Home")
+HUB = "https://huggingface.co"
+OURS, ALISSON = ("Mamad8/MAGI-2-experts-1-2-4-bit", "0a5f83eb31ea4a8ac06aff92d7aec9d7d384ea66"), ("Alissonerdx/MAGI-2-ComfyUI", "56b78a60c4d55a9777d7a5eaa51a47ff7e3136d6")
+
+
+class File(NamedTuple):
+    name: str                                                        # as it is saved
+    kind: str                                                        # ComfyUI's folder for it
+    size: int
+    sha: str
+    source: tuple                                                    # repository and revision
+    path: str                                                        # its name there
+    does: str
+
+
+def _file(name, kind, size, sha, source, does, path=None):
+    return File(name, kind, size, sha, source, path or name, does)
+
+
+_LORA = "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors"
+FILES = {
+    "ours": _file("magi2_1-2-4bit.safetensors", "diffusion_models", 318010491136, "34721ce44ca49d72913468f2d4937c2d460accc0526b309e2730c57ba3067916", OURS, "MAGI-2"),
+    "1bit": _file("magi2_experts_1bit.safetensors", "diffusion_models", 60699994880, "43effaf01db1f0aef2eb77f43f028c6c3aa84372e520532205eabb4e97728437", OURS, "MAGI-2, 1 bit"),
+    "2bit": _file("magi2_experts_2bit.safetensors", "diffusion_models", 118682053376, "9f1249946309084a10b44cf0f0645dfcf9eab8d02cc53aa6d00cdbdc045133ac", OURS, "MAGI-2, 2 bits"),
+    "4bit": _file("magi2_experts_2bit_to_4bit.safetensors", "diffusion_models", 119361551104, "44a51120fb5fc254bc89d3126723caec2aab25ae4ae9235da40972d73c67a434", OURS, "MAGI-2, from 2 to 4 bits"),
+    "trunk": _file("magi2_trunk_int8.safetensors", "diffusion_models", 19266903136, "ea7dc0529732dbb270288d9761e9e0ea61b04ed12571df57897cc7dd13bbd663", OURS, "MAGI-2, the rest"),
+    "w4a8": _file("magi2_w4a8_int.safetensors", "diffusion_models", 274977049816, "da912b3ceae85f69dbb1f2897d39e1770710ed9ee41a944ba807a184dfe97815", ALISSON, "MAGI-2"),
+    "qtip": _file("magi2_qtip_2bit.safetensors", "diffusion_models", 137270249600, "b04a9b47def13389c554f50eee032012e999ada9c9e2eada3140543764373eb2", ALISSON, "MAGI-2"),
+    "mix": _file("magi2_qtip_15_mix.safetensors", "diffusion_models", 113111058024, "fbfdf9f0b21447e9c88a08aa9744eb0f328697b619ae06d1ca29df98b67e9e74", ALISSON, "MAGI-2"),
+    "text": _file("qwen3.5_27b_w4a8_int.safetensors", "text_encoders", 18253926187, "418b9f9d3cf36605cb4c2b25449d2e8dc68c3f8ea404d7acbf0622a75dd9c9cb", ALISSON, "reads the prompt"),
+    "vae": _file("wan2.2_vae.safetensors", "vae", 1409400960, "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156", ("Comfy-Org/Wan-2.2", "5df3a4a3ed0628002308022198249dbbbd045d09"),
+                 "makes the pictures", "split_files/vae/wan2.2_vae.safetensors"),
+    "sound": _file("ear_vae.pyt", "magi2", 591453838, "0362dc7e96566869747dbe079b0a6d71c090b0a3a5d5077779e7be17c096d9d5", ("earlab/EAR_VAE", "5950873f1bca6d105fb873af8b68f43b05380093"),
+                   "makes the sound", "pretrained_weight/ear_vae_44k.pyt"),
+    "lora": _file(_LORA, "loras", 184062856, "74458244d1ef03e08453a5a26ceae137680c7c410ec4fb2eded40d55d7672da6", (ALISSON[0], "362e27c6d2750dec5cdbe06752180253da6315e7"), "8 steps instead of 16", "loras/" + _LORA),
+}
+_REFINER = ALISSON[0], "4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07"
+REFINER = {                                                          # for 'MAGI-2 Home Refiner'. Never part of a download that nobody asked for
+    "refiner_int8": _file("magi2_refiner_int8_convrot.safetensors", "diffusion_models", 7010257912, "e215a61656fee506b52c2ab89ced424d2d208f49ffb8c102f04ae177f3c0aa8d", _REFINER, "the refiner", "magi2_refiner/magi2_refiner_int8_convrot.safetensors"),
+    "refiner_bf16": _file("magi2_refiner_bf16.safetensors", "diffusion_models", 13484643144, "0669f701131a813840d0ee6e98880baf9a5e4927fbdef2d6e0c1382d5ddec8e7", _REFINER, "the refiner, unpacked", "magi2_refiner/magi2_refiner_bf16.safetensors"),
+    "refiner_lora": _file("adapters.pt", "loras", 1175556185, "9ae700190bd8655c24c66ffc08b13ad44cd4dda4303c74493d131570d0d63e5b", _REFINER, "the refiner in one step", "loras/refiner_w1t7_1step_r128/adapters.pt"),
+}
+# From the best to the smallest: files, what the page says, and whether we propose them by ourselves
+WEIGHTS = {
+    "ours": (("ours",), "ours, 1 to 4 bits", True),
+    "w4a8": (("w4a8",), "Alissonerdx, 4 bits, for a very fast SSD", False),
+    "ours_2bit": (("1bit", "2bit", "trunk"), "ours, 1 and 2 bits", False),
+    "qtip": (("qtip",), "Alissonerdx, 2 bits", True),
+    "mix": (("mix",), "Alissonerdx, 1.5 and 2 bits", True),
+}
+ALWAYS = "text", "vae", "sound"
+RESERVE = 1_500_000_000                                              # bytes that stay free
+PIECE, CONNECTIONS, BLOCK, PATIENCE, NOTE = 64 << 20, 16, 256 << 10, 30, 5.       # bytes, how many at once, bytes per read, seconds without an answer, seconds between two notes
+
+
+def link(file, host=None):
+    """Where a file comes from. HF_ENDPOINT names a mirror, as for huggingface_hub."""
+    return f"{(host or os.environ.get('HF_ENDPOINT') or HUB).rstrip('/')}/{file.source[0]}/resolve/{file.source[1]}/{file.path}"
+
+
+def gb(size):
+    size /= 1e9
+    return f"{size:.0f} GB" if size >= 99.5 else f"{size:.1f} GB"
+
+
+class Stopped(Exception):
+    pass
+
+
+class Failed(RuntimeError):
+    """Its text is for the user."""
+
+
+# ---- what is there, and what fits
+
+def whole(path, size):
+    """True for a file that isn't cut off: it has this size, or, as another version, the one that its own header names."""
+    try:
+        there = os.path.getsize(path)
+        if there == size or not str(path).endswith(".safetensors"):
+            return there >= size
+        with open(path, "rb") as f:
+            n, = struct.unpack("<Q", f.read(8))
+            return n < 100 << 20 and there >= 8 + n + max(v["data_offsets"][1] for k, v in json.loads(f.read(n)).items() if k != "__metadata__")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, struct.error):
+        return False
+
+
+def _noted(path):
+    """What NAME.part.json says: [bytes there, their CRC] of every piece."""
+    try:
+        with open(_long(path + ".part.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _begun(file, folder):
+    """Bytes that an earlier download left."""
+    path = os.path.join(folder, file.name)
+    note = _noted(path)
+    try:
+        return sum(n for n, _ in note["pieces"]) if note.get("sha") == file.sha and os.path.isfile(_long(path + ".part")) else 0
+    except (KeyError, TypeError, ValueError):
+        return 0
+
+
+def _disk(folder):
+    """(a number for its disk, free bytes) of a folder that need not exist yet"""
+    folder = os.path.abspath(folder)
+    while not os.path.isdir(folder) and os.path.dirname(folder) != folder:
+        folder = os.path.dirname(folder)
+    try:
+        return os.stat(folder).st_dev, shutil.disk_usage(folder).free
+    except OSError:                                                  # Windows: a drive that is unplugged or locked
+        return folder, 0
+
+
+def _reachable(folders):
+    """Without the folders on drives that are gone, unless there are no others."""
+    return [f for f in folders if _disk(f)[1]] or folders
+
+
+def _place(keys, folders, broken, where):
+    """[(file, folder, bytes that are still to come)] of the files that aren't there yet. where: the number of the folder for the weights."""
+    result = []
+    for key in keys:
+        file, some = FILES[key], folders[FILES[key].kind]
+        if any(os.path.join(f, file.name) not in broken and os.path.isfile(os.path.join(f, file.name)) and os.path.getsize(os.path.join(f, file.name)) == file.size for f in some):
+            continue
+        folder = max(some, key=lambda f: _begun(file, f))            # goes on where it began, otherwise the first
+        if key not in (*ALWAYS, "lora") and where is not None and not _begun(file, folder):
+            folder = some[where]
+        result.append((file, folder, file.size - _begun(file, folder)))
+    return result
+
+
+def _lack(plan):
+    """How many bytes are missing on the disk that is worst off, below 0 if all fits, and the bytes that are free there"""
+    disks = {}
+    for _, folder, size in plan:
+        disk, free = _disk(folder)
+        disks[disk] = disks.get(disk, (0, 0))[0] + size, free
+    return max(((need + RESERVE - free, free) for need, free in disks.values()), default=(0, 0))
+
+
+def _fit(keys, folders, broken, where):
+    """The plan in the first folder with enough room, and its _lack(). If none has enough, the one that lacks the least."""
+    plans = [_place(keys, folders, broken, n) for n in ([where] if where is not None else range(len(folders["diffusion_models"])))]
+    best = None
+    for plan in plans:
+        lack = _lack(plan)
+        if best is None or lack[0] < best[1][0]:
+            best = plan, lack
+        if lack[0] <= 0:
+            return plan, lack
+    return best
+
+
+def survey(there, weights=None, where=None, lora=False):
+    """What is missing and what we propose. there: from nodes.installed(). weights: a key of WEIGHTS, None: we choose. where: number of the folder for them. Returns (plan, answer for the page)."""
+    have, folders, broken = there["have"], {kind: some if kind == "diffusion_models" else _reachable(some) for kind, some in there["folders"].items()}, there["broken"]
+    if weights not in (None, *WEIGHTS):
+        raise Failed("These weights are not on the list.")
+    if where is not None and not (type(where) is int and 0 <= where < len(folders["diffusion_models"])):
+        raise Failed("This folder is not on the list.")
+    size = lambda key: sum(FILES[f].size for f in WEIGHTS[key][0])
+    others = [key for key in ALWAYS if key not in have] + (["lora"] if lora and "lora" not in have else [])
+    fits = {key: _fit([*files, *others], folders, broken, where) for key, (files, _, _) in WEIGHTS.items()}
+    chosen, why = weights, ""
+    if not chosen and "weights" not in have:
+        ours = [key for key, (_, _, propose) in WEIGHTS.items() if propose]
+        started = [key for key in WEIGHTS if any(_begun(FILES[f], folder) for f in WEIGHTS[key][0] for folder in folders["diffusion_models"])]
+        chosen = next((key for key in [*started, *ours] if fits[key][1][0] <= 0), ours[-1])
+    plan, (lack, free) = fits[chosen] if chosen else (lambda p: (p, _lack(p)))(_place(others, folders, broken, where))
+    if lack > 0:
+        why = f"Not enough space: {gb(free)} free. Free {gb(lack)} more" + (", or choose smaller weights." if chosen and any(fits[key][1][0] <= 0 and size(key) < size(chosen) for key in WEIGHTS) else ".")
+    elif chosen and not weights:
+        why = {"ours": f"The best weights, and they fit: {gb(free)} free."}.get(chosen, f"The best weights that fit: {gb(free)} free.")
+    begun = sum(f.size - n for f, _, n in plan)
+    if begun and lack <= 0:
+        why = f"{gb(begun)} are there already."
+    left, places = [], list(dict.fromkeys(folder for some in folders.values() for folder in some))
+    for folder in places:                                            # unfinished files that this choice doesn't need
+        left += [dict(name=f.name + ".part", folder=folder, size=n) for f in FILES.values() for n in [_begun(f, folder)] if n and not any(f is g and folder == h for g, h, _ in plan)]
+    return plan, dict(
+        missing=bool(plan), weights=chosen, why=why, lack=max(0, lack), need=sum(n for *_, n in plan), total=sum(f.size for f, *_ in plan), have=sorted(have), lora=dict(size=FILES["lora"].size, name=FILES["lora"].name),
+        files=[dict(name=f.name, does=f.does, size=f.size, begun=f.size - n, folder=folder) for f, folder, n in plan], left=left,
+        choices=[dict(key=key, says=says, size=size(key), fits=fits[key][1][0] <= 0) for key, (_, says, _) in WEIGHTS.items()],
+        folders=folders["diffusion_models"], where=next((folders["diffusion_models"].index(folder) for f, folder, _ in plan if f.kind == "diffusion_models"), None))
+
+
+# ---- one file
+
+def _context():
+    """For https: the certificates of the system, and those that Python packages bring."""
+    context = ssl.create_default_context()
+    with contextlib.suppress(Exception):
+        import certifi
+        context.load_verify_locations(certifi.where())
+    return context
+
+
+@contextlib.contextmanager
+def _alone(path):
+    """Two downloads of the same file at once would disturb each other, also from two programs."""
+    f = open(path + ".part.lock", "a+b")
+    try:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import errno
+                import fcntl
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError as e:
+                    if e.errno in (errno.EAGAIN, errno.EACCES):      # other errors: a network drive without locks
+                        raise
+        except OSError:
+            raise Failed(f"Another program is downloading {os.path.basename(path)} already.") from None
+        yield
+    finally:
+        f.close()
+        with contextlib.suppress(OSError):                           # on Windows, the other program still holds it
+            os.remove(path + ".part.lock")
+
+
+class Part:
+    """A file on its way."""
+    def __init__(self, file, folder, stop, broken=()):
+        self.file, self.path, self.stop, self.replace = file, _long(os.path.join(folder, file.name)), stop, os.path.join(folder, file.name) in broken
+        self.url, self.near = link(file), None                       # near: where the answers come from in the end. Asked directly, it saves the detour
+        self.pieces, self.lock = [[0, 0] for _ in range(-(-file.size // PIECE))], threading.Lock()
+        self.checked, self.failed, self.plain, self.trouble, self.heard, self.context = None, None, False, "", time.monotonic(), _context()
+
+    done = property(lambda self: sum(n for n, _ in self.pieces))
+
+    def _length(self, i):
+        return min(PIECE, self.file.size - i * PIECE)
+
+    def get(self, tick=lambda: None):
+        """Fetches what is still missing, checks it and gives it its name."""
+        if os.path.lexists(self.path) and not os.path.exists(self.path):
+            raise Failed(f"{self.path} is a link that leads nowhere. Connect its drive, or delete the link.")
+        if not self.replace and os.path.exists(self.path) and whole(self.path, self.file.size):
+            if os.path.getsize(self.path) == self.file.size:
+                return
+            raise Failed(f"{self.path} is another version of this file. Rename or delete it, then try again.")
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            with _alone(self.path):
+                self._resume()
+                for _ in range(2):
+                    self._fill(tick)
+                    if self._right(tick):
+                        return self._finish()
+                self._note()
+            raise Failed(f"{self.file.name} arrived damaged twice. Try again later.")
+        except OSError as e:
+            raise self._disk_error(e) from e
+
+    def _disk_error(self, e):
+        full = getattr(e, "errno", None) == 28 or getattr(e, "winerror", None) in (39, 112)
+        return Failed(f"The disk is full. Free {gb(max(0, self.file.size - self.done) + RESERVE)}, then go on." if full else f"{os.path.dirname(self.path)} cannot be written: {e}")
+
+    def _resume(self):
+        note = _noted(self.path)
+        with open(self.path + ".part", "ab") as f:
+            there = f.seek(0, 2)
+            if there > self.file.size:
+                f.truncate(self.file.size)
+        if note.get("sha") == self.file.sha and note.get("piece") == PIECE and len(note.get("pieces", ())) == len(self.pieces):
+            self.pieces = [[n, crc] if 0 <= n <= self._length(i) and i * PIECE + n <= there else [0, 0] for i, (n, crc) in enumerate(note["pieces"])]
+
+    def _note(self):
+        """First the data goes onto the disk, then the note that it is there: after a power cut, the note is never ahead."""
+        with self.lock:
+            pieces = [list(p) for p in self.pieces]
+        with open(self.path + ".part", "r+b") as f:
+            os.fsync(f.fileno())
+        with open(self.path + ".part.json.new", "w", encoding="utf-8") as f:
+            json.dump(dict(sha=self.file.sha, piece=PIECE, pieces=pieces), f)
+        try:
+            _replace(self.path + ".part.json.new", self.path + ".part.json")
+        except PermissionError:                                      # the next note comes in seconds. This one only tells where to go on
+            log.debug("The note about %s could not be written.", self.file.name)
+
+    def _over(self):
+        return self.stop.is_set() or self.failed is not None
+
+    def _fill(self, tick):
+        while self.done < self.file.size:
+            plain = self.plain                                       # a server that only sends whole files: one connection
+            todo = deque(i for i, (n, _) in enumerate(self.pieces) if n < self._length(i))
+            threads = [threading.Thread(target=self._work, args=(todo, plain), daemon=True) for _ in range(1 if plain else min(CONNECTIONS, len(todo)))]
+            for t in threads:
+                t.start()
+            noted = time.monotonic()
+            while any(t.is_alive() for t in threads) and not self._over():
+                threads[0].join(.2) if threads[0].is_alive() else time.sleep(.1)
+                tick()
+                if time.monotonic() - noted > NOTE:
+                    self._note()
+                    noted = time.monotonic()
+            late = time.monotonic() + 1
+            for t in threads:                                        # one that still waits for an answer writes nothing any more
+                t.join(max(0, late - time.monotonic()) if self._over() else None)
+            self._note()
+            if self.stop.is_set():
+                raise Stopped
+            if self.failed:
+                raise self.failed
+
+    def _work(self, todo, plain):
+        try:
+            with open(self.path + ".part", "r+b", buffering=0) as f:
+                while not self._over() and (plain or not self.plain):
+                    try:
+                        i = todo.popleft()
+                    except IndexError:
+                        return
+                    self._fetch(f, i, plain)
+        except Failed as e:
+            self.failed = e
+        except Exception as e:
+            log.exception("The download failed")
+            self.failed = Failed(f"The download failed: {e!r}")
+
+    def _fetch(self, f, i, plain):
+        tries = 0
+        while self.pieces[i][0] < self._length(i) and not self._over() and (plain or not self.plain):
+            before, near = self.done if plain else self.pieces[i][0], self.near
+            start, end = (0, self.file.size) if plain else (i * PIECE + before, i * PIECE + self._length(i))
+            try:
+                request = urllib.request.Request(near or self.url, headers={"User-Agent": "ComfyUI-MAGI2-Mamad", "Accept-Encoding": "identity", **({} if plain else {"Range": f"bytes={start}-{end - 1}"})})
+                with urllib.request.urlopen(request, timeout=PATIENCE, context=self.context if request.type == "https" else None) as answer:
+                    if not plain and answer.status != 206:
+                        self.plain = True
+                        return
+                    size = answer.headers.get("Content-Length") if plain else answer.headers.get("Content-Range", "").rpartition("/")[2]
+                    if size and size.isdigit() and int(size) != self.file.size:
+                        raise Failed(f"{request.host} has another {self.file.name}: {int(size):,} bytes instead of {self.file.size:,}.")
+                    self.near = answer.geturl()
+                    while start < end and not self._over():
+                        data = answer.read(min(BLOCK, end - start))
+                        if not data:
+                            raise ConnectionError("the connection broke off")
+                        if self._over():
+                            return
+                        self._put(f, start, data)
+                        start += len(data)
+                        self.heard, self.trouble = time.monotonic(), ""
+            except (OSError, http.client.HTTPException) as e:
+                tries = 0 if (self.done if plain else self.pieces[i][0]) > before else tries + 1
+                code = getattr(e, "code", None)
+                if near:                                             # its address has run out: ask for a new one at once
+                    self.near = None
+                    if code and tries < 2:
+                        continue
+                elif code and 400 <= code < 500 and code not in (408, 425, 429) and tries >= 3:
+                    raise Failed(f"{urllib.parse.urlsplit(self.url).netloc} does not give {self.file.name} (error {code}).") from None
+                self.trouble = str(getattr(e, "reason", "") or e) or type(e).__name__
+                wait = e.headers.get("Retry-After", "") if code and e.headers else ""
+                self.stop.wait(min(int(wait), 300) if wait.isdigit() else min(30, .5 * 2 ** min(tries, 6)))
+
+    def _put(self, f, at, data):
+        """Writes what isn't there yet, and counts it."""
+        data = memoryview(data)
+        while data:
+            i, inside = divmod(at, PIECE)
+            part, (n, crc) = data[:PIECE - inside], self.pieces[i]
+            new = part[max(0, n - inside):]
+            if new:
+                try:
+                    f.seek(i * PIECE + n)
+                    left = new
+                    while left:
+                        left = left[f.write(left):]
+                except OSError as e:
+                    raise self._disk_error(e) from e
+                with self.lock:
+                    self.pieces[i] = [n + len(new), zlib.crc32(new, crc)]
+            data, at = data[len(part):], at + len(part)
+
+    def _right(self, tick):
+        """Compares the SHA-256. If it is wrong, the pieces that the disk changed come again, or all of them."""
+        sha, self.checked = hashlib.sha256(), 0
+        with open(self.path + ".part", "rb", buffering=0) as f:
+            while data := f.read(8 << 20):
+                if self.stop.is_set():
+                    raise Stopped
+                sha.update(data)
+                self.checked += len(data)
+                tick()
+            if sha.hexdigest() == self.file.sha:
+                return True
+            wrong = []
+            for i, (n, crc) in enumerate(self.pieces):
+                f.seek(i * PIECE)
+                now, left = 0, n
+                while left and (data := f.read(min(left, 8 << 20))):
+                    now, left = zlib.crc32(data, now), left - len(data)
+                if now != crc or left:
+                    wrong.append(i)
+        log.warning("%s arrived damaged. Fetching %s again.", self.file.name, f"{len(wrong)} pieces" if wrong else "it")
+        for i in wrong or range(len(self.pieces)):
+            self.pieces[i] = [0, 0]
+        self.checked, self.near = None, None
+        return False
+
+    def _finish(self):
+        if not self.replace and os.path.exists(self.path) and whole(self.path, self.file.size):      # it came another way meanwhile
+            os.remove(self.path + ".part")
+        if os.path.exists(self.path + ".part"):
+            _replace(self.path + ".part", self.path, wait=1)
+        with contextlib.suppress(OSError):
+            os.remove(self.path + ".part.json")
+
+
+# ---- all files
+
+class Job:
+    """Fetches the files of a plan one after the other, in a thread of its own."""
+    def __init__(self, plan, broken=()):
+        self.plan, self.broken, self.stop, self.state, self.error = [(f, folder) for f, folder, _ in plan], broken, threading.Event(), "running", ""
+        self.part, self.done, self.speeds, self.begun = None, {}, deque(), {f.name: f.size - n for f, _, n in plan}
+        self.thread = threading.Thread(target=self._run, daemon=True, name="MAGI-2 download")
+
+    def _run(self):
+        try:
+            for file, folder in self.plan:
+                self.part = Part(file, folder, self.stop, self.broken)
+                log.info("Downloading %s (%s) into %s", file.name, gb(file.size), folder)
+                self.part.get(self._tick)
+                self.done[file.name] = file.size
+            self.state = "done"
+            log.info("All files of MAGI-2 are there.")
+        except Stopped:
+            self.state = "stopped"
+        except Failed as e:
+            self.state, self.error = "failed", str(e)
+            log.error("%s", e)
+        except Exception as e:
+            self.state, self.error = "failed", f"The download failed: {e!r}"
+            log.exception("The download failed")
+
+    def _bytes(self):
+        now = self.part and self.part.file.name
+        return sum(self.done.get(f.name, self.part.done if f.name == now else self.begun[f.name]) for f, _ in self.plan)
+
+    def _tick(self):
+        now = time.monotonic()
+        if not self.speeds or now - self.speeds[-1][0] >= .5:
+            self.speeds.append((now, self._bytes()))
+            while now - self.speeds[0][0] > 15:
+                self.speeds.popleft()
+
+    def status(self):
+        done, total, part = self._bytes(), sum(f.size for f, _ in self.plan), self.part
+        points = list(self.speeds)
+        speed = max(0, (points[-1][1] - points[0][1]) / (points[-1][0] - points[0][0])) if len(points) > 1 and points[-1][0] > points[0][0] else 0
+        checking = part.checked if part and self.state == "running" else None
+        waiting = part.trouble if part and checking is None and self.state == "running" and time.monotonic() - part.heard > 3 else ""
+        return dict(state=self.state, done=done, total=total, speed=0 if waiting else round(speed), left=round((total - done) / speed) if speed and not waiting else None, file=part.file.name if part else "",
+                    checking=None if checking is None else round(checking / part.file.size, 3), waiting=waiting, error=self.error)
+
+
+_job, _starting = None, threading.Lock()
+
+
+def start(there, **choice):
+    """Starts what survey() proposes, or leaves the download that is running alone."""
+    global _job
+    with _starting:
+        if _job is None or not _job.thread.is_alive():
+            plan, answer = survey(there, **choice)
+            if answer["lack"]:
+                raise Failed(answer["why"])
+            job = Job(plan, there["broken"])
+            job.thread.start()
+            _job = job
+        return _job
+
+
+def routes(server, look):
+    """For the page. look: nodes.installed. A request names only keys of WEIGHTS and the number of a folder, never a link or a path."""
+    import asyncio
+    from aiohttp import web
+
+    def answer(body, begin=False):
+        if not isinstance(body, dict):
+            raise Failed("The request holds no JSON object.")
+        choice, there = dict(weights=body.get("weights"), where=body.get("where"), lora=body.get("lora") is True), look()
+        if not isinstance(choice["weights"], (str, type(None))):
+            raise Failed("These weights are not on the list.")
+        if begin:
+            start(there, **choice)
+        return {**survey(there, **choice)[1], "job": _job and _job.status()}
+
+    async def reply(request, begin):
+        try:
+            body = await request.json()
+            return web.json_response(await asyncio.get_running_loop().run_in_executor(None, answer, body, begin))
+        except (Failed, ValueError) as e:
+            return web.json_response({"error": str(e)}, status=400)
+        except Exception as e:
+            log.exception("The files could not be checked")
+            return web.json_response({"error": str(e) or repr(e)}, status=500)
+
+    @server.routes.post("/magi2_home/files")
+    async def files(request):
+        return await reply(request, False)
+
+    @server.routes.post("/magi2_home/download")
+    async def download(request):
+        return await reply(request, True)
+
+    @server.routes.get("/magi2_home/download")
+    async def progress(request):
+        return web.json_response({"job": _job and _job.status()})
+
+    @server.routes.post("/magi2_home/download/stop")
+    async def stop(request):
+        if _job:
+            _job.stop.set()
+        return web.json_response({"job": _job and _job.status()})

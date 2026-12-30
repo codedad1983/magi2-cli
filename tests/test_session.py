@@ -1,6 +1,7 @@
 """A whole session without a card: a stand-in for the model takes every head from the real loader (made-up file of test_loader.py).
 Checks what stays between clips, stopping, too little card memory, two nodes, and clean ends. python tests/test_session.py FOLDER"""
 import contextlib, gc, os, sys, threading, types, weakref
+from unittest.mock import patch
 import torch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import tests.fake_card  # noqa
@@ -66,7 +67,12 @@ class Model:
         for i in (2, 3):
             energy = torch.rand(16, 3, 256)
             for h in range(16):
-                loader.get((i, h))
+                bank = loader.get((i, h))
+                if getattr(loader, "verify_cached", False):
+                    # Check all experts of every warm head against test_loader.py's address markers.
+                    offset = bank["where"][:, 0] // 4
+                    assert (offset >= 0).all()
+                    assert torch.equal(bank["data"].view(torch.int32)[offset], torch.arange(256) + 10000 * ((i - 2) * 16 + h))
                 loader.release()
             plan.saw(i - 2, energy)
             tick()
@@ -112,6 +118,54 @@ def clean():
     assert not [m for m in models if m()], "a model is still alive"
 
 
+def resident():
+    # Real byte-addressed loader, with CPU storage standing in for a large GPU.
+    s = session.Session()
+    # One bit fixes the requested pieces even though the stand-in model generates fresh energies.
+    how = dict(card_gb=.20, bits=[1.] * 3)
+    first = run(s, **how)
+    loader = s.loader
+    cold = sum(loader.per_step)
+    assert cold and loader.kept is not None
+    loader.verify_cached = True
+    ptr, n = loader.kept.data_ptr(), len(loader.kept)
+    device = torch.device("cpu")
+    assert s.card_room(device) == ((int(32e9) + n) / 1e9, 34.)
+    with s.working():
+        assert not s.yield_card(device, 1)
+    assert not s.yield_card(torch.device("cuda:1"), 1) and not s.yield_card(device, 0)
+    prepare(s, **how)
+    second = run(s, **how)
+    assert s.loader is loader and loader.kept.data_ptr() == ptr
+    assert sum(loader.per_step) == 0, loader.per_step
+    assert all(torch.equal(x, y) for x, y in zip(first, second))
+    assert s.yield_card(device, 1) == n and loader.kept is None and not s.yield_card(device, 1)
+    assert s.card_room(device) is None
+    run(s, **how)
+    assert sum(loader.per_step) == cold, (loader.per_step, cold)
+    for failure in (patch.object(torch.cuda, "Stream", side_effect=RuntimeError("stream creation")),
+                    patch.object(threading.Thread, "start", side_effect=RuntimeError("worker creation"))):
+        plan = session.make_plan(index, how["bits"])
+        try:
+            with failure:
+                loader.start(plan, 3, how["card_gb"])
+        except RuntimeError as err:
+            assert "creation" in str(err)
+        else:
+            raise AssertionError("The fault was not reached")
+        loader.stop()
+        assert loader.kept is None and loader.card is None and not loader.running
+        assert all(not r.at for r in loader.regions.values() if r.on_card)
+        run(s, **how)
+        assert sum(loader.per_step) == cold
+    prepare(s, card_gb=.01)
+    assert loader.kept is None
+    s.close()
+    clean()
+    print("Second clip, same bytes on the card, zero reads. Pressure released the card and restored cold reads.")
+
+
+resident()
 a = session.Session()
 v, u = run(a); clean()
 assert v.shape == (48, 2, 4, 4) and torch.isfinite(v).all() and not v.is_inference()
@@ -273,7 +327,7 @@ print("card full once while it leads: the sampler began again")
 e = None
 b, usual = session.Session(), torch.cuda.mem_get_info                    # no room for experts in RAM, and for the second clip none on the card either, without a full card
 for free, share in ((33e9, True), (27.3e9, False)):
-    torch.cuda.mem_get_info = lambda d: (int(free), int(34.4e9))
+    torch.cuda.mem_get_info = lambda d: (int(free) - b._kept(d), int(34.4e9))   # as on a real card the previous allocation is still taken
     run(b, ram_gb=.001); clean()
     assert (b.report["card_gb"] > 0) == share and b.loader.arena is None, b.report["card_gb"]
 b = None
@@ -436,7 +490,7 @@ for least, clips in ((None, 1), (4, 1), (4, 2), (2, 1)):
     guess = E.estimate({"clip": dict(min_bits=least or "auto", clips=clips), "pc": dict(card="RTX 5090", card_free_gb=31, ram_free_gb=265, ssd_gb_s=7.)})["plan"]["kept_in_ram_gb"]
     assert abs(f.setup.stay - guess) < 1.5, (least, clips, f.setup.stay, guess)
     took.append(round(f.setup.stay))
-assert 95 < took[0] < 105 and took[1] > 200 and took[1] >= took[2] > 150 and took[0] < took[3] < 130, took
+assert 95 < took[0] < 105 and took[1] > 200 and took[1] >= took[2] > 150 and 97 < took[3] < 105, took        # at 2 bits everywhere: all experts, 96.6 GB, and nothing beyond
 S.check_experts, L.HEADS, L.UNIT, S.free_ram_gb = real
 f = None
 print("256 GB of RAM, experts there at 1.58, 4, 4 (two clips) and 2 bits:", took)

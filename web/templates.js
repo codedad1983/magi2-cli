@@ -1,18 +1,57 @@
-// ComfyUI shows a pack's example workflows in the order in which the disk lists them. This puts ours into a useful one: "Text to video, start here" first. Those of other packs stay as they are.
+// ComfyUI shows a pack's example workflows under their file names, in the order in which the disk lists them. Here ours get names that say what they do, the simplest first.
+// The files keep their names, because links to them are out in the world. Those of other packs stay as they are.
 import { api } from "../../scripts/api.js";
 
-const ORDER = ["t2v", "first_frame", "guide_audio", "several_prompts", "lora_6_steps", "references", "30_seconds", "time_estimate", "generations", "references_lora_prompts",
-  "first_last_frame_lora_6_steps", "attention", "ksampler", "custom_sampler", "with_magi2_comfyui"].map(name => "magi2_home_" + name);
-const place = name => (ORDER.indexOf(name) + 1 || ORDER.length + 1);          // a new one comes last
-
-const ask = api.getWorkflowTemplates;
-if (ask) api.getWorkflowTemplates = async function () {
-  const packs = await ask.apply(this, arguments);
-  try {
-    for (const [pack, names] of Object.entries(packs))
-      if (names.includes(ORDER[0])) packs[pack] = [...names].sort((a, b) => place(a) - place(b));
-  } catch (e) {
-    console.warn("MAGI-2 Home: the example workflows stay in ComfyUI's order.", e);
-  }
-  return packs;
+const NAMES = {                                                     // file name without magi2_home_ -> what ComfyUI shows, which also becomes the name of the open workflow
+  t2v: "Text to video (start here)",
+  first_frame: "Start with your picture",
+  guide_audio: "Video for your sound",
+  first_frame_guide_audio: "Your picture speaks your sound",
+  continue_lora_8_steps: "Continue a clip",
+  scenes: "Several scenes in a row",
+  several_seeds: "Four clips to choose from",
+  several_prompts: "Several prompts in one run",
+  still_picture: "One still picture",
+  lora_8_steps: "Faster, 8 steps",
+  small_steps: "1280x720, 8 steps",
+  refiner: "1920x1088 at 25 fps",
+  first_frame_small_steps: "1280x720, start with your picture",
+  references_small_steps: "1280x720, person from your picture",
+  tall_small_steps: "720x1280, tall for phones",
+  "25_fps": "25 fps, smoother movement",
+  "30_seconds": "30 seconds at 1280x720",
+  references: "Follow the movement in a video",
+  voice: "Speak with the voice from your sound",
+  references_lora_prompts: "Several pictures in several clips",
+  first_last_frame_lora_8_steps: "Start and end with your pictures",
+  generations: "Clips with different settings",
+  time_estimate: "Know the time before you start",
+  attention: "Cheaper attention for long clips",
+  ksampler: "With ComfyUI's KSampler",
+  custom_sampler: "With ComfyUI's custom sampler",
+  with_magi2_comfyui: "With the nodes by Alissonerdx",
 };
+const PLACE = "/workflow_templates/", FILES = Object.keys(NAMES).map(name => "magi2_home_" + name), shown = file => NAMES[file.slice(11)] ?? file;
+const place = file => (FILES.indexOf(file) + 1 || FILES.length + 1);          // a new one comes last, under its file name
+
+const ask = api.getWorkflowTemplates, url = api.apiURL;
+let ours;                                                           // the name of our folder in custom_nodes
+if (ask && url) {
+  api.getWorkflowTemplates = async function () {
+    const packs = await ask.apply(this, arguments);
+    try {
+      for (const [pack, names] of Object.entries(packs))
+        if (names.includes(FILES[0])) packs[ours = pack] = [...names].sort((a, b) => place(a) - place(b)).map(shown);
+    } catch (e) {
+      console.warn("MAGI-2 Home: the example workflows stay in ComfyUI's order.", e);
+    }
+    return packs;
+  };
+  api.apiURL = function (route, ...more) {                          // ComfyUI asks for workflow and picture under the shown name, for the picture without its .jpg
+    if (ours && typeof route === "string" && route.startsWith(PLACE + ours + "/")) {
+      const [, name, end] = route.slice((PLACE + ours + "/").length).match(/^(.*?)(\.\w+)?$/) ?? [], file = FILES.find(f => shown(f) === name);
+      if (file) route = PLACE + ours + "/" + file + (end ?? "");
+    }
+    return url.call(this, route, ...more);
+  };
+}

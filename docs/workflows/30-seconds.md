@@ -1,55 +1,56 @@
 # 30 seconds at 1280×720
 
-One clip in one go, not joined from shorter ones. Three things make it faster: 8 steps with Alissonerdx's LoRA, the first six at a smaller size, and Mamad-Attn. **Experimental.**
+One clip in one go, not joined from shorter ones. It is fast because of 8 steps with Alissonerdx's LoRA, smaller first steps and our own attention. **Experimental.**
 
 **File:** `magi2_home_30_seconds.json`
 
 ## Steps
 
-1. Download [Alissonerdx's LoRA v3](lora-6-steps.md#steps) into `models/loras`.
-2. Open the workflow and press Run.
-3. Next, write [your own prompt](text-to-video.md).
+1. Open the workflow and press *Download* in *Load Model*. The [LoRA](lora-8-steps.md) is already ticked.
+2. Press Run.
+3. Next, write [your own prompt](../prompts.md#several-scenes).
+
+## Time
+
+10 min 39 s on an RTX 5090 with 94 GB of RAM and an SSD at 12.2 GB/s. The run used the card's whole 32 GB and up to 84 GB of RAM. [Time estimate](time-estimate.md) calculates it for your PC.
 
 ## What happens
+
+The first steps decide what happens in the clip, the last ones add the detail.
 
 | Steps | Size | Attention |
 |---|---|---|
 | 1 | 640×368 | full |
-| 2 to 6 | 960×544 | Mamad-Attn |
+| 2 to 6 | 960×544 | [Mamad-Attn](attention.md#mamad-attn) |
 | 7 and 8 | 1280×720 | Mamad-Attn |
-
-The first steps decide what happens in the clip, the last ones add the detail.
 
 ## Settings that matter
 
 | Setting | Node | What to do |
 |---|---|---|
 | `seconds` | *Empty Latent* | 30. Shorter is faster |
-| `small_steps`, `scale` | the two *Small Steps* | 1 and 0.5, then 6 and 0.75. `small_steps` counts from the start of the clip, so the node with 6 makes steps 2 to 6. Their order does not matter |
+| `small_steps`, `scale` | the two *Small Steps* | 1 and 0.5, then 6 and 0.75. `small_steps` counts from the start of the clip, so the node with 6 makes steps 2 to 6 |
 | `method`, `first_step` | *Attention* | `mamad`, 2. `first_step` counts all steps, also the small ones |
 | `strength_model`, `skip_layers` | *Load LoRA* | 0.8 and `0,1` |
-| `first_step` | *Load LoRA* | 1: the LoRA works in all steps. If your cuts look like dissolves, see below |
 | `steps` | *Sampler (Advanced)* | 8, with *euler* |
-| `bits` | *Sampler (Advanced)* | `1.58*8`. With a LoRA, `auto` takes 2 bits and reads more from the SSD. If you see coloured streaks, try `auto` |
-
-## Time
-
-10 min 39 s on an RTX 5090, from Run to the finished MP4. It used the card's whole 32 GB, up to 84 GB of RAM and an SSD at 12.2 GB/s. [Time estimate](time-estimate.md) calculates it for your PC.
+| `bits` | *Sampler (Advanced)* | `1.58*8`. `auto` takes 2 bits with a LoRA and reads more from the SSD. If you see coloured streaks, use `auto` |
 
 ## Harder cuts
 
-In our test, the three cuts of the story came out as short dissolves. They were hard cuts with 10 steps and the LoRA from step 5 on: `steps` 10, `bits` `1.58*10`, `first_step` 5 in *Load LoRA* and in *Attention*, and `small_steps` 4 with `scale` 0.5, then 8 with 0.75. It took 11 min 4 s instead of 10 min 39 s (one scene, one seed).
+If the cuts of your story come out as short dissolves, start the LoRA later. In one scene, these settings gave hard cuts and took 11 min 4 s:
+
+| Setting | Node | Value |
+|---|---|---|
+| `steps`, `bits` | *Sampler (Advanced)* | 10, `1.58*10` |
+| `first_step` | *Load LoRA* and *Attention* | 5 |
+| `small_steps`, `scale` | the two *Small Steps* | 4 and 0.5, then 8 and 0.75 |
 
 ## Smaller first steps in other clips
 
-Connect *MAGI-2 Home Small Steps* between *Load Model* and the sampler, and the Wan 2.2 VAE to its `vae`. The defaults make 4 steps at 0.75 times the width and height.
+For 5 seconds at 1280×720 there is a [ready workflow](720p.md#faster). In others, connect *MAGI-2 Home Small Steps* between *Load Model* and the sampler, and the Wan 2.2 VAE to its `vae`.
 
 - **More small steps:** faster, and a little softer.
-- **`scale` 0.5:** in our test, it damaged fine details. The workflow uses it for step 1 only.
-- **Two sizes:** connect the node twice, as in the workflow.
+- **`scale` 0.5:** damages fine details. Use it for the first step only.
+- **Two sizes:** connect the node twice, as in this workflow.
 
 [All settings](../reference/settings.md#magi-2-home-small-steps)
-
-## Try it on your card
-
-Not tested yet with 30 seconds: less than 94 GB of RAM, less than 32 GB of card memory, and RTX 30 and 40 cards. [Tell us your time](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues), and what you see.

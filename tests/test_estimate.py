@@ -127,6 +127,22 @@ for bad in ({"card": "Voodoo 2"}, {"ssd_gb_s": -1}, {"ssd_gb_s": "fast"}):
         raise AssertionError(bad)
 for card in E.cards():
     E.estimate({"pc": {"card": card["name"], "ram_free_gb": 60}})
+# the cards that people have: each can be chosen, and a laptop's card is not taken for the one of a PC
+names = {c["name"] for c in E.cards()}
+for name in ("RTX 5070", "RTX 5060", "RTX 4080", "RTX 4070 Ti SUPER", "RTX 4070", "RTX 4060", "RTX 3090", "RTX 3080", "RTX 3060"):
+    assert name in names and E._known(f"NVIDIA GeForce {name}") == name, name
+assert E._known("NVIDIA GeForce RTX 4090 Laptop GPU") == "RTX 4090 Laptop" and E._known("NVIDIA GeForce RTX 5080 Laptop GPU") == "RTX 5080 Laptop" and E._known("NVIDIA GeForce RTX 3080 Laptop GPU") is None
+speeds = [ask(card=name)["step"]["card_s"] for name in ("RTX 4090", "RTX 4090 Laptop")]
+assert speeds[0] < speeds[1], speeds
+# clips that a user timed on an RTX 4070 Ti SUPER with 32 GB of RAM and an SSD at 4.8 GB/s, in 8 steps with the QTIP Mix and a LoRA: about 840 s for 30 s at 640 x 352. Without OLD, the estimate says 637
+timed = ask({"weights": "qtip15", "width": 640, "height": 352, "seconds": 30., "steps": 8}, card="RTX 4070 Ti SUPER", card_free_gb=15.5, ram_free_gb=26, ssd_gb_s=4.8)
+print("30 s on an RTX 4070 Ti SUPER:", round(timed["total_s"]), "s, timed: 840 s")
+assert timed["low_s"] < 840 < timed["high_s"] and abs(timed["total_s"] / 840 - 1) < .15, timed["total_s"]
+# 8 GB cards made this clip. The estimate says how, instead of "use a PC with more memory"
+small = ask({"width": 640, "height": 368, "steps": 8}, card="RTX 4060", card_free_gb=7.6, ram_free_gb=24, ssd_gb_s=3.5)
+assert small["fits"] or small["try"] and small["why"].startswith("Close other programs first") and "should run, in about" in small["why"], small["why"]
+large = ask({"width": 1920, "height": 1088, "seconds": 60.}, card="RTX 4060", card_free_gb=7.6, ram_free_gb=24)
+assert not large["fits"] and large["why"].startswith("Probably does not fit"), large["why"]
 # the same settings, once as the page reads them from the workflow and once as the real objects during a run: the same answer
 import struct
 import tempfile

@@ -413,6 +413,7 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
     torch.cuda.empty_cache()
     tokens, pixels = [g.request.tokens + 1000 for g in requests], [g.request.pixels_gb for g in requests]
     pictures, keep = (sum(pixels) + max(pixels)) / 2, list(session.key[-1]) if session.key else None
+    room = session.card_room(device)
     held = ((session.loader.host_bytes if session.loader else 0) + (session.trunk.size if session.trunk else 0)) / 1e9
     if pc.get("ssd_gb_s") is None and not S.speed_known(index):
         say("Testing the SSD")
@@ -436,7 +437,7 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
         largest, others = busiest(timetable([g.request.passes for g in requests], m), tokens)
         try:
             card, away = S.choose_card(pc.get("card_gb"), largest, file, index, device,
-                                       extra + lora.size_gb(loras) + max(tables(g, m) for g in requests) + ROOM * (m - 1) + FURTHER * others / 1e9 + S.fragments_gb(largest + .8 * others) - S.fragments_gb(largest), pc.get("trunk_layers"), keep, spare=options["keep_free_gb"])
+                                       extra + lora.size_gb(loras) + max(tables(g, m) for g in requests) + ROOM * (m - 1) + FURTHER * others / 1e9 + S.fragments_gb(largest + .8 * others) - S.fragments_gb(largest), pc.get("trunk_layers"), keep, spare=options["keep_free_gb"], card=room)
         except S.CardFull as e:
             if not tight and not typed:
                 return None
@@ -482,16 +483,15 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
     c.tight = tight
     c.file, c.index, c.device, c.disk, c.slow, c.options, c.tokens, c.exact, c.passed = file, index, device, disk, slow, options, tokens, exact, 0
     c.disk_day, c.doubt = None if pc.get("ssd_gb_s") else S.speed_day(index), None
-    c.key = str(pc["experts"]), str(pc["trunk"]), c.ram_gb, pc.get("ssd_gb_s"), str(device), index["id"], c.together, lora.size_gb(loras, True), tuple(c.away)
-    if session.key != c.key:
-        session.close()
+    c.key = str(pc["experts"]), str(pc["trunk"]), c.ram_gb, pc.get("ssd_gb_s"), sessions._device(device), sessions.weights(file, index), c.together, lora.size_gb(loras, True), tuple(c.away)
+    session.match(c.key, c.card_gb)
     if session.loader is None:
         S.check_ram(c.ram_gb, index, c.away_gb, pc.get("ram_gb") is None, check)
     c.alone = []
     for g in requests:                                               # what each would take by itself with the same RAM and SSD
         loras = g.request.pc.get("loras") or ()
         try:
-            card, away = S.choose_card(pc.get("card_gb"), g.request.tokens + 1000, file, index, device, lora.size_gb(loras) + tables(g), pc.get("trunk_layers"), None, spare=options["keep_free_gb"])
+            card, away = S.choose_card(pc.get("card_gb"), g.request.tokens + 1000, file, index, device, lora.size_gb(loras) + tables(g), pc.get("trunk_layers"), None, spare=options["keep_free_gb"], card=room)
         except S.CardFull:
             card, away = c.card_gb, c.away
         stay, _ = S.split_ram(c.ram_gb, disk, index, sum(sizes[i] for i in away) / 1e9 + lora.size_gb(loras, True))
@@ -508,12 +508,19 @@ def run(home, jobs, exact=True, at_once=0, node_id=None, check=lambda: None, pro
     other = sessions._holder()
     if other is not None and other is not session:
         other.close()
+    with session.working():
+        return _batches(home, session, jobs, exact, at_once, node_id, check, progress, player, sessions)
+
+
+def _batches(home, session, jobs, exact, at_once, node_id, check, progress, player, sessions):
     tries = 0
     while True:
-        crew = []
+        crew, complete = [], False
         try:
             with S.L.fewer_threads():
-                return _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, 2.5 * tries, player)
+                result = _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, 2.5 * tries, player)
+                complete = session.setup is not None and not any(g.error for g in crew)
+                return result
         except torch.cuda.OutOfMemoryError as e:
             traceback.clear_frames(e.__traceback__)
             if session.setup is None or tries >= session.setup.options["retries"] or session.setup.passed > 2 or session.setup.tight:
@@ -530,7 +537,7 @@ def run(home, jobs, exact=True, at_once=0, node_id=None, check=lambda: None, pro
             crew.clear()
             session.setup = None
             if session.loader is not None:
-                session.loader.stop()
+                session.loader.stop(keep=complete and sessions.give_back.can_keep_card())
             sessions._holder = weakref.ref(session)
             gc.collect()
             torch.cuda.empty_cache()
@@ -648,7 +655,7 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
         def collect():
             nonlocal waited, read, bits, bumped
             waited, read, bits, bumped = waited + loader.waited(), read + list(loader.per_step)[:n], bits + plan.means[:n], bumped + plan.bumped
-            loader.stop()
+            loader.stop(keep=True)
         try:
             while any(g.left for g in requests):
                 alive = [g for g in requests if g.left]

@@ -1,0 +1,189 @@
+"""Going on after a stop: a run that ends early and is started again by a new session gives the same clip, bit for bit, as one in one go. Without a card.
+python tests/test_resume.py FOLDER (as for test_session.py)"""
+import os, sys, tempfile, time, shutil
+source = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_session.py")).read().split("\na = session.Session()")[0]
+exec(compile(source, "test_session.py", "exec"))                    # the made-up card and weights
+from types import SimpleNamespace
+from engine import resume, small as X
+from engine.layout import lengths, noise
+
+where, W, H, SECONDS = tempfile.mkdtemp(), 256, 128, 2.
+count, stop, crash, steps_seen = [0], [None], [None], []
+
+
+class Patient(L.Plan):
+    """With 2 layers instead of 40, the reader could overtake the card. This one waits for what the step before used, so that two runs are alike."""
+    def begin(self, r):
+        self.now = r
+        super().begin(r)
+
+    def layer(self, i):
+        while (self.now or self.follows) and i not in self.coming and not self.cancelled: time.sleep(.0002)
+        super().layer(i)
+
+
+class Lively(Model):
+    """Its answer depends on the clip, the text, the bits that every expert got and the strength of the LoRA, so nothing can go wrong unseen."""
+    def __init__(self, file, device, check, trunk, loras=None):
+        super().__init__(file, device, check, trunk, loras)
+        self.parts = None
+
+    def leave(self): pass
+    def back(self, *more): pass
+
+    def step(self, clips, states, tv, ta, plan, loader, tick):
+        count[0] += 1
+        if count[0] == stop[0]:
+            raise KeyboardInterrupt
+        if count[0] == crash[0]:                                     # the file as a crash would leave it
+            while a.keeper.thread: time.sleep(.001)
+            shutil.copy(a.keeper.path, a.keeper.path + ".crash")
+        total, levels = 0., []
+        for i in (2, 3):
+            for h in range(16):
+                levels.append(loader.get((i, h))["level"].flatten().double())
+                loader.release()
+            total += float((torch.stack(levels[-16:]) * torch.arange(1, 4097).reshape(16, 256)).sum()) / 1e8
+            seed = int(sum(float(v.double().abs().sum() + s.double().abs().sum()) for v, s in states) * 1e3) % 2 ** 31
+            plan.saw(i - 2, torch.rand(16, 3, 256, generator=torch.Generator().manual_seed(seed + i)) ** 8)
+            tick()
+        steps_seen.append((round(torch.stack(levels).mean().item(), 4), total))
+        return [((v * .5 + total).sin() + c.text.sum(), (s * .5 - total).cos()) for c, (v, s) in zip(clips, states)]
+
+
+def clip(model, text, w, h, s, seed, fps, start, refs, frames, sound):
+    (t, n), grid = lengths(s, fps), None
+    grid = t, h // 16, w // 16
+    v, u = start or (noise((48, *grid), seed, "base_video", "cpu"), noise((n, 64), seed, "base_audio", "cpu"))
+    return type("Clip", (), dict(T=grid[0] * grid[1] * grid[2] + n, V=grid[0] * grid[1] * grid[2], video=v.clone(), audio=u.clone(), grid=grid, frames=frames, sound=sound, text=text))()
+
+
+session.Model, session.Clip = Lively, clip
+session.make_plan = lambda index, budget, least=None: Patient([1., 2., 4.], torch.tensor([[.28] * 32, [.115] * 32, [.04] * 32]), torch.ones(2, 3), budget, least=least)
+
+
+def go(s, at=None, crash_at=None, text=1., seed=1, n=6, **k):
+    count[0], stop[0], crash[0] = 0, at, crash_at
+    steps_seen.clear(); lines.clear()
+    several = isinstance(seed, list)
+    texts = [torch.full((5, 5120), text + i) for i in range(len(seed))] if several else torch.full((5, 5120), text)
+    first = []
+    with torch.inference_mode():
+        try:
+            return s.run(texts, root, k.pop("trunk", None), k.pop("w", W), H, SECONDS, seed, **{**dict(ram_gb=.06, levels=steps.schedule(n), options=dict(resume=where), progress=lambda d, t, c: first.append((d, t))), **k}, device=torch.device("cpu"), say=lines.append)
+        except KeyboardInterrupt:
+            return None
+        finally:
+            stopped[:] = first[:1]
+            clean()
+
+
+stopped, files = [], lambda: sorted(os.listdir(where))
+trunk_file = type("File", (), {"at": {f"block.layers.{i}.x": ("I8", (int(n),), 0, int(n)) for i, n in enumerate(sizes)}})
+S.check_trunk = lambda p: trunk_file
+same = lambda a, b: all(torch.equal(x, y) for x, y in zip(a, b))
+
+a = session.Session()
+whole = go(a); bits = list(steps_seen)
+assert len(bits) == 6 and len({b[1] for b in bits}) > 3 and not files(), (bits, files())
+assert same(whole, go(a, options=dict(resume=False)))
+for k in range(2, 7):                                                # stopped while step k is computed
+    assert go(a, k) is None and len(files()) == 1, files()
+    a.close(); a = session.Session()
+    v = go(a)
+    assert count[0] == 7 - k and same(v, whole) and not files() and steps_seen == bits[k - 1:], (k, count, steps_seen, bits, files())
+    assert f"Going on after step {k - 1} of 6." in lines and stopped[0] == (2 * (k - 1), 12) and len(a.report["rows"]) == 6 and a.report["load_seconds"] >= 0, (lines, stopped, a.report)
+print("stopped in steps 2 to 6 and started again in a new session: the same clip, with the same bits for every expert")
+assert go(a, 1) is None and not files() and same(go(a), whole)
+assert go(a, 3) is None and go(a, 3) is None and count[0] == 3 and same(go(a), whole) and count[0] == 2
+print("stopped twice")
+go(a, crash_at=5); os.rename(os.path.join(where, *files()), os.path.join(where, files()[0][:-6])); a.close(); a = session.Session()
+assert same(go(a), whole) and count[0] == 2
+print("after a crash")
+
+lora = os.path.join(where, "made_up.txt"); open(lora, "w").write("x")
+session.lora.stages, session.lora.size_gb = lambda *k: [(None, None)], lambda *k: 0.
+session.when.timed, session.when.lines = lambda stages, levels: stages, lambda *k: []
+one = dict(path=lora, strength=.8, skip=(0, 1))
+usual = dict(loras=[one])
+kept = lambda: [f for f in files() if f.startswith("clip_")]
+assert go(a, 4, **usual) is None and len(kept()) == 1
+for name, other in dict(seed=dict(seed=2), prompt=dict(text=2.), strength=dict(loras=[dict(one, strength=.7)]), layers=dict(loras=[dict(one, skip=(0,))]), no_lora=dict(loras=[]), size=dict(w=W + 16), steps=dict(n=7),
+                        bits=dict(bits=[2.] * 6), quality=dict(quality="best"), sound=dict(sound=torch.ones(3, 64)), frame=dict(frames={0: torch.ones(48, 1, H // 16, W // 16)}),
+                        references=dict(refs=SimpleNamespace(audios=[torch.ones(9, 64)], images=[], videos=[], audio_parents=[-1], audio_normalized=True))).items():
+    before = kept()
+    assert go(a, 2, **{**usual, **other}) is None and count[0] == 2 and len(kept()) == 2 and not any("Going on" in l for l in lines), (name, count, kept(), lines)
+    os.remove(os.path.join(where, *(set(kept()) - set(before))))
+assert go(a, **usual, ram_gb=.04) and count[0] == 3 and not kept(), count
+print("another seed, prompt, LoRA, size, or anything else that shapes the clip starts from the beginning; another ram_gb goes on")
+
+go(a, 4); path = os.path.join(where, *kept())
+found, _ = resume.Keeper(path).find(SimpleNamespace(budget=[0.] * 6, least=[1] * 6, together=1), lambda i, j: SimpleNamespace(scores={}, seen={}))
+for x in (*found.states[0], found.plan.scores[3], found.plan.seen[2][0][0]):
+    assert x.untyped_storage().nbytes() <= 2 * x.numel() * x.element_size(), "still mapped from the file"
+data = open(path, "rb").read()
+for bad in (data[:len(data) // 2], data[:-5], b"", data[:-9000] + bytes([data[-9000] ^ 1]) + data[-8999:]):
+    open(path, "wb").write(bad)
+    assert same(go(a), whole) and count[0] == 6 and not kept(), (len(bad), count)
+print("a damaged file is ignored")
+
+go(a, 4)
+for i in range(3):
+    open(os.path.join(where, f"clip_{i}.safetensors"), "wb").write(bytes(1000)); os.utime(os.path.join(where, f"clip_{i}.safetensors"), (time.time() - (8 if i == 0 else 2 - i) * 86400,) * 2)
+resume.clean(where); assert len(kept()) == 3 and "clip_0.safetensors" not in kept()
+resume.MOST, most = os.path.getsize(path) + 1500, resume.MOST
+resume.clean(where, path); assert len(kept()) == 2 and "clip_1.safetensors" not in kept() and os.path.exists(path) and os.path.exists(lora)
+resume.MOST = most; go(a)
+os.remove(os.path.join(where, "clip_2.safetensors")); assert not kept()
+print("old and too many files are removed, nothing else")
+
+seeds = [1, 2, 3]
+for together in (3, 1):
+    session.share_out = lambda *k, **more: together
+    several = go(a, seed=seeds)
+    for k in range(2, count[0] + 1):
+        assert go(a, k, seed=seeds) is None
+        a.close(); a = session.Session()
+        v = go(a, seed=seeds)
+        assert all(same(x, y) for x, y in zip(v, several)) and len(v) == 3 and not kept(), (together, k)
+        assert count[0] == (6 if together == 3 else 18) - k + 1, (together, k, count)
+print("three clips in one run, at once and one after the other")
+
+for sizes_ in ((.5,), (.5, .75)):
+    def tiny():
+        t, n = lengths(SECONDS, 12.5)
+        choices = [X.Choice(2 * i + 2, s, None, enlarge=lambda x, h, w: torch.nn.functional.interpolate(x, size=(h, w)) * 1.1) for i, s in enumerate(sizes_)]
+        return X.for_clips(choices, noise((48, t, H // 16, W // 16), 1, "base_video", "cpu")[None], None, steps.schedule(6), [noise((n, 64), 1, "base_audio", "cpu")], {}, (7., 3.), torch.device("cpu"))
+    full_run = go(a, small=tiny(), fps=12.5)
+    assert not same(full_run, go(a, fps=12.5))
+    for k in range(2, 7):
+        assert go(a, k, small=tiny(), fps=12.5) is None
+        a.close(); a = session.Session()
+        v = go(a, small=tiny(), fps=12.5)
+        assert same(v, full_run) and count[0] == 7 - k and not kept(), (sizes_, k, count)
+print("with one and two small sizes, stopped before and after each change")
+
+def drive(call):
+    x = torch.ones(48, 2, 4, 4), torch.ones(5, 64)
+    for i in range(3):
+        x = call(0, *x, .5, .4)
+    return x
+with torch.inference_mode():
+    a.run([torch.zeros(5, 5120)], root, None, W, H, SECONDS, 1, ram_gb=.06, levels=steps.schedule(3), drive=drive, options=dict(resume=where), device=torch.device("cpu"), say=lines.append)
+assert not kept()
+print("another sampler leads: nothing is kept")
+class Levels(tuple): pass
+rows = Levels(steps.schedule(6)); rows.rows = ((1., 2.),)
+name = lambda levels: resume.key([root], None, [], None, levels=levels)
+assert name(steps.schedule(6)) == name(Levels(steps.schedule(6))) != name(rows)
+keeper = resume.Keeper(os.path.join(where, "clip_more.safetensors"))
+c, more = SimpleNamespace(budget=[2.] * 6, least=[1] * 6, together=2), [[torch.randn(3, i + 1) for i in range(5)], [torch.randn(2) for _ in range(3)]]
+keeper.keep(c, SimpleNamespace(step=2, plan_step=0, plan=SimpleNamespace(start=torch.ones(2)), states=more, clock=[(0., 0.)] * 3, earlier=([], [], 0.)), [])
+keeper.close(False); back, _ = keeper.find(c, lambda i, j: SimpleNamespace())
+assert [len(s) for s in back.states] == [5, 3] and all(torch.equal(x, y) for s, t in zip(back.states, more) for x, y in zip(s, t)); keeper.close(True)
+print("a sampler with rows of its own is another clip, and everything it carries from step to step is kept")
+resume.key, real = lambda **k: 1 / 0, resume.key
+assert same(go(a), whole)
+resume.key = real
+a.close(); shutil.rmtree(where)
+print("all fine")

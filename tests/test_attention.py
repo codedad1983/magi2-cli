@@ -74,6 +74,10 @@ scores = torch.cat([q[h, :T].float() @ plain(key[h // 8])[:T].float().T * (.012 
 want = scores.softmax(1)[:, :-1] @ (plain(v[h // 8])[:T].float() * .01) * gate[:, h].sigmoid()[:, None]
 off = lambda x, a, b: float((x[a:b] - want[a:b]).norm() / want[a:b].norm())
 assert off(got, 0, first) < .02 and off(got, V, T) < .02 and off(was, 0, first) > .05 and torch.equal(got[first:], was[first:]), (off(got, 0, first), off(got, V, T), off(was, 0, first))
+for V in (128, 384, 896, 1984):                                                                # the smallest clips
+    size, small = V + 140, [packed[0][:, :V + 192], packed[1][:, :V + 192], packed[2][:, :V + 192], *packed[3:4], packed[4][:, :V + 192], *packed[5:6], packed[6][:, :V + 192]]
+    a, b = (mamad_any.run(small, sinks, size, V, gate[:size], some, some)[0].view(size, 64, 128)[:, h].float() for some in (torch.full((64,), .05), torch.ones(64)))
+    assert bool(torch.isfinite(a).all()) and torch.equal(a[V:], b[V:]) and float((a - b).norm() / b.norm()) < .5, V
 print("Mamad-Attn: the first latent frame is exact")
 S.torch.cuda.empty_cache = lambda: None
 seen, room, bad = [], set(), {"own": set(), "plain": set()}
@@ -96,7 +100,8 @@ from engine.report import Changed, text
 q = clip("r", S.Choice("mamad"), refs=(torch.zeros(8, 48), None)); assert q.sparse and "ot tested" not in q.attention_note and not isinstance(q.attention_note, Changed)
 q = S.give(types.SimpleNamespace(name="s", V=2560, sizes=[2560, 100, 28], rope=torch.zeros(2688, 96), refs=(None, None), sparse=None), S.Choice("mamad"), levels, 3, "Clip 2: "); assert q.sparse.name == "Clip 2: " and "ot tested" not in q.attention_note
 assert "Not tested yet with cfg above 1." in clip("t", S.Choice("mamad"), refs=(None, torch.zeros(8, 64)), together=2, cfg=True).attention_note
-q = clip("u", S.Choice("mamad"), sizes=(2000, 100, 28)); assert q.sparse is None and isinstance(q.attention_note, Changed) and "2,048" in q.attention_note and S.LEAST == mamad.LEAST
+q = clip("u", S.Choice("mamad"), sizes=(100, 100, 28)); assert q.sparse is None and isinstance(q.attention_note, Changed) and "128" in q.attention_note and (S.LEAST, S.SMALLEST) == (mamad.LEAST, mamad.SMALLEST)
+q = clip("u", S.Choice("mamad"), sizes=(2000, 100, 28)); assert q.sparse.plain and "plain PyTorch" in q.attention_note
 q = clip("u", S.Choice("mamad", first=17)); assert isinstance(q.attention_note, Changed)
 note = lambda method, **more: clip("n", S.Choice(method, **more)).attention_note
 assert f"{S.MAMAD} from step 7 to 16, all pairs in layers 0, 1, 38, 39." in note("mamad", first=0) and "from step 7 to 16, 30% of the blocks, all" in note("spark", first=0)

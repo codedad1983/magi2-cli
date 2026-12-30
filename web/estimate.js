@@ -1,10 +1,11 @@
 // The node 'MAGI-2 Home Time Estimate' in ComfyUI's page: reads the workflow, asks the server, and lets panel.js draw the answer.
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
-import { Panel } from "./panel.js";
+import { Panel, said, spoken } from "./panel.js";
+import { installActual } from "./actual.js";
 
 const TYPE = "MAGI2HomeTimeEstimate", MUTED = 2, BYPASSED = 4, WIDTH = 400;
-const UNUSED = ["seed", "noise_seed", "control_after_generate", "what_if"];         // they change often and never the time
+const UNUSED = ["seed", "noise_seed", "control_after_generate", "what_if", "magi2_advisor"];         // they change often and never the time
 const views = new Map();                                             // node -> its view
 let encoded = null;                                                  // stands for the prompt of the last finished run, which ComfyUI doesn't encode again
 
@@ -26,6 +27,7 @@ function origin(node, slot, up, depth = 0) {
 }
 
 function follow(graph, link, up, depth) {
+  if (depth > 50) return null;
   if (String(link.origin_id) === "-10") {                            // the input side of a subgraph: go on outside
     const host = up.at(-1), name = graph.inputs?.[link.origin_slot]?.name, slot = host?.inputs?.findIndex(i => i.name === name) ?? -1;
     if (slot < 0) return null;
@@ -46,37 +48,100 @@ function follow(graph, link, up, depth) {
   if (from.type === "PrimitiveNode") return from.widgets?.[0] ? { widget: from.widgets[0], node: from } : null;
   if (from.isVirtualNode) {                                          // Reroute, Get and Set
     const next = from.resolveVirtualOutput?.(link.origin_slot);
-    if (next?.node) return { id: idOf([...up, next.node]), slot: next.slot };
+    if (next?.node) return { id: idOf([...up, next.node]), slot: next.slot, node: next.node, up };
     const other = from.getInputLink?.(link.origin_slot) ?? linkOf(from, 0);
     return other ? follow(from.graph, other, up, depth + 1) : null;
   }
-  return { id: idOf([...up, from]), slot: link.origin_slot };
+  return { id: idOf([...up, from]), slot: link.origin_slot, node: from, up };
 }
 
 /** Of a very long text only a number goes along that changes with it. */
 const mark = text => "#long:" + [...text].reduce((h, c) => (Math.imul(h, 31) + c.codePointAt(0)) | 0, 7);
 
-/** places: "id|input" -> { widget, node }, to write a value back. */
-function read(graph, up = [], out = {}, places = new Map()) {
+// The compact estimate needs settings and file selections, never prompt contents,
+// node titles, reference filenames or arbitrary strings from third-party nodes.
+const SETTINGS = new Set(["experts", "trunk", "lora_name", "clip_name", "vae_name", "text_encoder", "quality", "bits", "method",
+  "add_noise", "return_with_leftover_noise", "read_ahead", "trunk_from_ssd", "sampler_name", "scheduler", "skip_layers", "extra_tokens", "sigmas"]);
+function compactValue(name, v) {
+  if (typeof v !== "string" || SETTINGS.has(name)) return v;
+  if (name === "prompts" && /^\d{1,3}$/.test(v)) return v;
+  if (name === "min_bits" && /^(auto|1|2|4)$/.test(v)) return v;
+  if (/(^|\.)(prompt_?\d*|text|value|string)$/.test(name)) return mark(v);
+}
+
+/** Walk only active nodes, keeping the subgraph instance that owns each wire. */
+function walk(graph, visit, up = []) {
   for (const node of graph?.nodes ?? []) {
     if (node.mode === MUTED || node.mode === BYPASSED) continue;
-    if (inside(node)) { read(node.subgraph, [...up, node], out, places); continue; }
-    if (node.isVirtualNode) continue;
+    if (inside(node)) walk(node.subgraph, visit, [...up, node]);
+    else if (!node.isVirtualNode) visit(node, up);
+  }
+}
+
+/** places: "id|input" -> { widget, node }, to write a value back.
+ * The standalone estimator sees the workflow. A sampler sees only its own inputs and decoders. */
+function read(graph, target = null, compact = false) {
+  const out = {}, places = new Map(), decoders = [];
+  let sampler, ambiguous = false;
+  const collect = (node, up) => {
     const id = idOf([...up, node]), inputs = {};
+    if (Object.hasOwn(out, id)) return;
+    out[id] = { class_type: node.comfyClass ?? node.type, title: compact ? undefined : node.title, inputs };
     const put = (name, place) => {
-      const v = place.widget.value;
-      if (!UNUSED.includes(name) && ["number", "boolean", "string"].includes(typeof v)) { inputs[name] = v.length > 20000 ? mark(v) : v; places.set(`${id}|${name}`, place); }
+      if (UNUSED.includes(name)) return;
+      const raw = place.widget.value;
+      if (!["number", "boolean", "string"].includes(typeof raw)) return;
+      const v = compact ? compactValue(name, raw) : raw;
+      if (v === undefined) return;
+      inputs[name] = v.length > 20000 ? mark(v) : v;
+      if (!compact) places.set(`${id}|${name}`, place);
     };
     for (const widget of node.widgets ?? []) if (widget.name && widget.type !== "button") put(widget.name, { widget, node });
     (node.inputs ?? []).forEach((input, slot) => {
-      if (!linkOf(node, slot)) return;
       const from = origin(node, slot, up);
       if (from?.widget) put(input.name, from);
-      else if (from) inputs[input.name] = [from.id, from.slot];
+      else if (from) {
+        inputs[input.name] = [from.id, from.slot];
+        if (target) collect(from.node, from.up);
+      }
     });
-    out[id] = { class_type: node.comfyClass ?? node.type, title: node.title, inputs };
+  };
+  if (!target) walk(graph, collect);
+  else {
+    walk(graph, (node, up) => {
+      if (node === target) {
+        if (sampler) { ambiguous = true; return; }
+        sampler = idOf([...up, node]);
+        collect(node, up);
+      } else if (/decode/i.test(node.comfyClass ?? node.type)) decoders.push({ node, up });
+    });
+    if (!sampler || ambiguous) return null;
+    // Keep only wires that lead back to the sampler. A decoder's VAE is
+    // also needed to tell whether all the required files are installed.
+    const connected = (node, up, seen) => {
+      const id = idOf([...up, node]);
+      if (id === sampler) return true;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return (node.inputs ?? []).some((input, slot) => {
+        if (input.name === "vae") return false;
+        const from = origin(node, slot, up);
+        if (!from?.id || !connected(from.node, from.up, seen)) return false;
+        out[id] ??= { class_type: node.comfyClass ?? node.type, inputs: {} };
+        out[id].inputs[input.name] = [from.id, from.slot];
+        return true;
+      });
+    };
+    for (const { node, up } of decoders) if (connected(node, up, new Set())) {
+      const slot = node.inputs.findIndex(i => i.name === "vae");
+      const vae = slot >= 0 && origin(node, slot, up);
+      if (vae?.id) {
+        out[idOf([...up, node])].inputs.vae = [vae.id, vae.slot];
+        collect(vae.node, vae.up);
+      }
+    }
   }
-  return { graph: out, places };
+  return { graph: out, places, sampler };
 }
 
 function write({ widget, node }, value) {
@@ -86,9 +151,36 @@ function write({ widget, node }, value) {
 
 const workflow = () => app.rootGraph ?? app.graph;
 
-async function call(what, body, wait) {
+/** Writes values into the workflow in one step for Undo. */
+function writeAll(changes) {
+  const graph = workflow();
+  graph.beforeChange?.();
+  for (const [place, value] of changes) if (place) write(place, value);
+  graph.afterChange?.();
+  graph.setDirtyCanvas?.(true, true);
+  const tracker = app.extensionManager?.workflow?.activeWorkflow?.changeTracker;
+  tracker?.captureCanvasState ? tracker.captureCanvasState() : tracker?.checkState?.();
+}
+
+/** Selects a node, and brings it into view if it isn't. Inside a subgraph: the subgraph. */
+function pointAt(id) {
+  let graph = workflow(), node = null;
+  for (const part of String(id).split(":")) {
+    node = graph?.getNodeById?.(part) ?? graph?.nodes?.find(n => String(n.id) === part);
+    if (!node || node.graph === app.canvas.graph) break;
+    graph = inside(node);
+  }
+  if (!node) return;
+  app.canvas.deselectAll?.();
+  app.canvas.selectNode?.(node, false);
+  const [x, y, w, h] = app.canvas.visible_area ?? [], [cx, cy] = [node.pos[0] + node.size[0] / 2, node.pos[1] + node.size[1] / 2];
+  if (!(cx > x && cx < x + w && cy > y && cy < y + h)) app.canvas.centerOnNode?.(node);
+  app.canvas.setDirty(true, true);
+}
+
+async function call(what, body, wait, signal) {
   try {
-    return await (await api.fetchApi(`/magi2_home/${what}`, { method: "POST", headers: { "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(wait) })).json();
+    return await (await api.fetchApi(`/magi2_home/${what}`, { method: "POST", headers: { "Content-Type": "application/json" }, body, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(wait)]) : AbortSignal.timeout(wait) })).json();
   } catch {
     return { error: "ComfyUI does not answer." };
   }
@@ -97,7 +189,8 @@ async function call(what, body, wait) {
 // ---- one node
 
 class View {
-  constructor(node) {
+  constructor(node, dialog = null) {
+    this.dialog = dialog;
     this.node = node;
     this.state = {};                                                 // { sampler, clip: {typed}, pc: {typed}, open: [parts] }, saved with the workflow
     this.asked = 0;
@@ -116,11 +209,13 @@ class View {
       point: id => this.point(id),
       apply: () => this.apply(),
       measure: () => this.measure(),
+      test: () => this.test(),
+      cancel: () => this.cancel(),
       grown: () => this.fit(),
     });
     this.box = document.createElement("div");
     this.box.append(this.panel.root);
-    for (const name of ["pointerdown", "mousedown", "dblclick"]) this.box.addEventListener(name, e => { if (e.target.closest("input, select, button, summary")) e.stopPropagation(); });
+    for (const name of ["pointerdown", "mousedown", "dblclick"]) this.box.addEventListener(name, e => { if (e.target.closest("input, select, button, summary, a")) e.stopPropagation(); });
   }
 
   /** What is saved, without what is empty. */
@@ -131,8 +226,9 @@ class View {
   set value(v) {
     this.state = v && typeof v === "object" ? { ...v } : {};
     const open = [...(this.state.open ?? [])];
-    for (const part of ["clip", "pc", "more"]) this.panel[part].open = open.includes(part);
+    for (const part of ["clip", "pc", "more", "files", "steps"]) this.panel[part].open = open.includes(part);
     this.last = null;
+    this.testResult = null;
   }
 
   put(change) {
@@ -142,7 +238,10 @@ class View {
   }
 
   body() {
-    return { graph: read(workflow()).graph, me: this.path, sampler: this.state.sampler, what_if: { clip: this.state.clip, pc: this.state.pc }, encoded, real: this.checked?.real };
+    const data = read(workflow(), this.dialog ? this.node : null);
+    if (!data) return null;
+    return { graph: data.graph, me: this.dialog ? undefined : this.path, sampler: data.sampler ?? this.state.sampler,
+      what_if: { clip: this.state.clip, pc: this.state.pc }, encoded, real: this.checked?.real };
   }
 
   /** The id of this node as the server knows it, with the subgraphs around it. */
@@ -165,42 +264,83 @@ class View {
 
   /** Shows which sampler is meant: selects it, and brings it into view if it isn't. */
   point(id) {
-    let graph = workflow(), node = null;
-    for (const part of String(id).split(":")) {
-      node = graph?.getNodeById?.(part) ?? graph?.nodes?.find(n => String(n.id) === part);
-      if (!node || node.graph === app.canvas.graph) break;
-      graph = inside(node);
-    }
-    if (!node) return;
-    app.canvas.deselectAll?.();
-    app.canvas.selectNode?.(node, false);
-    const [x, y, w, h] = app.canvas.visible_area ?? [], [cx, cy] = [node.pos[0] + node.size[0] / 2, node.pos[1] + node.size[1] / 2];
-    if (!(cx > x && cx < x + w && cy > y && cy < y + h)) app.canvas.centerOnNode?.(node);
-    app.canvas.setDirty(true, true);
+    pointAt(id);
   }
 
   /** Asks if something changed since the last time, and every 20 seconds because free memory changes too. */
   async ask(anyway = true) {
-    if (this.measuring) return;
-    let body;
-    try { body = JSON.stringify(this.body()); } catch (e) { body = this.last; console.warn("MAGI-2 Home Time Estimate cannot read the workflow:", e); if (!this.last) return; }
+    if (this.measuring || this.closed) return;
+    let request;
+    try { request = this.body(); } catch (e) {
+      console.warn("MAGI-2 Home Time Estimate cannot read the workflow:", e);
+      return;
+    }
+    if (!request) { this.dialog?.close(); return; }
+    const body = JSON.stringify(request);
     const now = Date.now();
+    if (body !== this.last && this.testResult) {
+      this.testResult = null;
+      this.panel.result.hidden = true;
+    }
+    if (this.testId) {
+      if (body !== this.last) this.cancel();
+      return;
+    }
     if (!anyway && body === this.last && now - this.asked < 20000) return;
     if (this.waiting) { this.next = true; return; }                  // one question at a time; the newest comes after it
+    this.panel.test.disabled = true;
     [this.last, this.asked, this.waiting] = [body, now, true];
-    const a = await call("estimate", body, 30000);
+    pauseQuick();
+    if (this.dialog) this.controller = new AbortController();
+    const a = await call("estimate", body, 30000, this.controller?.signal);
     this.waiting = false;
-    if (!this.measuring) this.show(a);
+    if (this.closed) return;
+    if (this.dialog && !a.error) {
+      const target = request.sampler;
+      if (a.sampler !== target) a.error = "Connect this sampler before estimating.";
+      else a.samplers = (a.samplers ?? []).filter(s => s.id === target);
+    }
+    if (!this.measuring && !this.next) this.show(a);
     if (this.next) { this.next = false; this.ask(); }
   }
 
   show(a) {
     this.answer = a.error ? { now: { fits: false, wrong: true, why: `The estimate failed: ${a.error}`, pc: {} }, clip: {} } : a;
     this.answer.note = this.answer.checked || !this.checked?.real ? this.checked?.note : null;                     // the server drops what a run saw when the settings change
-    this.panel.draw(this.answer, this.state);
+    this.panel.draw({ ...this.answer, testResult: this.testResult }, this.state);
+  }
+
+  /** One explicit request. Neither the result nor the cancellation key belongs in a saved workflow. */
+  async test() {
+    if (this.panel.test.disabled || this.testId || this.measuring) return;
+    const body = this.body();
+    if (this.waiting || JSON.stringify(body) !== this.last) return this.ask();
+    pauseQuick();
+    this.testId = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
+    this.testResult = null;
+    this.panel.draw({ ...this.answer, busy: "testing" }, this.state);
+    const result = await call("test_full_size", JSON.stringify({ ...body, test_id: this.testId }), 600000);
+    this.testId = null;
+    this.cancelling = false;
+    this.testResult = result.error || result.message || "No test result received.";
+    this.ask();
+  }
+
+  async cancel() {
+    const id = this.testId;
+    if (!id || this.cancelling) return;
+    this.cancelling = true;
+    this.panel.draw({ ...this.answer, busy: "cancelling" }, this.state);
+    const result = await call("cancel_full_size", JSON.stringify({ id }), 10000);
+    if (this.testId === id && result.error) {
+      this.cancelling = false;
+      this.panel.draw({ ...this.answer, busy: "testing", testResult: result.error }, this.state);
+    }
   }
 
   async measure() {
+    if (this.testId || this.measuring) return;
+    pauseQuick();
     this.measuring = true;
     this.panel.draw({ ...this.answer, busy: "measuring" }, this.state);
     const result = await call("measure", JSON.stringify(this.body()), 600000);
@@ -211,17 +351,16 @@ class View {
 
   /** Writes the tried settings into the workflow, as if the user had typed them there. */
   apply() {
-    const graph = workflow(), { places } = read(graph), { set = [], missing = [] } = this.answer ?? {};
-    graph.beforeChange?.();
-    for (const { node, input, value } of set) if (places.has(`${node}|${input}`)) write(places.get(`${node}|${input}`), value);
-    graph.afterChange?.();
+    const data = read(workflow(), this.dialog ? this.node : null);
+    if (!data || this.dialog && (this.waiting || JSON.stringify(this.body()) !== this.last)) return this.ask();
+    const { places } = data, { set = [], missing = [] } = this.answer ?? {};
+    writeAll(set.map(({ node, input, value }) => [places.get(`${node}|${input}`), value]));
     this.put({ clip: Object.fromEntries(Object.entries(this.state.clip ?? {}).filter(([k]) => missing.includes(k))) });
-    const tracker = app.extensionManager?.workflow?.activeWorkflow?.changeTracker;
-    tracker?.captureCanvasState ? tracker.captureCanvasState() : tracker?.checkState?.();
   }
 
   /** The node is as high as what it shows. */
   fit() {
+    if (this.dialog) return;
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame(() => {
       const node = this.node, high = this.panel.root.offsetHeight;
@@ -233,9 +372,219 @@ class View {
   }
 }
 
+// ---- a single line on each sampler, sharing one on-demand dialog
+const QUICK = new Set(["MAGI2HomeSampler", "MAGI2HomeKSampler", "MAGI2HomeKSamplerAdvanced", "MAGI2HomeRunTogether"]);
+const buttons = new WeakMap();
+let opened, pending, running = false;
+const active = () => app.canvas?.graph ?? app.graph ?? workflow();
+
+/** The line says the answer. fix: { text, title, run }, a button beside it for what is wrong. */
+function caption(item, text, bad = false, fix = null, title = text) {
+  item.button.textContent = text;
+  item.button.title = `${title}\nClick for details.`;
+  item.button.style.color = bad ? "#fff" : "var(--input-text, #ddd)";
+  item.button.style.background = bad ? "#9b2828" : "var(--comfy-input-bg, #252525)";
+  item.fix.style.display = fix ? "" : "none";
+  item.fix.textContent = fix?.text ?? "";
+  item.fix.title = fix?.title ?? "";
+  item.fix.onclick = fix?.run ?? null;
+}
+
+const leaf = v => String(v).replaceAll("\\", "/").split("/").at(-1);
+const stem = v => leaf(v).replace(/\.safetensors$/, "");
+const loaders = graph => Object.keys(graph).filter(id => graph[id].class_type === "MAGI2HomeLoadModel");
+
+/** Chooses the installed file in the loader that names the missing one. */
+function useInstalled(node, name, use) {
+  const data = read(workflow(), node), changes = [];
+  for (const [key, place] of data?.places ?? []) {
+    if (leaf(place.widget.value) !== name) continue;
+    const values = place.widget.options?.values, found = (Array.isArray(values) ? values : []).find(v => leaf(v) === use);
+    if (!found) continue;
+    changes.push([place, found]);
+    if (key.endsWith("|experts")) changes.push([data.places.get(key.replace(/experts$/, "trunk")), "auto"]);
+  }
+  changes.length ? writeAll(changes) : openAdvisor(node, "files");
+}
+
+/** Sets the largest clip that fits, as the panel would after "Try" and "Set in the workflow". */
+async function useClip(node, clip) {
+  const data = read(workflow(), node);
+  const a = data && await call("estimate", JSON.stringify({ graph: data.graph, sampler: data.sampler, what_if: { clip } }), 30000);
+  a?.set?.length ? writeAll(a.set.map(({ node: id, input, value }) => [data.places.get(`${id}|${input}`), value])) : openAdvisor(node);
+}
+
+function toDownload(node) {
+  const [id, more] = loaders(read(workflow(), node)?.graph ?? {});
+  id && !more ? pointAt(id) : openAdvisor(node, "files");            // 'Load Model' shows the download itself
+}
+
+/** 'Load Model' shows which file auto takes, and why in its tooltip. */
+function nameAuto(a, body, node) {
+  const ids = loaders(body.graph), model = a.files?.items?.find(f => f.role === "Model");
+  if (ids.length !== 1 || body.graph[ids[0]].inputs.experts !== "auto" || !model) return;
+  const place = read(workflow(), node)?.places.get(`${ids[0]}|experts`);
+  const widget = place?.widget;
+  if (!widget?.options) return;
+  const chosen = model.state === "ready" && /automatically/.test(model.note);
+  widget.options.getOptionLabel = v => v === "auto" && chosen ? `auto: ${stem(model.name)}` : String(v ?? "");
+  widget.magi2Tip ??= widget.tooltip || (place.node.constructor.nodeData?.input?.required?.experts?.[1]?.tooltip ?? "");
+  widget.tooltip = chosen ? `${model.name}\n${model.note}\n\n${widget.magi2Tip}` : widget.magi2Tip;
+  place.node.setDirtyCanvas?.(true, true);
+}
+
+function summarize(item, a, id) {
+  const { node } = item;
+  if (a?.error) return caption(item, a.error);
+  if (!a?.now || a.sampler !== id) return caption(item, "Connect model, prompt and latent to see the time");
+  const { now, files, clip } = a;
+  const needed = files?.items?.filter(f => !f.optional) ?? [];
+  const issue = needed.find(f => f.state === "missing" || f.state === "incomplete") ?? needed.find(f => f.state === "alternative");
+  if (issue) {
+    const name = issue.name || issue.role || "a required file", gone = needed.filter(f => f.state === "missing");
+    const text = issue.state === "incomplete" ? `Incomplete: ${name}` : `Missing: ${gone.length > 1 ? `${gone.length} files` : issue.any ? "the model's weights" : name}`;
+    const fix = issue.use ? { text: `Use ${stem(issue.use)}`, title: `Installed. Chooses ${issue.use} instead.`, run: () => useInstalled(node, name, issue.use) }
+      : issue.url ? { text: "Download", title: "Shows the download in 'Load Model'.", run: () => toDownload(node) }
+        : { text: "Files", title: "Shows all files of this workflow.", run: () => openAdvisor(node, "files") };
+    return caption(item, text, true, fix, [text, ...(gone.length > 1 ? gone.map(f => f.name) : []), issue.note].filter(Boolean).join("\n"));
+  }
+  const many = a.generations?.length || clip?.clips?.value > 1;
+  const seconds = many ? now.total_s : now.per_clip_s;
+  if (now.wrong || now.fits !== true || !Number.isFinite(seconds)) {
+    const why = (now.why || "No time estimate.").replace(/^Probably does not fit\. /, ""), size = now.largest?.clip;
+    return caption(item, why, !!now.wrong, size ? { text: `Set ${said(size)}`, title: "The largest that fits. Ctrl+Z undoes it.", run: () => useClip(node, size) } : null, now.why || why);
+  }
+  const assumed = !!a.latent || ["width", "height", "seconds", "fps"].some(k => clip?.[k]?.from === "assumed");
+  const takes = `${spoken(now, many ? now.total_s / now.per_clip_s : 1)}${many ? " for all clips" : ""}`, Takes = takes[0].toUpperCase() + takes.slice(1);
+  if (assumed) return caption(item, `${Takes}, if the size is ${clip?.width?.value} × ${clip?.height?.value}`);
+  caption(item, files?.ready === true ? `✓ Ready: ${takes}` : `${Takes} · Check the files`);
+}
+
+function pauseQuick() {
+  pending?.controller.abort();
+}
+
+function openAdvisor(node, part = null) {
+  if (opened || !node.graph || node.graph !== active()) return;
+  pauseQuick();
+  const dialog = document.createElement("dialog"), head = document.createElement("div"), close = document.createElement("button");
+  const view = opened = new View(node, dialog);
+  dialog.setAttribute("aria-label", "MAGI-2 time estimate");
+  dialog.style.cssText = "width:min(450px,94vw);max-height:88vh;overflow:auto;box-sizing:border-box;padding:0 12px 12px;border:1px solid var(--border-color,#555);border-radius:10px;color:var(--input-text,#ddd);background:var(--comfy-menu-bg,#222)";
+  head.style.cssText = "position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;padding:10px 6px;background:inherit;font:600 14px system-ui";
+  close.textContent = "Close";
+  close.style.cssText = "color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:4px 10px;cursor:pointer";
+  close.onclick = () => dialog.close();
+  head.append("MAGI-2 time estimate", close);
+  dialog.append(head, view.box);
+  dialog.addEventListener("close", () => {
+    view.closed = true;
+    view.controller?.abort();
+    view.cancel();
+    dialog.remove();
+    opened = null;
+    const item = buttons.get(node);
+    if (item) item.checked = null;
+  }, { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+  if (part) view.panel[part].open = true;
+  view.ask();
+}
+
+function installQuick(node) {
+  if (buttons.has(node)) return;
+  const box = document.createElement("div"), button = document.createElement("button"), fix = document.createElement("button");
+  button.type = fix.type = "button";
+  button.setAttribute("aria-haspopup", "dialog");
+  button.style.cssText = "flex:1;min-width:0;height:26px;box-sizing:border-box;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;padding:0 8px;border:1px solid var(--border-color,#555);border-radius:5px;font:12px system-ui";
+  fix.style.cssText = "flex:none;max-width:60%;height:26px;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;padding:0 10px;border:0;border-radius:5px;font:600 12px system-ui;color:#fff;background:var(--primary-background,#0b8ce9)";
+  box.style.cssText = "display:flex;gap:4px;width:100%";
+  box.append(button, fix);
+  const item = { node, button, fix };
+  buttons.set(node, item);
+  caption(item, "Estimating the time…");
+  for (const event of ["pointerdown", "mousedown", "dblclick"]) box.addEventListener(event, e => e.stopPropagation());
+  button.onclick = () => openAdvisor(node);
+  const height = () => 28;
+  const advisor = node.addDOMWidget("magi2_advisor", "magi2_home_advisor", box, { getMinHeight: height, getMaxHeight: height, hideOnZoom: false, serialize: false });
+  advisor.serialize = false;                                         // takes no place among the saved values: a later version would read it as the value of a new input
+  // An item is discovered through the active graph, including after a move into a subgraph.
+  const removed = node.onRemoved;
+  node.onRemoved = function () {
+    if (opened?.node === node) opened.dialog.close();
+    if (pending?.item === item) pauseQuick();
+    item.body = null;
+    item.since = null;
+    caption(item, "Estimating the time…");
+    return removed?.apply(this, arguments);
+  };
+}
+
+function visible(node) {
+  if (node.graph !== active() || node.flags?.collapsed || node.mode === MUTED || node.mode === BYPASSED) return false;
+  const area = app.canvas?.visible_area;
+  if (!area || !node.pos || !node.size) return true;
+  const [x, y, w, h] = area, [left, top] = node.pos;
+  return left < x + w && top < y + h && left + node.size[0] > x && top + node.size[1] > y;
+}
+
+function quickBody(node) {
+  try {
+    const data = read(workflow(), node, true);
+    return data && JSON.stringify({ graph: data.graph, sampler: data.sampler });
+  } catch {
+    return null; // graph in transition
+  }
+}
+
+// Work only after two stable reads. A single background request yields to
+// explicit estimates, hardware checks, graph changes and execution.
+function refreshQuick() {
+  if (opened) {
+    if (opened.node.graph !== active()) opened.dialog.close();
+    else if (!running) opened.ask(false);
+    return;
+  }
+  if (pending && !visible(pending.item.node)) pauseQuick();
+  if (running || pending || [...views.values()].some(v => v.waiting || v.testId || v.measuring)) return;
+  const now = Date.now();
+  for (const node of active()?.nodes ?? []) {
+    const item = buttons.get(node);
+    if (!item || !visible(node)) continue;
+    if (item.since == null) { item.since = now; continue; } // leave graph loading alone
+    if (now - item.since < 600 || now - item.read < 800) continue;
+    item.read = now;
+    const body = quickBody(node);
+    if (!body) {
+      item.body = null;
+      caption(item, "Connect model, prompt and latent to see the time");
+      continue;
+    }
+    if (item.body !== body) {
+      item.body = body;
+      item.checked = null;
+      caption(item, "Estimating the time…");
+      continue;
+    }
+    if (item.checked != null && now - item.checked < 20000) continue;
+    const controller = new AbortController();
+    pending = { item, controller };
+    call("estimate", body, 30000, controller.signal).then(a => {
+      if (controller.signal.aborted || !visible(node) || item.body !== body || quickBody(node) !== body) return;
+      const asked = JSON.parse(body);
+      summarize(item, a, asked.sampler);
+      if (!a.error && a.sampler === asked.sampler) nameAuto(a, asked, node);
+      item.checked = Date.now();
+    }).finally(() => { pending = null; });
+    break;
+  }
+}
+
 function look(anyway) {
-  if (document.hidden || app.configuringGraph) return;
+  if (document.hidden || app.configuringGraph) return pauseQuick();
   for (const view of views.values()) if (view.node.graph) view.ask(anyway);
+  refreshQuick();
 }
 
 app.registerExtension({
@@ -243,6 +592,7 @@ app.registerExtension({
 
   /** The panel is a widget that only the page knows. It is saved with the workflow but not sent with a run: a what-if must never make ComfyUI run the sampler again. */
   nodeCreated(node) {
+    if (QUICK.has(node.comfyClass)) return installQuick(node);
     if (node.comfyClass !== TYPE) return;
     const view = new View(node), high = () => (view.panel.root.offsetHeight || 330) + 8;
     node.addDOMWidget("what_if", "magi2_home_estimate", view.box, {
@@ -252,18 +602,25 @@ app.registerExtension({
     if (node.size[0] < WIDTH) node.setSize([WIDTH, node.size[1]]);
     const { onAdded, onRemoved } = node;                 // a node is removed and added again when it moves into a subgraph
     node.onAdded = function () { views.set(node, view); return onAdded?.apply(this, arguments); };
-    node.onRemoved = function () { views.delete(node); return onRemoved?.apply(this, arguments); };
+    node.onRemoved = function () { view.cancel(); views.delete(node); return onRemoved?.apply(this, arguments); };
   },
 
   setup() {
+    installActual(app, api);
     setInterval(look, 400, false);
     let text = null;
-    api.addEventListener("execution_start", () => { text = views.values().next().value?.answer?.text ?? null; });
+    api.addEventListener("execution_start", () => {
+      pauseQuick();
+      text = views.values().next().value?.answer?.text ?? null;
+    });
     api.addEventListener("executed", ({ detail }) => {
       const news = detail?.output?.magi2_estimate?.[0];
       if (news) for (const view of views.values()) if (view.path === String(detail.node)) view.ran(news);
     });
     api.addEventListener("execution_success", () => { encoded = text; });
-    for (const name of ["execution_start", "execution_success", "execution_error", "execution_interrupted"]) api.addEventListener(name, () => setTimeout(look, 800, true));
+    for (const name of ["execution_start", "execution_success", "execution_error", "execution_interrupted"]) api.addEventListener(name, () => {
+      running = name === "execution_start";
+      setTimeout(look, 800, true);
+    });
   },
 });

@@ -7,16 +7,17 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = sys.platform == "win32"
 PAGE = 4096
-UNTESTED = "These nodes are not tested on Windows. Run tests/windows_check.py from their folder with ComfyUI's Python: it shows in 10 minutes whether this PC can run them."
+CHECK = "If it happens again, run tests/windows_check.py from the folder of these nodes with ComfyUI's Python. It shows in 10 minutes what fails on this PC."
 
 
 def names_the_test(f):
-    """On Windows, every error of f also names the test of this PC. On Linux this is f itself."""
+    """On Windows, an unexpected error of f also names the test of this PC. On Linux this is f itself."""
     if not WINDOWS:
         return f
 
@@ -25,11 +26,11 @@ def names_the_test(f):
         try:
             return f(*args, **settings)
         except Exception as e:
-            if type(e).__name__ == "InterruptProcessingException" or UNTESTED in str(e):      # the user pressed stop, or it is there already
+            if type(e).__name__ == "InterruptProcessingException" or any(c.__name__ == "SetupError" for c in type(e).__mro__) or CHECK in str(e):      # the user pressed stop, the message says what to do, or it is there already
                 raise
             if len(e.args) != 1:
-                raise RuntimeError(f"{e}\n{UNTESTED}") from e
-            e.args = (f"{e}\n{UNTESTED}",)
+                raise RuntimeError(f"{e}\n{CHECK}") from e
+            e.args = (f"{e}\n{CHECK}",)
             raise
     return run
 
@@ -51,6 +52,26 @@ if WINDOWS:
 
     class _Info(ctypes.Structure):
         _fields_ = [("cb", _number)] + [(name, ctypes.c_size_t) for name in ("commit", "commit_limit", "commit_peak", "ram", "ram_free", "cache", "kernel", "paged", "nonpaged", "page")] + [("counts", _number * 3)]
+
+
+def replace(a, b, tries=10, wait=.2):
+    """os.replace. On Windows, a virus scanner or the search holds a new file for a moment, and another program the old one."""
+    for left in range(tries - 1, -1, -1):
+        try:
+            return os.replace(a, b)
+        except PermissionError:
+            if not WINDOWS or not left:
+                raise
+            time.sleep(wait)
+
+
+def long(path):
+    """For Windows: a path near its limit of 260 characters in the form that has no limit."""
+    path = str(path)
+    if not WINDOWS or len(path) < 240 or path.startswith("\\\\?\\"):
+        return path
+    path = os.path.abspath(path)
+    return "\\\\?\\UNC\\" + path[2:] if path.startswith("\\\\") else "\\\\?\\" + path
 
 
 def windows_memory():

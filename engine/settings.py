@@ -11,7 +11,7 @@ import zlib
 
 import torch
 
-from . import loader as L, precision
+from . import loader as L, precision, system
 from .layout import LAYERS, SHIFT
 from .files import SafeFile, check_full
 from .pieces import read_index
@@ -112,12 +112,16 @@ def check_trunk(path):
     """The trunk's tensors, from a file of its own or from the one with the whole model."""
     from . import one_size
     try:
+        from . import entropack
+        if entropack.is_entropack(path):
+            from .entropack_trunk import Trunk
+            return Trunk(path)
         if one_size.is_one(path):
             return one_size.OneSizeTrunk(path)
     except ValueError as e:
         raise SetupError(str(e)) from None
     if not os.path.isfile(path):
-        raise SetupError(f"The trunk file {path} is missing.")
+        raise SetupError(f"The trunk file {path} is missing. Set trunk to auto in Load Model.")
     try:
         file = SafeFile(path)
     except (ValueError, KeyError, OSError) as e:
@@ -137,7 +141,7 @@ def check_trunk(path):
 def check_card(device):
     """There is code for NVIDIA cards only. Which of them were tested: see name_card()."""
     if device.type != "cuda" or not torch.cuda.is_available():
-        raise SetupError("This sampler needs an NVIDIA card. ComfyUI is running without one.")
+        raise SetupError("This sampler needs an NVIDIA card. ComfyUI is running without one. If this PC has one, start ComfyUI without --cpu and install PyTorch with CUDA in ComfyUI's Python.")
 
 
 def name_card(device):
@@ -234,24 +238,41 @@ def _rooms(bits):
 @functools.lru_cache(512)
 def _useful_gb(steps, most, disk, card_s, on_card):
     """See experts_gb(). steps: the bits of every step."""
-    usual = _rooms(sorted(b for b, _ in steps)[len(steps) // 2])                          # as the loader divides its share: by what heads usually need
+    bits, floor = sorted(steps)[len(steps) // 2]
+    usual = L.head_rooms(_rooms(bits), bits, floor)
+    total_room = sum(usual)
     again = {}                                                                            # steps that find the pieces of the step before
     for (before, _), now in zip(steps, steps[1:]):
         if before >= .8 * now[0]:
             again[now] = again.get(now, 0) + LASTS
-    needs = {(b, least): [ROOM * (256 * least + (r - 256) * (b - least) / (b - 1) if b > 1 else 256) for r in _rooms(b)] for b, least in again}     # beyond the least, some heads need more than others
+    needs = {(b, least): [L.padded_room(r, least) for r in L.head_rooms(_rooms(b), b, least)]
+             if b > 1 else [ROOM * 256] * len(usual) for b, least in again}
 
     def saved(gb):
         """Seconds that this share saves."""
-        rooms, total = [min(most, r * gb * 1e9 / PIECE / sum(usual)) for r in usual], 0.
+        if floor > 1:
+            rooms = [min(most, r) for r in L.divide_rooms(usual, floor, int(gb * 1e9 / PIECE))]
+        else:
+            rooms = [min(most, r * gb * 1e9 / PIECE / total_room) for r in usual]
+        total = 0.
         for (b, least), n in again.items():
-            here = min(on_card + sum(map(min, needs[b, least], rooms)) * PIECE / 1e9 / ROOM, precision.SIZE * b)
-            total -= n * max(card_s, (precision.SIZE * b - (1. if b == least else .9) * here) / disk)         # all experts at the least: the next step needs the same pieces
+            physical = sum(map(min, needs[b, least], rooms))
+            fixed = sum(min(r, 256 * least) for r in rooms) if least > 1 else 0
+            here = min(on_card + (fixed + (physical - fixed) / ROOM) * PIECE / 1e9, precision.SIZE * b)
+            # Every step needs the same base pieces. Only the extra pieces can change.
+            reuse = here if b == least else .9 * here + .1 * min(here, fixed * PIECE / 1e9)
+            total -= n * max(card_s, (precision.SIZE * b - reuse) / disk)
         return total
 
     gb = LEAST_RAM
     while gb < 260 and saved(gb + 5) - saved(gb) > 5 / RESERVE:
         gb += 5
+    # When the SSD limits a fixed floor, keep the full set if it fits. Every following
+    # step uses exactly those same pieces. Card regions hold whole heads, and auto_ram
+    # rounds the total down to a whole GB after adding the ring and offloaded layers.
+    if gb > LEAST_RAM and floor > 1 and all(b == m == floor for b, m in steps):
+        head = 256 * floor * PIECE / 1e9
+        gb = max(LEAST_RAM, (len(usual) - int(on_card / head)) * head + 1.)
     return gb
 
 
@@ -277,7 +298,9 @@ def auto_ram(index, free, held=0., pictures=0., experts=140., away_gb=0., disk=1
 
 
 def check_ram(ram_gb, index, away_gb=0., auto=False, check=lambda: None):
-    need, free, end = host_gb(ram_gb, index, away_gb), free_ram_gb(), time.monotonic() + RAM_WAIT
+    need, free, end, whole = host_gb(ram_gb, index, away_gb), free_ram_gb(), time.monotonic() + RAM_WAIT, whole_ram_gb()[0]
+    if not auto and need > whole >= host_gb(0., index, away_gb):                # surely too much. Less is tried
+        raise SetupError(f"ram_gb: this needs {need:.0f} GB of RAM, and this PC has {whole:.0f} GB. Set ram_gb to 0 (auto), or to {max(0, int(ram_gb - need + whole - RAM_RESERVE))} or less.")
     if need > lockable_gb(.5):
         fits = int(ram_gb - (need - lockable_gb(.45)))
         not_tested(f"Windows lets the card use about half of the RAM directly, here {lockable_gb(.5):.0f} GB, and this needs {need:.0f} GB. Trying anyway. If it fails: "
@@ -451,7 +474,7 @@ def _remember(speeds):
         os.makedirs(os.path.dirname(speeds_file), exist_ok=True)
         with open(speeds_file + ".new", "w", encoding="utf-8") as f:
             json.dump(speeds, f)
-        os.replace(speeds_file + ".new", speeds_file)
+        system.replace(speeds_file + ".new", speeds_file)
     except (OSError, TypeError):
         pass                                                         # then it is measured in the next session
 

@@ -13,13 +13,19 @@ import numpy as np
 import torch
 from PIL import Image, ImageOps
 
+from . import alike
+
 MOST = {"image": 50, "video": 10, "audio": 10}
 SHORTEST, LONGEST, TOGETHER, SLACK = 2., 30., 60., .1      # seconds of a video or sound
 FPS, PIXELS = 12.5, 896 * 512                              # of a reference video
+DETAIL = "all", "leave out what looks alike"              # of the reference pictures and videos
+LEAVE_OUT = .5                                             # the share that may stay out then
+KINDS = "one video", "one reference each"                   # what several pictures on one input of 'MAGI-2 Home References' are
 SOUND_HZ, LOUDEST = 44100, -31.                            # dB, root mean square
 SIZES = ((1024, 1024), (1200, 896), (896, 1200), (1248, 832), (832, 1248), (1360, 768), (768, 1360), (1440, 720), (720, 1440),
          (1568, 672), (1776, 592), (592, 1776), (2048, 512), (512, 2048))
 NAMES = re.compile(r"(?<![\w.@])@(image|figure|video|audio|ref)_?(\d+)\b", re.IGNORECASE)
+OWN_NAMES = re.compile(r"(?<![\w.@])(@ref_?|ref_)(\d+)\b", re.IGNORECASE)
 
 
 class BadReference(ValueError):
@@ -42,28 +48,37 @@ class Group:
     video_frames: np.ndarray = None                        # [T, H, W, 3] uint8
     video_fps: float = None
     audio: Sound = None                                    # also the sound of a video
+    leave_out: float = 0.                                  # the share of its tokens that may stay out, because they look like others
 
 
 @dataclass(frozen=True)
 class Bundle:
     groups: tuple = ()
+    shown: tuple = ()                                      # the number that the prompt uses for each, where it isn't 1, 2, 3: an input in between may be empty
+
+    def numbers(self):
+        return self.shown or tuple(range(1, len(self.groups) + 1))
 
 
 class Latents(dict):
     """audios [A, 64], images [48, 1, h, w], videos [48, t, h, w]; audio_parents: the number of the video that a sound belongs to, or -1.
     video_fps: the frames per second of every video. A dict with the keys of MAGI-2-ComfyUI, so that its sampler reads it too."""
-    def __init__(self, audios=(), images=(), videos=(), audio_parents=(), video_fps=None):
+    def __init__(self, audios=(), images=(), videos=(), audio_parents=(), video_fps=None, keep=None):
         self.notes = []                                    # for the sampler's report
         super().__init__(ref_audios=list(audios), ref_images=list(images), ref_videos=list(videos), audio_parents=list(audio_parents),
                          video_fps=[FPS] * len(videos) if video_fps is None else list(video_fps))
+        if keep is not None and any(stay is not None for stay in keep):
+            self["ref_keep"] = list(keep)
 
     audios, images, videos, audio_parents, video_fps = (property(lambda self, key=key: self[key]) for key in ("ref_audios", "ref_images", "ref_videos", "audio_parents", "video_fps"))
+    keep = property(lambda self: self.get("ref_keep"))     # of every picture, then of every video: the numbers of the tokens that stay, or None for all. alike.py
     audio_normalized = True
+    before = None                                          # seconds from the start of the last video to the start of the clip, if that video is what came before it: see layout.rope()
 
 
 def latents(refs):
     """Reference latents of any of the three packs."""
-    return Latents(*(refs.get(key) or () for key in ("ref_audios", "ref_images", "ref_videos", "audio_parents")), refs.get("video_fps")) if type(refs) is dict else refs
+    return Latents(*(refs.get(key) or () for key in ("ref_audios", "ref_images", "ref_videos", "audio_parents")), refs.get("video_fps"), refs.get("ref_keep")) if type(refs) is dict else refs
 
 
 def bundle(refs):
@@ -141,7 +156,14 @@ def add(previous=None, image=None, video=None, audio=None, fps=FPS, own=True, cu
             say(f"The reference sound runs {track.seconds:.1f} s. Its first {LONGEST:g} s are used.")
             track = Sound(track.waveform[:, :round(LONGEST * track.sample_rate)], track.sample_rate, track.channels)
         groups.append(Group("audio", audio=track))                  # check() follows once, with the whole bundle: before the text and the pictures are encoded
-    return Bundle(tuple(groups))
+    return longer(previous, groups[len(previous.groups):] if previous is not None else groups)
+
+
+def longer(bundle, groups):
+    """These behind the others. Their numbers go on after the highest one."""
+    if bundle is None or not bundle.shown:
+        return Bundle((*(bundle.groups if bundle is not None else ()), *groups))
+    return Bundle((*bundle.groups, *groups), (*bundle.shown, *(max(bundle.shown) + i for i in range(1, len(groups) + 1))))
 
 
 def most_seconds(seconds):
@@ -174,6 +196,19 @@ def names(prompt):
     return NAMES.sub(lambda m: f"{ {'image': 'figure'}.get(m[1].lower(), m[1].lower()) }_{m[2]}", prompt)
 
 
+def translated(prompt, bundle, missing=lambda name: None):
+    """The user's ref_3 -> ref_2 if nothing is connected to the input ref_2: the model counts without gaps. missing: told about a name without a reference."""
+    if not bundle.shown:
+        return prompt
+    real = {number: i for i, number in enumerate(bundle.shown, 1)}
+
+    def one(m):
+        if int(m[2]) not in real:
+            missing(f"ref_{m[2]}")
+        return f"{m[1]}{real.get(int(m[2]), len(real) + int(m[2]))}"
+    return OWN_NAMES.sub(one, prompt)
+
+
 # ---- as the model wants them
 
 def shrink(w, h, scale=1., longest=0):
@@ -189,13 +224,9 @@ def fit(image, w, h, how):
     return np.asarray((ImageOps.fit if how == "crop" else ImageOps.pad)(Image.fromarray(image), (w, h), Image.Resampling.LANCZOS))
 
 
-def fit_image(image, scale=1., longest=0, how="pad"):
-    """[1, H, W, 3] uint8: in the nearest of the model's sizes. pad: with black around it, in whole cells of 16 pixels."""
-    picture = Image.fromarray(image)
-    w, h = picture.size
+def _padded(w, h, scale, longest):
+    """The model's shape for a picture of w x h, and the place of the picture in it: (W, H, left, top, (width, height)) in pixels, the borders in steps of 16."""
     W, H = shrink(*min(SIZES, key=lambda s: abs(math.log(w / h) - math.log(s[0] / s[1]))), scale, longest)
-    if how != "pad":
-        return fit(image, W, H, how)[None]
     fw, fh = (W, round(h / w * W)) if w / h > W / H else (round(w / h * H), H) if w / h < W / H else (W, H)
     cells = lambda pad: (pad + 8) // 16 * 16
     left, right = cells((W - fw) // 2), cells(W - fw - (W - fw) // 2)
@@ -203,6 +234,25 @@ def fit_image(image, scale=1., longest=0, how="pad"):
     size = W - left - right, H - top - bottom
     if min(size) < 1:
         left, top, size = (W - fw) // 2, (H - fh) // 2, (fw, fh)
+    return W, H, left, top, size
+
+
+def border(w, h, scale, longest):
+    """(top, bottom, left, right) of the picture inside its black border, in tokens."""
+    W, H, left, top, (width, height) = _padded(w, h, scale, longest)
+    first_row = min(top // 16, H // 16 - 1)
+    first_column = min(left // 16, W // 16 - 1)
+    last_row = max(first_row + 1, min(H // 16, math.ceil((top + height) / 16)))
+    last_column = max(first_column + 1, min(W // 16, math.ceil((left + width) / 16)))
+    return first_row, last_row, first_column, last_column
+
+
+def fit_image(image, scale=1., longest=0, how="pad"):
+    """[1, H, W, 3] uint8: in the nearest of the model's sizes. pad: with black around it, in whole cells of 16 pixels."""
+    picture = Image.fromarray(image)
+    W, H, left, top, size = _padded(*picture.size, scale, longest)
+    if how != "pad":
+        return fit(image, W, H, how)[None]
     out = Image.new("RGB", (W, H))
     out.paste(picture.resize(size, Image.Resampling.LANCZOS), (left, top))
     return np.asarray(out)[None]
@@ -211,9 +261,7 @@ def fit_image(image, scale=1., longest=0, how="pad"):
 def video_size(w, h, most=PIXELS):
     """The size in steps of 16 with the nearest shape, at most `most` pixels and no larger than the video."""
     limit = min(w * h, most)
-    cells = limit // 256
-    if cells < 1:
-        raise BadReference(f"A reference video of {w} x {h} pixels is too small.")
+    cells = max(1, limit // 256)
     if w % 16 == h % 16 == 0 and w * h <= limit:
         return w, h
     scale = math.sqrt(limit / (w * h)) / 16
@@ -255,8 +303,10 @@ def fit_sound(track, loudest=LOUDEST, longest=LONGEST):
         same = math.gcd(track.sample_rate, SOUND_HZ)
         wave = torch.from_numpy(resample_poly(wave.numpy(), SOUND_HZ // same, track.sample_rate // same, axis=1).copy()).float()
     wave = wave.expand(2, -1)[:, :round(longest * SOUND_HZ)]
-    if wave.shape[-1] < 1024:
-        raise BadReference("This sound is too short.")
+    if not wave.shape[-1]:
+        raise BadReference("This sound is empty. Connect another one.")
+    if wave.shape[-1] < 1024:                              # one token: the rest is silence
+        wave = torch.nn.functional.pad(wave, (0, 1024 - wave.shape[-1]))
     loud = 0. if loudest is None else wave.square().mean().sqrt().item()
     return wave * min(1., 10 ** (loudest / 20) / loud) if loud else wave
 
@@ -265,26 +315,30 @@ def decibels(wave):
     return 20 * math.log10(max(1e-6, wave.square().mean().sqrt().item()))
 
 
-def encode(bundle, picture, listen, step=lambda: None, say=lambda text: None, image_scale=1., video_scale=1., longest=0, how="pad", loudest=LOUDEST, video_fps=FPS):
+def encode(bundle, picture, listen, step=lambda: None, say=lambda text: None, image_scale=1., video_scale=1., longest=0, how="pad", loudest=LOUDEST, video_fps=FPS, leave_out=0.):
     """picture: frames [T, H, W, 3] from 0 to 1 -> normalised latent [48, t, h, w]. listen: wave [2, samples] -> normalised [A, 64].
-    `say` gets a line about every change to a reference."""
+    `say` gets a line about every change to a reference. leave_out: the share of the tokens of each picture and video that may stay out; a reference can ask for more."""
     from .settings import not_tested
+    pictures_keep, videos_keep = [], []
     out, scaled = Latents(), lambda x: torch.from_numpy(x.copy()).float() / 255
     for kind, scale in (("image", image_scale), ("video", video_scale)):
         if scale > 1 and any(g.kind == kind for g in bundle.groups):
             out.notes.append(f"{kind}_scale is {scale:g}: larger than the size that MAGI-2 was made for, and not tested yet.")
             not_tested(out.notes[-1])
-    for i, g in enumerate(bundle.groups, 1):
+    for i, g in zip(bundle.numbers(), bundle.groups):
         if g.kind == "image":
             new = fit_image(g.image, image_scale, longest, how)
             out.images.append(picture(scaled(new)))
             say(f"ref_{i}, picture: {g.image.shape[1]} x {g.image.shape[0]} -> {new.shape[2]} x {new.shape[1]} ({how}), {out.images[-1][0].numel():,} tokens")
+            inside = border(g.image.shape[1], g.image.shape[0], image_scale, longest) if how == "pad" else None
+            pictures_keep.append(_kept(out.images[-1], max(leave_out, g.leave_out), inside, f"ref_{i}", say))
         elif g.kind == "video":
             new, old = fit_video(g.video_frames, g.video_fps, video_scale, longest, video_fps), g.video_frames
             out.videos.append(picture(scaled(new)))
             out.video_fps.append(video_fps)
             say(f"ref_{i}, video: {old.shape[2]} x {old.shape[1]}, {len(old)} frames at {g.video_fps:g} fps -> {new.shape[2]} x {new.shape[1]}, {len(new)} frames at {video_fps:g} fps, "
                 f"{out.videos[-1][0].numel():,} tokens")
+            videos_keep.append(_kept(out.videos[-1], max(leave_out, g.leave_out), None, f"ref_{i}", say))
         if g.audio is not None:
             new, old = fit_sound(g.audio, loudest, most_seconds(g.audio.seconds if g.kind == "audio" else len(g.video_frames) / g.video_fps)), g.audio
             out.audios.append(listen(new))
@@ -294,14 +348,30 @@ def encode(bundle, picture, listen, step=lambda: None, say=lambda text: None, im
             say(f"ref_{i}, sound: {old.seconds:.1f} s at {old.sample_rate} Hz, {decibels(old.waveform):.0f} dB -> {new.shape[1] / SOUND_HZ:.1f} s at {SOUND_HZ} Hz, {decibels(new):.0f} dB, "
                 f"{len(out.audios[-1]):,} tokens")
         step()
+    if any(stay is not None for stay in pictures_keep + videos_keep):
+        out["ref_keep"] = pictures_keep + videos_keep
     return out
+
+
+def share(detail, leave_out):
+    """What the two fields of a node ask for."""
+    return leave_out if detail == DETAIL[1] else 0.
+
+
+def _kept(latent, share, inside, name, say):
+    stay = alike.kept(latent, share, inside)
+    if stay is not None:
+        say(f"{name}: {len(stay):,} of {latent[0].numel():,} tokens used, the others look alike")
+    elif share:
+        say(f"{name}: all tokens used, none look alike")
+    return stay
 
 
 # ---- inside the engine
 
 def count(refs):
     """Tokens that the references add to every step."""
-    return 0 if refs is None else sum(len(a) for a in refs.audios) + sum(x[0].numel() for x in (*refs.images, *refs.videos))
+    return 0 if refs is None else sum(len(a) for a in refs.audios) + alike.count(refs)
 
 
 def ready(refs, stats, device):
@@ -311,12 +381,17 @@ def ready(refs, stats, device):
     good = (len(fps) == len(refs.videos) and all(f > 0 for f in fps) and all(a.ndim == 2 and a.shape[1] == 64 and len(a) for a in refs.audios) and all(x.ndim == 4 and x.shape[0] == 48 and x.numel() for x in (*refs.images, *refs.videos))
             and all(x.shape[1] == 1 for x in refs.images) and len(refs.audios) == len(refs.audio_parents)
             and len(set(parents)) == len(parents) and all(0 <= p < len(refs.videos) for p in parents))
-    if not good or not all(x.isfinite().all() for x in (*refs.audios, *refs.images, *refs.videos)):
+    if not good or not alike.fits(refs) or not all(x.isfinite().all() for x in (*refs.audios, *refs.images, *refs.videos)):
         raise BadReference("The references are damaged. Encode them again with 'MAGI-2 Home Encode References'.")
     put = lambda x: x.detach().to(device, torch.float32, copy=True)
     audios = [put(a) for a in refs.audios]
+    keep = getattr(refs, "keep", None)
+    if keep is not None:
+        keep = [None if stay is None else stay.to(device, copy=True) for stay in keep]
     if audios and not getattr(refs, "audio_normalized", True):
         from safetensors.torch import load_file
         s = load_file(stats)
         audios = [(a - s["mean"].float().view(1, 64).to(device)) / s["std"].float().view(1, 64).to(device) for a in audios]
-    return Latents(audios, [put(x) for x in refs.images], [put(x) for x in refs.videos], list(refs.audio_parents), fps)
+    out = Latents(audios, [put(x) for x in refs.images], [put(x) for x in refs.videos], list(refs.audio_parents), fps, keep)
+    out.before = getattr(refs, "before", None)
+    return out

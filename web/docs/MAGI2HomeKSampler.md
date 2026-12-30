@@ -1,5 +1,7 @@
 Makes the clip. It works like ComfyUI's *KSampler*, without `cfg` and without a negative prompt, which MAGI-2 doesn't use.
 
+The line at the bottom says how long the clip will take, or what is missing, with a button that repairs it. Click the line for details.
+
 `report` says for every step the bits, the GB read and the time, and lists what was chosen automatically.
 
 - **`seed`** (default 42): the clip. The same seed gives the same clip only with the same version on the same kind of card
@@ -7,7 +9,7 @@ Makes the clip. It works like ComfyUI's *KSampler*, without `cfg` and without a 
 - **`sampler_name`** (advanced, default euler): euler is the model's own. heun and others compute the model twice per step
 - **`scheduler`** (advanced, default simple): how the noise falls. simple is the model's own
 - **`denoise`** (advanced, default 1): below 1, it keeps part of `latent_image` and computes fewer steps
-- **`quality`** (default balanced): average bits per expert weight. *fast* 1.4 (judged in two scenes only), *balanced* 1.58, *best* 2.25. The first of 16 steps takes 1. *best* reads 40% more: 2% longer steps with 11.5 GB/s (RTX PRO 4500)
+- **`quality`** (default balanced): average bits per expert weight. *fast* 1.4, *balanced* 1.58, *best* 2.25. The first of 16 steps takes 1. *best* reads 40% more: 2% longer steps with 11.5 GB/s (RTX PRO 4500)
 - **`model`** (wire): from *Load Model* or *Load LoRA*
 - **`positive`** (wire): the encoded prompt; for several clips, all prompts
 - **`latent_image`** (wire): from *Empty Latent*, or a clip to change

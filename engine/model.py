@@ -5,7 +5,7 @@ the trunk, is there in 8 bits: on the card, or in RAM as far as it does not fit 
 import torch
 import torch.nn.functional as F
 
-from . import experts, kernels as k
+from . import alike, experts, kernels as k
 from .trunk import Shuttle, layer_keys, layer_sizes
 from .layout import EXPERT_LAYERS, HEADS, LAYERS, ROUTE_SCALE, STREAMS, WIDTH, FPS, lengths, noise, rope, time_features, tokens
 
@@ -154,12 +154,12 @@ class Clip:
         t, a = lengths(seconds, fps)
         self.grid = t, height // 16, width // 16
         self.V, self.A = t * self.grid[1] * self.grid[2], a
-        self.refs = [torch.cat(rows) if rows else None for rows in (([tokens(x) for x in (*refs.images, *refs.videos)], refs.audios) if refs else ([], []))]
+        self.refs = [torch.cat(rows) if rows else None for rows in ((alike.rows(refs, tokens), refs.audios) if refs else ([], []))]
         more = [0 if rows is None else len(rows) for rows in self.refs]
         self.S = self.V + more[0]                                  # where the sound begins
         self.sizes = [self.S, a + more[1], len(text)]
         self.T = sum(self.sizes)
-        self.rope = rope(self.grid, a, len(text), model.device, fps, refs)
+        self.rope = alike.positions(rope(self.grid, a, len(text), model.device, fps, refs), refs, self.V)
         self.text = model.project(text)
         if start is None:
             self.video, self.audio = noise((48, *self.grid), seed, "base_video", model.device), noise((a, 64), seed, "base_audio", model.device)

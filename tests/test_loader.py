@@ -41,7 +41,7 @@ class Stopped(BaseException):
     pass
 
 
-def clip(loader, budget, card, seed, stop_at=None, warm=0, slow=0.):
+def clip(loader, budget, card, seed, stop_at=None, warm=0, slow=0., keep=False):
     """One clip whose use of the experts drifts from step to step, after `warm` heads were read ahead.
     Returns wrong pieces, share of a step at 1 bit that was read per step, mean bits, and the bits of every expert."""
     torch.manual_seed(seed)
@@ -75,7 +75,7 @@ def clip(loader, budget, card, seed, stop_at=None, warm=0, slow=0.):
         pass
     finally:
         steps, means = loader.per_step, plan.means
-        loader.stop()
+        loader.stop(keep)
     return wrong, [round(x / (heads * 256 * 4096), 2) for x in steps], means, torch.stack(levels) if levels else None
 
 
@@ -93,7 +93,7 @@ for i in range(20000):
 assert exact > 100
 print(f"ring: 20000 pieces, {exact} times right after one that ended exactly at the end")
 
-bad, tasks = 0, None
+bad, tasks, saved = 0, None, []
 one = 96 * 256 * 4096 / 1e9                                                       # GB of a whole step at 1 bit
 for ram, card, budget in ((0, 0, [1.5] * 4), (.4, 0, [1.5] * 4), (.4, .3, [1.5] * 4), (.4, .3, [2.5, 2.5, 1.25, 1.25]), (.4, .2, [1., 1.7, 1.7, 1.7]), (.8, .1, [3.9] * 6),
                           (5, 0, [4.] * 3), (.7, .5, [1.05] * 3), (.8, .1, [1., 2.05, 2.1, 2.8, 3.3, 3.5]), (.4, .2, [1., 2.25, 2.25, 4., 4.])):
@@ -102,6 +102,18 @@ for ram, card, budget in ((0, 0, [1.5] * 4), (.4, 0, [1.5] * 4), (.4, .3, [1.5] 
     runs = {"clip 1": {}, "clip 2": dict(seed=1), "clip 2 again": dict(seed=1), "clip 2, uneven card": dict(seed=1, slow=.002), "stopped in step 2": dict(seed=2, stop_at=(1, 7)),
             "stopped at once": dict(seed=3, stop_at=(0, 0)), "after the stops": dict(seed=3), "read ahead": dict(seed=4, warm=99), "a part read ahead": dict(seed=5, warm=6)}
     results = {n: clip(loader, budget, card, **{"seed": 0, **k}) for n, k in runs.items()}
+    results["then another size"] = clip(loader, budget, card, 7, keep=True)              # what is on the card stays there
+    assert (loader.kept is not None) == bool(card)
+    results["the other size"], results["the same, read again"] = (clip(loader, budget, card, 7) for _ in range(2))
+    assert loader.kept is None
+    saved.append(results["the same, read again"][1][0] - results["the other size"][1][0])
+    results["a stop before the other size"] = clip(loader, budget, card, 7, stop_at=(1, 9), keep=True)
+    assert loader.kept is None, "an unfinished step may leave wrong pieces on the card"
+    results["after that stop"] = clip(loader, budget, card, 7)
+    clip(loader, budget, card, 7, keep=True)
+    results["a smaller share"] = clip(loader, budget, card / 2, 7)
+    clip(loader, budget, card, 7, keep=True); loader.stop(); assert loader.kept is None
+    results["given up"] = clip(loader, budget, card, 7)
     if ram or card:
         for i in range(25):                                                       # stops anywhere
             results["stopped 25 times"] = clip(loader, budget, card, i, stop_at=(rng.randrange(len(budget)), rng.randrange(heads)), slow=.0005 * (i % 3))
@@ -130,5 +142,7 @@ for ram, card, budget in ((0, 0, [1.5] * 4), (.4, 0, [1.5] * 4), (.4, .3, [1.5] 
     now = len(os.listdir("/proc/self/task")); tasks = tasks or now
     assert now <= tasks, f"{now} threads in the process, {tasks} after the first loader"
 print(f"{tasks} threads in the process after every loader (the crew of readers stays)")
+print(f"what stayed on the card saved {saved} of the first step at the next size")            # nothing if that step wants other bits
+assert min(saved) > -.05 and sum(x > .05 for x in saved) > 2
 print("FAILED" if bad else "all pieces right")
 sys.exit(bool(bad))

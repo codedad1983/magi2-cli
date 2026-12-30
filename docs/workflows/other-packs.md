@@ -23,19 +23,11 @@ For workflows that already use [MAGI-2-ComfyUI](https://github.com/alisson-anjos
 | From our nodes | Into the other packs |
 |---|---|
 | encoded text | their samplers |
-| `samples` | their decoders |
+| `samples` | their decoders, and the *Refiner* of MAGI-2-ComfyUI. [Ours](refiner.md) reads the same files |
 
-The `model` wires do not fit. But *MAGI-2 Home Load Model* opens [Alissonerdx's QTIP file and 4-bit file](../weights.md).
+The `model` wires do not fit, but *MAGI-2 Home Load Model* opens [Alissonerdx's files](../weights.md).
 
-## Settings that matter
-
-The same as in [Text to video](text-to-video.md#settings-that-matter).
-
-## Time
-
-Our sampler sets the time. [Results](../results.md#clips)
-
-## What goes wrong most often
+## Problems
 
 - **Red nodes when the workflow opens.** MAGI-2-ComfyUI is not installed.
 - **"The text was encoded with references, but this sampler gets none."** Connect the encoded references to `ref_latents`.

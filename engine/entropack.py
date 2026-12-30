@@ -1,0 +1,267 @@
+"""EntroPack MAGI-2. Keep the slabs compressed on disk, in RAM and on the way to the GPU."""
+import json
+import os
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+
+import torch
+
+from . import one_size as fixed
+from .entropack_trunk import rotate_int8
+from .files import check_full
+from .loader import UNIT
+from .pieces import FILE, PAGE
+
+FORMATS = {"magi2_entropack_v1", "magi2_entropack_v2"}
+_SPEC = object()  # a file's JSON cannot supply a prevalidated decoder descriptor
+_MARK = "block.layers.2.mlp.moe_mlp.W_gate_up.ep_slab_000"
+
+
+def _header(path):
+    with open(path, "rb") as f:
+        n = int.from_bytes(f.read(8), "little")
+        if not 2 <= n <= 100 << 20:
+            raise ValueError(f"{path} has an invalid header.")
+        value = json.loads(f.read(n))
+        if not isinstance(value, dict):
+            raise ValueError(f"{path} has an invalid header.")
+        return value
+
+
+def is_entropack(path):
+    try:
+        if os.path.isdir(path):
+            with open(os.path.join(path, "model.safetensors.index.json"), encoding="utf-8") as f:
+                index = json.load(f)
+            return index.get("metadata", {}).get("format") in FORMATS or _MARK in index["weight_map"]
+        if not str(path).lower().endswith(".safetensors"):
+            return False
+        header = _header(path)
+        meta = header.get("__metadata__", {})
+        return "entropack_meta" in meta and (meta.get("entropack_format") in FORMATS or _MARK in header)
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
+class Files(fixed.Files):
+    """Each shard supplies its own shapes and rate. A mixed pack can use a different rate per layer."""
+    def __init__(self, path):
+        super().__init__(path)
+        self.meta = {}
+        for part in self.parts:
+            try:
+                meta = json.loads(_header(part.path)["__metadata__"]["entropack_meta"])
+            except (KeyError, TypeError, ValueError) as e:
+                raise ValueError(f"{part.path} has no readable EntroPack metadata.") from e
+            if not isinstance(meta, dict) or self.meta.keys() & meta.keys() or not all(isinstance(d, dict) for d in meta.values()):
+                raise ValueError(f"Invalid or duplicate EntroPack layers in {part.path}.")
+            end = 0
+            for _, _, start, size in sorted(part.at.values(), key=lambda t: t[2]):
+                if start < end or size <= 0 or start + size > FILE:
+                    raise ValueError(f"Invalid or overlapping tensors in {part.path}.")
+                end = start + size
+            self.meta.update(meta)
+        if sum(len(p.at) for p in self.parts) != len(self.at):
+            raise ValueError(f"{path} contains duplicate EntroPack tensors.")
+
+
+def slabs(files, name, rows, width):
+    desc = files.meta.get(name, {})
+    chunks = desc.get("chunks", [])
+    if (desc.get("kind") != "moe_entropack" or desc.get("orig_shape") != [4096, rows, width]
+            or desc.get("chunk_experts") != 64 or not isinstance(chunks, list) or len(chunks) != 64):
+        raise ValueError(f"{name} needs 64 slabs of 64 experts.")
+    result = []
+    for i, info in enumerate(chunks):
+        key = f"{name}.ep_slab_{i:03d}"
+        dtype, shape, at, size = files.at.get(key, (None, None, 0, 0))
+        rate = info.get("target_bpp") if isinstance(info, dict) else None
+        if (type(rate) not in (int, float) or not 0 < rate <= 16
+                or dtype != "U8" or shape != [size] or size != info.get("bytes") or size < 8
+                or info.get("dtype") != "bfloat16" or info.get("orig_shape") != [64, rows, width]
+                or info.get("shape") != [64 * rows, width] or info.get("experts") != [64 * i, 64 * (i + 1)]):
+            raise ValueError(f"{key} is missing or has the wrong size.")
+        result.append((at, size, info))
+    return result
+
+
+def read_index(path):
+    files = Files(path)
+    for part in files.parts:
+        check_full(part.path, {k: v[2:] for k, v in part.at.items() if ".moe_mlp.W_" in k})
+    heads, slots, forms, chunks = [], [], [], []
+    total = 0
+    for layer in fixed.LAYERS_WITH:
+        banks = [slabs(files, f"block.layers.{layer}.mlp.moe_mlp.{w}", rows, width) for w, rows, width in fixed.MATRICES]
+        for h in range(16):
+            parts, info, ram, card = [], [], 0, 0
+            for bank in banks:
+                for at, size, chunk in bank[4*h:4*h+4]:
+                    skip = at % PAGE
+                    span = -(-(skip + size) // PAGE) * PAGE
+                    parts.append((at - skip, ram, skip, span, card, size))
+                    info.append(chunk)
+                    ram += span
+                    card += -(-size // 256) * 256
+                    total += size
+            slots.append(-(-max(ram, card) // UNIT) * UNIT)
+            heads.append(parts)
+            chunks.append(info)
+            forms.append([(info[i]["target_bpp"], 0, None) for i in (0, 4)])
+    bits = round(total * 8 / (len(heads) * 256 * sum(r * w for _, r, w in fixed.MATRICES)), 3)
+    names = [p.path for p in files.parts]
+    return dict(name=str(path), files=names, segments=heads, chunks=chunks, forms=forms, slots=slots, slot=max(slots),
+                pieces=[max(slots)], side_bytes=16, side=None, folder=None, error={}, levels={f"{bits:g}": [0]},
+                bits=bits, entropack=True, file=files, gb=total / 1e9,
+                id=str([(p, os.path.getsize(p), os.stat(p).st_mtime_ns) for p in names]))
+
+
+def _read_spec(f, at, info, read):
+    """Validate the small inner header against the outer slab before launching a kernel."""
+    f.seek(at)
+    size = info["bytes"]
+    prefix = f.read(min(1024, size))
+    if len(prefix) < 8:
+        raise ValueError("Missing EntroPack slab header.")
+    stop = 8 + int.from_bytes(prefix[:8], "little")
+    if not 8 < stop <= min(size, 64 << 10):
+        raise ValueError("Invalid EntroPack slab header length.")
+    if stop > len(prefix):
+        prefix += f.read(stop - len(prefix))
+    if len(prefix) < stop:
+        raise ValueError("Incomplete EntroPack slab header.")
+    what = read(prefix[:stop])
+    if (list(what["shape"]) != info["shape"] or getattr(what, "total_bytes", size) != size
+            or what["dtype"] not in ("bfloat16", torch.bfloat16)):
+        raise ValueError("EntroPack slab header disagrees with its tensor.")
+    return what
+
+
+def prepare(files, requests):
+    """Read each slab header once on the CPU. The sampling loop never copies it back from CUDA."""
+    by_file = {}
+    for at, info in requests:
+        if _SPEC not in info:
+            by_file.setdefault(at // FILE, []).append((at % FILE, info))
+    if not by_file:
+        return
+    from .entropack_decode import read
+
+    def batch(job):
+        path, items = job
+        with open(path, "rb", buffering=0) as f:
+            for at, info in items:
+                info[_SPEC] = _read_spec(f, at, info, read)
+
+    jobs = []
+    for part, items in by_file.items():
+        items.sort(key=lambda t: t[0])
+        step = max(32, -(-len(items) // 16))
+        jobs.extend((files[part], items[i:i + step]) for i in range(0, len(items), step))
+    if len(jobs) == 1:
+        batch(jobs[0])
+    else:
+        with ThreadPoolExecutor(min(16, len(jobs))) as pool:
+            list(pool.map(batch, jobs))
+
+
+def decode_matrix(payload, shape, info):
+    from . import entropack_decode as codec
+    if _SPEC in info and hasattr(codec, "decode"):
+        dense = codec.decode(payload, info[_SPEC], None)
+    else:
+        dense = codec.decompress(payload)
+    if list(dense.shape) != list(shape):
+        raise ValueError(f"EntroPack returned {tuple(dense.shape)}, expected {tuple(shape)}.")
+    return rotate_int8(dense)
+
+
+@lru_cache(8)
+def _layout(rows, device):
+    """Row and quarter positions for the engine's INT8 kernels, inverse of experts.plain."""
+    r = torch.arange(rows, device=device)
+    low, wc, q = r & 1, (r >> 6) & 3, (r >> 4) & 3
+    if rows == 4096:
+        z = (r >> 11) * 128 + wc * 32 + ((r >> 1) & 3) * 8 + q * 2 + low
+        group = ((r >> 8) & 7) * 2 + ((r >> 3) & 1)
+    else:
+        z = wc * 64 + (q * 2 + ((r >> 1) & 1)) * 8 + ((r >> 2) & 3) * 2 + low
+        group = r >> 8
+    quarter = torch.arange(4, device=device)[None] ^ ((z[:, None] >> 1) & 3)
+    return group[:, None], z[:, None], quarter
+
+
+def store_codes(out, codes):
+    count, rows, width = out.shape
+    group, z, quarter = _layout(rows, out.device)
+    dest = out.view(count, -1, width // 64, 256, 4, 16)
+    dest[:, group, :, z, quarter] = codes.view(count, rows, width // 64, 4, 16).permute(1, 3, 0, 2, 4)
+
+
+def decode_head(card, start, segments, chunks):
+    from . import entropack_decode as codec
+    if hasattr(codec, "decode_experts"):
+        from .experts import decode_entropack
+        slabs = [card.narrow(0, start + p, n) for *_, p, n in segments]
+        specs = [info[_SPEC] for info in chunks]
+        return decode_entropack(slabs[:4], slabs[4:], specs[:4], specs[4:])
+    # Reference decoder for comparison with the native kernel.
+    result = []
+    for m, (_, rows, width) in enumerate(fixed.MATRICES):
+        out = torch.empty((256, rows, width), device=card.device, dtype=torch.int8)
+        scales = torch.empty((256, rows), device=card.device, dtype=torch.float32)
+        for j in range(4):
+            i, a = 4 * m + j, 64 * j
+            p, n = segments[i][4:]
+            codes, scale = decode_matrix(card.narrow(0, start + p, n), (64 * rows, width), chunks[i])
+            store_codes(out[a:a+64], codes)
+            scales[a:a+64].copy_(scale.view(64, rows))
+            del codes, scale
+        result.extend((out, scales))
+    return result
+
+
+class Loader(fixed.OneSizeLoader):
+    def _fill_side(self):
+        self.side.zero_()
+        prepare(self.index["files"], ((piece[0] + piece[2], info)
+                for k in range(self.N) for piece, info in zip(self.index["segments"][k], self.index["chunks"][k])))
+        self._file_tails()
+
+    def _share_for(self):
+        if self.shared_for == self.card_bytes:
+            return
+        for region in self.regions.values():
+            region.idle.wait()
+        self.regions = {}
+        slots = self.index["slots"][:self.N]
+        # Spread full heads on the card and the same fraction of each remaining head in RAM.
+        start, seen, left = self.card_start, 0, []
+        budget, total = min(self.card_bytes, sum(slots)), sum(slots)
+        for k, size in enumerate(slots):
+            seen += size
+            if start + size - self.card_start <= budget * seen // total:
+                self.regions[k] = fixed.Region(start, size, True)
+                start += size
+            else:
+                left.append(k)
+        if self.arena is not None and left:
+            total = sum(slots[k] for k in left)
+            pages = min(total, len(self.arena)) // PAGE
+            start = seen = 0
+            for k in left:
+                seen += slots[k]
+                end = pages * seen // total * PAGE
+                if end > start:
+                    self.regions[k] = fixed.Region(start, end - start, False)
+                start = end
+        self.shared_for = self.card_bytes
+
+    def get(self, key, check=lambda: None):
+        bank = fixed.Loader.get(self, key, check)
+        k = (key[0] - 2) * 16 + key[1]
+        region = self.regions.get(k)
+        start = region.start if region and region.on_card else self.held
+        payload, segments, chunks = bank["data"], self.index["segments"][k], self.index["chunks"][k]
+        bank["decode"] = lambda: decode_head(payload, start, segments, chunks)
+        return bank

@@ -144,5 +144,17 @@
     "_meta": {
       "title": "Save Video"
     }
+  },
+  "10": {
+    "class_type": "PreviewAny",
+    "inputs": {
+      "source": [
+        "4",
+        2
+      ]
+    },
+    "_meta": {
+      "title": "Preview as Text"
+    }
   }
 }

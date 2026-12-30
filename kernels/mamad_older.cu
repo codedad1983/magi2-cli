@@ -299,8 +299,9 @@ extern "C" __global__ __launch_bounds__(CG, 8) void pack4b(const __grid_constant
 // ==== the exact part ====
 // All nb blocks of 128 sorted queries of the 8 heads of key head kv. A block loads tiles of 64 keys: sound and text, the keys that one of its four parts wants, the means of the groups that one of them read.
 // A part of 32 is a warp; it leaves out the tiles it does not want. Shared memory: 3 tiles of keys and values, then 1,024 bytes: the 64 list entries of 3 tiles of keys, later the weights of 2 tiles of groups for the four parts (the first of them is copied after the last entries were read). With 512 bytes more a processor would take only one block at a time.
-extern "C" __global__ __launch_bounds__(128, 2) void near4(const __grid_constant__ Tables a, const __grid_constant__ Lists4 l, const int8_t* __restrict__ Q, const float* __restrict__ Sq, const int* __restrict__ Perm, const float* __restrict__ Gate,
-    const float* __restrict__ Vs, const float* __restrict__ Mu, uint16_t* __restrict__ Out, int kv) {
+template <bool COMPACT>
+DEV void near4_body(const Tables& a, const Lists4& l, const int8_t* __restrict__ Q, const float* __restrict__ Sq, const int* __restrict__ Perm, const float* __restrict__ Gate,
+    const float* __restrict__ Vs, const float* __restrict__ Mu, uint16_t* __restrict__ Out, int kv, int out_heads, int head_base) {
   constexpr int ST = 3; extern __shared__ __align__(128) uint8_t sm[];
   const int tid = threadIdx.x, w = tid >> 5, lane = tid & 31, g = lane >> 2, t4 = lane & 3, sub_row = ((lane >> 4) << 3) | (lane & 7), col_bit = (lane >> 3) & 1;
   const int qb = a.nb - 1 - (int)blockIdx.x / 8, hh = blockIdx.x % 8, h = kv * 8 + hh; const i64 blk = (i64)hh * a.nb + qb, part = blk * 4 + w;
@@ -352,9 +353,20 @@ extern "C" __global__ __launch_bounds__(128, 2) void near4(const __grid_constant
   U_ for (int r = 0; r < 4; ++r) {
     const int row = perm[g + r * 8]; const Run& z = R[r / 2]; const int y = r % 2;
     const float m = z.U[y], rel = ex2(l.RU[part] - m), L = z.M[y] / 255.f + l.RM[part] * rel, gate = 1.f / (1.f + __expf(-Gate[(i64)row * 64 + h])), inv = gate / L, near = gate * (1.f - ex2(sink - m) / L);
-    uint16_t* o = Out + ((i64)row * 64 + h) * 128;
+    uint16_t* o = Out + (COMPACT ? ((i64)row * out_heads + (h - head_base)) : ((i64)row * 64 + h)) * 128;
     U_ for (int d = 0; d < 16; ++d) U_ for (int i = 0; i < 2; i++) { const int e = (d >> 1) * 16 + (d & 1) + 4 * t4 + 2 * i; o[e] = bf16(((float)z.O[d][2 * y + i] / 255.f + l.RN[part * 128 + e] * rel) * inv * Vs[kv * 128 + e] + near * Mu[kv * 128 + e]); }
   }
+}
+
+extern "C" __global__ __launch_bounds__(128, 2) void near4(const __grid_constant__ Tables a, const __grid_constant__ Lists4 l, const int8_t* __restrict__ Q, const float* __restrict__ Sq, const int* __restrict__ Perm, const float* __restrict__ Gate,
+    const float* __restrict__ Vs, const float* __restrict__ Mu, uint16_t* __restrict__ Out, int kv) {
+  near4_body<false>(a, l, Q, Sq, Perm, Gate, Vs, Mu, Out, kv, 64, 0);
+}
+
+// Compact per-KV-group output variant: writes Out[row, (h - head_base) * 128 ..] with row stride out_heads * 128 (bit-exact with near4).
+extern "C" __global__ __launch_bounds__(128, 2) void near4_kv(const __grid_constant__ Tables a, const __grid_constant__ Lists4 l, const int8_t* __restrict__ Q, const float* __restrict__ Sq, const int* __restrict__ Perm, const float* __restrict__ Gate,
+    const float* __restrict__ Vs, const float* __restrict__ Mu, uint16_t* __restrict__ Out, int kv, int out_heads, int head_base) {
+  near4_body<true>(a, l, Q, Sq, Perm, Gate, Vs, Mu, Out, kv, out_heads, head_base);
 }
 
 // ==== the sound and text queries (blocks nb .. n - 1 of Perm) against all T keys, for all 64 heads, in pieces of 32 queries x 8 heads x a range of keys ====

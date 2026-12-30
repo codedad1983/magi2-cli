@@ -27,7 +27,7 @@
     "class_type": "MAGI2HomeTextEncode",
     "inputs": {
       "text_encoder": "qwen3.5_27b_w4a8_int.safetensors",
-      "prompt": "Describe what happens and what one hears in your sound: who speaks and what they say, or what makes the noise, one thing after the other. The camera stays still. Realistic."
+      "prompt": "A woman of about forty with short grey hair and a dark green jumper sits in a small radio studio, close to a microphone. She looks into the camera and says in English: \"Write here what is said in your sound.\" Realistic. The camera stays still. Audio: her voice, close and clear, no music."
     },
     "_meta": {
       "title": "MAGI-2 Home Text Encode"

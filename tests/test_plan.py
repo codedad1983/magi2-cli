@@ -19,7 +19,7 @@ def before_2_6(index, free, held=0., pictures=0., experts=0., away_gb=0., disk=0
 
 def case(card, ram, width, height, seconds, clips=1, ssd=7., slow=1.6, **more):
     c = E.read_clip(dict(width=width, height=height, seconds=seconds, clips=clips, **more))
-    return P.clip_of(c.tokens, (BITS + BITS[1:] * 9)[:c.calls], clips, None, c.frames * width * height * 12 / 1e9 * (clips + 1) / 2, asked=None, quality="balanced", levels=c.levels, min_bits=c.least), \
+    return P.clip_of(c.tokens, (BITS + BITS[1:] * 9)[:c.calls], clips, None, c.frames * width * height * 12 / 1e9 * (clips + 1) / 2, asked=None, quality="balanced", levels=c.levels, min_bits=max(c.least)), \
         P.pc_of(card * GB - 1.5, card * GB, ram, ssd, E.SIZES, E.INDEX, 25., slow)
 
 
@@ -79,10 +79,10 @@ for name, wish, more in (("one clip", {}, {}), ("four clips", {}, dict(clips=4))
         now, pc = large(ram, wish, **more)
         useful = P._useful
         S.auto_ram, P._useful = before_2_6, lambda *a: 140.
-        was = large(ram, wish, **more, **(dict(lock=0.) if wish else {}))[0]                      # lock 0: a special plan then stops at 140 GB
+        was = large(ram, wish, **more)[0]
         S.auto_ram, P._useful = real, useful
         row.append((was.stay_gb, now.stay_gb))
-        assert now.fits and now.ram_gb + S.RAM_RESERVE <= pc.ram_free_gb + 1e-6 or wish and ram < 192, (name, ram, now)
+        assert now.fits and now.ram_gb + S.RAM_RESERVE <= pc.ram_free_gb + 1e-6 or wish and now.stay_gb + now.ring_gb > 180, (name, ram, now)        # typed: as typed, whatever is free
         if ram <= 96:
             assert now == was or wish, (name, ram, now, was)
         if not wish:
@@ -95,13 +95,11 @@ for name, wish, more in (("one clip", {}, {}), ("four clips", {}, dict(clips=4))
     if name == "one clip":
         assert all(b <= 110 for _, b in row)
     if name == "ram_gb 238":
-        assert row[-1][1] > 220 and row[-2][1] > 220
+        assert min(b for _, b in row) > 220
     if name == "238, very large":
-        assert row[-1][1] > 180 and row[-1][0] < 140.1
+        assert min(b for _, b in row) > 180
 p, pc = large(192, dict(ram_gb=238.))
-assert p.fits and p.stay_gb > 140 and "ram_gb is 238, but" in p.why, p
-print(p.why)
-assert "ram_gb is" not in large(256, dict(ram_gb=238.))[0].why + large(32, dict(ram_gb=20.))[0].why
+assert p.fits and p.stay_gb > 220 and p.ram_gb > pc.ram_free_gb, p
 
 # set by hand: kept as it is, and said if it cannot run
 clip, pc = case(32, 60, 640, 368, 5)

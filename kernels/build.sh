@@ -23,6 +23,8 @@ rm mamad_near.ptx
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 mix.cu -o ../engine/mix.sm86.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math qtip.cu -o ../engine/qtip.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 -use_fast_math qtip.cu -o ../engine/qtip.sm86.cubin
+"$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math entropack.cu -o ../engine/entropack.cubin
+"$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 -use_fast_math entropack.cu -o ../engine/entropack.sm86.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_86 -use_fast_math -DCP16 -DSHARES experts7.cu -o ../engine/shares.sm86.cubin
 # Mamad-Attn, RTX 40 and 30
 "$NVCC" -cubin -O3 -std=c++20 -arch=sm_89 -use_fast_math mamad_table.cu -o ../engine/mamad_table.sm89.cubin

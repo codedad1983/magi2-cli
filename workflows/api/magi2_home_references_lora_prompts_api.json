@@ -1,17 +1,22 @@
 {
   "1": {
     "inputs": {
-      "fps": 12.5,
-      "video_sound": true,
-      "too_long": "stop",
-      "image": [
+      "refs.ref_1": [
         "2",
         0
-      ]
+      ],
+      "refs.ref_2": [
+        "4",
+        0
+      ],
+      "video_sound": true,
+      "too_long": "whole",
+      "several_pictures": "one video",
+      "fps": 12.5
     },
-    "class_type": "MAGI2HomeReference",
+    "class_type": "MAGI2HomeReferences",
     "_meta": {
-      "title": "ref_1"
+      "title": "MAGI-2 Home References"
     }
   },
   "2": {
@@ -21,25 +26,6 @@
     "class_type": "LoadImage",
     "_meta": {
       "title": "Picture 1"
-    }
-  },
-  "3": {
-    "inputs": {
-      "fps": 12.5,
-      "video_sound": true,
-      "too_long": "stop",
-      "references": [
-        "1",
-        0
-      ],
-      "image": [
-        "4",
-        0
-      ]
-    },
-    "class_type": "MAGI2HomeReference",
-    "_meta": {
-      "title": "ref_2"
     }
   },
   "4": {
@@ -82,7 +68,7 @@
       "prompts.prompt_1": "ref_1: the woman. Keep her face, her hair and her clothes. Leave out her pose and the background.\nref_2: the kitchen. Keep the room, the furniture and the light. Leave out any people.\n\nOne continuous shot of five seconds without a cut. From the first moment on, the woman from ref_1 sits at the table in the kitchen from ref_2. She pours tea into a white cup, puts the pot down and lifts the cup to her mouth. The camera stands still. Sound: tea running into the cup, the pot touching the table.",
       "prompts.prompt_2": "ref_1: the woman. Keep her face, her hair and her clothes. Leave out her pose and the background.\nref_2: the kitchen. Keep the room, the furniture and the light. Leave out any people.\n\nOne continuous shot of five seconds without a cut. From the first moment on, the woman from ref_1 stands at the window in the kitchen from ref_2. She opens the window, leans on the sill and looks outside. The camera moves slowly towards her. Sound: the window handle, birds outside.",
       "references": [
-        "3",
+        "1",
         0
       ]
     },
@@ -109,7 +95,7 @@
       "image_fit": "pad",
       "loudest": -31,
       "references": [
-        "3",
+        "1",
         0
       ],
       "vae": [
@@ -125,7 +111,7 @@
   "23": {
     "inputs": {
       "lora_name": "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
-      "strength_model": 1,
+      "strength_model": 0.8,
       "skip_layers": "0,1",
       "model": [
         "19",
@@ -177,7 +163,7 @@
   "26": {
     "inputs": {
       "seed": 42,
-      "steps": 6,
+      "steps": 8,
       "sampler_name": "euler",
       "scheduler": "simple",
       "denoise": 1,

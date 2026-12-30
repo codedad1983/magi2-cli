@@ -67,6 +67,28 @@ def read_list():
     return {node: {"": min(versions, key=number), **{x: v for v, some in versions.items() for x in some}} for node, versions in json.loads(LIST.read_text("utf-8")).items()}
 
 
+def twins(flow, api):
+    """Where the version for the API has another node or wire than the workflow, and a Create Video whose fps can differ from the clip's without a note"""
+    nodes, links, wrong = {x["id"]: x for x in flow["nodes"]}, {l[0]: l for l in flow["links"]}, []
+    for i, x in nodes.items():
+        if x["type"] in ("MarkdownNote", "Reroute") or x["mode"]:
+            continue
+        twin = api.get(str(i), {"class_type": "nothing", "inputs": {}})
+        if twin["class_type"] != x["type"]:
+            wrong.append(f"node {i} is {x['type']}, in workflows/api {twin['class_type']}")
+            continue
+        for y in x["inputs"]:
+            l, there = links.get(y["link"]), twin["inputs"].get(y["name"])
+            while l and nodes[l[1]]["type"] == "Reroute":
+                l = links.get(nodes[l[1]]["inputs"][0]["link"])
+            here = [str(l[1]), l[2]] if l and not nodes[l[1]]["mode"] else None
+            if here != (there if isinstance(there, list) else None):
+                wrong.append(f"{x['type']}.{y['name']} comes from {here}, in workflows/api from {there}")
+        if x["type"] == "CreateVideo" and not isinstance(twin["inputs"]["fps"], list) and not any(n["type"] == "MarkdownNote" and n.get("title") == "fps" for n in nodes.values()):
+            wrong.append("fps of Create Video is not connected, and no note beside it says so")
+    return wrong
+
+
 def check(real=None):
     since, wrong = read_list(), []
     for node, names in (real or {}).items():
@@ -78,6 +100,7 @@ def check(real=None):
         ours = lambda some: sorted((str(i), kind) for i, kind in some if kind.startswith(OURS))
         if says != [version]:
             wrong.append(f"{name}: needs {version} because of {', '.join(why)[:200]}, its note says {' and '.join(says) or 'nothing'}")
+        wrong += [f"{name}: {x}" for x in twins(flow, api)]
         if not set(ours((i, x["class_type"]) for i, x in api.items())) <= set(ours((x["id"], x["type"]) for x in flow["nodes"])):
             wrong.append(f"{name}: other nodes than in workflows/api")
     return wrong

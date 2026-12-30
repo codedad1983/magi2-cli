@@ -4272,3 +4272,10 @@ def found(total, most):
         out = torch.empty((3, 256), device=total.device)
         _module(total.device)("emit", 1, 256, 0, None, None, 0, 0, total, most, out)
     return out
+
+
+@torch.inference_mode()
+def decode_entropack(gate_slabs, down_slabs, gate_whats, down_whats, *, use_int8_stage="auto", scratch=None):
+    """EntroPack expert slabs (4 gate/up + 4 down, 64 experts each) -> H256-rotated INT8 bank for apply()."""
+    from . import entropack_decode
+    return entropack_decode.decode_experts(gate_slabs, down_slabs, gate_whats, down_whats, use_int8_stage=use_int8_stage, scratch=scratch)

@@ -81,7 +81,7 @@ class Samples(tuple):
     """(video [48, T, h, w] normalised, sound [tokens, 64], fps, path of the sound's statistics), as in ComfyUI-MAGI2Wrapper.
     MAGI-2-ComfyUI reads it as a dict. still, lead: the extra frames at its end and at its beginning, which our Decode removes. The other packs make none.
     own: the user's own sound, an Own; False if it got lost on the way."""
-    still, lead, own = 0, 0, None
+    still, lead, own, blended = 0, 0, None, False                    # blended: from 2.2.0 with a last picture, see Decode
 
     @classmethod
     def of(cls, video, sound, fps, stats=STATS, still=0, lead=0, own=None):
@@ -89,10 +89,18 @@ class Samples(tuple):
         it.still, it.lead, it.own = still, lead, own
         return it
 
-    def get(self, name, other=None):
+    def _dict(self):
         video, sound, fps, stats = self
         return dict(video_lat=video, audio_lat=sound, video_lats=[video], audio_lats=[sound], batch_size=1, fps=fps, width=video.shape[-1] * 16, height=video.shape[-2] * 16,
-                    model_path=Path(stats), code_dir=Path(stats).parent, recommended_tile_size=512).get(name, other)
+                    model_path=Path(stats), code_dir=Path(stats).parent, recommended_tile_size=512,
+                    magi2_home=dict(still=self.still, lead=self.lead, own=self.own, latents=video.shape[-3]))
+
+    def get(self, name, other=None):
+        return self._dict().get(name, other)
+
+    def keys(self):
+        """With it {**samples} works, as their Refiner copies them."""
+        return self._dict().keys()
 
     def __getitem__(self, at):
         if not isinstance(at, str):
@@ -115,7 +123,14 @@ def clips(samples):
     if not is_theirs(samples):
         return [samples if isinstance(samples, Samples) else Samples(samples)]
     videos, sounds = samples.get("video_lats") or [samples["video_lat"]], samples.get("audio_lats") or [samples["audio_lat"]]
-    return [Samples.of(video.float(), sound.float(), float(samples["fps"])) for video, sound in zip(videos, sounds)]
+    ours, result = samples.get("magi2_home"), []
+    for video, sound in zip(videos, sounds):
+        more = {}
+        if ours:                                                     # ours came back from one of their nodes. Their Refiner doubles the frames, also those that our Decode removes
+            times = (video.shape[-3] - 1) / max(1, ours["latents"] - 1)
+            more = dict(still=round(ours["still"] * times), lead=round(ours["lead"] * times), own=ours["own"])
+        result.append(Samples.of(video.float(), sound.float(), float(samples["fps"]), **more))
+    return result
 
 
 # ---- wrong wires, told before the text is encoded

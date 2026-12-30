@@ -14,6 +14,7 @@ from .settings import changed, not_tested, note
 from .steps import schedule
 
 log = logging.getLogger("MAGI-2 Home")
+BEHIND = 454e3, 150e3                                                 # numbers per latent pixel that the VAE's decoder and encoder keep from the pictures before
 TOGETHER = 8                                                          # pictures enlarged at once
 
 
@@ -77,9 +78,48 @@ def factor(clean, H, W):
     return f if int(w * f) == W and int(16 * w * f) == 16 * W and int(16 * h * f) >= 16 * H else f * (1 + 1e-12)
 
 
+def _on_card(vae, clean, H, W, check):
+    """The change of size without a way through RAM: every latent frame is decoded, enlarged and encoded before the next one. The same numbers as through RAM.
+    None if this is another VAE, or if the card has no room for both halves of it at once."""
+    from comfy import model_management as mm
+    from comfy.latent_formats import Wan22
+    from .frames import WORK, fits_here, stream
+    z = Wan22().process_out(clean.float()[None])
+    if not fits_here(vae, z):
+        return None
+    from comfy.ldm.wan.vae2_2 import count_conv3d, patchify
+    h, w = z.shape[-2:]
+    vae.throw_exception_if_invalid()
+    kind = mm.dtype_size(vae.vae_dtype)
+    need = max(WORK * h * w * kind + BEHIND[1] * H * W * kind, 3300 * 256 * H * W * kind + BEHIND[0] * h * w * kind)
+    try:
+        with mm.cuda_device_context(vae.device):
+            mm.load_models_gpu([vae.patcher], memory_required=min(need, .8 * mm.get_total_memory(vae.device)), force_full_load=vae.disable_offload)
+            if vae.patcher.get_free_memory(vae.device) < .9 * need:
+                return None
+            model, out = vae.first_stage_model, []
+            known = [None] * count_conv3d(model.encoder)
+            for piece in stream(model, z.to(vae.device, vae.vae_dtype)):
+                check()
+                x = vae.process_output(piece[0].float()).transpose(0, 1)
+                x = F.interpolate(x, scale_factor=factor(clean, H, W), mode="bicubic").clamp(0, 1)[:, :, :H * 16, :W * 16]
+                x = vae.process_input(x).to(vae.vae_dtype).transpose(0, 1)[None]
+                out.append(model.encoder(patchify(x, patch_size=model.patch_size), feat_cache=known, feat_idx=[0]))
+            latent = model.conv1(torch.cat(out, 2)).chunk(2, dim=1)[0]
+            return Wan22().process_in(latent.cpu().float())[0]
+    except Exception as e:
+        mm.raise_non_oom(e)
+    piece = x = out = known = None
+    mm.soft_empty_cache()
+    return None
+
+
 def by_vae(vae, device, check=lambda: None):
     """enlarge(clean [48, T, h, w], H, W) -> [48, T, H, W], both normalised: through the pictures. A network that does the same in the latents can take its place."""
     def enlarge(clean, H, W):
+        done = _on_card(vae, clean, H, W, check)
+        if done is not None:
+            return done
         small = _decode(vae, clean, check)
         big = torch.empty(len(small), H * 16, W * 16, 3)
         for at in range(0, len(small), TOGETHER):
@@ -156,7 +196,7 @@ class Small:
     def __init__(self, choice, k, n, width, height, levels, device, T, check=lambda: None, into=None):
         self.steps, self.count, self.width, self.height, self.levels = k, n, *size_for(width, height, choice.scale), levels
         w, h = into or (width, height)
-        self.full, self.grid, self.seconds, self.stayed = (h // 16, w // 16), (T, self.height // 16, self.width // 16), 0., None
+        self.full, self.grid, self.seconds, self.stayed, self.network = (h // 16, w // 16), (T, self.height // 16, self.width // 16), 0., None, choice.network
         self.whole, self.states, self.noise, self.frames, self.device = width, None, None, {}, device
         own = choice.enlarge or (by_latents(device) if into else None)
         if choice.network and not choice.enlarge:
@@ -252,7 +292,7 @@ def say_untested(what):
 
 def for_clips(choices, noise, clean, levels, sounds, frames, shifts, device, check=lambda: None):
     """The Small of clips that our own loop makes, with the smaller ones before it, or None. noise: [clips, 48, T, H, W]. clean: the given clips, normalised, only needed below noise level 1.
-    levels: of video and sound in all steps. sounds: what each clip's sound starts from. frames: {number: given latent frame [48, 1, H, W]}. shifts: of video and sound."""
+    None: the noise is what they start from. levels: of video and sound in all steps. sounds: what each clip's sound starts from. frames: {number: given latent frame [48, 1, H, W]}. shifts: of video and sound."""
     found, small, (H, W) = choose(choices, noise.shape, noise, levels[0]), None, noise.shape[-2:]
     sizes = [size_for(W * 16, H * 16, choice.scale) for choice, _ in found]
     for i, (choice, k) in enumerate(found):
@@ -267,8 +307,8 @@ def for_clips(choices, noise, clean, levels, sounds, frames, shifts, device, che
             one.states = []
             for b, x in enumerate(noise):
                 x = part_noise(x.float().to(device), h, w).cpu()
-                one.states.append((x if start == 1 else start * x + (1 - start) * shrink(choice.vae, clean[b], h, w, False, check), sounds[b]))
-        if choice.vae is not None and (frames or start != 1):
+                one.states.append((x if start == 1 or clean is None else start * x + (1 - start) * shrink(choice.vae, clean[b], h, w, False, check), sounds[b]))
+        if choice.vae is not None and (frames or start != 1 and clean is not None):
             leave_card(choice.vae)
     return small
 

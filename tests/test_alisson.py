@@ -22,6 +22,9 @@ s = A.Samples.of(video, sound, 12.5, still=2)
 for s in (s, copy.deepcopy(s)):
     (a, b, fps, stats), = A.clips(s); assert a.shape == video.shape and fps == 12.5 and A.clips(s)[0].still == 2
     assert s["width"] == 640 and s["height"] == 352 and torch.equal(s["video_lats"][0], video) and s.get("nothing") is None
+s = A.Samples.of(video, sound, 12.5, still=2, lead=1); large = torch.randn(48, 9, 46, 80)                                       # through Alisson's Refiner: twice the frames, a larger picture, the same sound
+back = {**s, "video_lat": large, "video_lats": [large], "fps": s["fps"] * 2, "width": 1280, "height": 736}
+(a, b, fps, stats), = found = A.clips(back); assert A.is_theirs(back) and torch.equal(a, large) and torch.equal(b, sound) and fps == 25 and (found[0].still, found[0].lead) == (4, 2)
 two = dict(video_lat=video, audio_lat=sound, video_lats=[video, video + 1], audio_lats=[sound, sound + 1], batch_size=2, fps=25)
 assert A.is_theirs(two) and not A.is_theirs({"samples": video}) and not A.is_theirs(s) and len(A.clips(two)) == 2 and torch.equal(A.clips(two)[1][0], video + 1)
 assert A.clips(two)[0][2] == 25. and A.clips(two)[0].still == A.clips((video, sound, 12.5, "x"))[0].still == 0

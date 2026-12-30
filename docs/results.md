@@ -4,7 +4,7 @@ What we measured and saw, with the failures. 30 December 2026.
 
 ## Clips
 
-12.5 frames per second, with sound, seed 42, the full Wan 2.2 decoder. The time runs from Run to the finished MP4, for the first clip after a start of ComfyUI. We checked still frames of every clip. Those with 16 steps came out right, with one small fault: in the clip from the 4-bit file, a briefcase changes hands. Of the clips with 6 steps, some failed: see [What was judged](#what-was-judged).
+From Run to the finished MP4, for the first clip after a start of ComfyUI. All with sound, seed 42 and the full Wan 2.2 decoder, at 12.5 frames per second: 5 seconds are 65 computed frames, 30 seconds are 377.
 
 | Card | Card memory | RAM | SSD | Size | Length | Steps | Workflow | Time | Per step |
 |---|---|---|---|---|---|---|---|---|---|
@@ -37,15 +37,21 @@ What we measured and saw, with the failures. 30 December 2026.
 | RTX 4090 | 16 GB ⁴ | 32 GB | 5.6 GB/s | 640×368 | 5 s | 6 | 6 steps with Alissonerdx's LoRA | 2 min 30 s | 21.3 s |
 | RTX 5090 | 32 GB | 60 GB | 10.2 GB/s | 896×512 | 5 s | 16 | Text to video | 2 min 4 s | 6.7 s |
 | RTX 5090 | 32 GB | 60 GB | 10.2 GB/s | 896×512 | 5 s | 6 | 6 steps with Alissonerdx's LoRA | 1 min 10 s | — |
+| RTX 5090 | 8 GB ¹ | 32 GB | 10.3 GB/s | 640×368 | 5 s | 8 | 8 steps with Alissonerdx's LoRA | 1 min 54 s | 12.4 s |
+| RTX 5090 | 12 GB ¹ | 32 GB | 10.2 GB/s | 640×368 | 5 s | 8 | 8 steps with Alissonerdx's LoRA | 1 min 46 s | 11.5 s |
+| RTX 5090 | 16 GB ¹ | 32 GB | 10.2 GB/s | 640×368 | 5 s | 8 | 8 steps with Alissonerdx's LoRA | 1 min 43 s | 10.9 s |
+| RTX 5090 | 32 GB | 60 GB | 10.2 GB/s | 896×512 | 5 s | 8 | 8 steps with Alissonerdx's LoRA | 1 min 24 s | 7.7 s |
+| RTX 5090 | 32 GB | 60 GB | 10.0 GB/s | 1280×720 ³ | 5 s | 8 | 5 seconds at 1280×720, 8 steps | 2 min 1 s | — |
+| RTX 5090 | 32 GB | 60 GB | 10.0 GB/s | 1920×1088 ⁵ | 5 s | 8 | The refiner | 2 min 42 s | — |
 | RTX 5090 | 32 GB | 94 GB | 12.2 GB/s | 1280×720 ³ | 30 s | 8 | 30 seconds at 1280×720 | 10 min 39 s | — |
 
-¹ Of 32 GB. ² Of 96 GB. ³ Step 1 at 640×368, steps 2 to 6 at 960×544. ⁴ Of 24 GB.
+¹ Of 32 GB. ² Of 96 GB. ³ Step 1 at 640×368, steps 2 to 6 at 960×544. ⁴ Of 24 GB. ⁵ The steps at 896×512.
 
 RAM is what the PC or container allowed. For several clips, the time is for all of them.
 
 ## What was judged
 
-Does every action happen once and have a cause, does everybody stay the same person, is every line said once? Then stains, sharpness and sound. Most rows rest on one to three clips.
+Actions, people and speech first, then stains, sharpness and sound. Most rows rest on one to three clips.
 
 | What | What we saw |
 |---|---|

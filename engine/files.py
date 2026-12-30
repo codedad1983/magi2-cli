@@ -53,7 +53,10 @@ class SafeFile:
     def __init__(self, path):
         self.path = path
         with open(path, "rb") as f:
-            n = struct.unpack("<Q", f.read(8))[0]
+            prefix = f.read(8)
+            if len(prefix) != 8:
+                raise ValueError(f"{path} has an incomplete safetensors header.")
+            n = struct.unpack("<Q", prefix)[0]
             if n > 100 << 20:
                 raise ValueError(f"{path} is not a safetensors file")
             header = json.loads(f.read(n))

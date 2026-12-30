@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import torch
 
-from . import experts, kernels as k, model
+from . import experts, kernels as k, model, system
 from .cu import driver_version
 from .lora import Lora
 from .layout import HEADS, ROUTE_SCALE, STREAMS, WIDTH
@@ -301,7 +301,7 @@ def check(device, file=None, say=lambda line: None, lora=False):
             pass
     if lora in _failed:                                             # known since this ComfyUI started
         return not_tested(_failed[lora])
-    say("Checking the kernels on this card. Only the first time, about half a minute.")
+    say(f"Checking the kernels{' for LoRAs' if lora else ''} on this card. Only the first time.")
     start = time.time()
     with torch.cuda.device(device):
         off = lora_errors(device) if lora else errors(device)
@@ -317,7 +317,8 @@ def check(device, file=None, say=lambda line: None, lora=False):
             os.makedirs(os.path.dirname(file), exist_ok=True)
             with open(file + ".new", "w") as f:
                 json.dump(place, f)
-            os.replace(file + ".new", file)
+            system.replace(file + ".new", file)
         except OSError:
             pass                                                              # then it runs again next time
+    say(f"The kernels are right. The check took {time.time() - start:.1f} s.")
     return time.time() - start

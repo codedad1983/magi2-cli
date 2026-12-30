@@ -25,7 +25,7 @@ METHODS = ("full", "mamad", "sol", "spark", "spark adaptive")
 MAMAD = "Mamad-Attn 0.5"                                             # its version, for the report and the log
 SLOWER_BELOW = {50: 31000, 40: 34000, 30: 34000}                     # tokens. Full attention is faster below: measured on an RTX 5090, also with the kernels for RTX 40 and 30
 KERNELS = tuple(f"_qk|bfloat16.float32.float32.bfloat16|1024.8.128.0.96|4.3|{start}" for start in ("even", "any"))      # in triton.zip only for this file; the three methods need the same
-LEAST = 2048                                                         # as in mamad.py: with fewer picture tokens it cannot sort them
+LEAST, SMALLEST = 2048, 128                                          # as in mamad.py: with fewer picture tokens its kernels cannot sort them, but plain PyTorch can. SMALLEST: one block, nothing to choose below
 SEPARATE = (0, 1, 38, 39)                                            # layers with a matrix each for video, sound and text: only full attention, Sol and Spark can compute them
 _rehearsed = set()
 
@@ -171,8 +171,8 @@ def give(clip, choice, levels, together=1, name="", cfg=False):
     if choice is None or choice.method == "full":
         return clip
     given, own = any(rows is not None for rows in getattr(clip, "refs", ())), getattr(clip, "V", clip.sizes[0])
-    if choice.method == "mamad" and own < LEAST:
-        clip.attention_note = Changed(f"Attention: full instead of {MAMAD}, which needs at least {LEAST:,} picture tokens. This clip has {own:,}.")
+    if choice.method == "mamad" and own < SMALLEST:
+        clip.attention_note = Changed(f"Attention: full instead of {MAMAD}, which needs at least {SMALLEST:,} picture tokens. This clip has {own:,}.")
         log.warning("%s", clip.attention_note)
         return clip
     lacking = sorted(set(SEPARATE) - set(choice.full_layers)) if choice.method == "mamad" else []
@@ -183,7 +183,10 @@ def give(clip, choice, levels, together=1, name="", cfg=False):
     clip.sparse, more = Sparse(choice, levels, choice.shift, clip.rope, sum(clip.sizes[1:]), name), ""
     if choice.method == "mamad":
         why = _without_kernels(clip.rope.device)
-        if why:
+        if own < LEAST:
+            clip.sparse.plain = True
+            more += " At this size Mamad-Attn runs in plain PyTorch, and full attention is faster."
+        elif why:
             log.info("%s: %s", MAMAD, why)
             clip.sparse.plain = True
             more += " Mamad-Attn runs in plain PyTorch on this card, slower than full attention."

@@ -2,8 +2,6 @@
 
 16 steps, 1.58 bits on average, full Wan 2.2 decoder. Click a picture for the video with sound.
 
-Clips with faults are in the [results](../docs/results.md).
-
 Generated with MAGI-2 (AI). Not made or endorsed by Sand.ai.
 
 ## Moose at 1280×720

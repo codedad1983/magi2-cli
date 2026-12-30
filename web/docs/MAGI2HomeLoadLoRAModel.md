@@ -1,4 +1,4 @@
-The same as *MAGI-2 Home Load LoRA*, whose page names settings for the 6-step LoRA. This node is for the `MODEL` of *MAGI-2 Home for KSampler*.
+The same as *MAGI-2 Home Load LoRA*, whose page names settings for Alissonerdx's LoRA. This node is for the `MODEL` of *MAGI-2 Home for KSampler*.
 
 - **`lora_name`**: a file from `models/loras` or `models/magi2/loras`
 - **`strength_model`** (default 1): how strongly it works. 0 switches it off, unless `sound_strength` is a number

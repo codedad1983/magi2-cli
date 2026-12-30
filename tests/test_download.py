@@ -1,0 +1,211 @@
+"""The download: broken connections, wrong bytes, servers without ranges, stop and go on, a full disk, two at once, finished files, names that aren't on the list, what is proposed,
+and that the example workflows link to the same files. A small server on this PC stands for Hugging Face. python tests/test_download.py"""
+import asyncio, hashlib, http.server, importlib, json, logging, os, random, re, shutil, sys, tempfile, threading, time, types
+from pathlib import Path
+ROOT = Path(__file__).resolve().parent.parent
+pack = types.ModuleType("magi2_pack"); pack.__path__ = [str(ROOT)]; sys.modules["magi2_pack"] = pack
+D = importlib.import_module("magi2_pack.engine.download")
+REAL, D.NOTE, D.BLOCK, D.PIECE = dict(D.FILES), .05, 4 << 10, 64 << 10
+logging.disable(logging.CRITICAL)
+home, data = Path(tempfile.mkdtemp()), {}
+mode, asked = types.SimpleNamespace(), []
+
+
+def reset(**k):
+    asked.clear(); vars(mode).clear()
+    vars(mode).update(dict(ranges=True, breaks=0, wrong=0, slow=0, code=0, codes=0, expires=0, size=None), **k)
+
+
+class Hub(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a): pass
+    def do_GET(self):
+        asked.append((self.path, self.headers.get("Range")))
+        if mode.codes:
+            mode.codes -= 1; self.send_response(mode.code); self.send_header("Content-Length", "0"); self.end_headers(); return
+        if "/resolve/" in self.path:                                  # as Hugging Face: on to another address
+            self.send_response(302); self.send_header("Location", f"/cdn/{time.monotonic()}/{self.path.split('/resolve/')[1].split('/', 1)[1]}"); self.send_header("Content-Length", "0"); self.end_headers(); return
+        _, _, when, name = self.path.split("/", 3)
+        if mode.expires and time.monotonic() - float(when) > mode.expires:
+            self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers(); return
+        body, asks = data[name], re.fullmatch(r"bytes=(\d+)-(\d+)", self.headers.get("Range") or "")
+        a, b = (int(asks[1]), int(asks[2]) + 1) if asks and mode.ranges else (0, len(body))
+        self.send_response(206 if asks and mode.ranges else 200); self.send_header("Content-Length", str(b - a))
+        if asks and mode.ranges: self.send_header("Content-Range", f"bytes {a}-{b - 1}/{mode.size or len(body)}")
+        self.end_headers()
+        part = bytearray(body[a:b])
+        if mode.wrong: mode.wrong -= 1; part[len(part) // 2] ^= 1
+        for at in range(0, len(part), 8 << 10):
+            if mode.breaks and at: mode.breaks -= 1; self.close_connection = True; return
+            if mode.slow: time.sleep(mode.slow)
+            try: self.wfile.write(part[at:at + (8 << 10)])
+            except OSError: self.close_connection = True; return
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Hub); server.daemon_threads = True
+threading.Thread(target=server.serve_forever, daemon=True).start()
+os.environ["HF_ENDPOINT"] = f"http://127.0.0.1:{server.server_port}/"        # a mirror
+os.environ["NO_PROXY"] = "127.0.0.1"
+for i, (key, f) in enumerate(REAL.items()):                           # the real list with small contents
+    data[f.path] = random.Random(i).randbytes(900_000 if f.kind == "diffusion_models" else 150_001)
+    D.FILES[key] = f._replace(size=len(data[f.path]), sha=hashlib.sha256(data[f.path]).hexdigest())
+F, n = D.FILES["mix"], 0
+
+
+def fresh():
+    global n
+    n += 1; return str(home / str(n) / "diffusion_models")
+
+
+def part(folder, key="mix", stop=None, broken=()): return D.Part(D.FILES[key], folder, stop or threading.Event(), broken)
+def right(folder, key="mix"): return (Path(folder) / D.FILES[key].name).read_bytes() == data[D.FILES[key].path] and os.listdir(folder) == [D.FILES[key].name]
+
+
+def fails(work, *words):
+    try: work()
+    except D.Failed as e:
+        assert all(w in str(e) for w in words), e
+        return str(e)
+    raise AssertionError("it did not fail")
+
+
+def until(what):
+    end = time.monotonic() + 20
+    while not what():
+        assert time.monotonic() < end, "too slow"; time.sleep(.01)
+
+
+try:
+    # ---- one file
+    reset(); a = fresh(); part(a).get(); assert right(a) and sum("/resolve/" in p for p, _ in asked) <= D.CONNECTIONS < len(asked)
+    reset(); part(a).get(); assert not asked                                                                             # finished files are never fetched again
+    reset(breaks=9); a = fresh(); part(a).get(); assert right(a) and not mode.breaks
+    reset(code=503, codes=5); a = fresh(); part(a).get(); assert right(a)
+    reset(expires=.05, slow=.01); a = fresh(); part(a).get(); assert right(a)                                            # addresses that run out
+    print("a file arrives whole, also over broken connections, busy servers and addresses that run out")
+
+    reset(ranges=False); a = fresh(); part(a).get(); assert right(a) and (asked[-1][1] is None)
+    reset(ranges=False, breaks=2); a = fresh(); part(a).get(); assert right(a)
+    reset(ranges=False); a = fresh(); part(a, "sound").get(); assert right(a, "sound")
+    print("a server without ranges")
+
+    reset(wrong=1); a = fresh(); part(a).get(); assert right(a) and len(asked) > 2 * F.size / D.PIECE                    # everything comes again
+    reset(wrong=10**6); a = fresh(); fails(part(a).get, "damaged"); assert not (Path(a) / F.name).exists() and D._begun(F, a) == 0
+    reset(size=5); a = fresh(); fails(part(a).get, "another", "5 bytes"); assert not (Path(a) / F.name).exists()
+    reset(code=404, codes=10**6); a = fresh(); fails(part(a).get, "404", F.name)
+    print("wrong bytes never get the name of the file")
+
+    # ---- stop and go on
+    reset(slow=.02); a = fresh(); stop = threading.Event(); p = part(a, stop=stop); t = threading.Thread(target=lambda: fails_stopped.append(stopped(p))); fails_stopped = []
+
+    def stopped(p):
+        try: p.get()
+        except D.Stopped: return True
+    t.start(); until(lambda: p.done > 300_000); stop.set(); t.join(5); assert fails_stopped == [True]
+    begun = D._begun(F, a); assert 300_000 <= begun < F.size and not (Path(a) / F.name).exists()
+    reset(); p = part(a); p.get(); assert right(a)
+    got = sum(int(r.split("-")[1]) + 1 - int(r[6:].split("-")[0]) for q, r in asked if "/cdn/" in q); assert got <= F.size - begun, (got, begun)       # only the rest
+
+    def half(folder):
+        """A download that broke off in the middle"""
+        reset(slow=.02); stop = threading.Event(); p = part(folder, stop=stop); t = threading.Thread(target=stopped, args=(p,)); t.start(); until(lambda: p.done > 300_000); stop.set(); t.join(5); reset()
+    a = fresh(); half(a); note = Path(a, F.name + ".part.json"); q = json.loads(note.read_text()); first = next(i for i, (n_, _) in enumerate(q["pieces"]) if n_)
+    with open(Path(a, F.name + ".part"), "r+b") as f: f.seek(first * D.PIECE); f.write(b"damaged!")                       # by the disk
+    part(a).get(); assert right(a) and sum("/cdn/" in q_ for q_, _ in asked) < 2 * F.size / D.PIECE                        # only this piece comes again
+    a = fresh(); half(a); Path(a, F.name + ".part.json").write_text("{"); part(a).get(); assert right(a)                 # a note that cannot be read
+    a = fresh(); half(a); os.truncate(Path(a, F.name + ".part"), 100); part(a).get(); assert right(a)
+    a = fresh(); os.makedirs(a); Path(a, F.name + ".part").write_bytes(b"x" * (F.size + 5000)); part(a).get(); assert right(a)                   # somebody else's .part
+    print("stop and go on: only the rest is fetched, and only what is damaged comes again")
+
+    # ---- what is there already
+    def safetensors(path, share=1.):
+        head = json.dumps({"x": {"dtype": "U8", "shape": [1000], "data_offsets": [0, 1000]}}).encode(); path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((len(head).to_bytes(8, "little") + head + b"y" * 1000)[:int((8 + len(head) + 1000) * share)])
+    a = fresh(); mine = Path(a, F.name); safetensors(mine); old = mine.read_bytes(); fails(part(a).get, "another version"); assert mine.read_bytes() == old
+    safetensors(mine, .5); part(a).get(); assert right(a)                                                                # cut off: replaced when the new one is whole
+    a = fresh(); mine = Path(a, F.name); os.makedirs(a); mine.write_bytes(bytes(F.size)); reset(); part(a).get(); assert not asked
+    part(a, broken={str(mine)}).get(); assert right(a)                                                                   # its size is reserved, but it is empty
+    if os.name != "nt":
+        a = fresh(); os.makedirs(a); os.symlink(home / "unplugged" / F.name, Path(a, F.name)); fails(part(a).get, "leads nowhere"); assert os.path.islink(Path(a, F.name))
+    print("complete files stay untouched")
+
+    # ---- two at once, a full disk
+    reset(slow=.02); a = fresh(); p = part(a); t = threading.Thread(target=p.get); t.start(); until(lambda: p.done > 100_000)
+    fails(part(a).get, "Another program"); mode.slow = 0; t.join(); assert right(a)
+    a = fresh(); p = part(a); put = open
+
+    class Full:
+        def __init__(self, f): self.f = f
+        def __enter__(self): return self
+        def __exit__(self, *a): self.f.close()
+        def seek(self, *a): return self.f.seek(*a)
+        def write(self, x): raise OSError(28, "No space left on device")
+    D.open = lambda path, how="r", *b, **k: Full(put(path, how, *b, **k)) if k.get("buffering") == 0 and "+" in how else put(path, how, *b, **k)
+    fails(p.get, "The disk is full", "Free"); del D.open; part(a).get(); assert right(a)
+    print("two at once, a full disk")
+
+    # ---- what is proposed
+    D.FILES.update(REAL); free = {}
+    D._disk = lambda folder: next((d, f) for d, f in free.items() if folder.startswith(d))
+    root = str(home / "pc"); kinds = "diffusion_models", "text_encoders", "vae", "loras", "magi2"
+    pc = lambda *have, more=(), **k: dict(have=set(have), broken=set(), folders={kind: [f"{root}/{kind}", *(more if kind == "diffusion_models" else ())] for kind in kinds})
+    for space, want in ((341, "ours"), (339, "qtip"), (160, "qtip"), (158, "mix"), (135, "mix")):
+        free[root] = space * 10**9; plan, got = D.survey(pc()); assert got["weights"] == want and got["lack"] == 0 and len(plan) == 4, (space, got["weights"], got["lack"])
+    assert got["why"] == "The best weights that fit: 135 GB free." and got["need"] == 113111058024 + 18253926187 + 1409400960 + 591453838 and [c["key"] for c in got["choices"] if c["fits"]] == ["mix"]
+    free[root] = 100 * 10**9; _, got = D.survey(pc()); assert got["weights"] == "mix" and got["why"] == "Not enough space: 100 GB free. Free 34.9 GB more.", got["why"]
+    free[root] = 200 * 10**9; _, got = D.survey(pc(), weights="ours"); assert "or choose smaller weights" in got["why"] and got["lack"] > 0
+    _, got = D.survey(pc(), weights="ours_2bit"); assert got["lack"] and [f["name"] for f in got["files"]][:3] == ["magi2_experts_1bit.safetensors", "magi2_experts_2bit.safetensors", "magi2_trunk_int8.safetensors"]
+    _, got = D.survey(pc("weights", "text", "vae"), lora=True); assert got["weights"] is None and [f["name"] for f in got["files"]] == ["ear_vae.pyt", REAL["lora"].name] and got["why"] == ""
+    _, got = D.survey(pc("weights", "text", "vae", "sound")); assert not got["missing"] and not got["files"]
+    plan, got = D.survey(pc("weights", "text", "vae", "sound"), weights="qtip"); assert len(plan) == 1 and got["missing"]                    # another one, on request
+    free[str(home / "big")] = 500 * 10**9; plan, got = D.survey(pc(more=[str(home / "big")])); assert got["weights"] == "ours" and got["where"] == 1 and plan[0][1] == str(home / "big") and plan[1][1] == f"{root}/text_encoders"
+    _, got = D.survey(pc(more=[str(home / "big")]), where=0); assert got["weights"] == "qtip" and got["where"] == 0
+    os.makedirs(f"{root}/diffusion_models"); Path(root, "diffusion_models", REAL["mix"].name + ".part").touch()
+    Path(root, "diffusion_models", REAL["mix"].name + ".part.json").write_text(json.dumps(dict(sha=REAL["mix"].sha, piece=1, pieces=[[10**11, 0]])))
+    _, got = D.survey(pc()); assert got["weights"] == "mix" and got["why"] == "100 GB are there already." and got["need"] < 34 * 10**9
+    _, got = D.survey(pc(), weights="qtip"); assert got["left"] == [dict(name=REAL["mix"].name + ".part", folder=f"{root}/diffusion_models", size=10**11)]
+    for wrong in (dict(weights="../x"), dict(weights="https://example.com/x"), dict(where=7), dict(where=-1), dict(where="/etc")): fails(lambda: D.survey(pc(), **wrong), "not on the list")
+    print("the best weights that fit the disk; only keys of the list")
+
+    # ---- the page's requests
+    for key, f in REAL.items(): D.FILES[key] = f._replace(size=len(data[f.path]), sha=hashlib.sha256(data[f.path]).hexdigest())
+    shutil.rmtree(root); free[root] = 10**12; state = pc()
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    async def page():
+        routes = web.RouteTableDef(); D.routes(types.SimpleNamespace(routes=routes), lambda: state); app = web.Application(); app.add_routes(routes)
+        async with TestClient(TestServer(app)) as c:
+            async def ask(path, **body):
+                r = await c.post("/magi2_home/" + path, json=body); return r.status, await r.json()
+            async def job(): return (await (await c.get("/magi2_home/download")).json())["job"]
+            assert await job() is None
+            for bad in (dict(weights="../../x"), dict(weights="http://example.com/a"), dict(weights=["ours"]), dict(where="/tmp"), dict(where=True)):
+                status, a = await ask("download", **bad); assert status == 400 and "not on the list" in a["error"], a
+            assert (await c.post("/magi2_home/download", data="x")).status == 400 and await job() is None and not os.path.exists(root)
+            reset(slow=.03); status, a = await ask("download", weights="qtip"); assert status == 200 and a["job"]["state"] == "running", a
+            first = D._job; assert (await ask("download", weights="ours"))[0] == 200 and D._job is first                 # it runs already
+            for _ in range(1000):
+                if (await job())["done"] > 200_000: break
+                await asyncio.sleep(.01)
+            await c.post("/magi2_home/download/stop"); first.thread.join(5); s = await job(); assert s["state"] == "stopped" and 200_000 < s["done"] < s["total"], s
+            _, a = await ask("files"); assert "are there already" in a["why"] and a["weights"] == "qtip" and a["total"] - a["need"] >= 200_000                        # also after a restart
+            reset(); await ask("download"); D._job.thread.join(20); s = await job(); assert s["state"] == "done" and s["done"] == s["total"] == a["total"], s
+    asyncio.run(page())
+    for key in ("qtip", "text", "vae", "sound"): f = D.FILES[key]; assert Path(root, f.kind, f.name).read_bytes() == data[f.path]
+    print("the page starts, stops and goes on")
+
+    # ---- the workflows
+    links = {f.name: (D.link(f, D.HUB), f.kind) for f in REAL.values()}
+    for path in sorted((ROOT / "workflows").glob("*.json")):
+        flow = json.loads(path.read_text("utf-8"))
+        for x in [*flow["nodes"], *(x for g in flow.get("definitions", {}).get("subgraphs", ()) for x in g["nodes"])]:
+            named = [v for v in (x.get("widgets_values") or ()) if isinstance(v, str) and v in links]
+            models = {m["name"]: (m["url"], m["directory"]) for m in x.get("properties", {}).get("models", ())}
+            assert models == {v: links[v] for v in named}, f"{path.name}, {x['type']}: its links aren't those of engine/download.py"
+    page = (ROOT / "web/download.js").read_text("utf-8")
+    assert f'LORA = "{REAL["lora"].name}"' in page and f"LoRA for {REAL['lora'].does.replace(' steps', '', 1)}" in page
+    print("the example workflows link to the same files")
+finally:
+    server.shutdown(); shutil.rmtree(home, ignore_errors=True)
+print("all right")

@@ -1,0 +1,182 @@
+"""Several scenes: how the text is read, which scene comes next, takes and outdated scenes, and the files: every picture once, the sound without a click, the pictures not coded twice.
+python tests/test_scenes.py COMFYUI, without a card"""
+import asyncio, importlib, json, logging, math, os, sys, tempfile
+ROOT, COMFY = os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.abspath(sys.argv[1])
+sys.path.insert(0, COMFY); os.chdir(COMFY); sys.argv = ["main.py"]
+from comfy.cli_args import args
+args.cpu = True
+import torch
+import folder_paths, nodes
+assert asyncio.run(nodes.load_custom_node(ROOT)), "the nodes did not load"
+S = sys.modules[nodes.NODE_CLASS_MAPPINGS["MAGI2HomeScenes"].__module__]
+K, V, F, I = (importlib.import_module(S.__package__ + "." + name) for name in ("continued", "ear_vae", "frames", "inputs"))
+P = sys.modules[S.__package__.rsplit(".", 1)[0] + ".nodes"]
+K._part = P._part = lambda name, what: name
+logging.getLogger("MAGI-2 Home").setLevel(logging.ERROR)
+from comfy.nested_tensor import NestedTensor
+
+
+def refused(what, *words):
+    try:
+        what()
+    except S.SetupError as e:
+        assert all(w in str(e) for w in words), e
+        return
+    raise AssertionError(("not refused", words))
+
+
+# the text
+a, b, c = S.parse("seconds: 3\nseed: 7\n\nA fox wakes.\nIt yawns.\n---\nIt runs.\r\n -----\t\nseconds: 2.5s, cut: yes\nNight: a train.\n---\n\n", 5)
+assert (a.text, a.seconds, a.seed, a.cut) == ("A fox wakes.\nIt yawns.", 3., 7, False) and b == S.Scene("It runs.", 5.) and (c.text, c.seconds, c.cut) == ("Night: a train.", 2.5, True)
+one, = S.parse("memory: 4 overlap: 1 take: 2\nHello -- there --- friend", 5, "Anna wears red.")
+assert (one.text, one.memory, one.overlap, one.take) == ("Anna wears red.\n\nHello -- there --- friend", 4., 1., 2)
+assert S.parse("Cut: the camera falls.")[0].text == "Cut: the camera falls." and S.parse("cut: black")[0].text == "cut: black" and S.parse("Take: one apple a day.")[0].text == "Take: one apple a day."
+refused(lambda: S.parse(" \n---\n"), "at least one scene"), refused(lambda: S.parse("A.\n---\nseconds: x\nB."), "Scene 2", "seconds"), refused(lambda: S.parse("seconds: 0\nA."), "too small"), refused(lambda: S.parse("A.\n---\nseed: 3"), "Scene 2", "no prompt")
+
+# which one comes next
+START, takes = [640, 368, 12.5, ""], []
+
+
+def made(scenes, n, before, seed=1):
+    s = scenes[n - 1]
+    takes.append(dict(id=f"t{len(takes)}", scene=n, take=1 + sum(t["scene"] == n for t in takes), text=s.text, seconds=s.seconds, seed=seed, asked=s.seed, after=before[-1]["id"] if before and not s.cut else "", start=START))
+
+
+def go(text, run=S.NEXT, scene=0, start=START):
+    scenes = S.parse(text)
+    n, before = S.choose(scenes, takes, start, run, scene)
+    if n:
+        made(scenes, n, before, S.seed_of(scenes[n - 1], n, takes, 42, before[-1]["id"] if before else ""))
+    return n, [t["id"] for t in before], takes[-1]["seed"]
+
+
+T = "One.\n---\nTwo.\n---\nThree."
+assert [go(T) for _ in range(3)] == [(1, [], 42), (2, ["t0"], 43), (3, ["t0", "t1"], 44)] and go(T)[:2] == (None, ["t0", "t1", "t2"])
+assert go(T, S.AGAIN) == (3, ["t0", "t1"], 1044) and go(T)[:2] == (None, ["t0", "t1", "t3"])                      # the last one again: the new take counts
+assert go(T, S.AGAIN, 2) == (2, ["t0"], 1043)
+scenes = S.parse(T)
+assert S.outdated(scenes, takes, S.chosen(scenes, takes, START)) == [3] and go(T) == (3, ["t0", "t4"], 44) and go(T)[0] is None
+old = T.replace("Two.", "take: 1\nTwo.")                             # the first take again, and with it the scene made after it
+assert S.choose(S.parse(old), takes, START) == (None, [takes[i] for i in (0, 1, 3)])
+assert S.choose(S.parse(T.replace("Two.", " Two. ")), takes, START)[0] is None and S.choose(S.parse(T.replace("Two.", "Two!")), takes, START)[0] == 2 and S.choose(S.parse(T.replace("Two.", "seed: 9\nTwo.")), takes, START)[0] == 2
+assert S.choose(S.parse(T), takes, [896, 512, 12.5, ""])[0] == 1 and S.choose(S.parse(T + "\n---\nFour."), takes, START)[0] == 4 and S.choose(S.parse("One.\n---\nTwo."), takes, START)[0] is None
+refused(lambda: S.choose(S.parse(T), takes, START, S.AGAIN, 4), "only 3 scenes"), refused(lambda: S.choose(S.parse(T + "\n---\nFour.\n---\nFive."), takes, START, S.AGAIN, 5), "scene 4 is not there"), refused(lambda: S.chosen(S.parse("take: 9\nOne."), takes, START), "no take 9")
+assert S.choose(S.parse(T), [], START, S.AGAIN)[0] == 1 and S.seed_of(S.parse("seed: 9\nTwo.")[0], 2, takes, 42, "t0") == 9
+cut = S.parse("One.\n---\ncut: yes\nTwo.\n---\nThree.")
+takes = []
+for n in (1, 2, 3):
+    made(cut, n, S.chosen(cut, takes, START))
+made(cut, 1, [])                                                     # another first scene: nothing after a cut depends on it
+assert [t["id"] for t in S.chosen(cut, takes, START)] == ["t3", "t1", "t2"]
+
+# the sound: exact lengths, no click
+tone = lambda n, phase, rate=44100: .5 * torch.sin(2 * math.pi * 220 * torch.arange(n) / rate + phase).expand(2, -1)
+sound, rate = S.one_sound([(tone(round(37 / 12.5 * 44100), 0), 44100), (tone(round(38 / 12.5 * 44100) - 1, 2), 44100), (tone(44100, 4), 44100)], [37, 38, 12], 12.5)
+assert sound.shape == (2, round(87 / 12.5 * 44100)) and sound.diff(dim=1).abs().max() < .04 and torch.equal(sound[:, :1000], tone(1000, 0))
+
+
+# the files, with stand-ins for the VAE and the model: a picture is one grey value
+def encode(file, stats, wave, device, interrupt=None):
+    return wave[:, :wave.shape[1] // 1024 * 1024].reshape(2, -1, 32, 32).mean(-1).movedim(0, 1).flatten(1) * 4
+
+
+V.encode, V.decode = encode, lambda file, stats, sound, device, interrupt=None: (sound.reshape(len(sound), 2, 32).movedim(1, 0).flatten(1).repeat_interleave(32, 1) / 4)[None]
+
+
+class Vae:
+    latent_channels = 48
+
+    @staticmethod
+    def encode(x):
+        grey, out = x.float().mean((1, 2, 3)), torch.zeros(1, 48, (len(x) + 3) // 4, x.shape[1] // 16, x.shape[2] // 16)
+        out[0, :4, 0] = grey[0]
+        for i in range(1, out.shape[2]):
+            out[0, :4, i] = grey[4 * i - 3:4 * i + 1, None, None]
+        return out
+
+
+def pictures(vae, z, check, progress):
+    values = torch.cat([z[0, :1, 0, 0, 0], z[0, :4, 1:, 0, 0].T.flatten()])
+    return values[:, None, None, None].expand(-1, z.shape[3] * 16, z.shape[4] * 16, 3).clone(), None
+
+
+F.decode = pictures
+K.match = lambda old, new: torch.linspace(0, 1, K.LEVELS)[:, None].expand(-1, 3)      # one grey has no tones to compare: test_continue.py does that
+
+
+def sampler(latent, number):
+    """Fills what is not given: frame i of a scene is (10 * number + 2 * i) / 255"""
+    (v, s), (keep, heard) = (x.unbind() for x in (latent["samples"], latent["noise_mask"])) if "noise_mask" in latent else (latent["samples"].unbind(), (torch.ones(1), torch.ones(1)))
+    z = torch.zeros_like(v)
+    z[0, :4] = ((10 * number + 2 * (4 * torch.arange(v.shape[2])[None] + torch.arange(4)[:, None] - 3).clamp(min=0)) / 255)[..., None, None]
+    return {**latent, "samples": NestedTensor([torch.where(keep > 0, z, v), torch.where(heard > 0, torch.full_like(s, .4 * number), s)])}
+
+
+Scenes, Save, Decode, Load = (nodes.NODE_CLASS_MAPPINGS["MAGI2Home" + x]() for x in ("Scenes", "SaveScene", "Decode", "LoadLatent"))
+from comfy_api.latest import InputImpl
+with tempfile.TemporaryDirectory() as folder:
+    folder_paths.set_output_directory(folder)
+
+    def run(text="seconds: 2\nOne.\n---\nTwo.\n---\nseconds: 1\nThree.", what=S.NEXT, scene=0, **more):
+        got = Scenes.make(text, "My film", what, scene, 192, 128, 3., Vae, **more)
+        if isinstance(got, dict):
+            return got
+        prompt, latent, seed, job = got
+        out = sampler(latent, job["number"])
+        (images,), (audio,), (fps,) = Decode.decode([out], [Vae])
+        assert fps == 12.5
+        return job["number"], seed, job["old"], Save.save(job, images, audio, out)
+
+    film = lambda got: InputImpl.VideoFromFile(os.path.join(folder, "magi2_scenes/My film", got["ui"]["images"][0]["filename"])).get_components()
+    states = [S.MAGI2HomeScenes.IS_CHANGED("My film")]
+    first, second, third = [(run(), states.append(S.MAGI2HomeScenes.IS_CHANGED("My film")))[0] for _ in range(3)]
+    assert [x[:2] for x in (first, second, third)] == [(1, 42), (2, 43), (3, 44)] and len(set(states)) == 4 and second[2] == 27 and third[2] == 65, [x[:3] for x in (first, second, third)]
+    clip = film(third[3])
+    assert clip.images.shape == (27 + 38 + 13, 128, 192, 3) and float(clip.frame_rate) == 12.5, (clip.images.shape, clip.frame_rate)
+    grey = clip.images[:, 64, 96, 0] * 255
+    wanted = torch.cat([10 + 2 * torch.arange(27.), 20 + 2 * torch.arange(1, 39.), 30 + 2 * torch.arange(1, 14.)])
+    assert (grey - wanted).abs().max() <= 1.6 and all((x.diff() > 0).all() for x in (grey[:27], grey[27:65], grey[65:])), ("a picture twice or missing", grey - wanted)
+    alone = film(first[3])                                           # the pictures of a scene stay exactly as they were coded
+    assert torch.equal(alone.images, clip.images[:27])
+    assert abs(clip.audio["waveform"].shape[-1] / 44100 - 78 / 12.5) < .05
+    base = os.path.join(folder, "magi2_scenes/My film/scenes/")
+    end = S.read_end(base + "scene_02_take_1.end.mkv", 12.5)
+    heard = []
+    images = torch.cat(list(K.pieces(end, heard)))
+    assert len(images) == 65 and end.get_frame_rate() == 12.5 and torch.allclose(images[:27, 0, 0, 0] * 255, wanted[:27], atol=.01), "the end is not lossless"
+    assert heard[0].shape == (2, round(65 / 12.5 * 44100)), heard[0].shape
+    os.rename(base + "scene_02_take_1.latent", os.path.join(folder, "latents", "MAGI-2_x.latent"))
+    assert len(Decode.decode([Load.load("MAGI-2_x.latent")[0]], [Vae])[0][0]) == 38
+
+    done = run()                                                     # nothing left: the finished clip, and nothing is computed
+    assert done["ui"]["images"] == third[3]["ui"]["images"] and all(type(x).__name__ == "ExecutionBlocker" for x in done["result"])
+    assert run(what=S.AGAIN, scene=2)[:2] == (2, 1043) and run()[:2] == (3, 44) and len(os.listdir(base)) == 5 * 4 - 1
+    kept = run("seconds: 2\nOne.\n---\ntake: 1\nTwo.\n---\nseconds: 1\nThree.")
+    assert kept["ui"]["images"] == third[3]["ui"]["images"]          # the first clip is back
+    assert Scenes.make("Else.", "../../x/y", S.NEXT, 0, 192, 128, 1., Vae)[3]["project"] == "_.._x_y"
+    assert run("seconds: 2\nOne.\n---\ncut: yes\nseconds: 1\nNight.")[:3] == (2, 43, 0)
+
+    # twice the frames per second, as the Refiner makes them: also the next scenes, in the size and at the rate of the first
+    def twice(text, number):
+        prompt, latent, seed, job = Scenes.make(text, "Refined", S.NEXT, 0, 192, 128, 1., Vae)
+        assert job["made"] == [192, 128, 12.5] and list(latent["samples"].unbind()[0].shape[-2:]) == [8, 12]
+        (images,), (audio,), (fps,) = Decode.decode([sampler(latent, number)], [Vae])
+        return job, Save.save(job, images.repeat_interleave(2, 0), audio)
+    job, _ = twice("A.\n---\nB.", 1)
+    assert job["film"] is None and S.Project("Refined").takes[0]["fps"] == 25
+    job, got = twice("A.\n---\nB.", 2)                              # Decode gives 25 already, here doubled once more
+    clip = film({"ui": {"images": [{"filename": "../Refined/" + got["ui"]["images"][0]["filename"]}]}})
+    assert job["fps"] == job["film"] == 25 and float(clip.frame_rate) == 25 and len(clip.images) == sum(t["frames"] for t in S.Project("Refined").takes) and len(clip.images) == 2 * 15 + 2 * 13, len(clip.images)
+    assert S.rate_in(63, 5.04, 12.5) == 12.5 and S.rate_in(126, 5.04, 12.5) == 25 and S.rate_in(150, 5., 12.5) == 30
+
+    # all scenes: the next run goes into the queue, once for every run, also without a browser
+    import server
+    put, queue = [], type("Queue", (), dict(currently_running={0: (5, "me", {"1": {}}, {"client_id": "c"}, ["9"], {})}, put=lambda self, x: put.append(x)))()
+    server.PromptServer.instance = type("Server", (), dict(prompt_queue=queue, number=9, send_progress_text=lambda *a: None))()
+    long = "seconds: 1\nA.\n---\nseconds: 1\nB."
+    run(long, S.ALL)
+    assert len(put) == 1 and put[0][0] == 9 and put[0][1] != "me" and put[0][2:] == ({"1": {}}, {"client_id": "c"}, ["9"], {}) and not S.go_on()
+    queue.currently_running = {1: put[0]}
+    run(long, S.ALL)
+    assert len(put) == 1                                             # the last one calls nobody
+print("every scene comes in its turn, takes are kept, and the clip has every picture once")

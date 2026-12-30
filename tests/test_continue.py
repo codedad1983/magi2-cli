@@ -1,0 +1,272 @@
+"""A continued clip: the model gets the last second of the old one, and Decode gives the old frames and the old sound unchanged, then the new ones, none twice and none missing.
+python tests/test_continue.py COMFYUI, without a card"""
+import asyncio, importlib, logging, math, os, sys
+ROOT, COMFY = os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.abspath(sys.argv[1])
+sys.path.insert(0, COMFY); os.chdir(COMFY); sys.argv = ["main.py"]
+from comfy.cli_args import args
+args.cpu = True
+import torch
+import nodes
+assert asyncio.run(nodes.load_custom_node(ROOT)), "the nodes did not load"
+O = sys.modules[nodes.NODE_CLASS_MAPPINGS["MAGI2HomeEmptyLatent"].__module__]
+K, N, V, F, X, I = (importlib.import_module(O.__package__ + "." + name) for name in ("continued", "small", "ear_vae", "frames", "rescue", "inputs"))
+from comfy_extras import nodes_lt as LT
+from comfy.nested_tensor import NestedTensor
+Continue, Decode = (nodes.NODE_CLASS_MAPPINGS["MAGI2Home" + name] for name in ("Continue", "Decode"))
+assert Decode is K.MAGI2HomeDecode
+P = sys.modules[O.__package__.rsplit(".", 1)[0] + ".nodes"]
+O._part = K._part = P._part = lambda name, what: name
+logging.getLogger("MAGI-2 Home").setLevel(logging.ERROR)
+
+# which frames, and how large
+for count, fps, wanted, n in ((63, 12.5, 12.5, 13), (127, 25., 25., 25), (120, 24., 25., 25), (150, 30., 25., 25), (300, 60., 12.5, 13), (40, 8., 12.5, 13)):
+    at = K.last(count, fps, wanted, n)
+    assert len(at) == n and at == sorted(at) and at[-1] in (count - 1, count - 1 - math.floor(.5 * fps / wanted)), (fps, at)
+    assert abs((count - 1 - at[0]) - (n - 1) * fps / wanted) <= max(1, (n - 1) * fps * .05), (fps, at)
+assert K.last(120, 24., 25., 25) == list(range(95, 120))             # no frame twice
+assert K.at_rate(50, 25., 24.) == sorted(set(K.at_rate(50, 25., 24.))) and len(K.at_rate(50, 25., 24.)) == 48 and len(K.at_rate(63, 12.5, 30.)) == 151
+assert [K.size_for(*s) for s in ((896, 512), (854, 480), (1920, 1080), (1080, 1920), (10, 10))] == [(896, 512), (848, 480), (1280, 720), (720, 1280), (16, 16)]
+assert K.size_for(1920, 1080, 896, 512) == (896, 512) and K.size_for(1920, 1080, 960) == (960, 544) and K.size_for(1920, 1080, 0, 1088) == (1936, 1088)
+assert K.shape(1920, 1080, 240, 24., 5., 1.) == (1280, 720, 25., 25, 125, 39) and K.shape(896, 512, 63, 12.5, 5., 1.) == (896, 512, 12.5, 13, 63, 21)
+short = I.R.Sound(torch.rand(2, 44100), 44100)
+assert torch.equal(K.whole(short, 1.02)[:, :44100], short.waveform) and K.whole(short, 1.02).shape[1] == round(1.02 * 44100) and K.whole(short, 1.02)[:, 44100:].any()
+assert not K.whole(short, 2)[:, 44100:].any() and torch.equal(K.whole(short, .5), short.waveform[:, :22050])
+wide = torch.rand(3, 482, 854, 3)
+assert torch.equal(K.fitted(wide, 848, 480), wide[:, 1:481, 3:851])  # cut, not scaled
+for how in ("crop", "pad", "stretch"):
+    assert K.fitted(wide, 320, 320, how).shape == (3, 320, 320, 3)
+torch.manual_seed(0)
+scene = torch.nn.functional.interpolate(torch.rand(1, 3, 8, 14), size=(128, 224), mode="bilinear").movedim(1, -1).expand(4, -1, -1, -1) * .8 + .1
+scene = scene[0]
+harder = (scene + .06 * torch.sin(2 * torch.pi * (scene - .5))).clone()      # darker blacks, brighter whites
+harder[:40, :60] = torch.rand(40, 60, 3)                             # something new walks in
+again = harder[None].clone()
+K.bent(again, K.match(scene, harder))
+assert (again[0, 48:] - scene[48:]).abs().mean() < .004 < .03 < (harder[48:] - scene[48:]).abs().mean()
+same = scene[None].clone()
+K.bent(same, K.match(scene, scene))
+assert (same[0] - scene).abs().max() < 1e-3
+other = torch.rand(128, 224, 3).round()[:8, :14].repeat_interleave(16, 0).repeat_interleave(16, 1)
+same = other[None].clone()
+K.bent(same, K.match(scene, other))                                  # another scene stays as it is
+assert torch.allclose(same[0], other, atol=1e-5)
+
+
+# stand-ins. A picture is one grey value, and a latent frame holds those of its pictures: so every frame can be followed through the whole way
+def encode(file, stats, wave, device, interrupt=None):
+    return wave[:, :wave.shape[1] // 1024 * 1024].reshape(2, -1, 32, 32).mean(-1).movedim(0, 1).flatten(1) * 4
+
+
+V.encode, V.decode = encode, lambda file, stats, sound, device, interrupt=None: (sound.reshape(len(sound), 2, 32).movedim(1, 0).flatten(1).repeat_interleave(32, 1) / 4 * .9)[None]
+
+
+class Vae:
+    latent_channels = 48
+
+    @staticmethod
+    def encode(x):
+        grey, out = x.float().mean((1, 2, 3)), torch.zeros(1, 48, (len(x) + 3) // 4, x.shape[1] // 16, x.shape[2] // 16)
+        out[0, :4, 0] = grey[0]
+        for i in range(1, out.shape[2]):
+            out[0, :4, i] = grey[4 * i - 3:4 * i + 1, None, None]
+        return out
+
+
+def pictures(vae, z, check, progress):
+    values = torch.cat([z[0, :1, 0, 0, 0], z[0, :4, 1:, 0, 0].T.flatten()])
+    return values[:, None, None, None].expand(-1, z.shape[3] * 16, z.shape[4] * 16, 3).clone(), None
+
+
+F.decode = pictures
+MADE = 1000.                                                         # what the stand-in model makes: 1000, 1001 ...
+
+
+class Session:
+    refs = None
+
+    def run(self, text, noise=None, frames=None, sound=None, drive=None, **k):
+        from comfy.latent_formats import Wan22
+        if drive is not None:
+            return drive(lambda which, video, heard, a, b: (video * .1, heard * .1))
+        out = []
+        for v, s in noise:
+            z = torch.zeros(1, *v.shape)
+            z[0, :4] = MADE + (4 * torch.arange(v.shape[1])[None] + torch.arange(4)[:, None] - 3)[..., None, None].clamp(min=0)
+            v, s = Wan22().process_in(z)[0], s.float().clone() * .2
+            for i, frame in (frames or {}).items():
+                v[:, i:i + 1] = frame
+            if sound is not None:
+                s[:len(sound)] = sound
+            out.append((v, s))
+        return out
+
+
+class Home:
+    screen = None
+
+    def _begin(self, *a, refs=None, **k):
+        Session.refs = refs
+        return Session(), {}
+
+    def _end(self, session):
+        return "report"
+
+
+text = lambda n=1: [[torch.rand(1, 6, 5120), {O.MARK: True, "pooled_output": None, **({O.TEXTS: [torch.rand(6, 5120) for _ in range(n)]} if n > 1 else {})}]]
+clip = lambda n, h=128, w=192: (torch.arange(n).float() / n)[:, None, None, None].expand(n, h, w, 3).clone()
+
+
+def tone(seconds, rate=44100, channels=2):
+    t = torch.arange(round(seconds * rate)) / rate
+    return dict(waveform=torch.stack([.4 * torch.sin(2 * math.pi * (220 + 110 * c) * t + 1) for c in range(channels)])[None], sample_rate=rate)
+
+
+class Video:
+    """ComfyUI's VIDEO"""
+    def __init__(self, images, audio, fps):
+        self.images, self.audio, self.frame_rate = images, audio, fps
+
+    def get_components(self):
+        return self
+
+
+def run(latent, n=1, sampler="euler"):
+    node = O.MAGI2HomeKSampler()
+    node.home = Home()
+    return node.sample(model={}, seed=1, steps=3, sampler_name=sampler, scheduler="simple", positive=text(n), latent_image=latent, denoise=1., quality="balanced")
+
+
+def check(name, video, audio, fps, seconds=5., n=1, **more):
+    """The whole way, and what comes out: [(frames, sound, fps)]"""
+    latent, = Continue().make(video, Vae, seconds, audio=audio, fps=fps, match_colors=False, **more)
+    old, sound = (video.images, video.audio) if isinstance(video, Video) else (video, audio)
+    fps = video.frame_rate if isinstance(video, Video) else fps
+    own, size = latent[I.OWN], [16 * x for x in latent["samples"].unbind()[0].shape[-2:]]
+    assert O.clip_fps(latent["samples"].unbind()[0].shape[2], latent["samples"].unbind()[1].shape[2]) == own.model_fps, name
+    keep, heard = O.kept(latent["noise_mask"].unbind(), *latent["samples"].unbind())
+    assert sorted(keep) == list(range((own.given + 3) // 4)) and own.given % 4 == 1 and (heard is None) == (sound is None), (name, sorted(keep), own.given)
+    assert "Continues a clip of" in latent[I.NOTES][-1]
+    out, samples, _ = run(latent, n)
+    found = list(zip(*Decode().decode([out], [Vae])))
+    assert [torch.equal(a, b) for one, two in zip(found, zip(*Decode().decode(samples, [Vae]))) for a, b in ((one[0], two[0]), (one[1]["waveform"], two[1]["waveform"]))] == [True] * 2 * len(found), name
+    for images, wave, rate in found:
+        assert rate == fps and list(images.shape[1:3]) == size, (name, rate, images.shape)
+        new = images[len(old):, 0, 0, 0]
+        assert torch.equal(images[:len(old), 8, 8, 0], old[:, 8, 8, 0]) or size != list(old.shape[1:3]), (name, "the old frames changed")
+        assert abs(len(new) / fps - seconds) <= 1 / fps + 1 / own.model_fps, (name, len(new) / fps)
+        step = new.diff()
+        assert round(new[0].item() - MADE) in (own.given, own.given + 1) and step.min() >= -.01 and step.max() <= own.model_fps / fps + 1.01, (name, "frames missing", new[:4], step.max())
+        if fps == own.model_fps:                                     # the first new frame follows the last given one
+            assert torch.allclose(new - MADE, own.given + torch.arange(len(new)).float(), atol=.01), (name, new[:3])
+        hz, wave = wave["sample_rate"], wave["waveform"][0]
+        assert wave.shape == (2, round(len(images) * hz / fps)), (name, wave.shape)
+        if sound is not None and sound["sample_rate"] == hz:
+            end = min(sound["waveform"].shape[-1], round(len(old) * hz / fps))
+            assert torch.equal(wave[:, :end], sound["waveform"][0][:, :end].expand(2, -1)), (name, "the old sound changed")
+            jump, end = wave.diff(dim=1).abs(), round(len(old) * hz / fps)
+            assert jump[:, end - 10:end + 10].max() <= 1.3 * jump[:, :end - 10].max(), (name, "a click")
+        assert wave[:, round((len(old) / fps + .1) * hz):].any(), (name, "no new sound")
+    print("right:", name)
+    return found
+
+
+old = clip(63)
+images, sound, fps = check("a clip of ours", old, tone(5.04), 12.5)[0]
+check("again", images, sound, fps)
+check("25 fps", clip(127), tone(5.08), 25.)
+for rate in (8., 15., 24., 29.97, 30., 60.):
+    check(f"{rate:g} fps", clip(round(4 * rate)), tone(4, 48000), rate)
+check("a VIDEO", Video(clip(96), tone(4, 48000), 24.), None, 0)
+check("a VIDEO without sound", Video(clip(96), None, 24.), None, 0)
+check("without sound", old, None, 12.5)
+check("one channel, a sound that ends a little early", old, tone(5.02, channels=1), 12.5)
+check("a sound that is much too short", old, tone(2), 12.5)
+check("a sound that is too long", old, tone(9), 12.5)
+check("16 kHz", old, tone(5.04, 16000), 12.5)
+check("another size", clip(63, 270, 480), tone(5.04), 12.5, width=192, height=128)
+check("nearly the same size", clip(63, 130, 198), tone(5.04), 12.5)
+check("two frames", clip(2), tone(.16), 12.5)
+check("one picture", clip(1), tone(.08), 12.5)
+check("half a second more, 3 s seen", old, tone(5.04), 12.5, seconds=.5, seen_seconds=3.)
+check("only the last picture", old, tone(5.04), 12.5, seen_seconds=0.)
+check("12.5 frames per second for a clip with 24", clip(96), tone(4), 24., model_fps=12.5)
+assert len(check("three prompts", old, tone(5.04), 12.5, n=3)) == 3 == len(check("a batch of three", old, tone(5.04), 12.5, batch_size=3))
+
+# ComfyUI's KSampler gets only the latent itself: it finds the clip before by its first picture
+video = Continue().make(old, Vae, 5.)[0]["samples"].unbind()[0]
+assert K.found(None, video).before == 4.8 and K.found(None, video + 1) is None and K.found(None, video[:, :, :1, :2]) is None
+
+# a file is read in pieces, exactly as ComfyUI reads it
+import tempfile
+from fractions import Fraction
+from comfy_api.latest import InputImpl, Types
+with tempfile.TemporaryDirectory() as folder:
+    file = os.path.join(folder, "clip.mp4")
+    InputImpl.VideoFromComponents(Types.VideoComponents(images=torch.rand(70, 8, 12, 3).repeat_interleave(16, 1).repeat_interleave(16, 2), audio=tone(2.8), frame_rate=Fraction(25))).save_to(file)
+    for film in (InputImpl.VideoFromFile(file), InputImpl.VideoFromFile(file, start_time=1., duration=1.)):
+        parts, sound = film.get_components(), []
+        assert torch.equal(torch.cat(list(K.pieces(film, sound))), parts.images) and torch.equal(sound[0], parts.audio["waveform"][0]) and sound[1] == parts.audio["sample_rate"]
+        end, fps, heard = K.read(film, None, 0, .5)
+        assert end.count == len(parts.images) and fps == 25 and len(end.frames) < 32 and torch.equal(end[[end.count - 9, end.count - 1]], parts.images[[-9, -1]]) and heard.seconds > .9
+    film, done = InputImpl.VideoFromFile(file), lambda x, **more: Decode().decode([run(Continue().make(x, Vae, 5., **more)[0])[0]], [Vae])
+    parts = film.get_components()
+    (a, b, _), (c, d, _) = done(film), done(parts.images, audio=parts.audio, fps=25.)
+    assert torch.equal(a[0], c[0]) and torch.equal(b[0]["waveform"], d[0]["waveform"]) and torch.allclose(a[0][:70], parts.images.to(a[0]), atol=1e-6)
+
+# another sampler, all frames kept, through other nodes
+latent, = Continue().make(old, Vae, 5., seen_seconds=1., memory_seconds=0., audio=tone(5.04), match_colors=False)
+frames = lambda x, **more: Decode().decode([x], [Vae], **more)[0][0]
+assert torch.equal(frames(run(latent, sampler="heun")[0])[:63], old)
+out = run(latent)[0]
+raw = frames(out, drop_last_frames=(False,))
+assert len(raw) == 81 and torch.allclose(raw[:13, 0, 0, 0], old[-13:, 0, 0, 0], atol=1e-4)
+apart = LT.LTXVConcatAVLatent.execute(*LT.LTXVSeparateAVLatent.execute(out))[0]
+assert torch.equal(frames(apart), frames(out)), "Separate AV Latent and Concat AV Latent"
+lost = {k: out[k] for k in ("samples", "noise_mask", "magi2_still", "magi2_lead")}
+assert len(frames(lost)) == 81 - 13 - 2                              # the old clip is gone: the new part alone
+
+# Small Steps: the beginning becomes small as one video, a last picture as a picture
+calls = []
+N.shrink = lambda vae, x, h, w, still=False, check=None: calls.append((x.shape[1], still)) or torch.zeros(48, x.shape[1], h, w)
+N.leave_card = lambda vae: None
+keep = {i: torch.full((48, 1, 8, 12), float(i)) for i in (0, 1, 2, 3, 20)}
+assert sorted(K.beginning(keep)) == [0, 1, 2, 3] and K.beginning({0: 0, 20: 0}) == {}
+small = type("Small", (), dict(chain=lambda self: [self], grid=(21, 6, 9), frames={20: "last"}))()
+K.small_beginning(small, [N.Choice(1, .75, Vae)], K.beginning(keep), None)
+assert calls == [(4, False)] and sorted(small.frames) == [0, 1, 2, 3, 20] and small.frames[2].shape == (48, 1, 6, 9)
+# the same seed gives other noise for every clip that goes on, but the same for the same clip
+key = lambda x: Continue().make(x, Vae, 5.)[0][K.AFTER]
+assert key(old) == key(old.clone()) != key(old.flip(0))
+noises, real = [], O.seeded
+O.seeded = lambda shape, seed, stream, device: noises.append(stream) or real(shape, seed, stream, device)
+run(latent), run(Continue().make(old.flip(0), Vae, 5.)[0]), run(nodes.NODE_CLASS_MAPPINGS["MAGI2HomeEmptyLatent"]().make(192, 128, 5., 12.5)[0])
+O.seeded = real
+assert noises[0].startswith("base_video") and len(noises) == 6 == len(set(noises)) and noises[4:] == ["base_video", "base_audio"], noises
+# what the model sees at half size: on the timeline of one whole clip, before the clip
+L, latent = importlib.import_module(O.__package__ + ".layout"), Continue().make(clip(63, 128, 192), Vae, 5., audio=tone(5.04), seen_seconds=0., memory_seconds=5.)[0]
+past = latent[K.PAST]
+assert past.videos[0].shape[1:] == (16, 4, 6) and past.before == 4.8 and past.audio_parents == [0] and abs(len(past.audios[0]) - 4.8 * L.SOUND_FPS) <= 1, (past.videos[0].shape, past.before, len(past.audios[0]))
+new, sound = (x.shape[2] for x in latent["samples"].unbind())
+both = K.with_past(I.R.Latents(images=[torch.zeros(48, 1, 2, 2)]), latent)
+assert len(both.images) == 1 and both.before == 4.8 and K.with_past(None, {}) is None
+both = K.with_past(I.R.Latents(images=[torch.zeros(48, 1, 2, 2)], keep=[torch.tensor([0])]), latent)
+assert len(both.keep) == 1 + len(both.videos) and both.keep[0] is not None and both.keep[-1] is None        # what 'leave out what looks alike' chose stays chosen
+
+# through the Refiner of MAGI-2-ComfyUI: a frame between every two, twice the frame rate, the same length
+own = K.Before(None, 0, 0., None, torch.zeros(20, 4, 4, 3), 20, 12.5, 5, 10, 12.5, None, "crop", False)
+for k in (1, 2):
+    n = k * 14 + 1
+    images, _, fps = K.join(own, (torch.arange(n) / 100).view(-1, 1, 1, 1).expand(n, 4, 4, 3).clone(), {"waveform": torch.ones(1, 2, 24000), "sample_rate": 16000}, 12.5 * k)
+    assert len(images) == 30 and fps == 12.5 and images[20, 0, 0, 0] * 100 > 4 * k and images[-1, 0, 0, 0] * 100 > 14 * k - k
+large = I.R.Latents(videos=[torch.zeros(48, 16, 8, 12)])
+large.before = 4.8
+one, two = L.rope((15 + new, 8, 12), 1, 5, "cpu"), L.rope((new, 8, 12), 1, 5, "cpu", refs=large)
+place, tail = 8 * 12, 8 * 12 * new
+assert torch.allclose(two[tail:tail + 16 * place], one[:16 * place], atol=2e-3) and torch.allclose(two[place:tail], one[16 * place:(15 + new) * place], atol=2e-3)
+check("the clip before at half size", clip(63, 256, 384), tone(5.04), 12.5)
+assert Session.refs.before == 4.8 and len(Session.refs.videos) == 1
+check("the last second at full size alone", clip(63, 256, 384), tone(5.04), 12.5, seen_seconds=1., memory_seconds=0.)
+assert Session.refs is None
+check("the same with a shorter clip", clip(9, 256, 384), tone(.72), 12.5, seen_seconds=0., memory_seconds=5.)
+check("the same without sound, 24 fps", clip(96, 256, 384), None, 24., seen_seconds=1., memory_seconds=2.)
+print("a continued clip has every frame once, and the old part is unchanged")

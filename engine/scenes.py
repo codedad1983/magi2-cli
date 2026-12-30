@@ -1,0 +1,473 @@
+"""'MAGI-2 Home Scenes' and 'MAGI-2 Home Save Scene': several scenes, made one after the other. Every Run makes the next missing one, which goes on where the one before ends ('Continue Clip').
+Everything lies in output/magi2_scenes/NAME, so the work goes on after a restart. Nothing is ever replaced: a scene made again is one more take.
+Which takes belong together is not marked anywhere, it follows from them: a take fits if it has the scene's text and was made after the take chosen for the scene before. So a new take makes the later scenes outdated,
+and an earlier take brings its own later scenes back."""
+import copy
+import hashlib
+import json
+import logging
+import os
+import re
+import uuid
+import wave
+from dataclasses import dataclass
+from fractions import Fraction
+
+import torch
+
+from .inputs import INPUTS
+from .settings import SetupError
+from ..nodes import _samples, _say
+
+log = logging.getLogger("MAGI-2 Home")
+FOLDER = "magi2_scenes"
+NEXT, AGAIN, ALL = RUNS = "next scene", "scene again", "all scenes"
+HEADER = re.compile(r"\s*(seconds|seed|take|cut|memory(?:_seconds)?|overlap|seen_seconds)\s*[:=]\s*([^\s,;]+)\s*[,;]?\s*", re.I)
+YES, NO = ("yes", "true", "on", "1"), ("no", "false", "off", "0")
+NAMES = {"memory_seconds": "memory", "seen_seconds": "overlap"}
+RETAKE = 1000                                                        # how much the seed grows from take to take: the scenes themselves are 1 apart
+SPARE = 1.                                                           # seconds more than asked for that lie ready for the next scene
+SOFT = .004                                                          # seconds over which a step in the sound at a join fades
+
+
+@dataclass(frozen=True)
+class Scene:
+    text: str
+    seconds: float
+    seed: object = None                                              # those typed above the scene. None: none
+    take: object = None
+    memory: object = None
+    overlap: object = None
+    cut: bool = False
+
+
+def parse(text, seconds=5., always=""):
+    """The text field -> [Scene]. A line of three or more dashes lies between two scenes. A scene can begin with lines such as 'seconds: 5' or 'seconds: 5, seed: 7'."""
+    scenes = []
+    for number, part in enumerate((p for p in re.split(r"(?m)^[ \t]*-{3,}[ \t]*$", text.replace("\r\n", "\n")) if p.strip()), 1):
+        lines, known = part.strip().split("\n"), {}
+        while lines:
+            line, found = lines[0], []
+            while line.strip() and (hit := HEADER.match(line)):
+                found.append((hit[1].lower(), hit[2]))
+                line = line[hit.end():]
+            if line.strip() or not found and lines[0].strip() or any(name == "cut" and value.lower() not in YES + NO for name, value in found):       # a sentence: here the prompt begins
+                break
+            for name, value in found:
+                name = NAMES.get(name, name)
+                try:
+                    known[name] = value.lower() in YES if name == "cut" else int(value) if name in ("seed", "take") else float(value.rstrip("s"))
+                except ValueError:
+                    raise SetupError(f"Scene {number}: '{name}: {value}' is not a number.") from None
+                if name != "cut" and not known[name] >= 0 or name == "seconds" and not known[name]:
+                    raise SetupError(f"Scene {number}: '{name}: {value}' is too small.")
+            del lines[0]
+        prompt = "\n".join(lines).strip()
+        if not prompt:
+            raise SetupError(f"Scene {number} has no prompt.")
+        scenes.append(Scene(f"{always.strip()}\n\n{prompt}" if always.strip() else prompt, known.pop("seconds", float(seconds)), **known))
+    if not scenes:
+        raise SetupError("Write at least one scene. A line --- begins the next one.")
+    return scenes
+
+
+def fits(take, scene, before, start):
+    """Was this take made for this scene, after the take named before? start: size, frames per second and first picture, which count where nothing comes before."""
+    return " ".join(take["text"].split()) == " ".join(scene.text.split()) and take["seconds"] == scene.seconds and take["asked"] == scene.seed and take["after"] == before and (before != "" or take["start"] == start)
+
+
+def chosen(scenes, takes, start):
+    """The takes that make the clip, from the first scene on up to the first one that is missing."""
+    found = []
+    for i, scene in enumerate(scenes):
+        before = found[-1]["id"] if i and not scene.cut else ""
+        if scene.take:
+            one = next((t for t in takes if (t["scene"], t["take"]) == (i + 1, scene.take)), None)
+            if one is None:
+                raise SetupError(f"Scene {i + 1} has no take {scene.take}.")
+        else:
+            one = next((t for t in reversed(takes) if fits(t, scene, before, start if not i else [*start[:3], ""])), None)
+        if one is None:
+            break
+        found.append(one)
+    return found
+
+
+def outdated(scenes, takes, found):
+    """Numbers of the scenes that were made once, but not for the scenes as they are now."""
+    return [i + 1 for i in range(len(found), len(scenes)) if any(t["scene"] == i + 1 for t in takes)]
+
+
+def choose(scenes, takes, start, run=NEXT, scene=0):
+    """(number of the scene to make, the takes before it). None: all are there."""
+    found = chosen(scenes, takes, start)
+    if run != AGAIN or not found and not scene:
+        return (len(found) + 1 if len(found) < len(scenes) else None), found
+    n = scene or len(found)
+    if n > len(scenes):
+        raise SetupError(f"There are only {len(scenes)} scenes. Set 'scene' to a number from 1 to {len(scenes)}.")
+    if n > len(found) + 1:
+        raise SetupError(f"Scene {n} goes on where scene {n - 1} ends, and scene {len(found) + 1} is not there yet. Set 'run' to '{NEXT}'.")
+    return n, found[:n - 1]
+
+
+def seed_of(scene, number, takes, first_seed, before=""):
+    """The first take gets first_seed, plus 1 for every scene before it. Every further one of the same scene after the same take gets a seed that it has not had."""
+    same = lambda text: " ".join(text.split())
+    base, had = (first_seed + number - 1 if scene.seed is None else scene.seed), {t["seed"] for t in takes if (t["scene"], t["after"], t["seconds"], same(t["text"])) == (number, before, scene.seconds, same(scene.text))}
+    return next(s for s in ((base + RETAKE * i) % 2 ** 64 for i in range(len(had) + 1)) if s not in had)
+
+
+# ---- the folder
+
+class Project:
+    def __init__(self, name):
+        import folder_paths
+        self.name = re.sub(r"[^\w\-. ]", "_", str(name)).strip(" .")[:80] or "scenes"
+        self.sub = f"{FOLDER}/{self.name}"
+        self.folder = os.path.join(folder_paths.get_output_directory(), FOLDER, self.name)
+        self.file, self.takes, self.movies = os.path.join(self.folder, "scenes.json"), [], {}
+        if os.path.exists(self.file):
+            with open(self.file, encoding="utf-8") as f:
+                about = json.load(f)
+            self.takes, self.movies = [t for t in about["takes"] if os.path.exists(self.path(t, ".mp4"))], about["movies"]        # a take whose clip was deleted is gone
+
+    def path(self, take, end):
+        return os.path.join(self.folder, "scenes", take["file"] + end)
+
+    def write(self):
+        os.makedirs(os.path.join(self.folder, "scenes"), exist_ok=True)
+        with open(self.file + ".new", "w", encoding="utf-8") as f:
+            json.dump(dict(takes=self.takes, movies=self.movies), f, indent=1, ensure_ascii=False)
+        os.replace(self.file + ".new", self.file)
+
+    def state(self):
+        return hashlib.sha256(json.dumps([self.takes, self.movies]).encode()).hexdigest()
+
+    def movie(self, found, metadata=None):
+        """Name of the MP4 of these takes, joined if it isn't there yet."""
+        key = " ".join(t["id"] for t in found)
+        name = self.movies.get(key)
+        if not name or not os.path.exists(os.path.join(self.folder, name)):
+            n = 1 + max((int(hit[1]) for f in os.listdir(self.folder) if (hit := re.search(r"_(\d{5})\.mp4$", f))), default=0)
+            name = f"{self.name}_{n:05}.mp4"
+            join([self.path(t, ".mp4") for t in found], one_sound([read_wave(self.path(t, ".wav")) for t in found], [t["frames"] for t in found], found[0]["fps"]), os.path.join(self.folder, name), found[0]["fps"], metadata)
+            self.movies[key] = name
+            self.write()
+        return name
+
+
+def shown(project, name):
+    return {"images": [{"filename": name, "subfolder": project.sub, "type": "output"}], "animated": (True,)}
+
+
+# ---- files
+
+def rate_of(fps):
+    return Fraction(fps).limit_denominator(1001)
+
+
+def write_wave(path, sound, rate):
+    with wave.open(path, "wb") as f:
+        f.setnchannels(sound.shape[0]), f.setsampwidth(2), f.setframerate(int(rate))
+        f.writeframes(sound.clamp(-1, 1).mul(32767).round().short().T.contiguous().numpy().astype("<i2").tobytes())
+
+
+def read_wave(path):
+    import numpy as np
+    with wave.open(path, "rb") as f:
+        return torch.from_numpy(np.frombuffer(f.readframes(f.getnframes()), "<i2").reshape(-1, f.getnchannels()).T.astype("float32") / 32767), f.getframerate()
+
+
+def one_sound(parts, frames, fps):
+    """The sounds of the scenes as one: each begins exactly with its first picture. (wave [channels, samples], rate)"""
+    rate, at = parts[0][1], [round(sum(frames[:i]) / fps * parts[0][1]) for i in range(len(frames) + 1)]
+    out = torch.zeros(parts[0][0].shape[0], at[-1])
+    for i, (one, _) in enumerate(parts):
+        a, n = at[i], min(at[i + 1] - at[i], one.shape[-1])
+        out[:, a:a + n] = one[:, :n]
+        if 0 < n < at[i + 1] - a:                                    # a sample short after rounding
+            out[:, a + n:at[i + 1]] = one[:, n - 1:n]
+        if i and n > 1:                                              # the wave goes on from the last value: no click
+            soft = min(round(SOFT * rate), n)
+            out[:, a:a + soft] += (out[:, a - 1:a] - out[:, a:a + 1]) * (torch.linspace(0, torch.pi, soft).cos() + 1) / 2
+    return out, rate
+
+
+def _sound_packets(stream, sound, rate):
+    import av
+    import numpy as np
+    from itertools import chain
+    frames = []
+    for i in range(0, sound.shape[-1], 1024):
+        frame = av.AudioFrame.from_ndarray(np.ascontiguousarray(sound[:, i:i + 1024].numpy()), format="fltp", layout="stereo" if len(sound) == 2 else "mono")
+        frame.sample_rate, frame.pts = int(rate), i
+        frames.append(frame)
+    return list(chain.from_iterable(stream.encode(f) for f in [*frames, None]))
+
+
+def _open(path, metadata=None):
+    import av
+    out = av.open(path, "w", format="mp4", options={"movflags": "use_metadata_tags+faststart"})
+    for key, value in (metadata or {}).items():
+        out.metadata[key] = value if isinstance(value, str) else json.dumps(value)
+    return out
+
+
+def write_clip(path, images, sound, rate, fps):
+    """One scene as an MP4. All scenes are coded in the same way, so join() can put them behind each other without coding them again."""
+    import av
+    with _open(path) as out:
+        video, heard = out.add_stream("libx264", rate=rate_of(fps)), out.add_stream("aac", rate=int(rate))
+        video.height, video.width, video.pix_fmt = images.shape[1] // 2 * 2, images.shape[2] // 2 * 2, "yuv420p"
+        video.options = {"crf": "14", "preset": "medium", "x264-params": "colorprim=bt709:transfer=bt709:colormatrix=bt709:open-gop=0"}
+        heard.bit_rate = 192000
+        for packet in _sound_packets(heard, sound, rate):
+            out.mux(packet)
+        for image in images:
+            picture = av.VideoFrame.from_ndarray(bytes_of(image[:video.height, :video.width]), format="rgb24").reformat(format="yuv420p", dst_colorspace="ITU709", dst_color_range="MPEG")
+            for packet in video.encode(picture):
+                out.mux(packet)
+        for packet in video.encode():
+            out.mux(packet)
+
+
+def bytes_of(image):
+    import numpy as np
+    return np.ascontiguousarray(image[..., :3].float().clamp(0, 1).mul(255).round().byte().cpu().numpy())
+
+
+def join(files, sound, path, fps, metadata=None):
+    """The MP4s of the scenes, one behind the other: their pictures are copied as they are, the sound is coded once, as a whole."""
+    import av
+    wave_, rate = sound
+    part = path + ".part"
+    with _open(part, metadata) as out:
+        video, packets, start = None, [], 0
+        for file in files:
+            with av.open(file) as one:
+                source = one.streams.video[0]
+                if video is None:
+                    video = out.add_stream_from_template(source) if hasattr(out, "add_stream_from_template") else out.add_stream(template=source)
+                    size = (source.width, source.height)
+                    heard = out.add_stream("aac", rate=int(rate))
+                    heard.bit_rate = 192000
+                if (source.width, source.height) != size:
+                    raise SetupError(f"The scenes have different sizes: {size[0]} x {size[1]} and {source.width} x {source.height}.")
+                count, shift = 0, round(start / rate_of(fps) / source.time_base)
+                for packet in one.demux(source):
+                    if packet.dts is not None:
+                        packet.pts, packet.dts, packet.stream = packet.pts + shift, packet.dts + shift, video
+                        packets.append(packet)
+                        count += 1
+                start += count
+        packets += _sound_packets(heard, wave_, rate)
+        for packet in sorted(packets, key=lambda p: p.dts * p.time_base):
+            out.mux(packet)
+    os.replace(part, path)
+
+
+def write_end(path, images, sound, rate, fps):
+    """The last seconds without any loss: from here the next scene goes on."""
+    import av
+    import numpy as np
+    with av.open(path, "w", format="matroska") as out:
+        video, heard = out.add_stream("ffv1", rate=rate_of(fps)), out.add_stream("pcm_f32le", rate=int(rate))
+        video.height, video.width, video.pix_fmt = images.shape[1], images.shape[2], "bgr0"
+        heard.layout = "stereo" if len(sound) == 2 else "mono"
+        for image in images:
+            for packet in video.encode(av.VideoFrame.from_ndarray(bytes_of(image), format="rgb24").reformat(format="bgr0")):
+                out.mux(packet)
+        for i in range(0, sound.shape[-1], 4096):
+            frame = av.AudioFrame.from_ndarray(np.ascontiguousarray(sound[:, i:i + 4096].T.reshape(1, -1).numpy()), format="flt", layout=heard.layout.name)
+            frame.sample_rate, frame.pts = int(rate), i
+            for packet in heard.encode(frame):
+                out.mux(packet)
+        for stream in (video, heard):
+            for packet in stream.encode(None):
+                out.mux(packet)
+
+
+def read_end(path, fps):
+    from comfy_api.latest import InputImpl
+
+    class End(InputImpl.VideoFromFile):
+        def get_frame_rate(self):                                    # the file rounds it
+            return rate_of(fps)
+
+        def _decode_frames(self, box, video, track, heard, *more):    # read by continued.pieces(). ComfyUI's own way is off by up to one step of 255
+            for frame in box.decode(*(x for x in (video, track) if x is not None)):
+                if hasattr(frame, "samples"):
+                    heard.append(frame.to_ndarray().reshape(-1, track.channels).T)
+                else:
+                    yield frame.to_ndarray(format="rgb24")
+
+    return End(path)
+
+
+def go_on():
+    """Puts the running workflow into ComfyUI's queue once more. Without a browser too."""
+    from server import PromptServer
+    server = PromptServer.instance
+    running = list(server.prompt_queue.currently_running.values())
+    if not running or running[0][1] in _queued:
+        return False
+    _queued[:] = [*_queued[-50:], running[0][1]]
+    server.number += 1
+    server.prompt_queue.put((server.number - 1, str(uuid.uuid4()), copy.deepcopy(running[0][2]), dict(running[0][3]), *running[0][4:]))
+    return True
+
+
+_queued = []                                                         # runs that have already called the next one: a batch is saved clip by clip
+
+
+# ---- the nodes
+
+class MAGI2HomeScenes:
+    CATEGORY = "MAGI-2 Home"
+    RETURN_TYPES = ("STRING", "LATENT", "INT", "MAGI2_SCENE")
+    RETURN_NAMES = ("prompt", "latent", "seed", "scene")
+    OUTPUT_TOOLTIPS = ("For 'prompt' of Text Encode.", "For 'latent_image' of the sampler.", "For 'seed' of the sampler. Every take has its own.", "For 'Save Scene'.")
+    FUNCTION = "make"
+    DESCRIPTION = "Several scenes, one after the other. Each goes on where the last one ends. Every Run makes the next scene."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        from .official import MAGI2HomeEmptyLatent
+        from .continued import MAGI2HomeContinue
+        sizes, more = (c.INPUT_TYPES()["required"] for c in (MAGI2HomeEmptyLatent, MAGI2HomeContinue))
+        return {"required": {
+            "scenes": ("STRING", {"multiline": True, "default": "", "tooltip": "A line --- begins the next scene. Say who does what, and name people as they look. A scene can begin with lines such as seconds: 8, seed: 7, take: 1 or cut: yes."}),
+            "name": ("STRING", {"default": "scenes", "tooltip": "The folder in output/magi2_scenes. Another name begins a new clip."}),
+            "run": (list(RUNS), {"tooltip": "next scene: the first one that is missing or outdated. scene again: a new take with another seed, the scenes after it are made again. all scenes: all that are missing, without stopping."}),
+            "scene": ("INT", {"default": 0, "min": 0, "max": 10000, "tooltip": "For 'scene again': which one. 0: the last one made."}),
+            "width": sizes["width"], "height": sizes["height"],
+            "seconds": ("FLOAT", {"default": 5.0, "min": 0.1, "max": 3600.0, "step": 0.1, "tooltip": "Length of a scene that has no 'seconds:' of its own."}),
+            "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE: wan2.2_vae.safetensors."}),
+            "every_scene": ("STRING", {"multiline": True, "default": "", "advanced": True, "tooltip": "Stands before the text of every scene, for example how the people look."}),
+            "first_seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "advanced": True, "tooltip": "Seed of the first scene. The second one gets the next, and so on. Takes made again get others."}),
+            "fps": (sizes["fps"][0], {**sizes["fps"][1], "advanced": True}),
+            "memory_seconds": more["memory_seconds"], "memory_scale": more["memory_scale"], "seen_seconds": more["seen_seconds"],
+        }, "optional": {
+            "first_frame": INPUTS["first_frame"],
+        }, "hidden": {"node_id": "UNIQUE_ID", "graph": "PROMPT", "extra": "EXTRA_PNGINFO"}}
+
+    @classmethod
+    def IS_CHANGED(cls, name=None, **others):
+        return Project(name).state() if name is not None else float("nan")
+
+    def make(self, scenes, name, run, scene, width, height, seconds, vae, every_scene="", first_seed=42, fps=12.5, memory_seconds=5., memory_scale=.5, seen_seconds=0., first_frame=None, node_id=None, graph=None, extra=None):
+        from .continued import MAGI2HomeContinue
+        from .official import MAGI2HomeEmptyLatent
+        say, project, scenes, fps = _say(node_id), Project(name), parse(scenes, seconds, every_scene), float(fps)
+        start = [width // 16 * 16, height // 16 * 16, fps, picture(first_frame)]
+        n, before = choose(scenes, project.takes, start, run, scene)
+        if n is None:
+            from comfy_execution.graph import ExecutionBlocker
+            film = project.movie(before, _metadata(graph, extra))
+            say(f"All {len(scenes)} scenes are there: {project.sub}/{film}. For another take of one, set 'run' to '{AGAIN}'.")
+            return {"ui": shown(project, film), "result": tuple(ExecutionBlocker(None) for _ in self.RETURN_TYPES)}
+        one, last = scenes[n - 1], before[-1] if before and not scenes[n - 1].cut else None
+        seed = seed_of(one, n, project.takes, first_seed, last["id"] if last else "")
+        W, H, rate = before[0]["made"] if before else start[:3]                      # all scenes of a clip have one size
+        memory, overlap = memory_seconds if one.memory is None else one.memory, seen_seconds if one.overlap is None else one.overlap
+        late = [i for i in outdated(scenes, project.takes, before) if i > n]
+        say(f"Scene {n} of {len(scenes)}, {one.seconds:g} s, seed {seed}" + (f", goes on after take {last['take']} of scene {n - 1}" if last else "") + (f". Outdated: {', '.join(map(str, late))}" if late else ""))
+        if last:
+            latent, = MAGI2HomeContinue().make(read_end(project.path(last, ".end.mkv"), last["fps"]), vae, one.seconds, seen_seconds=overlap, width=W, height=H, model_fps=rate, memory_seconds=memory, memory_scale=memory_scale, node_id=None)
+        else:
+            latent, = MAGI2HomeEmptyLatent().make(W, H, one.seconds, rate, node_id=None, **({"first_frame": first_frame, "vae": vae} if first_frame is not None and n == 1 else {}))
+        job = dict(project=project.name, scenes=scenes, start=start, number=n, seed=seed, after=last["id"] if last else "", before=[t["id"] for t in before], old=last["end"] if last else 0,
+                   made=[W, H, rate], fps=last["fps"] if last else rate, film=before[0]["fps"] if before else None, keep=max([memory_seconds + seen_seconds, *((s.memory if s.memory is not None else memory_seconds) + (s.overlap if s.overlap is not None else seen_seconds) for s in scenes)]) + SPARE, all=run == ALL)
+        return one.text, latent, seed, job
+
+
+def rate_in(count, seconds, expected):
+    """Frames per second of pictures that last as long as their sound"""
+    times = count / expected / max(seconds, 1e-6)
+    return expected if abs(times - 1) < .03 else expected * round(times) if times > 1 and abs(times - round(times)) < .03 * times else round(count / max(seconds, 1e-6), 3)
+
+
+def picture(frame):
+    """What tells one first picture from another"""
+    if frame is None:
+        return ""
+    if not isinstance(frame, torch.Tensor):
+        frame = next((v for v in (frame.values() if isinstance(frame, dict) else frame if isinstance(frame, (list, tuple)) else ()) if isinstance(v, torch.Tensor)), torch.zeros(1))
+    return hashlib.sha256(frame.detach().float().cpu().contiguous().numpy().tobytes()).hexdigest()[:16]
+
+
+def _metadata(graph, extra):
+    from comfy.cli_args import args
+    return {} if args.disable_metadata else {**({"prompt": graph} if graph else {}), **(extra or {})}
+
+
+class MAGI2HomeSaveScene:
+    CATEGORY = "MAGI-2 Home"
+    RETURN_TYPES = ("VIDEO",)
+    RETURN_NAMES = ("video",)
+    OUTPUT_TOOLTIPS = ("All scenes so far as one clip.",)
+    FUNCTION, OUTPUT_NODE = "save", True
+    DESCRIPTION = "Keeps the scene and shows the clip with all scenes so far. It lies in output/magi2_scenes."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "scene": ("MAGI2_SCENE", {"tooltip": "From 'MAGI-2 Home Scenes'."}),
+            "images": ("IMAGE", {"tooltip": "From 'MAGI-2 Home Decode'."}), "audio": ("AUDIO", {"tooltip": "From 'MAGI-2 Home Decode'."}),
+        }, "optional": {
+            "samples": ("MAGI2_SAMPLES,LATENT", {"tooltip": "From the sampler: keeps the latents of every take too."}),
+        }, "hidden": {"node_id": "UNIQUE_ID", "graph": "PROMPT", "extra": "EXTRA_PNGINFO"}}
+
+    def save(self, scene, images, audio, samples=None, node_id=None, graph=None, extra=None):
+        from comfy_api.latest import InputImpl
+        from .continued import at_rate
+        say, job, project = _say(node_id), scene, Project(scene["project"])
+        n, one = job["number"], job["scenes"][job["number"] - 1]
+        rate, heard = int(audio["sample_rate"]), audio["waveform"][0].float().cpu()
+        real = rate_in(len(images), heard.shape[-1] / rate, job["fps"])                              # the Refiner doubles it
+        fps = job["film"] or real
+        if abs(real - fps) > 1e-3:
+            images = images[at_rate(len(images), real, fps)]
+        if len(images) <= job["old"]:
+            raise SetupError("The new scene is missing in these pictures. Use 'MAGI-2 Home Decode' with drop_last_frames on.")
+        new = images[job["old"]:]
+        heard = torch.nn.functional.pad(heard, (0, max(0, round(len(images) / fps * rate) - heard.shape[-1])))
+        number = 1 + max((t["take"] for t in project.takes if t["scene"] == n), default=0)
+        os.makedirs(os.path.join(project.folder, "scenes"), exist_ok=True)
+        while os.path.exists(os.path.join(project.folder, "scenes", f"scene_{n:02}_take_{number}.wav")):              # of a take whose clip was deleted
+            number += 1
+        end = min(len(images), round(job["keep"] * fps) + 1)
+        take = dict(id=uuid.uuid4().hex[:12], scene=n, take=number, file=f"scene_{n:02}_take_{number}", text=one.text, seconds=one.seconds, seed=job["seed"], asked=one.seed, after=job["after"],
+                    start=job["start"] if n == 1 else [*job["start"][:3], ""], frames=len(new), fps=fps, made=job["made"], width=images.shape[2], height=images.shape[1], end=end)
+        write_wave(project.path(take, ".wav"), heard[:, round(job["old"] / fps * rate):round(len(images) / fps * rate)], rate)
+        write_end(project.path(take, ".end.mkv"), images[-end:], heard[:, round((len(images) - end) / fps * rate):round(len(images) / fps * rate)], rate, fps)
+        if samples is not None:
+            keep_latents(samples, project.path(take, ".latent"))
+        write_clip(project.path(take, ".mp4"), new, heard[:, round(job["old"] / fps * rate):round(len(images) / fps * rate)], rate, fps)
+        project.takes.append(take)
+        project.write()
+        by_id = {t["id"]: t for t in project.takes}
+        if all(i in by_id for i in job["before"]):
+            film = project.movie([*(by_id[i] for i in job["before"]), take], _metadata(graph, extra))
+        else:                                                        # somebody deleted a scene during the run
+            film = project.movie([take], _metadata(graph, extra))
+        left = len(job["scenes"]) - len(chosen(job["scenes"], project.takes, job["start"]))
+        going = left and job["all"] and go_on()
+        say(f"Scene {n}, take {number}: {len(new) / fps:.2f} s, seed {job['seed']}. " + (f"The next one follows, {left} to go." if going else f"{left} to go: press Run, or set 'run' to '{AGAIN}' for another take." if left else "All scenes are there.") + f" {project.sub}/{film}")
+        return {"ui": shown(project, film), "result": (InputImpl.VideoFromFile(os.path.join(project.folder, film)),)}
+
+
+def keep_latents(samples, path):
+    """The new part of a take as a file that 'MAGI-2 Home Load Latent' can read once it lies in output/latents."""
+    from .alisson import Samples
+    from . import rescue
+    try:
+        video, sound, fps, stats = one = _samples(samples)[0]
+        os.replace(rescue.save(Samples.of(video, sound, fps, stats, still=one.still, lead=one.lead)), path)
+    except Exception as e:                                           # the clip itself is there
+        log.warning("Scenes: the latents could not be kept: %s", e)
+
+
+NODE_CLASS_MAPPINGS = {"MAGI2HomeScenes": MAGI2HomeScenes, "MAGI2HomeSaveScene": MAGI2HomeSaveScene}
+NODE_DISPLAY_NAME_MAPPINGS = {"MAGI2HomeScenes": "MAGI-2 Home Scenes", "MAGI2HomeSaveScene": "MAGI-2 Home Save Scene"}

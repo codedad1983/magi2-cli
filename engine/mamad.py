@@ -19,7 +19,7 @@ from .files import SafeFile
 from .mamad_check import check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LEAST = 2048                                                         # fewer video tokens: full attention
+LEAST, SMALLEST = 2048, 128                                          # video tokens: these kernels need so many, mamad_any.py so many
 PIECE = 32768                                                        # tokens at a time while queries are made with a LoRA
 CLIP = 6.0                                                           # the largest key in INT8, in units of the keys' rms: all keys of a head share one scale
 TAIL = 2048                                                          # exact queries (sound, text, references) at a time: 0.14 GB
@@ -31,7 +31,26 @@ SHARES, LONG = "mamad_shares.safetensors", "mamad_shares_long.safetensors"
 LONG_FROM = 190000                                                   # picture tokens: LONG was tested at 193,800 (30 s at 960x544) and 342,000 (1280x720). With fewer tokens the same share of the keys gives a larger error
 TEST = [z for z in os.environ.get("MAMAD_TEST", "").split(":", 1) if z]             # only for tests: "40:/folder" runs the kernels for RTX 40 (or 30) on an RTX 50, from the PTX files in that folder
 P, I = ctypes.c_void_p, ctypes.c_int
-_modules, _shares, _turn, _pieces, _plans = {}, {}, {}, {}, {}
+_modules, _shares, _turn, _pieces, _plans, _has_kv = {}, {}, {}, {}, {}, {}
+
+
+def has_near4_kv():
+    """Whether the compiled near kernel for this card exports near4_kv (compact per-KV-group output)."""
+    try:
+        c = card()
+    except Exception:
+        return False
+    if c not in _has_kv:
+        file = FILES[c]["near"]
+        try:
+            if file not in _modules:
+                with open(os.path.join(TEST[1], file.replace(".cubin", ".ptx")) if TEST else os.path.join(HERE, file), "rb") as f:
+                    _modules[file] = cu.Module(f.read() + b"\0" * bool(TEST))
+            _modules[file].fn("near4_kv")
+            _has_kv[c] = True
+        except Exception:
+            _has_kv[c] = False
+    return _has_kv[c]
 
 
 def card():
@@ -366,6 +385,37 @@ def _exact(tab, order, gate, out, first=0, ranges=4):
         _go("pick", "long_end", 64 * groups * 32 // 8, 256, 0, part, g, order, gate, tab["vs"], tab["mu"], out)
 
 
+def _exact_stream(safe, tab, order, gate, take_exact, first=0, ranges=4):
+    """_exact() writing each <= TAIL-row chunk into a compact [count, 8192] BF16 buffer (~33 MB) and handing it to take_exact(base, out_chunk)."""
+    t, d = tab["t"], gate.device
+    maps, tiles = ([_map(t.keep[n], 8 * t.Tn, 64) for n in "KV"], 4) if card() == 50 else ([], 3)
+    order[:, :first] = torch.arange(first, dtype=torch.int32, device=d)
+    spans = [(z, min(e, z + TAIL // 128)) for a, e in ((t.nb, t.n), (0, first // 128)) for z in range(a, e, TAIL // 128)]
+    for at, stop in spans:
+        blocks = stop - at
+        groups, base = blocks * 4, at * 128
+        count = min(t.T, base + blocks * 128) - base
+        if count <= 0:
+            continue
+
+        def chunk_work():
+            N, part = 8 * groups * ranges * 8 * 32, _struct(Tables, **{**t.keep, "nb": at})
+            g = _struct(Long, M=torch.empty(N, device=d), L=torch.empty(N, device=d), O=torch.empty((N, 64), dtype=torch.int32, device=d), Count=torch.zeros(1, dtype=torch.int32, device=d),
+                        groups=groups, ranges=ranges, per=_up(_up(t.T, 64), ranges))
+            _go("pick", "long_", min(170, 8 * groups * ranges), 256, tiles * 16384 + 1024 + 32768, part, g, *maps, tab["q"], tab["sq"], order)
+            local_perm = torch.arange(blocks * 128, dtype=torch.int32, device=d)
+            if count < blocks * 128:
+                local_perm[count:] = -1
+            local_perm = local_perm.expand(64, -1).contiguous()
+            part_local = _struct(Tables, **{**t.keep, "n": blocks, "nb": 0})
+            out_chunk = torch.empty((count, 8192), dtype=torch.bfloat16, device=d)
+            _go("pick", "long_end", 64 * groups * 32 // 8, 256, 0, part_local, g, local_perm, gate[base:base + count], tab["vs"], tab["mu"], out_chunk)
+            return out_chunk
+        out_chunk = safe(chunk_work)
+        take_exact(base, out_chunk)
+        del out_chunk
+
+
 def run(packed, sinks, T, V, gate, read, chosen, kept, level, first=0):
     """packed: queries INT8 [64, n * 128, 128] and scales, keys and scale, values and scales, value sizes. V: tokens of the clip's own video, a multiple of 128; all behind them are exact, and so are the first ones, also a multiple of 128. kept: a namespace for this layer and clip.
     -> [T, 8192] BF16 and, for each head, the share of the video keys that a block took."""
@@ -423,6 +473,9 @@ def run_ranges(safe, packed, sinks, T, V, gate, read, chosen, kept, level, take,
     if fresh:
         most = lambda x: float(x.view(8, 8).mean(1).max())
         kept.room, kept.level = [min(1.05, 1.4 * most(chosen) + .002) * V, min(1., 1.2 * most(read) + .02) * t.G], level       # little: the lists of a head with many keys take gigabytes. A range that finds too little gets more
+    stream = getattr(take, "kv_stream", None)
+    if stream is not None:
+        return _run_ranges_kv(safe, tab, t, order, means, T, V, gate, kept, stream, first, rows)
     out = safe(lambda: torch.empty((T, 8192), dtype=torch.bfloat16, device=d))
 
     def one(a, b):
@@ -474,6 +527,108 @@ def run_ranges(safe, packed, sinks, T, V, gate, read, chosen, kept, level, take,
     return total.view(64)
 
 
+def _run_ranges_kv(safe, tab, t, order, means, T, V, gate, kept, stream, first, rows):
+    """Streamed KV-group path for run_ranges(): holds only one [V, 1024] BF16 buffer (0.70 GB instead of 5.63 GB at 30 s 720p)
+    and quantizes each KV group directly into the caller's INT8 output before running exact tail + first-frame chunks."""
+    prepare, take_kv, take_exact, take_done = stream
+    d = gate.device
+    prepare()
+    out_kv = safe(lambda: torch.empty((V, 1024), dtype=torch.bfloat16, device=d))
+    keys_map = _map(t.keep["K"], 8 * t.Tn, 32) if card() == 50 else None
+    lm_cache = [None]
+
+    def drop_lm():
+        lm_cache[0] = None
+
+    def get_lm(tt, rows_b, room_key):
+        cur = lm_cache[0]
+        if cur is not None and cur[0] == tt.nb and cur[1] == room_key:
+            return cur[2], cur[3]
+        cur = None
+        lm_cache[0] = None
+        l = _lists(tt, d, *kept.room)
+        mk = _marks(tt, d, rows_b, l)
+        lm_cache[0] = (tt.nb, room_key, l, mk)
+        return l, mk
+
+    def one_kv(kv, a, b):
+        l = mk = None
+        try:
+            first_b, count, qs = a // 128, (b - a) // 128, [order[:, a:]]
+            cur = lm_cache[0]
+            if cur is not None and (cur[0] != count or cur[1] != tuple(kept.room)):
+                cur = None
+                drop_lm()
+            else:
+                cur = None
+            tt = _struct(Tables, **{**t.keep, "nb": count})
+            s = slice(kv * 8, kv * 8 + 8)
+            for per, (x, sx, gx, _) in zip((1, 4), (means[:4], means[4:])):
+                room, part = _up(count, 128) * 128 * per, slice(first_b * per, (first_b + count) * per)
+                y, sy = torch.empty((64, room, 128), dtype=torch.int8, device=d), torch.empty((64, room), device=d)
+                y[s, :count * per], sy[s, :count * per] = x[s, part], sx[s, part]
+                if count * per < room:
+                    y[s, count * per:].zero_()
+                    sy[s, count * per:].fill_(1.)
+                qs += [y, sy, gx[:, part].contiguous(), room]
+            again = 0
+            while True:
+                l, mk = get_lm(tt, qs[4], tuple(kept.room))
+                _choose(tt, keys_map, qs, l, mk, *kept.thr, kv)
+                _go("near", "near4_kv", 8 * count, 128, 3 * 16384 + 1024, tt, l, tab["q"], tab["sq"], qs[0], gate, tab["vs"], tab["mu"], out_kv, kv, 8, kv * 8)
+                seen = l.keep["Next"].tolist()
+                if seen[0] <= l.room and seen[1] <= l.groom:
+                    return l.keep["KCount"].float().mean(1) / V
+                again += 1
+                if again == 12:
+                    l = mk = None
+                    drop_lm()
+                    raise RuntimeError("Mamad-Attn: the lists of keys do not get large enough.")
+                N = 8 * count
+                kept.room = [max(1.15 * kept.room[j], 1.1 * seen[j] / N * n) if seen[j] > there else kept.room[j]
+                             for j, (n, there) in enumerate(((512, l.room), (128, l.groom)))]
+                l = mk = None
+                drop_lm()
+        except torch.cuda.OutOfMemoryError:
+            l = mk = None
+            drop_lm()
+            raise
+
+    total, step = torch.zeros(8, 8, device=d), min(getattr(kept, "step", V), _up(_up(V, _up(V, rows)), 128) * 128)
+    for kv in range(8):
+        while True:
+            share_kv = torch.zeros(8, device=d)
+            spans = [(a, min(V, a + step)) for a in range(0, V, step)]
+            if kv % 2 == 1:
+                spans.reverse()
+            oom = False
+            for a, b in spans:
+                try:
+                    share_kv += safe(lambda: one_kv(kv, a, b)) * ((b - a) / V)
+                except torch.cuda.OutOfMemoryError as e:
+                    drop_lm()
+                    if step <= 8192:
+                        raise
+                    traceback.clear_frames(e.__traceback__)
+                    kept.step = step = _up(step // 2, 128) * 128
+                    oom = True
+                    break
+            if not oom:
+                total[kv] = share_kv
+                break
+        if kv == 7:
+            drop_lm()
+        take_kv(kv, out_kv)
+    drop_lm()
+    del out_kv
+    _exact_stream(safe, tab, order, gate, take_exact, first)
+    tab.clear()
+    means.clear()
+    del t, order
+    take_done()
+    return total.view(64)
+
+
 # ---- in the clip
 
 def first_frame(clip):
@@ -510,7 +665,7 @@ def shares(level, layer, name=None):
 
 def fits(layer, clip):
     """Whether it can work here at all: one matrix for video, sound and text (layers 2 to 37), and enough video to sort."""
-    return layer.qkv.mods == layer.proj.mods == len(layer.gate) == len(layer.q_norm) == 1 and clip.V >= LEAST
+    return layer.qkv.mods == layer.proj.mods == len(layer.gate) == len(layer.q_norm) == 1 and clip.V >= (SMALLEST if getattr(getattr(clip, "sparse", None), "plain", False) else LEAST)
 
 
 def branch(layer, x, clip, gate, run):

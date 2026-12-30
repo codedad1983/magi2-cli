@@ -55,4 +55,19 @@ with torch.inference_mode():
     F.stream, F._free_ram = real, lambda: 1e6
     images, said = F.decode(vae, z)
     assert images.dtype == torch.float16 and (images.float() - usual).abs().max() < 1e-3 and "16 bits" in said
+    # the change of size in Small Steps: on the card, latent frame after latent frame, the same as through RAM
+    from engine import small as X
+    vae.process_input = lambda x: x * 2. - 1.
+    vae.encode = lambda x: model.encode(vae.process_input(x.movedim(-1, 0)[None]))
+    F._free_ram, free, ways, clean = (lambda: 1e15), 1e15, [], torch.randn(48, 4, 12, 16)
+    whole = X._on_card
+    X._on_card = lambda *a: ways.append(whole(*a)) or ways[-1]
+    a = X.by_vae(vae, torch.device("cpu"))(clean, 18, 24)
+    free = 0
+    b = X.by_vae(vae, torch.device("cpu"))(clean, 18, 24)
+    assert ways[0] is not None and ways[1] is None and a.shape == (48, 4, 18, 24)
+    free = 1e15; ways.clear()
+    X._on_card = lambda *a: None
+    b = X.by_vae(vae, torch.device("cpu"))(clean, 18, 24)
+    assert (a - b).abs().max() < 1e-4 * b.abs().max(), (a - b).abs().max()
 print("the same bits as ComfyUI's decoding; tiles, a full card and little RAM work")

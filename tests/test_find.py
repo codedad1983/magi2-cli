@@ -1,6 +1,7 @@
 """'Load Model' and 'Load LoRA' find the files: what auto takes, chosen names, subfolders, slow and dead folders. The weights are made up and take no space. python tests/test_find.py"""
 import importlib, json, logging, os, shutil, struct, sys, tempfile, threading, time, types
 from pathlib import Path
+from unittest.mock import patch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 pack = types.ModuleType("magi2_pack"); pack.__path__ = [ROOT]; sys.modules["magi2_pack"] = pack
 home, dead, lists = Path(tempfile.mkdtemp()), {}, {"n": 0}            # dead: folder -> an Event to wait for, or an error
@@ -39,9 +40,9 @@ OURS, QTIP, FOUR = P.MODEL, "magi2_qtip_2bit.safetensors", "magi2_w4a8_int.safet
 
 
 # ---- made-up weights: a real header, then nothing
-def write(path, tensors, share=1.):
+def write(path, tensors, share=1., metadata=None, payloads=None):
     """tensors: name -> (type, shape). share: how much of the file is there."""
-    head, at = {}, 0
+    head, at = {"__metadata__": metadata} if metadata else {}, 0
     for name, (kind, shape) in tensors.items():
         size = {"F32": 4, "I16": 2}.get(kind, 1)
         for n in shape: size *= n
@@ -52,6 +53,9 @@ def write(path, tensors, share=1.):
     with open(path, "wb") as f:
         f.write(struct.pack("<Q", len(text)) + text)
         f.truncate(8 + len(text) + int(at * share))
+        for key, data in (payloads or {}).items():
+            f.seek(8 + len(text) + head[key]["data_offsets"][0])
+            f.write(data)
 
 
 def theirs(a, b, layers=range(2, 38)):
@@ -80,6 +84,27 @@ def in_parts(folder, n=41):
         name, some = f"model-{i + 1:05}-of-{n:05}.safetensors", dict(all_[i::n])
         write(folder / name, some); index.update(dict.fromkeys(some, name))
     (folder / P.INDEX).write_text(json.dumps({"weight_map": index}))
+
+
+def entropack(path, layer=2):
+    prefix = f"block.layers.{layer}.mlp.moe_mlp.W_gate_up"
+    key = f"{prefix}.ep_slab_000"
+    meta = {prefix: {"kind": "moe_entropack", "orig_shape": [4096, 4096, 512], "chunk_experts": 64}}
+    write(path, {key: ("U8", [64])}, metadata={"entropack_meta": json.dumps(meta)})
+    return key
+
+
+def convrot(folder, quant_format="convrot_w4a4"):
+    trunk_part, experts_part = "model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors"
+    trunk_key = "block.layers.0.attention.k_norm.weight"
+    stem = "block.layers.2.mlp.moe_mlp.W_gate_up"
+    marker = json.dumps(dict(format=quant_format, convrot=True, convrot_groupsize=256, quant_group_size=64, num_experts=4096)).encode()
+    tensors = {f"{stem}.weight": ("I8", [4096, 4096, 256]), f"{stem}.weight_scale": ("F32", [4096, 4096]),
+               f"{stem}.comfy_quant": ("U8", [len(marker)])}
+    write(folder / trunk_part, {trunk_key: ("F32", [128])})
+    write(folder / experts_part, tensors, payloads={f"{stem}.comfy_quant": marker})
+    weight_map = {trunk_key: trunk_part, **dict.fromkeys(tensors, experts_part)}
+    (folder / P.INDEX).write_text(json.dumps({"weight_map": weight_map}))
 
 
 MAKE = {OURS: ours(), QTIP: theirs(1, 4), FOUR: theirs(1, 2)}
@@ -125,9 +150,51 @@ try:
     scene(FOUR, QTIP, OURS); assert auto() == OURS and list(P._found("experts"))[0] == OURS
     print("auto takes ours, otherwise the smallest of theirs, in one file or in 41 parts")
 
+    # ---- EntroPack
+    scene(QTIP)
+    ep = "entropack_2.3b_unified.safetensors"
+    assert all(P._kinds(f"entropack_{bits}b_unified.safetensors") == ["experts"] for bits in (1.7, 2, 2.3, 3, 3.4))
+    entropack(disk / ep)
+    entropack(disk / "partial" / "entropack_2.3b_unified-00001-of-00041.safetensors")
+    unrelated = disk / "partial" / "weights.safetensors"
+    write(unrelated, {"weight": ("U8", [64])})
+    (unrelated.parent / P.INDEX).write_text(json.dumps({"metadata": {"format": "pt"}, "weight_map": {"weight": unrelated.name}}))
+    assert set(P._found("experts")) == {QTIP, ep}
+    with patch.object(C, "read_index", return_value={}) as read_index:
+        assert auto() == ep
+        read_index.assert_called_once_with([str(disk / ep)] * 3)
+    assert load(ep)["trunk"] == str(disk / ep)
+
+    scene()
+    mixed = "other/deep/renamed"
+    folder = disk / mixed
+    index = {}
+    for i in range(41):
+        name = f"part_{i:02}.safetensors"
+        index[entropack(folder / name, i)] = name
+    (folder / P.INDEX).write_text(json.dumps({"metadata": {"format": "magi2_entropack_v1", "mixed_bpp": True}, "weight_map": index}))
+    assert list(P._found("experts")) == [mixed] and auto() == mixed
+    assert load(mixed)["trunk"] == str(folder)
+    print("EntroPack unified and mixed folders use their own trunk")
+
+    # ---- ConvRot in parts with the trunk inside
+    scene()
+    name = "converted/checkpoints/MAGI-2-INT4-ConvRot"
+    folder = disk / name
+    convrot(folder, "int4")                                       # another packed INT4 marker in the same kind of shard
+    old = time.time() - 100
+    os.utime(folder, (old, old))
+    assert not P._found("experts") and P.CONVROT_DOWNLOAD in told(name)
+    convrot(folder)
+    os.utime(folder, (old, old))                                   # a download can finish in place
+    write(own / P.TRUNK, {"x": ("I8", [8])})
+    inputs = P.MAGI2HomeLoadModel.INPUT_TYPES()["required"]["experts"]
+    assert inputs[0] == ["auto", name] and P._fixed_weights(folder)
+    assert auto() == name and load(name)["trunk"] == str(folder)
+
     # ---- nothing there
     scene(); nothing = told()
-    assert nothing == f"{OURS} was not found: download it (318 GB) from {P.DOWNLOAD} and put it in {disk}, then refresh the page." == told(OURS), nothing
+    assert nothing == f"{OURS} was not found. Press Download in 'Load Model'. Or download it (318 GB) from {P.DOWNLOAD} and put it in {disk}, then refresh the page." == told(OURS), nothing
     assert P.MAGI2HomeLoadModel.INPUT_TYPES()["required"]["experts"][0] == ["auto"]
 
     # ---- unfinished downloads
@@ -179,7 +246,8 @@ try:
     scene(QTIP); assert list(P._found("experts")) == [QTIP]
     old = time.time() - 100; os.utime(disk, (old, old)); P._found("experts"); held = P._listings[str(disk)][1]
     P._found("experts"); assert P._listings[str(disk)][1] is held                                                       # remembered
-    before = P.MAGI2HomeLoadModel.IS_CHANGED("auto", "auto"); write(disk / OURS, MAKE[OURS])
+    before = P.MAGI2HomeLoadModel.IS_CHANGED("auto", "auto"); assert before == P.MAGI2HomeLoadModel.IS_CHANGED("auto", "auto") and len(before) == 16 and not {"/", "\\"} & set(before), before      # ComfyUI writes it into every clip: no path
+    write(disk / OURS, MAKE[OURS])
     assert list(P._found("experts")) == [OURS, QTIP] and P.MAGI2HomeLoadModel.IS_CHANGED("auto", "auto") != before and P.MAGI2HomeLoadModel.IS_CHANGED() == ""
     os.remove(disk / OURS); assert auto() == QTIP
     P.FRESH = 60; P._found("trunk"); n = lists["n"]; [P._found(k) for k in ("experts", "trunk") * 5]; assert lists["n"] == n; P.FRESH = 0      # one search serves both lists

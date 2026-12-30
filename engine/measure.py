@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import torch
 
-from . import experts, kernels as k, model, selftest, settings as S
+from . import experts, kernels as k, model, selftest, settings as S, system
 from .layout import EXPERT_LAYERS, HEADS, LAYERS, ROUTE_SCALE, STREAMS, WIDTH
 from .files import SafeFile
 from .loader import Memory
@@ -182,5 +182,5 @@ def measure(device, files=None, where=None, say=lambda text: None, clip=None, si
         os.makedirs(where, exist_ok=True)
         with open(os.path.join(where, "pc.json.new"), "w", encoding="utf-8") as f:
             json.dump(result, f, indent=1)
-        os.replace(os.path.join(where, "pc.json.new"), os.path.join(where, "pc.json"))
+        system.replace(os.path.join(where, "pc.json.new"), os.path.join(where, "pc.json"))
     return result

@@ -5,7 +5,7 @@ from ..nodes import MAGI2HomeTextEncode, _embeddings, conditioning, encode_promp
 from .alisson import TEXT_TYPES, Text
 from .settings import SetupError, not_tested
 
-MOST, BOXES = 100, (*range(2, 17), 20, 24, 32)                      # wires: ComfyUI's own limit. Boxes: the page has to load every one of them
+MOST, BOXES = 100, range(2, 33)                      # wires: ComfyUI's own limit. Boxes: the page has to load every one of them
 COUNT = "For batch_size of 'MAGI-2 Home Empty Latent', so that every prompt gets its clip."
 
 

@@ -8,21 +8,29 @@
 | `nodes_estimate.py`, `web/estimate.js`, `web/panel.js` | *Time Estimate* |
 | `engine/official.py` | the samplers, *for KSampler*, *Empty Latent* |
 | `engine/texts.py` | several prompts |
-| `engine/inputs.py`, `engine/references.py` | first and last picture, own sound, references |
+| `prompt_node.py` | *Prompt* |
+| `engine/inputs.py`, `engine/references.py`, `engine/many_references.py` | first and last picture, own sound, references |
 | `attention_node.py`, `web/fold.js`, `engine/sparse.py`, `engine/mamad.py`, `engine/mamad_any.py`, `engine/mamad_check.py` | *Attention*: Spark, Sol and Mamad-Attn |
+| `engine/continued.py` | *Continue Clip*, and *Decode* for a continued clip |
+| `engine/scenes.py` | *Scenes* and *Save Scene*: which scene comes next, its files, joining them |
 | `engine/frames.py`, `engine/ear_vae.py`, `engine/rescue.py` | decoding pictures and sound, saving a clip whose decoding failed |
 | `engine/session.py` | one run: checks, planning, new tries, what stays in RAM |
 | `engine/settings.py`, `engine/plan.py` | what fits the PC, bits per step |
 | `engine/parts.py` | a clip computed in pieces |
 | `engine/small.py` | the first steps at a smaller size |
+| `engine/give_back.py` | giving the RAM back: ComfyUI's buttons, `keep_ram` |
+| `engine/resume.py` | going on after a cancel or a crash |
 | `engine/loader.py`, `engine/pieces.py` | choosing and reading the experts |
 | `engine/model.py`, `engine/trunk.py`, `engine/lora.py` | the layers, those that wait in RAM, LoRAs |
 | `engine/kernels.py`, `engine/experts.py`, `kernels/` | the card's programs and their sources |
 | `engine/estimate.py`, `engine/measure.py` | the formula of the time estimate, *Measure this PC* |
 | `engine/alisson.py` | wires to the two other MAGI-2 packs |
+| `refiner_node.py`, `engine/refiner.py` | *Refiner* |
+| `installer.py`, `install_windows.bat` | installing the nodes and the weights |
 | `engine/one_size.py`, `engine/qtip.py` | reading Alissonerdx's weights |
 | `engine/generations.py`, `engine/together.py` | clips with different settings in one run |
 | `engine/selftest.py`, `engine/report.py`, `engine/system.py` | self-test, report, differences between Linux and Windows |
+| `engine/download.py`, `web/download.js`, `download.py`, `download_windows.bat` | the list of all files with links and SHA-256, and their download |
 | `web/messages.js` | messages on the page |
 | `web/discord.js` | *Copy for Discord* |
 | `web/fold.js`, `web/templates.js`, `workflows/*.jpg` | *More settings* on every node; the order and the pictures of the example workflows |
@@ -30,7 +38,7 @@
 
 ## Tests
 
-Run them in the folder of the pack, with ComfyUI's Python. Only `test_sound.py` needs a model file, the sound decoder.
+Run them in the folder of the pack, with ComfyUI's Python. `test_sound.py` needs a model file, the sound decoder. Tests that are not listed say in their first lines what they need.
 
 | Test | Needs |
 |---|---|
@@ -39,6 +47,7 @@ Run them in the folder of the pack, with ComfyUI's Python. Only `test_sound.py` 
 | `python tests/test_estimate.py` | |
 | `python tests/test_estimate_node.py` | |
 | `python tests/test_find.py` | |
+| `python tests/test_download.py` | |
 | `python tests/test_qtip_mix.py` | |
 | `python tests/test_workflows.py` | |
 | `node tests/test_discord.mjs` | Node.js instead of Python |
@@ -47,6 +56,7 @@ Run them in the folder of the pack, with ComfyUI's Python. Only `test_sound.py` 
 | `python tests/test_attention.py` | |
 | `python tests/test_last.py` | |
 | `python tests/test_plan.py` | |
+| `python tests/test_prompt.py` | |
 | `python tests/test_parts.py` | |
 | `python tests/test_repeat.py` | |
 | `python tests/test_ready.py` | |
@@ -55,14 +65,23 @@ Run them in the folder of the pack, with ComfyUI's Python. Only `test_sound.py` 
 | `python tests/test_preview.py` | |
 | `python tests/test_pictures.py` | |
 | `python tests/test_frames.py COMFYUI` | ComfyUI's folder |
+| `python tests/test_continue.py COMFYUI` | ComfyUI's folder |
+| `python tests/test_scenes.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_rescue.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_notes.py COMFYUI` | ComfyUI's folder |
+| `python tests/test_rates.py COMFYUI` | ComfyUI's folder |
+| `python tests/test_give_back.py COMFYUI` | ComfyUI's folder |
+| `python tests/test_refiner.py COMFYUI` | ComfyUI's folder; also runs without it, then without the node |
+| `python tests/test_limits.py COMFYUI` | ComfyUI's folder |
+| `python tests/test_references.py COMFYUI` | ComfyUI's folder |
+| `python tests/test_alike.py COMFYUI` | ComfyUI's folder |
 | `python tests/test_sound.py COMFYUI ear_vae.pyt` | ComfyUI's folder and the sound decoder |
 | `python tests/test_own_sound.py COMFYUI ear_vae.pyt` | the same; also runs without the sound decoder |
 | `python tests/test_files.py FOLDER` | an empty folder |
 | `python tests/test_trunk.py FOLDER` | an empty folder |
 | `python tests/test_loader.py FOLDER` | an empty folder, for a made-up weights file |
 | `python tests/test_session.py FOLDER` | the folder that `test_loader.py` filled |
+| `python tests/test_resume.py FOLDER` | the same folder |
 | `python tests/test_small.py FOLDER` | the same folder |
 | `python tests/test_together.py FOLDER` | the same folder |
 | `python tests/test_race.py FOLDER` | the same folder, and 2 GB of the card |

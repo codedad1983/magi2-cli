@@ -49,7 +49,9 @@ def load(name):
             own = Own(f.get_tensor("magi2_own"), own["rate"], own["before"], f.get_tensor("magi2_own_latent"))
         elif "own" not in about:
             log.info("%s was saved by an older version. If the clip has a sound of your own, 'Decode' can't give back the original.", name)
-        return Samples.of(Wan22().process_in(f.get_tensor("latent_tensor"))[0], f.get_tensor("magi2_sound"), about["fps"], still=about["still"], lead=about["lead"], own=own)
+        clip = Samples.of(Wan22().process_in(f.get_tensor("latent_tensor"))[0], f.get_tensor("magi2_sound"), about["fps"], still=about["still"], lead=about["lead"], own=own)
+        clip.blended = about["still"] == 3 and "own" not in about    # from 2.2.0
+        return clip
 
 
 class Rescue:

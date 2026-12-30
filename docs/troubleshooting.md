@@ -1,30 +1,35 @@
 # Troubleshooting
 
-Search this page for the message on your screen. "…" stands for the part that changes. The message itself often says what to do; here is the rest.
+Search this page for the message on your screen. "…" stands for the part that changes.
 
-A message with **"Trying anyway"** stops nothing. It says what we did not test or what our calculation doubts. The clip is made if your PC can make it.
+**"Trying anyway"** stops nothing: the message says what could go wrong, and the clip is made if your PC can make it.
 
-These stop a clip before it starts: no NVIDIA card; a missing, damaged or wrong file; a size that is not a multiple of 16, except in *Empty Latent*, which rounds it down; inputs that do not belong together; `bits` outside 1 to 4.
-
-**No message, but something is wrong?**
+## No message, but something is wrong
 
 | What you see | What to do |
 |---|---|
 | The nodes are missing in ComfyUI | Restart ComfyUI and read the lines about ComfyUI-MAGI2-Mamad in its window. ComfyUI 0.50 or newer is needed |
-| `hf: command not found` during the download | `pip install -U huggingface_hub`, then the same command again |
 | No workflow under *Templates* | Open a file from `custom_nodes/ComfyUI-MAGI2-Mamad/workflows` with *Open* |
-| A step takes much longer than in [Results](results.md#clips) | Read the last column of the [report](reference/report.md): it shows whether the SSD or the card is slow |
-| ComfyUI closes while it loads | Another program took the RAM. Close it, or lower `ram_gb` in *Load Model* |
-| Other programs run out of RAM | Lower `ram_gb` in *Load Model* |
-| A clip looks wrong | See "What goes wrong most often" on the page of its workflow |
+| `hf: command not found` during the download | `pip install -U huggingface_hub`, then the same command again |
+| A clip takes much longer than on [other PCs](your-pc.md#your-card) | Read the last column of the [report](reference/report.md): it shows whether the SSD or the card is slow |
+| ComfyUI closes while it loads, or other programs run out of RAM | Close other programs, or lower `ram_gb` in *Load Model* |
+| A clip looks wrong | See "Problems" on the page of its workflow |
 
-Not here? When one of our nodes fails, ComfyUI's window shows a block that begins with "MAGI-2 Home: copy from here". [Open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) and paste it. It holds your PC, the settings and the error, without prompts, your name or folders.
+**Not here?** When one of our nodes fails, ComfyUI's window shows a block that begins with "MAGI-2 Home: copy from here". [Open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) and paste it. It holds your PC, the settings and the error, without prompts, your name or folders.
 
 ## Files
 
-### … was not found: download it from …
+### … was not found. Press Download in 'Load Model'. Or download it from …
 
-The file is missing, or in another folder than the message names. Check the folder, then refresh the page. The commands are in the [README](../README.md#your-first-clip).
+The file is missing, or in another folder than the message names. *Load Model* downloads it. If you have it, put it into that folder and refresh the page. [By hand](weights.md#by-hand)
+
+### No connection. It goes on by itself.
+
+The download waits and tries again until the connection is back. Hold the mouse over the line to read the reason. If Hugging Face is blocked where you live, set `HF_ENDPOINT` to a mirror before you start ComfyUI.
+
+### … arrived damaged twice. / … is another version of this file.
+
+Damaged: something between Hugging Face and your PC changes the data. Try another network, or without a proxy. Another version: a complete file with the same name is there, and it stays untouched. Rename or delete it, then press *Download*.
 
 ### … was not found. Choose another file in 'Load VAE': the clip needs ….
 
@@ -118,13 +123,13 @@ If ComfyUI closes without a message, the RAM was full. Close other programs, or 
 
 The clip will be right, only slow. See [A slow SSD](your-pc.md#a-slow-ssd).
 
-### ram_gb is …, but this clip needs at least … GB of RAM.
+### ram_gb: this needs … GB of RAM, and this PC has … GB.
 
-The nodes took what the clip needs. Nothing to do.
+Set `ram_gb` in *Load Model* to 0, or to the number in the message.
 
 ### Reading layer … of the trunk from … failed. The file may be incomplete, or the SSD has a problem.
 
-Compare the size of the file with the table in the [README](../README.md#your-first-clip). If it is smaller, download it again.
+Press *Download* in *Load Model*. Or compare the size of the file with [this table](weights.md#by-hand); if it is smaller, download it again.
 
 ### In the first step the SSD gave about … GB/s, not the … GB/s measured on ….
 
@@ -190,7 +195,7 @@ Set `last_step` in *Attention* to 10000 and `first_step` to 0.
 
 ### CHANGED: Attention: full instead of Mamad-Attn 0.5, which needs at least … picture tokens. This clip has ….
 
-The clip is too small for `mamad`. Full attention is faster at this size.
+The clip is too small for `mamad`: there is nothing to choose from.
 
 ### CHANGED: Attention: … times a layer got full attention instead of Mamad-Attn 0.5, because the card had no room for it, first in step ….
 
@@ -294,11 +299,19 @@ MAGI-2 was made for `cfg` 1. For another value, connect a negative prompt.
 
 ### The text was encoded with references, but this sampler gets none. Trying anyway.
 
-The clip will not follow the references. The last *Reference* node needs two wires: to *Text Encode* and to *Encode References*, which goes to `ref_latents`.
+The clip will not follow the references. *References* needs two wires: to *Text Encode* and to *Encode References*, which goes to `ref_latents`.
+
+### The prompt names ref_…, but nothing is connected there.
+
+Connect the picture, video or sound to that input of *References*, or take the name out of the prompt.
+
+### CHANGED: References: in the prompt, write … for the input ….
+
+One input holds several pictures. Use the names from the message, or connect each picture to its own input.
 
 ### MAGI-2 was made for a reference … of … to … s, and this one runs … s. Trying anyway.
 
-To stay within that length, cut a long one, or set `too_long` in *Reference* to `cut`: then only the first 30 seconds are used.
+To stay within that length, cut a long one, or set `too_long` in *References* to `cut`: then only the first 30 seconds are used.
 
 ### MAGI-2 was made for … s of reference … in all, and these are … s. Trying anyway.
 
@@ -312,7 +325,7 @@ It was made for 50 pictures, 10 videos and 10 sounds.
 
 ### The LoRA … was not found. Put it in models/loras or models/magi2/loras and refresh the page, or choose another one.
 
-For the 6-step workflow, download [Alissonerdx's LoRA](workflows/lora-6-steps.md).
+For the 8-step workflow, download [Alissonerdx's LoRA](workflows/lora-8-steps.md).
 
 ### … is not a LoRA for MAGI-2: its layers have names like ….
 

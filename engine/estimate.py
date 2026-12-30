@@ -14,11 +14,11 @@ from types import SimpleNamespace
 
 from . import precision, settings as S
 from . import plan as whole_plan
-from .layout import FPS, HEADS, LAYERS, attention_settings, first_step, lengths, with_last
+from .layout import FPS, HEADS, LAYERS, attention_settings, STILL, clip_frames, first_step, lengths
 from .loader import CARD_SLOTS, slot_size
 from .steps import schedule
 from .trunk import room_size
-from .when import short_steps
+from . import when
 
 # ---- what the plan needs to know about the files, so that no file must be there
 INDEX = {"pieces": [393216, 786432, 786432], "side_bytes": 3616768, "levels": {"1": [0], "2": [1], "4": [1, 2]}}
@@ -32,26 +32,30 @@ TRUNK = SimpleNamespace(at={f"block.layers.{i}.x": ("I8", [], 0, n) for i, n in 
 TEXT_GB = 13.7                                                                # what is read of the text encoder's file
 
 # ---- cards: processors (what settings.slower counts), GiB, GB/s of the link as the card should reach it (calculated)
-CARDS = {"RTX 5090": (170, 32, 50), "RTX PRO 4500": (82, 32, 50), "RTX PRO 6000": (188, 96, 50), "RTX PRO 5000": (110, 48, 50), "RTX PRO 4000": (70, 24, 50),
-         "RTX 5090 Laptop": (82, 24, 25), "RTX 5080": (84, 16, 50), "RTX 5070 Ti": (70, 16, 50), "RTX 5060 Ti": (36, 16, 25),
-         "RTX 4090": (128, 24, 25), "RTX 4000 Ada": (48, 20, 25), "A40": (84, 48, 25)}
+CARDS = {"RTX 5090": (170, 32, 50), "RTX 5080": (84, 16, 50), "RTX 5070 Ti": (70, 16, 50), "RTX 5070": (46, 12, 50), "RTX 5060 Ti": (36, 16, 25), "RTX 5060": (30, 8, 25),
+         "RTX 4090": (128, 24, 25), "RTX 4080 SUPER": (80, 16, 25), "RTX 4080": (76, 16, 25), "RTX 4070 Ti SUPER": (66, 16, 25), "RTX 4070 Ti": (60, 12, 25), "RTX 4070 SUPER": (56, 12, 25), "RTX 4070": (46, 12, 25), "RTX 4060 Ti": (34, 16, 12.5), "RTX 4060": (24, 8, 12.5),
+         "RTX 3090 Ti": (84, 24, 25), "RTX 3090": (82, 24, 25), "RTX 3080 Ti": (80, 12, 25), "RTX 3080": (68, 10, 25), "RTX 3070 Ti": (48, 8, 25), "RTX 3070": (46, 8, 25), "RTX 3060 Ti": (38, 8, 25), "RTX 3060": (28, 12, 25),
+         "RTX 5090 Laptop": (82, 24, 25), "RTX 5080 Laptop": (60, 16, 25), "RTX 5070 Ti Laptop": (46, 12, 25), "RTX 5070 Laptop": (36, 8, 25), "RTX 4090 Laptop": (76, 16, 25), "RTX 4080 Laptop": (58, 12, 25), "RTX 4070 Laptop": (36, 8, 12.5), "RTX 4060 Laptop": (24, 8, 12.5),
+         "RTX PRO 4500": (82, 32, 50), "RTX PRO 6000": (188, 96, 50), "RTX PRO 5000": (110, 48, 50), "RTX PRO 4000": (70, 24, 50), "RTX 4000 Ada": (48, 20, 25), "A40": (84, 48, 25), "RTX 6000 Ada": (142, 48, 25), "RTX A6000": (84, 48, 25), "RTX A5000": (64, 24, 25)}
 MEASURED = {"RTX 5090": 1., "RTX PRO 4500": 14.78 / 7., "RTX PRO 4000": 21.9 / 7.}   # times slower than the RTX 5090. noahead1507 and chain1452_fox; pro4_fox158
 OLDER = {"RTX 4090": 10.3 / 7., "RTX 4000 Ada": 4.6, "A40": 24.7 / 7.}          # without the waiting for the SSD: 896 x 512 with 2.0.0, next-2 and 2.1.0. Few PCs, so these cards keep the wide range
+OLD = {40: 1.2, 30: 1.75}                                                       # times slower than their processors say, for cards of these generations that nobody measured: the RTX 4090 1.11, the RTX 4000 Ada 1.3, the A40 1.74
 SUM = 1.02                                                                     # a real step / the sum of its kernels in "Measure this PC": 0.99 to 1.04 in six cases on four cards
 TOGETHER = 2.5                                                                  # reading and computing need a little longer together than the slower one alone, most when both are equal: (a^2.5 + b^2.5)^(1/2.5). RTX 4090 and 4000 Ada, seven clips. Not seen on RTX 50 cards
 SUM_RANGE = .91, 1.49                                                          # 1.22 on an RTX 4090 with older kernels, 1.49 on a quarter of an RTX PRO 6000 (perhaps too many threads). A range, until the first clip's own time counts
 OWN = 1.5                                                                     # GiB that a desktop and drivers usually take. Guessed
+ALONE = .6, 3.                                                                # GB of the card that stay taken when nothing else runs, and GB of RAM that closing other programs brings. Guessed
 
 # ---- seconds
 START = .8                                                                    # from the queue to the sampler's first line. strict
-SELF_TEST = 24.                                                               # once per PC. RTX 5090 22 to 30 s, RTX PRO 4000 23 s
+SELF_TEST = 1.                                                                # once per PC. RTX 5090: 0.4 s, for LoRAs 0.1 s
 DECODE = {"RTX 5090": 1., "RTX PRO 4500": 1.25, "RTX PRO 4000": 1.7, "RTX 4090": 1.15, "RTX 4000 Ada": 2.5}      # times slower than there: noahead1507, pro4_*, 4090_station1, ada4_station1
-SSD_TEST = 1.7                                                                # settings.disk_speed, once per session
+SSD_TEST = 1.8                                                                # settings.disk_speed, once per SSD: its speed is remembered
 TEXT_WORK = 6.                                                                # the text encoder beside its reading, first clip of a session, from the sampler's text_seconds. RTX 5090: 1.8 s alone and warm, about 3 s more the first time, 1.4 s more beside the reading ahead
 TEXT_REST = 5.4                                                               # the same where the reader itself was measured, at 3.15 GB/s
 DECODE_5090 = .0057                                                           # seconds of measure.decode_seconds() on the RTX 5090
 SHARE = .2                                                                    # of the SSD that the text encoder gets while the first step is read ahead. strict, from the two times above
-LOCK = 1., 3.6                                                               # reserving RAM: seconds, and GB/s. Guessed, the middle of 22 clips on six PCs with 2.0.0 to 2.1.0. It varies: 52 GB took 12 to 33 s on one RTX 4090 PC, 41 GB 16 to 44 s on an A40
+LOCK = 1., 5.                                                                # reserving RAM: seconds, and GB/s until the first clip has measured it. RTX 5090 PC: 7.5
 LOOK = 1.33e-3                                                                # card seconds of the text encoder per token of a reference and per prompt. P's 8 pictures with 2 prompts: 22.3 s for 16,700
 PICTURE_S, VAE_START, ENCODE = .021, 1.5, 1.6e-5                              # seconds per million pixels to open a picture, to load the VAE, and per token that it makes: graph8 and graph8half
 VAE_GB, LEFT_GB, LEFT_CARD = 1.41, .5, .3                                     # what stays in RAM and on the card after the references are encoded: 3.3 GB of RAM with the 8 pictures (1.44 GB), 22.0 -> 21.7 GiB
@@ -224,7 +228,7 @@ def _attention(given):
 def _known(name):
     """The entry of CARDS for a name as the driver gives it."""
     name = " ".join(str(name).replace("NVIDIA", "").replace("GeForce", "").split())
-    return next((k for k in sorted(CARDS, key=len, reverse=True) if name.lower().startswith(k.lower())), None)
+    return next((k for k in sorted(CARDS, key=len, reverse=True) if name.lower().startswith(k.lower()) and ("laptop" in name.lower()) == ("Laptop" in k)), None)   # a laptop's card has fewer processors than the one for a PC
 
 
 def _this_card():
@@ -301,13 +305,13 @@ def read_pc(typed, files=None, where=None, held=0., last=None):
     free = put("card_free_gb", (this and this[2], "read"), (gib and (gib - OWN) * 1.0737, "guessed"))
     if total is None and free is not None:
         total = next((g * 1.0737 for g in (8, 12, 16, 24, 32, 48, 96) if free <= g * 1.0737 + .1), free)
-    speed = put("card_speed", (own["card_speed"] / SUM if own.get("card_speed") and not typed.get("card") else None, "measured"), (processors and 1 / {**OLDER, **MEASURED}.get(known, S.slower(None, processors)), "read" if known in MEASURED else "guessed"))
+    speed = put("card_speed", (own["card_speed"] / SUM if own.get("card_speed") and not typed.get("card") else None, "measured"), (processors and 1 / {**OLDER, **MEASURED}.get(known, S.slower(None, processors) * OLD.get(mamad_kernels(name), 1.)), "read" if known in MEASURED else "guessed"))
     ram = put("ram_free_gb", (S.free_ram_gb() + held, "read"))
     first = files[0] if files else None
     path = os.path.realpath(first[0] if isinstance(first, (list, tuple)) else first) if first else None
     disk = put("ssd_gb_s", (S._speeds.get(path), "measured"), (last and last.get("auto_disk") is not False and last["disk"] or None, "measured"), (own.get("ssd_gb_s"), "measured"), (3.5, "guessed"))
     wire = put("pcie_gb_s", (own.get("pcie_gb_s"), "measured"), (float(link), "guessed"))
-    lock = put("lock_gb_s", (own.get("lock_gb_s"), "measured"), (LOCK[1], "guessed"))
+    lock = put("lock_gb_s", (last and last.get("lock_gb_s"), "measured"), (own.get("lock_gb_s"), "measured"), (LOCK[1], "guessed"))
     for key, value, high in (("card_free_gb", free, 1000), ("ram_free_gb", ram, 10000), ("ssd_gb_s", disk, 100), ("pcie_gb_s", wire, 1000), ("card_speed", speed, 100), ("lock_gb_s", lock, 1000)):
         if value is not None and (not isinstance(value, (int, float)) or not 0 < value <= high):
             raise S.SetupError(f"{WORDS[key]}: a number above 0 and up to {high}, not {value}.")
@@ -364,7 +368,7 @@ def _middle(values):
 
 def hinder(card, own):
     """How much reading and computing hinder each other on this PC: learned, or 1 on RTX 40 and older cards and 0 on newer ones."""
-    return own["both"] if "both" in own else float(card in OLDER)
+    return own["both"] if "both" in own else float(mamad_kernels(card) in OLD)
 
 
 def pace(read, card, both):
@@ -377,7 +381,7 @@ def _taught(r, speed):
     """How many times slower than calculated this clip's parts were. The line says how long the card stood still in every step: where it hardly did, the step shows
     the card's own speed, otherwise the SSD's."""
     n, size, out = r.get("clips") or 1, r["tokens"] / 30814, {}
-    disk, card, both, old = [], [], [], _known(r.get("card")) in OLDER
+    disk, card, both, old = [], [], [], mamad_kernels(r.get("card")) in OLD
     for bits, gb, took, waited in r["rows"][2:] or r["rows"][1:]:
         read, work = gb / r["disk"] / (ONE_SSD if r.get("asked_bits") == "file" else 1.), n / speed * (S.gpu_seconds(r["tokens"]) + lora_seconds(r.get("loras") or 0, r["tokens"]) + bits_work(bits, r.get("asked_bits") == "file", size))
         if took <= 0:
@@ -426,9 +430,8 @@ def learn_around(lines, decoded, pc, ssd):
 # ---- the clip
 
 DEFAULTS = dict(width=896, height=512, seconds=5., fps=FPS, latent_frames=None, steps=16, quality="balanced", bits=None, min_bits="auto", clips=1, sampler="euler", cfg=1., same_negative=False,
-                denoise=1., start_at_step=0, end_at_step=10000, leftover_noise=False, sigmas=None, loras=0, short=0, attention=None, first_frame=False, last_frame=False, text_tokens=None, small_steps=0, small_scale=.75, small=None,
+                denoise=1., start_at_step=0, end_at_step=10000, leftover_noise=False, sigmas=None, scheduler="simple", provisional=False, add_noise=True, max_bits=4, loras=0, short=0, attention=None, first_frame=False, last_frame=False, text_tokens=None, small_steps=0, small_scale=.75, small=None,
                 reference_tokens=0, reference_text=0, reference_mp=0., reference_gb=0., begun=False, texts=1, self_test=True, decode=True, warm=False, read_ahead="auto", same_prompt=False, video_shift=7., audio_shift=3., trunk_layers=None, card_gb=None, keep_free_gb=None, weights=None, piece=None, waiting=None, disk=None)
-STILL = 2                                                                     # frames that the sampler adds and the decoder drops, see nodes.py
 WORDS = dict(width="Width", height="Height", seconds="Length in seconds", fps="Frames per second", steps="Steps", clips="Clips at once", latent_frames="Latent frames", card_free_gb="Free card memory in GB",
              ram_free_gb="Free RAM in GB", ssd_gb_s="SSD speed in GB/s", pcie_gb_s="Speed between RAM and card in GB/s", card_speed="Speed of the card", lock_gb_s="Speed of reserving RAM in GB/s",
              video_shift="Video shift", audio_shift="Audio shift", text_tokens="Tokens of the prompt", reference_tokens="Tokens of the references")
@@ -437,12 +440,13 @@ WORDS = dict(width="Width", height="Height", seconds="Length in seconds", fps="F
 def _tokens(c):
     """Length and tokens as 'MAGI-2 Home Empty Latent' makes them. The plan is made for a prompt of S.TEXT tokens, as in the sampler; the card computes the real ones."""
     tail = int(c.fps == 25)
-    first = c.latent_frames or (with_last(c.seconds * c.fps, c.first_frame) if c.last_frame else lengths(c.seconds + (STILL + tail) / c.fps, c.fps))[0]
+    first = c.latent_frames or clip_frames(c.seconds, c.fps, c.first_frame, c.last_frame)[0]
     c.frames = (first - 1) * 4 + 1 + tail
     if c.latent_frames:
-        c.seconds = (c.frames - STILL - tail) / c.fps
+        c.seconds = max(0, c.frames - STILL - tail) / c.fps
     c.video = first * (c.width // 16) * (c.height // 16)
-    own = c.video + lengths(c.frames / c.fps, c.fps)[1] + int(c.reference_tokens or 0)
+    c.audio = lengths(c.frames / c.fps, c.fps)[1]
+    own = c.video + c.audio + int(c.reference_tokens or 0)
     c.tokens, c.work = own + S.TEXT, own + int(S.TEXT if c.text_tokens is None else c.text_tokens)
     c.pixels, c.sizes = c.width * c.height * c.frames / 1e6, []
     for few, scale, network in sorted(((int(k), float(x), any(net)) for k, x, *net in c.wanted if k and k > 0), key=lambda some: some[0]):        # as small.choose()
@@ -454,6 +458,10 @@ def _tokens(c):
             c.sizes.pop()
         video = first * (w // 16) * (h // 16)
         c.sizes.append(SimpleNamespace(steps=few, width=w, height=h, video=video, work=c.work - c.video + video, pixels=w * h * c.frames / 1e6, network=network))
+    if c.levels[0] < .9999 and not c.add_noise:
+        c.sizes = []
+    elif c.sampler != "euler" or c.cfg != 1 or c.levels[-1] != 0:
+        c.sizes = c.sizes[-1:]  # official._TwoSizes uses only the last choice
     c.last = c.sizes[-1] if c.sizes else None                                                 # the last small size: from there the VAE enlarges the clip
     return c
 
@@ -469,21 +477,46 @@ def _number(name, value, low, high):
         raise S.SetupError(f"{WORDS[name]}: a number from {low:g} to {high:g}, not {value}.")
 
 
-def _least(c):
-    """(bits that every expert gets at least, whether that also raises bits that the user typed). Told by R: with a LoRA for few steps, experts of 1 bit make rainbow
-    streaks. To be replaced by settings.least_bits(), once the sampler has it."""
-    if str(c.min_bits) != "auto":
-        if str(c.min_bits) not in ("1", "2", "4", "1.0", "2.0", "4.0"):
-            raise S.SetupError(f"min_bits: auto, 1, 2 or 4, not '{c.min_bits}'.")
-        return float(c.min_bits), True
-    even = [x / (c.video_shift - (c.video_shift - 1) * x) for x in c.levels]                  # the size of the steps, not their number: some samplers call the model twice per step
-    few = max(abs(a - b) for a, b in zip(even, even[1:])) > 1 / 9.5
-    return (2. if c.loras and few else 1.), False
+def _passes(c, levels):
+    """Keep the solver step (size) and the queried noise level (LoRA, bits and attention) separate."""
+    passes = 2 if c.cfg != 1 and not c.same_negative else 1
+    single = calls(c.steps, c.sampler)
+    if c.sampler == "heun" and levels[-1] != 0:
+        single += 1
+    per = 2 if c.sampler in TWICE else 3 if c.sampler in ("seeds_3", "heunpp2") else 1
+    c.calls = single * passes
+    c.at = [min(c.steps - 1, i // passes // per) for i in range(c.calls)]
+    c.noise_at = [min(c.steps - 1, -(-(i // passes) // per)) for i in range(c.calls)]
+    c.levels = [levels[i] for i in c.noise_at] + [levels[-1]]
+    if c.levels[0] == c.levels[-1] or len(set(c.levels)) == 1:
+        raise S.SetupError("The noise levels must fall.")
+    bits = "auto" if c.bits is None else str(c.bits)
+    if c.calls != c.steps:
+        bits = S.bits_per_pass(bits, levels[:-1], c.levels[:-1])
+    c.fixed = S.fixed_bits(bits, c.calls, levels[0])
+    if str(c.min_bits) not in ("auto", "1", "2", "4", "1.0", "2.0", "4.0"):
+        raise S.SetupError(f"min_bits: auto, 1, 2 or 4, not '{c.min_bits}'.")
+    minimum = None if str(c.min_bits) == "auto" else float(c.min_bits)
+    specs = when.behind(c.loras, c.start_at_step)
+    if c.calls != c.steps:
+        specs = when.for_passes(specs, levels, c.levels[:-1])
+    sets = when.sets(specs)
+    c.lora_gb = sum(lora_gb([specs[i] for i in active]) for active in {active for _, active in sets})
+    c.least = S.least_bits(minimum, c.levels, specs, c.fixed not in (None, "rise"))
+    stages = iter(sets)
+    _, current = next(stages)
+    following = next(stages, None)
+    c.active = []
+    for step in c.noise_at:
+        while following and step + 1 >= following[0]:
+            _, current = following
+            following = next(stages, None)
+        c.active.append(current)
 
 
 def read_clip(wish):
     c = SimpleNamespace(**{**DEFAULTS, **{k: v for k, v in wish.items() if k in DEFAULTS and v is not None}})
-    for key, low, high in (("width", 16, 16384), ("height", 16, 16384), ("seconds", .01, 3600), ("fps", 1, 120), ("steps", 1, 10000), ("clips", 1, 4096), ("video_shift", .01, 1000), ("audio_shift", .01, 1000),
+    for key, low, high in (("width", 16, 16384), ("height", 16, 16384), ("seconds", 0, 3600), ("fps", .01, 1000), ("steps", 1, 10000), ("clips", 1, 4096), ("video_shift", .01, 1000), ("audio_shift", .01, 1000),
                            ("reference_tokens", -1e4, 1e6), ("reference_text", -1, 1e8), ("reference_mp", -1, 1e8), ("reference_gb", -1, 1e6)):
         _number(key, getattr(c, key), low, high)
     for key, high in (("latent_frames", 100000), ("text_tokens", 1e6)):
@@ -498,23 +531,21 @@ def read_clip(wish):
     c.sampler, c.attention = c.sampler.removeprefix("sample_"), _attention(c.attention)
     if c.sampler == "dpm_adaptive":
         raise S.SetupError("dpm_adaptive chooses its own number of steps, so its time cannot be estimated.")
-    passes = 2 if c.cfg != 1 and not c.same_negative else 1                                 # a negative prompt equal to the positive one costs nothing
-    levels = noise_levels(c.steps, c.video_shift, c.denoise, c.start_at_step, c.end_at_step, c.leftover_noise, c.sigmas, c.short)
+    if isinstance(c.loras, (int, float)):
+        c.loras = [dict(rank=32, matrices=160)] * int(c.loras)
+    c.loras = [{"strength": 1., **x} for x in c.loras if x and x.get("strength", 1.)]
+    if any(x.get("invalid_skip") for x in c.loras):
+        raise S.SetupError("skip_layers: use layers from 0 to 39, for example 0-1,38-39.")
+    c.short = c.short or when.short_steps(c.loras)
+    levels = noise_levels(c.steps, c.video_shift, c.denoise, c.start_at_step, c.end_at_step, c.leftover_noise, c.sigmas, c.short if c.scheduler == "simple" else 0)
     c.steps = len(levels) - 1
     if c.attention and not c.attention["first"]:
         c.attention["automatic"] = True
         c.attention["first"] = first_step(c.attention["method"], c.steps, bool(c.loras), c.short)
-    single = calls(c.steps, c.sampler)
-    per, last = max(1, round(single / c.steps)), c.steps - 1
-    c.calls, c.at = single * passes, [min(last, i // passes // per) for i in range(single * passes)]              # at: the step of every pass
-    c.levels = [levels[min(last, -(-(i // passes) // per))] for i in range(c.calls)] + [levels[-1]]
-    if c.levels[0] == c.levels[-1] or len(set(c.levels)) == 1:
-        raise S.SetupError("The noise levels must fall.")
-    c.fixed = S.fixed_bits("auto" if c.bits is None else str(c.bits), c.calls, levels[0])
+    _passes(c, levels)
     if c.weights is not None and c.weights not in ONE:
         raise S.SetupError(f"weights: one of {', '.join(ONE)}, not '{c.weights}'.")
     c.one = ONE.get(c.weights)
-    c.least, c.raised = _least(c)
     c.read_ahead = {True: "on", False: "off"}.get(c.read_ahead, c.read_ahead)
     if c.read_ahead not in ("auto", "on", "off"):
         raise S.SetupError(f"read_ahead: auto, on or off, not '{c.read_ahead}'.")
@@ -559,8 +590,8 @@ def request(model, positive=None, latent=None, negative=None, sigmas=None, sampl
         clip["small"] = [(one.steps, one.scale) for one in (some if isinstance(some, (list, tuple)) else [some])]
     loras = [lora(str(x["path"]), x.get("strength", 1.), x.get("skip", ())) for x in model.get("loras") or ()]
     if any(loras):
-        clip["loras"] = [x for x in loras if x]
-        clip.setdefault("short", short_steps(model["loras"]))
+        clip["loras"] = [{**x, **{k: spec[k] for k in ("first", "last") if k in spec}} for x, spec in zip(loras, model["loras"]) if x]
+        clip.setdefault("short", when.short_steps(model["loras"]))
     if clip.get("bits") == "auto":
         del clip["bits"]
     if positive is not None:
@@ -574,13 +605,14 @@ def request(model, positive=None, latent=None, negative=None, sigmas=None, sampl
         video, sound = x.unbind()[:2] if getattr(x, "is_nested", False) else (x, None)
         clips, _, frames, rows, columns = video.shape
         clip.update(clips=int(clips), latent_frames=int(frames), height=int(rows) * 16, width=int(columns) * 16)
-        clip["fps"] = FPS if sound is None else next((f for f in (12.5, 25.) if lengths(((frames - 1) * 4 + 1 + (f == 25)) / f, f) == (frames, sound.shape[2])), FPS)
+        clip["fps"] = latent.get("magi2_fps") or (FPS if sound is None else next((f for f in (12.5, 25.) if lengths(((frames - 1) * 4 + 1 + (f == 25)) / f, f) == (frames, sound.shape[2])), FPS))
     if sigmas is not None:
         clip["sigmas"] = [float(x) for x in (sigmas.flatten().tolist() if hasattr(sigmas, "flatten") else sigmas)]
     if sampler is not None:
         clip["sampler"] = (sampler if isinstance(sampler, str) else getattr(getattr(sampler, "sampler_function", None), "__name__", "euler").removesuffix("_function")).removeprefix("sample_")
     if references is not None:
-        clip["reference_tokens"] = sum(len(a) for a in references["ref_audios"]) + sum(x[0].numel() for x in (*references["ref_images"], *references["ref_videos"]))
+        from .references import count, latents
+        clip["reference_tokens"] = count(latents(references))
     return {"clip": clip, "pc": {k: model[k] for k in ("ram_gb", "ssd_gb_s") if model.get(k)}}, (model.get("experts"), model.get("trunk"))
 
 
@@ -596,12 +628,12 @@ def text_tokens(prompt):
 
 
 def _raise(c, typed, choose):
-    return typed if typed and not c.raised else [max(b, c.least) for b in typed or choose()]
+    return [min(c.max_bits, max(b, m)) for b, m in zip(typed or choose(), c.least)]
 
 
-def plan(c, pc, together=None, bits=None, pictures=None, others=None):
+def plan(c, pc, together=None, bits=None, pictures=None, others=None, least=None):
     """What the sampler would choose: session.prepare() with the numbers of this PC, or of another. together, bits, pictures (GB of finished ones in RAM), others (tokens of the other generations on the card): decided already, see mixed()."""
-    index = c.one or INDEX
+    index = c.one or (INDEX if c.max_bits == 4 else {**INDEX, "levels": {k: v for k, v in INDEX["levels"].items() if float(k) <= c.max_bits}})
     card, slow = (pc.free, pc.total), 1 / pc.speed
     pictures = pictures or c.frames * c.width * c.height * 12 / 1e9 * (c.clips + 1) / 2
     bits, spare = [c.one["bits"]] * (len(bits) if bits and bits != "rise" else c.calls) if c.one else bits or c.fixed, S.KEEP if c.keep_free_gb is None else c.keep_free_gb
@@ -609,17 +641,18 @@ def plan(c, pc, together=None, bits=None, pictures=None, others=None):
         return _whole(c, pc, index, bits, slow, spare, pictures, together or (1 if c.clips == 1 or c.card_gb is not None or c.sampler != "euler" or c.cfg != 1 else None))
     together = together or 1
     try:
-        share, away = S.choose_card(c.card_gb, c.tokens + 1000, TRUNK, index, None, lora_gb(c.loras) + _tables(c, together) + 93e3 * (others or 0) / 1e9, c.trunk_layers, clips=together if others is None else 1, spare=spare, card=card)
+        share, away = S.choose_card(c.card_gb, c.tokens + 1000, TRUNK, index, None, c.lora_gb + _tables(c, together) + 93e3 * (others or 0) / 1e9, c.trunk_layers, clips=together if others is None else 1, spare=spare, card=card)
     except S.CardFull as e:
         raise DoesNotFit(str(e).split(" Close other")[0].rstrip(".")) from None
     away_gb = sum(SIZES[i] for i in away) / 1e9
-    ram = pc.ram_gb if pc.ram_gb is not None else S.auto_ram(index, pc.ram, 0., pictures, S.experts_gb(index, c.tokens, pc.disk, bits, c.quality, slow, c.levels, 1 if c.one else c.least, together, share), away_gb, pc.disk, together)
+    floor = 1 if c.one else least if least is not None else max(c.least)
+    ram = pc.ram_gb if pc.ram_gb is not None else S.auto_ram(index, pc.ram, 0., pictures, S.experts_gb(index, c.tokens, pc.disk, bits, c.quality, slow, c.levels, floor, together, share), away_gb, pc.disk, together)
     need = S.host_gb(ram, index, away_gb)
     if need + S.RAM_RESERVE > pc.ram:
         raise DoesNotFit(f"Not enough free RAM: this needs {need:.0f} GB and leaves {S.RAM_RESERVE:.0f} GB for the rest, but only {pc.ram:.0f} GB is free")
     stay, ring = S.split_ram(ram, pc.disk, index, away_gb, together)
     early = S.ahead_now(c.read_ahead, ram, index, away_gb, free=pc.ram, text_gb=S.TEXT_OWN)[0] and not c.same_prompt
-    budget = bits if c.one else _raise(c, None if bits == "rise" else bits, lambda: S.choose_bits(c.tokens, pc.disk, stay + share, c.quality, slow, c.levels, bits == "rise", together))
+    budget = bits if c.one or others is not None and bits and bits != "rise" else _raise(c, None if bits == "rise" else bits, lambda: S.choose_bits(c.tokens, pc.disk, stay + share, c.quality, slow, c.levels, bits == "rise", together))
     on_card = sum(SIZES) / 1e9 - away_gb + room_size(SIZES, away) / 1e9 + .53 + CARD_SLOTS * slot_size(index) / 1e9 + (S.work_gb(c.tokens, together) if others is None else S.work_gb(c.tokens) + 93e3 * others / 1e9) + share
     return SimpleNamespace(card=pc.card, whole=c.one and c.one["gb"], index=index, decode=getattr(pc, "decode", None), own=getattr(pc, "own", NEUTRAL), early=early, share=share, away=away, away_gb=away_gb, stay=stay, ring=ring, bits=budget, together=together, need=need, card_gb=on_card + S.fragments_gb(S.together_tokens(c.tokens + 1000, together)) + S.CONTEXT, slow=slow)
 
@@ -636,7 +669,7 @@ def _whole(c, pc, index, bits, slow, spare, pictures, together):
     """The plan of one kind of clip: plan.choose(), as in the session."""
     fixed = bits if bits and bits != "rise" else None
     usual = _raise(c, fixed, lambda: S.choose_bits(c.tokens, pc.disk, 0., c.quality, slow, c.levels)) if not c.one else fixed
-    clip = whole_plan.clip_of(c.tokens, usual, c.clips, c.one and c.one["gb"], pictures, lora_gb(c.loras), asked=bits, quality=c.quality, levels=c.levels, min_bits=1 if c.one or fixed and not c.raised else c.least)
+    clip = whole_plan.clip_of(c.tokens, usual, c.clips, c.one and c.one["gb"], pictures, c.lora_gb, asked=bits, quality=c.quality, levels=c.levels, min_bits=1 if c.one or fixed else min(c.max_bits, max(c.least)))
     wish = {k: v for k, v in dict(together=together, trunk_layers=c.trunk_layers, card_gb=c.card_gb, ram_gb=pc.ram_gb, piece=c.piece, waiting=c.waiting if c.piece else None, disk=False if c.one else c.disk).items() if v is not None}              # disk: as session._other_way, these files are not read layer by layer
     tabled = SimpleNamespace(**{**vars(clip), "lora_gb": clip.lora_gb + _tables(c, c.clips)})                   # in pieces there are no tables
     p = whole_plan.choose(tabled, whole_plan.pc_of(pc.free, pc.total, pc.ram, pc.disk, SIZES, index, pc.link, slow, keep_free_gb=spare), {**wish, "piece": 0} if (cheaper := bool(c.attention) and c.attention["method"] != "full") else wish)
@@ -704,7 +737,7 @@ def before(c, pc, p):
     text *= getattr(pc, "own", NEUTRAL)["text"]
     if c.reference_gb and not c.same_prompt:
         text += PICTURE_S * c.reference_mp + (VAE_START + ENCODE * c.reference_tokens / pc.speed if c.reference_tokens > 0 else 0)
-    return {**({"check": SELF_TEST} if getattr(pc, "new", False) and c.self_test and not c.warm else {}), "load": START + (0 if c.warm else SSD_TEST) + (max(0., lock - text) if p.early else lock) + trunk, "text": text}, ahead
+    return {**({"check": SELF_TEST} if getattr(pc, "new", False) and c.self_test and not c.warm else {}), "load": START + (0 if c.warm or getattr(pc, "tested", False) else SSD_TEST) + (max(0., lock - text) if p.early else lock) + trunk, "text": text}, ahead
 
 
 def bits_work(bits, one, size):
@@ -718,7 +751,8 @@ def one_size(path):
         from . import one_size as other
         stamp = os.path.realpath(path), os.stat(path).st_mtime_ns
         if stamp not in _ones:
-            index = other.read_index(path) if other.is_one(path) else None
+            from . import entropack
+            index = entropack.read_index(path) if entropack.is_entropack(path) else other.read_index(path) if other.is_one(path) else None
             _ones[stamp] = index and {k: index[k] for k in ("gb", "bits", "slot", "pieces", "side_bytes", "levels")}
         return _ones[stamp]
     except ValueError as e:                                                                 # such a file, but in a form that the pack cannot read
@@ -740,17 +774,61 @@ def _guessed_mamad(c, pc):
     return bool(c.attention) and c.attention["method"] == "mamad" and (mamad_kernels(pc.card) != 50 or bool(c.reference_tokens) or not MAMAD_SEEN[0] <= c.video <= MAMAD_SEEN[1])
 
 
+def _active_attention(attention, i, picture, whole, card, plan):
+    """The same fallbacks for timing and display, including Small.dress and sparse.give."""
+    if not attention or not attention["first"] <= i + 1 <= attention["last"] or attention["full_layers"] >= LAYERS:
+        return None
+    if attention["method"] == "mamad":
+        from .sparse import LEAST, SLOWER_BELOW
+        if picture < LEAST or picture < whole and attention.get("automatic") and picture < SLOWER_BELOW.get(mamad_kernels(card), 34000):
+            return None
+        if mamad_kernels(card):
+            return attention
+    return None if getattr(plan, "piece", 0) else attention
+
+
+def _step_plan(c, pc, p):
+    """Inclusive solver step ranges. A change of LoRA or attention within a step gets its own pass row."""
+    spans = []
+    for i, step in enumerate(c.at):
+        size = _size_at(c, step)
+        attention = _active_attention(c.attention, c.noise_at[i], size.video, c.video, pc.card, p.chosen)
+        row = dict(width=size.width, height=size.height, loras=[j + 1 for j in c.active[i]], attention=attention["method"] if attention else "full")
+        number = c.start_at_step + step + 1
+        if spans and spans[-1]["last"] == number and all(spans[-1][k] == v for k, v in row.items()):
+            spans[-1]["bits"].append(p.bits[i])
+        else:
+            if spans and spans[-1]["last"] == number:
+                row["pass"] = spans[-1].setdefault("pass", 1) + len(spans[-1]["bits"])
+            spans.append(dict(first=number, last=number, bits=[p.bits[i]], **row))
+    out = []
+    for row in spans:
+        if len(set(row["bits"])) == 1:
+            row["bits"] = row["bits"][:1]
+        if out and "pass" not in row and "pass" not in out[-1] and out[-1]["last"] + 1 == row["first"] and all(out[-1][k] == row[k] for k in ("bits", "width", "height", "loras", "attention")):
+            out[-1]["last"] = row["last"]
+        else:
+            out.append(row)
+    notes = []
+    if c.provisional or c.scheduler != "simple" or c.sampler not in ("euler", "heun"):
+        notes.append("The sampler or scheduler can change the pass sequence at run time.")
+    if getattr(c, "unverified_attention", False):
+        notes.append("Could not verify Sol or Spark attention on this PC.")
+    if any(x.get("assumed") for x in c.loras):
+        notes.append("LoRA cost uses typical weights where headers are unavailable.")
+    return {"spans": out, **({"provisional": " ".join(notes)} if notes else {})}
+
+
 def work(c, pc, p, i):
     """The card's seconds for one clip in pass i."""
     now, x = _size_at(c, c.at[i]), c.levels[i]
-    return one_step(c.attention, c.at[i], now.work, now.video, c.video, pc.card, getattr(p, "chosen", None), getattr(p, "link", 25.), c.loras, p.slow * getattr(pc, "own", NEUTRAL)["card"],
+    return one_step(c.attention, c.noise_at[i], now.work, now.video, c.video, pc.card, getattr(p, "chosen", None), getattr(p, "link", 25.), [c.loras[j] for j in c.active[i]], p.slow * getattr(pc, "own", NEUTRAL)["card"],
                     bits_work(p.bits[i], c.one, now.work / 30814), x / (c.video_shift - (c.video_shift - 1) * x))
 
 
 def one_step(attention, i, tokens, picture, whole, card, plan, link, loras=(), slow=1., bits_s=0., even=0.):
     """The card's seconds for step i, from 0. picture: the picture tokens of this step's size, whole: those of the clip's own size. For the estimate and for the sampler's log."""
-    if picture < whole and attention and attention["method"] == "mamad" and attention.get("automatic") and attention_saved(attention, i, tokens, 0., picture, card) < 0:
-        attention = None                                                                      # full attention where that is faster, see Small.dress()
+    attention = _active_attention(attention, i, picture, whole, card, plan)
     if getattr(plan, "piece", 0):
         plan = SimpleNamespace(piece=plan.piece, waiting=max(0, plan.waiting - (whole - picture)), parked=plan.parked if picture == whole else 0)     # as many tokens stay on the card at every size
     own, wait = card_seconds(attention, i, tokens, picture, card, plan, link, even)
@@ -826,7 +904,7 @@ except ImportError:                                                             
         return largest, every - largest
 
 
-def mixed(all_, pc):
+def mixed(all_, pc, at_once=0):
     """(plan, parts, steps, when the steps of each are finished), like _setup() in together.py: in every round the card computes one step of each generation on it, one after
     the other, and the experts are read once. When one ends, the next takes its place. How many at once: what ends soonest. Measured with two (U's mixed_1: 173 s of rounds, 182 calculated)."""
     if any(c.clips > 1 for c in all_):
@@ -834,7 +912,7 @@ def mixed(all_, pc):
     passes, tokens, film = [c.calls for c in all_], [c.tokens for c in all_], [c.frames * c.width * c.height * 12 / 1e9 for c in all_]
     budgets = [[c.one["bits"]] * c.calls if c.one else _raise(c, None if c.fixed == "rise" else c.fixed, lambda: S.choose_bits(c.tokens, pc.disk, 0., c.quality, 1., c.levels)) for c in all_]
     best, big_one = None, all_[0].one
-    for m in range(1, len(all_) + 1):
+    for m in range(min(at_once, len(all_)), 0, -1) if at_once else range(1, len(all_) + 1):
         table, at, bits, most = timetable(passes, m), [0] * len(all_), [], []
         for some in table:
             each = [budgets[i][at[i]] for i in some]
@@ -845,10 +923,12 @@ def mixed(all_, pc):
         largest, others = busiest(table, tokens)
         big = all_[tokens.index(largest)]
         try:
-            p = plan(big, pc, m, bits, (sum(film) + max(film)) / 2, others)
+            p = plan(big, pc, m, bits, (sum(film) + max(film)) / 2, others, min(max(one.least) for one in all_))
         except DoesNotFit:
             if m == 1:
                 raise
+            if at_once:
+                continue
             break
         first = change(big, warm=all_[0].warm, same_prompt=all(c.same_prompt for c in all_), texts=all_[0].texts)
         parts, ahead = before(first, pc, p)
@@ -869,6 +949,8 @@ def mixed(all_, pc):
                     ends[i] = now
             p.more = .15 * parts["steps"] if m < 3 else sum(max(0., read * a / b - whole) for (whole, read, *_), a, b in zip(steps, most, bits))      # two: calculated 4% too long in U's run. More: seconds, if they shared nothing
             best = p, parts, steps, ends
+            if at_once:
+                break
     for c in all_:
         for key, value in after(c, best[0]).items():
             best[1][key] = best[1].get(key, 0.) + value
@@ -878,7 +960,7 @@ def mixed(all_, pc):
 def _wide(c, card, seen, parts, steps):
     """The range for a card whose speed is only calculated. Of two calculated cards of the RTX 5090's generation one was right and one needed 1.3 times as long; two
     older ones needed twice as long. That was before their faster kernels."""
-    fast, slow = (.7, 1.8) if card in OLDER else (.75, 1.7) if card in CARDS else (.4, 2.5)
+    fast, slow = (.7, 1.8) if card in CARDS and mamad_kernels(card) in OLD else (.75, 1.7) if card in CARDS else (.4, 2.5)
     low = high = 0.
     for _, read, work, link, _ in steps:
         low, high = low + max(.94 * read, fast * work, link), high + max(1.17 * read, slow * work, 1.3 * link)
@@ -1079,6 +1161,8 @@ def estimate(request, files=None, where=None, held=0.):
     where = where or folder()
     past = [] if typed.get("card") else _finished(where)
     seen, pc = read_pc(typed, files, where, held, past[-1] if past else None)
+    at = first[0] if isinstance(first, (list, tuple)) else first
+    pc.tested = bool(at) and os.path.exists(at) and S.speed_known({"files": [at]})
     pc.new = bool(where) and not typed.get("card") and not past and not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(where)), "magi2_home_selftest.json"))
     lines = [r for r in past if _known(r.get("card")) == pc.card or r.get("card") == pc.card]
     if lines and pc.speed:
@@ -1096,6 +1180,16 @@ def estimate(request, files=None, where=None, held=0.):
     answer = {"fits": False, "why": "", "largest": None, "pc": seen, "learned": learned(lines, pc)}
     if pc.free is None or pc.speed is None:
         return {**answer, "why": "ComfyUI finds no NVIDIA card in this PC. Choose a card to see how long it would take."}
+    if not typed.get("card") and any(one.attention and one.attention["method"] in ("sol", "spark", "spark adaptive") for one in several or [c]):
+        from .sparse import ready
+        try:
+            from comfy import model_management as mm
+            missing = ready(mm.get_torch_device())
+        except (ImportError, OSError, RuntimeError, ValueError, KeyError):
+            missing = None
+            c.unverified_attention = True
+        if missing:
+            return {**answer, "wrong": True, "why": missing}
     if c.reference_gb and not (c.warm or c.begun):                                          # the sampler finds less than there is now
         pc.ram, pc.free = max(.1, pc.ram - c.reference_gb - LEFT_GB - VAE_GB * (c.reference_tokens > 0)), max(.1, pc.free - LEFT_CARD)
     if not typed.get("card"):
@@ -1106,7 +1200,10 @@ def estimate(request, files=None, where=None, held=0.):
             return {**answer, "why": str(e)}
     try:
         if several:
-            p, parts, steps, ends = mixed(several, pc)
+            at_once = request.get("at_once", 0)
+            if type(at_once) is not int or at_once < 0:
+                raise S.SetupError("Use a whole number for clips at once.")
+            p, parts, steps, ends = mixed(several, pc, at_once)
             total = sum(parts.values())
         else:
             p, parts, steps, total = _seconds(c, pc)
@@ -1116,9 +1213,22 @@ def estimate(request, files=None, where=None, held=0.):
         values = _largest(c, pc)
         do = "lower the RAM in 'MAGI-2 Home Load Model', or set it to 0" if not values and pc.ram_gb else "close other programs, or use a PC with more memory" if not values else \
             "make fewer clips at once" if set(values) == {"clips"} else "choose a shorter clip" if "seconds" in values else "choose a smaller picture"
+        try:                                                                                # what it takes once the other programs are closed
+            alone = _seconds(c, SimpleNamespace(**{**vars(pc), "free": max(pc.free, (pc.total or 0) - ALONE[0]), "total": (pc.total or pc.free) + S.DESKTOP, "ram": pc.ram + ALONE[1]}))[3] / c.clips
+            return {**answer, "why": f"Close other programs first: {str(e).removesuffix('.')}. Then it should run, in about {max(1, round(alone / 60))} min per clip.", "try": True, "largest": values and {"clip": values}}
+        except DoesNotFit:
+            pass
         return {**answer, "why": f"Probably does not fit. {e}: {do}. You can still try.", "try": True, "largest": values and {"clip": values}}
     clips = sum(one.clips for one in several) if several else c.clips
-    step = steps[len(p.bits) // 2]
+    mid = len(p.bits) // 2
+    step = steps[mid]
+    detail = {}
+    if not several:
+        detail = dict(number=c.at[mid] + 1, expert_gb=round(reads(p.bits, p.stay, p.share, 0., whole=p.whole)[mid][1], 1))
+        # Full attention sees all reference rows too. Reuse the largest grid even with small first steps.
+        video = c.video + int(c.reference_tokens or 0)
+        answer["probe_sizes"] = [video, c.audio, c.work - video - c.audio]
+        answer["probe_seconds"] = round(S.gpu_seconds(c.work) / pc.speed, 1)
     (low, high), (whole, read, card, link, gb) = _spread(c, pc, seen, p, parts, steps), step
     if len(several) > 1:
         high += p.more
@@ -1153,8 +1263,8 @@ def estimate(request, files=None, where=None, held=0.):
         answer["sweep"], answer["best_clips"] = _sweep(c, pc, request["sweep"])
     return {**answer, "fits": True, "exact": exact, "note": note, "per_clip_s": round(total / clips, 1), "total_s": round(total, 1), "low_s": round(low / clips, 1), "high_s": round(high / clips, 1),
             "parts": [{"key": k, "name": names[k], "s": round(v, 1), **({"label": "Prompt and references"} if k == "text" and c.reference_gb else {})} for k, v in parts.items()],
-            "step": {"s": round(whole, 2), "read_s": round(read, 2), "card_s": round(card, 2), "link_s": round(link, 2), "read_gb": round(gb, 1)},
+            "step": {**detail, "s": round(whole, 2), "read_s": round(read, 2), "card_s": round(card, 2), "link_s": round(link, 2), "read_gb": round(gb, 1)},
             "pace": pace, "sentence": sentence + ("" if several else _saving(c, p, pc.card)) + beside, "faster": [] if several else _faster(c, pc, total / clips),
-            "plan": {"tokens": c.work, "bits": p.bits, "kept_in_ram_gb": round(p.stay, 1), "kept_on_card_gb": round(p.share, 1), "layers_in_ram": len(p.away),
+            "plan": {"tokens": c.work, "bits": p.bits, **({} if several else _step_plan(c, pc, p)), "kept_in_ram_gb": round(p.stay, 1), "kept_on_card_gb": round(p.share, 1), "layers_in_ram": len(p.away),
                      **({"piece": p.chosen.piece, "waiting": p.chosen.waiting, "parked": p.chosen.parked, "layers_from_ssd": len(p.chosen.disk), "why": p.chosen.why} if getattr(p, "chosen", None) else {}),
-                     "clips_at_once": p.together, "card_gb": round(p.card_gb, 1), "ram_gb": round(p.need + 3, 1)}}
+                     "clips_at_once": p.together, "card_gb": round(p.card_gb, 1), "usable_gb": round(pc.free, 1), "ram_gb": round(p.need + 3, 1)}}
