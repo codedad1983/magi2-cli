@@ -205,6 +205,12 @@ class Keeper:
                     plan.scores[r], plan.seen[r - 1] = x["plan.score"], {i: (energy, _Done()) for i, energy in enumerate(x.get("plan.energy", ()))}
                 else:
                     plan.start = x["plan.score"]
+                if "plan.wanted" in x:                               # what the clip chooses its experts with
+                    asked = {i: (weights, _Done()) for i, weights in enumerate(x["plan.wanted"])}
+                    if r:
+                        plan.wants[r - 1] = asked
+                    else:
+                        plan.before = asked
                 means, read, waited = about["earlier"]
                 saved = SimpleNamespace(step=step, plan_step=r, plan=plan, start=None, t0=None, clock=[tuple(t) for t in about["clock"]], earlier=(means, read, waited),
                                         states=[[x[f"state.{i}.{j}"] for j in range(n)] for i, n in enumerate(about["states"])], attention={})
@@ -223,8 +229,9 @@ class Keeper:
         if self.failed:
             return
         seen = saved.plan.seen.get(saved.plan_step - 1) if saved and saved.plan_step else None      # the plan itself keeps it for two steps only. Weights of one size for all experts have nothing to learn, so there is none
+        asked = saved.plan.begins(saved.plan_step) if saved and getattr(saved.plan, "own", None) else None
         with self.lock:
-            self.next = c, saved, list(made), end, seen
+            self.next = c, saved, list(made), end, seen, asked
             if self.thread is None:
                 self.thread = threading.Thread(target=self._work, daemon=True, name="MAGI-2 resume")
                 self.thread.start()
@@ -259,7 +266,7 @@ class Keeper:
                 return plan.scores.get(r, score)
             time.sleep(.005)
 
-    def _write(self, c, saved, made, end, seen):
+    def _write(self, c, saved, made, end, seen, asked=None):
         from safetensors.torch import save_file
         x = {f"made.{i}.{name}": y for i, clip in enumerate(made) for name, y in zip(("video", "sound"), clip)}
         about = dict(format=FORMAT, budget=list(c.budget), least=list(c.least), made=len(made), states=[])
@@ -268,6 +275,10 @@ class Keeper:
             if score is None:
                 return
             x.update({f"state.{i}.{j}": y for i, state in enumerate(saved.states) for j, y in enumerate(state)}, **{"plan.score": score})
+            if asked:
+                for _, event in asked.values():
+                    event.synchronize()
+                x["plan.wanted"] = torch.stack([asked[i][0] for i in sorted(asked)])
             if seen:
                 for _, event in seen.values():
                     event.synchronize()

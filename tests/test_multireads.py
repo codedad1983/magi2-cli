@@ -121,7 +121,7 @@ class MultiReads(unittest.TestCase):
         # The last partial page is handled separately by _fill_side.
         page = L.PAGE
         segment = (L.FILE + page, 0, 7, 2 * PART + page, 0, 2 * PART)
-        model = SimpleNamespace(index={"segments": [[segment]]}, ends=[0, page + 2 * PART])
+        model = SimpleNamespace(_pieces=lambda k: [segment], ends=[0, page + 2 * PART])
         pieces = OneSizeLoader._reads(model, 0, page, 2 * PART + page, 32)
         self.assertEqual(pieces, [(L.FILE + 2 * page, PART, 32),
                                   (L.FILE + 2 * page + PART, PART - page, 32 + PART)])

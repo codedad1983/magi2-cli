@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import torch
 import torch.nn.functional as F
 
-from . import experts, kernels as k, nearby
+from . import experts, fewer, kernels as k, nearby
 from .layout import HEADS, LAYERS, ROUTE_SCALE, STREAMS, WIDTH, time_features, tokens
 from .when import looks
 
@@ -69,6 +69,7 @@ class Parts:
     """piece: tokens computed at once, a multiple of 128. waiting: tokens, from the end of the clip, whose streams wait in RAM. Lives as long as a clip."""
     trouble = staticmethod(lambda layer, tries: None)               # only for tests: may raise torch.cuda.OutOfMemoryError before any part of the work
     layer = -1                                                      # the layer at work, -1 at both ends of a step
+    bias = want = None                                              # the plan's, for a clip that chooses its own experts: see loader.Plan
 
     def __init__(self, piece, waiting=0, device="cuda", memory=None):
         if piece < TILE or piece % TILE:
@@ -640,6 +641,7 @@ class Parts:
 
     def step(self, model, clips, states, tv, ta, plan, loader, tick):
         each = lambda t: t if isinstance(t, list) else [t] * len(clips)
+        self.bias, self.want = getattr(plan, "bias", None), plan.want if getattr(plan, "own", None) else None
         cut, self.look = self.cut(clips), self._make_look(model)      # keeps a part of the card free without ~9,700 redundant driver queries
         try:
             for c, some, state, *t in zip(clips, cut, states, each(tv), each(ta)):
@@ -679,6 +681,10 @@ class Parts:
         async_mode = self._use_async()
         megabatch_on = self.device.type == "cuda" and _flag("MAGI2_EXPERTS_MEGABATCH", False)
         by_clip = [[p for p in pieces if p.j == j] for j in range(len(clips))]
+        if self.want:
+            self.want(layer.i - 2, torch.stack([sum(p.asked for p in some) for some in by_clip]))
+            for p in pieces:
+                p.asked = None
         clip_groups = [None] * len(clips)
         grp_now = [None] * len(clips)
         try:
@@ -910,7 +916,9 @@ def attention(parts, layer, c, pieces, may=True):
 
             def route():
                 y = src.view(-1, HEADS, 512).contiguous()
-                p.tok, p.w, p.counts = k.route_all(y, layer.router, layer.bias, ROUTE_SCALE)
+                p.tok, p.w, p.counts = k.route_all(y, layer.router, parts.bias(layer.i - 2, layer.bias) if parts.bias else layer.bias, ROUTE_SCALE)
+                if parts.want:
+                    p.asked = fewer.wanted(y, layer.router, layer.bias, ROUTE_SCALE, c.sizes, p.a)
                 extra = layer.lora.get("experts")
                 p.raw = {h: y[:, h].clone() for h in extra.heads} if extra else {}
                 p.inputs = [[experts.quantise(y[:, h]) for h in range(first, first + 4)] for first in range(0, HEADS, 4)]

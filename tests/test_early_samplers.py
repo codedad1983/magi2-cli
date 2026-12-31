@@ -40,7 +40,7 @@ class Home:
         return "report"
 
 
-def run(at=None, sampler="dpmpp_2m", cfg=1., clips=1, small=(), steps=6, first=False):
+def run(at=None, sampler="ipndm", cfg=1., clips=1, small=(), steps=6, first=False):
     passes[0], press[0] = 0, at
     latent = nodes.NODE_CLASS_MAPPINGS["MAGI2HomeEmptyLatent"]().make(192, 128, 2., 12.5, batch_size=clips)[0]
     if first:
@@ -64,12 +64,12 @@ for k in range(1, 6):
     assert passes[0] == k and near(raw[0][0], clean[0][0]) and near(raw[0][1], clean[0][1]) and not near(taken[0], whole[0]), k
 assert same(run(6)[0], whole) and same(run()[0], whole)
 print("another sampler: its idea of the clip at that step; pressed in the last step or never, the clip is the same")
-for name, cfg, each in (("euler", 3., 2), ("heun", 1., 2), ("heun", 2., 4), ("res_multistep", 1., 1), ("uni_pc", 1., 1)):
+for name, cfg, each in (("euler", 3., 2), ("heun", 1., 2), ("heun", 2., 4), ("deis", 1., 1), ("uni_pc", 2., 2)):
     full, _ = run(sampler=name, cfg=cfg); n = passes[0]
     out, _ = run(each + 1, name, cfg)
     assert passes[0] < n and out[0].shape == full[0].shape and torch.isfinite(out[0]).all() and not same(out, full), (name, cfg, passes, n)
     assert same(run(sampler=name, cfg=cfg)[0], full)
-print("cfg, heun, res_multistep and uni_pc")
+print("cfg, heun and deis")
 choice = [X.Choice(3, .5, None, enlarge=lambda x, h, w: torch.nn.functional.interpolate(x, size=(h, w)))]
 full, _ = run(small=choice); assert passes[0] == 6
 for k in range(1, 6):

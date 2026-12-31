@@ -585,28 +585,12 @@ def check_adaptive_loader(use_direct, big_side=False, multi_clip=False):
                         for p in levels[lv]:
                             need[e, p] = True
                 return lvl, need
-            # Pure-Python shim path: provide simple level & need objects
-            class _Need:
-                def __init__(self):
-                    self._cols = [
-                        [e for e in range(256) if e % 3 == 0],
-                        [e for e in range(256) if e % 3 in (1, 2)],
-                        [e for e in range(256) if e % 3 == 2],
-                    ]
-
-                def __getitem__(self, key):
-                    _, p = key
-                    col = self._cols[p]
-                    return types.SimpleNamespace(nonzero=lambda: _Col(col))
-
-            class _Col:
-                def __init__(self, col):
-                    self._col = col
-
-                def __getitem__(self, _idx):
-                    return types.SimpleNamespace(tolist=lambda: list(self._col))
-
-            return [0 if e % 3 == 0 else (1 if e % 3 == 1 else 2) for e in range(256)], _Need()
+            # Match the real plan's [expert, piece] mask. The loader transposes it in NumPy.
+            lvl = [e % 3 for e in range(256)]
+            need = np.zeros((256, len(units_of)), dtype=bool)
+            for e, value in enumerate(lvl):
+                need[e, levels[value]] = True
+            return lvl, types.SimpleNamespace(numpy=lambda: need)
 
     class _LevelBits:
         def __init__(self):
@@ -629,7 +613,12 @@ def check_adaptive_loader(use_direct, big_side=False, multi_clip=False):
             t.int = lambda: t
             return t
 
-    with tempfile.TemporaryDirectory() as root:
+    def from_numpy(array):
+        return torch.tensor(array.tolist(), dtype=getattr(torch, array.dtype.name))
+
+    # The shim lacks from_numpy. Scope the adapter to this one check.
+    adapter = contextlib.nullcontext() if HAS_REAL_TORCH else patch.object(torch, "from_numpy", from_numpy, create=True)
+    with adapter, tempfile.TemporaryDirectory() as root:
         data_path = Path(root) / "planes.bin"
         at = [[], [], []]
         pos = 0

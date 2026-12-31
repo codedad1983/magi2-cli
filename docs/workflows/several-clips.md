@@ -45,4 +45,4 @@ As good, but not the same: details and movements can differ, because the clips s
 
 ## Problems
 
-- **The clips are computed one after the other.** This happens with another sampler than *euler*, with `cfg` above 1, with only some of the steps, or if the card has no room: each further clip at 896×512 needs 2.84 GB. [*Run Together*](different-clips.md) shares the reading with any settings.
+- **The clips are computed one after the other.** This happens with other samplers than *euler*, *uni_pc*, *res_multistep* and *dpmpp_2m*, with `cfg` above 1, with only some of the steps, or if the card has no room: each further clip at 896×512 needs 2.84 GB. [*Run Together*](different-clips.md) shares the reading with any settings.

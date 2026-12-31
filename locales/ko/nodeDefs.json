@@ -506,7 +506,7 @@
   "description": "클립의 크기와 길이. 모든 샘플러에 쓸 수 있습니다. 첫 이미지, 마지막 이미지, 내 소리도 넣을 수 있습니다.",
   "inputs": {
    "batch_size": {
-    "tooltip": "클립 수: 프롬프트 하나에 시드, 시드 + 1 순으로, 또는 프롬프트마다 클립 하나. euler와 cfg 1에서는 읽기를 함께 써서 느린 SSD에서 시간을 아낍니다. 모두 같은 이미지와 소리를 씁니다."
+    "tooltip": "클립 수: 프롬프트 하나에 시드, 시드 + 1 순으로, 또는 프롬프트마다 클립 하나. cfg 1이고 샘플러가 euler, uni_pc, res_multistep, dpmpp_2m 중 하나이면 읽기를 함께 써서 느린 SSD에서 시간을 아낍니다. 모두 같은 이미지와 소리를 씁니다."
    },
    "first_frame": {
     "tooltip": "실험적. 클립이 이 이미지에서 시작합니다."
@@ -685,7 +685,7 @@
     "tooltip": "'MAGI-2 Home Encode References'에서 옵니다. 'MAGI-2 Home Text Encode'에도 같은 레퍼런스를 연결하세요. 배치의 모든 클립이 함께 씁니다."
    },
    "sampler_name": {
-    "tooltip": "각 스텝을 계산하는 방법. euler가 모델의 기본입니다. heun 같은 일부는 두 배 걸립니다."
+    "tooltip": "각 스텝을 계산하는 방법. euler가 모델의 기본입니다. uni_pc, res_multistep, dpmpp_2m은 앞 스텝도 활용하며 걸리는 시간은 같습니다. heun 같은 일부는 두 배 걸립니다."
    },
    "scheduler": {
     "tooltip": "노이즈를 스텝에 나누는 방법. simple이 모델의 기본입니다. 시간은 늘지 않습니다."
@@ -752,7 +752,7 @@
     "tooltip": "내 샘플러. sampler_name을 대신합니다."
    },
    "sampler_name": {
-    "tooltip": "각 스텝을 계산하는 방법. euler가 모델의 기본입니다. heun 같은 일부는 두 배 걸립니다."
+    "tooltip": "각 스텝을 계산하는 방법. euler가 모델의 기본입니다. uni_pc, res_multistep, dpmpp_2m은 앞 스텝도 활용하며 걸리는 시간은 같습니다. heun 같은 일부는 두 배 걸립니다."
    },
    "scheduler": {
     "tooltip": "노이즈를 스텝에 나누는 방법. simple이 모델의 기본입니다. 시간은 늘지 않습니다."
@@ -1271,7 +1271,7 @@
     "tooltip": "'MAGI-2 Home Encode References'에서 옵니다. 'MAGI-2 Home Text Encode'에도 같은 레퍼런스를 연결하세요. 배치의 모든 클립이 함께 씁니다."
    },
    "sampler_name": {
-    "tooltip": "각 스텝을 계산하는 방법. euler가 모델의 기본입니다. heun 같은 일부는 두 배 걸립니다."
+    "tooltip": "각 스텝을 계산하는 방법. euler가 모델의 기본입니다. uni_pc, res_multistep, dpmpp_2m은 앞 스텝도 활용하며 걸리는 시간은 같습니다. heun 같은 일부는 두 배 걸립니다."
    },
    "scheduler": {
     "tooltip": "노이즈를 스텝에 나누는 방법. simple이 모델의 기본입니다. 시간은 늘지 않습니다."
@@ -1344,7 +1344,7 @@
     "tooltip": "내 샘플러. sampler_name을 대신합니다."
    },
    "sampler_name": {
-    "tooltip": "각 스텝을 계산하는 방법. euler가 모델의 기본입니다. heun 같은 일부는 두 배 걸립니다."
+    "tooltip": "각 스텝을 계산하는 방법. euler가 모델의 기본입니다. uni_pc, res_multistep, dpmpp_2m은 앞 스텝도 활용하며 걸리는 시간은 같습니다. heun 같은 일부는 두 배 걸립니다."
    },
    "scheduler": {
     "tooltip": "노이즈를 스텝에 나누는 방법. simple이 모델의 기본입니다. 시간은 늘지 않습니다."
@@ -1466,6 +1466,9 @@
    },
    "experts": {
     "tooltip": "MAGI-2의 가중치입니다. auto: 이 노드용으로 만든 파일, 없으면 설치된 것 중 가장 작은 파일. 작은 파일은 더 빨리 읽히고, 큰 파일은 더 정밀합니다. 여러 파일로 된 가중치: 1-bit 파일을 고르거나 MAGI-2-INT4-ConvRot 또는 lf_progressive 폴더를 고르세요."
+   },
+   "keep_experts": {
+    "tooltip": "실험적. 모델의 전문가를 얼마나 사용할지 정합니다. 적을수록 SSD에서 읽는 양이 줄어, SSD를 기다리는 PC에서는 스텝이 빨라집니다. 클립은 all과 다르게 나오며 디테일이 나빠질 수 있습니다. 단일 샷에 알맞습니다. 여러 샷으로 된 이야기에서는 컷이 흐려질 수 있습니다. auto: 첫 스텝은 모두 사용하고, 이후 각 스텝은 바로 앞 스텝이 가장 많이 요청한 절반을 사용합니다. 75%와 50%: 첫 스텝부터 다른 클립들이 가장 필요로 한 전문가만 사용합니다. 이것만 담은 QTIP Mix는 다운로드가 더 작습니다. all과 auto에는 전체 파일이 필요합니다. EntroPack에서는 쓸 수 없습니다."
    },
    "keep_free_gb": {
     "tooltip": "화면과 다른 프로그램을 위해 비워 두는 VRAM(GB). VRAM이 부족해 클립이 멈추면 높이세요. 많으면 조금 느려집니다."

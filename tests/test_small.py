@@ -59,7 +59,7 @@ def small_for(seed, steps_=K, scale=.66, frames={}, sound=None, before=()):
         X.shrink = keep
 
 
-def by_hand(text, bits, seed, frames={}, sound=None, **more):
+def by_hand(text, bits, seed, frames={}, sound=None, solver="euler", **more):
     """Every size on its own, each with a loader run and a plan of its own."""
     small, whole = small_for(seed, frames=frames, **more), seeded((48, t, H // 16, W // 16), seed, "base_video", cpu)
     loader, model = L.Loader(index, .04, cpu, ring_gb=0.), Model(None, cpu, None, None)
@@ -70,7 +70,7 @@ def by_hand(text, bits, seed, frames={}, sound=None, **more):
                 plan.score = score.clone()
             loader.start(plan, b - a, .02)
             view = N(get=lambda key: loader.get(key), release=loader.release)
-            x = steps.sample(model, view, plan, [clip], tuple(l[a:b + 1] for l in levels), after=lambda i, d: clean.append(d[0].clone()), begin=begin and (0, [begin]))[0]
+            x = steps.sample(model, view, plan, [clip], tuple(l[a:b + 1] for l in levels), after=lambda i, d: clean.append(d[0].clone()), begin=begin and (0, [begin]), solver=solver)[0]
             for i in list(plan.coming):
                 plan.learn(i)
             loader.stop()
@@ -96,9 +96,9 @@ def fresh(self, file, device, check, trunk, loras=None):             # Model.bac
 M.Model.__init__, M.Model.loras = fresh, {}
 
 
-def in_session(text, bits, seed, frames={}, sound=None, home=None, **more):
+def in_session(text, bits, seed, frames={}, sound=None, home=None, solver="euler", **more):
     work, settings = home._begin(width=W, height=H, seconds=SEC, levels=levels, bits=bits)
-    return work.run(texts[text], seed=seed, frames=frames, sound=sound, small=small_for(seed, frames=frames, **more), **settings)
+    return work.run(texts[text], seed=seed, frames=frames, sound=sound, small=small_for(seed, frames=frames, **more), solver=solver, **settings)
 
 
 def led(text, bits, seed, home):
@@ -128,6 +128,8 @@ same = lambda x, y: all(torch.equal(p, q) for p, q in zip(x, y))
 assert want[0].shape == (48, t, H // 16, W // 16) and not same(want, given)
 three = dict(steps_=3, before=(X.Choice(1, .34, None),))                # a second node in front: step 1 smaller still
 want3, given3 = by_hand(1, bits, 9, **three), by_hand(1, bits, 9, frames_, sound, **three)
+uni, uni3 = by_hand(1, bits, 9, solver="uni_pc"), by_hand(1, bits, 9, frames_, sound, solver="uni_pc", **three)
+assert not same(uni, want) and not same(uni3, given3)
 assert not same(want, want3) and [(x.steps, x.width, x.height) for x in small_for(9, **three).chain()] == [(1, 32, 32), (3, 64, 48)]
 told = lambda choices, n=5: [(c.steps, k) for c, k in X.choose(choices, (1, 48, 5, 45, 80), torch.ones(1), [1 - i / n for i in range(n + 1)])]
 C = lambda k, scale: X.Choice(k, scale, None)
@@ -164,6 +166,8 @@ for spare_ in (int(32e9), int(2e9)):                                   # the mod
         asked[:] = 0, full
         assert same(in_session(1, bits, 9, home=home, **three), want3), ("three sizes", spare_, full)
         r = home.session.report
+        asked[:] = 0, full
+        assert same(in_session(1, bits, 9, frames_, sound, home=home, solver="uni_pc", **three), uni3), ("uni_pc", spare_, full)
         text = report.text(r)
         assert [(x["steps"], x["width"], x["height"]) for x in r["small"]] == [(1, 32, 32), (3, 64, 48)] and "32 x 32 in step 1, 64 x 48 in steps 2 to 3, then 96 x 64, " in text, text
         assert "Small steps: 1 at 32 x 32" in text and "Change to 64 x 48" in text and "Steps 4 to 5" in text, text
@@ -171,6 +175,7 @@ for spare_ in (int(32e9), int(2e9)):                                   # the mod
     assert same(in_session(1, bits, 9, frames_, sound, home=home, **three), given3)
     assert same(in_session(1, bits, 9, frames_, sound, home=home), given)
     assert same(led(1, bits, 9, home), want), "another sampler that does the same"
+    assert same(in_session(1, bits, 9, home=home, solver="uni_pc"), uni)
     work, settings = home._begin(width=W, height=H, seconds=SEC, levels=levels, bits=bits)
     one, two = small_for(9), small_for(10)
     one.states, one.noise = one.states + two.states, one.noise + two.noise
@@ -180,11 +185,11 @@ home.session.close()
 print("one clip, given pictures and sound, another sampler: the same as two parts by hand, also when the card ran full")
 
 # ---- with others in one run
-jobs = dict(three=lambda home: in_session(1, bits, 9, home=home, **three), small=lambda home: in_session(1, bits, 9, home=home), led=lambda home: led(1, bits, 9, home), given=lambda home: in_session(1, bits, 9, frames_, sound, home=home), **jobs)
-home, truth = Home(), {"three": want3, "small": want, "led": want, "given": given, **{n: alone(n) for n in ("moose", "chess")}}
+jobs = dict(small_uni=lambda home: in_session(1, bits, 9, frames_, sound, home=home, solver="uni_pc", **three), three=lambda home: in_session(1, bits, 9, home=home, **three), small=lambda home: in_session(1, bits, 9, home=home), led=lambda home: led(1, bits, 9, home), given=lambda home: in_session(1, bits, 9, frames_, sound, home=home), **jobs)
+home, truth = Home(), {"small_uni": uni3, "three": want3, "small": want, "led": want, "given": given, **{n: alone(n) for n in ("moose", "chess")}}
 for spare_ in (int(32e9), int(2e9)):
     torch.cuda.mem_get_info = lambda d, spare_=spare_: (spare_, int(34e9))
-    for names, at_once in ((["small"], 0), (["small", "moose"], 0), (["moose", "led", "chess", "given"], 0), (["small", "led", "moose"], 1), (["given", "small"], 2), (["three", "small", "chess"], 0)):
+    for names, at_once in ((["small"], 0), (["small", "moose"], 0), (["moose", "led", "chess", "given"], 0), (["small", "led", "moose"], 1), (["given", "small"], 2), (["three", "small", "chess"], 0), (["small_uni", "small", "chess"], 0)):
         results, text = together(names, at_once=at_once)
         for n, r in zip(names, results):
             assert equal([r], [n]), f"{n} in {names}, at once: {at_once}, differs from {n} alone"

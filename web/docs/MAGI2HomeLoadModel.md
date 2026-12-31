@@ -21,5 +21,6 @@ If files are missing, press *Download*: it proposes the smallest weights, 134 GB
 - **`keep_ram`** (advanced, default on): keeps the RAM for the next clip, which then starts sooner. Off: other programs get it back after every clip. It also goes back with ComfyUI's *Unload Models*, and when a workflow without MAGI-2 needs it for its models
 - **`resume`** (advanced, default on): after a cancel, a crash or a restart, the next *Run* with the same settings and seed goes on after the last finished step. The step is kept in `magi2_home/resume` in ComfyUI's user folder, at most a week
 - **`max_ram_gb`** (advanced, default 0): GB of RAM that ComfyUI may use in all. The nodes divide it by themselves. 0: all that is free
+- **`experts`** (advanced, default all): Experimental. How many of the model's experts are used. With fewer, less is read from the SSD, but the clip comes out differently and details may suffer. For single shots. In stories with several shots, cuts can blur. auto: the first step uses all, every other one the half that the step before asked for most. 75%, 50%: those that other clips needed most. Not with EntroPack. [How it works](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/blob/main/docs/workflows/fewer-experts.md)
 
 Only *MAGI-2 Home* samplers and *for KSampler* accept this `model`. The nodes of MAGI-2-ComfyUI cannot read our file.

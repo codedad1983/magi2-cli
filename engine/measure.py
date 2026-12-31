@@ -113,7 +113,7 @@ class Link:
     """RAM reserved for the card, as the sampler does it, and copies from there."""
     def __init__(self, device, gb):
         start = time.perf_counter()
-        self.memory = Memory(int(gb * 1e9))
+        self.memory = Memory(int(gb * 1e9), locked=True)
         self.lock_gb_s = gb / (time.perf_counter() - start)
         self.stream, self.there, self.some = torch.cuda.Stream(device), torch.empty(10 ** 9, dtype=torch.uint8, device=device), self.memory.data[:10 ** 9]
         self.gb_s = 1 / _time(lambda: self.there.copy_(self.some, non_blocking=True))

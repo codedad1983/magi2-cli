@@ -91,6 +91,7 @@ Actions, people and speech first, then stains, sharpness and sound. Most rows re
 | Alissonerdx's LoRA, 6 steps, strength 1, `skip_layers` 0,1 | six of seven clips looked right: moose, chess, two of the station, two of a street market at 1280×720. A fast dance failed: turns skip. Judged from still frames, not the sound |
 | The same with `skip_layers` 0,1,38,39 | moose and chess are right. Of two clips of a fox, one is right, one has five legs in some frames. Of five clips of the station, two are right, one is too dark, one misses an action, one has a second man in the same suit. At a crossing, a boy walks towards the camera instead of running across. A fast dance fails. Of two clips of the street market, one is right; in the other, a man in the background is see-through |
 | The same with the LoRA's layers 0 and 1 | all four clips of the street market fail |
+| `uni_pc`, 8 steps without a LoRA | one clip of the station: as clean as with 16 steps, without the crumbs that 8 steps of *euler* leave. In the background, people who walk fast dissolve |
 | Alissonerdx's LoRA, 4 steps | fails in the station and in both clips of the street market |
 | 640×368, with our file and with Alissonerdx's | small faces break in a few frames. For people far from the camera, use 896×512. |
 

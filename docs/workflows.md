@@ -93,7 +93,7 @@ For any clip, also from other programs.
 | <img src="../workflows/magi2_home_last_pass_h3.jpg" width="120" alt=""> | **[Skin and detail from MiniMax H3](workflows/last-pass.md)** | your clip once more through another model, 42 GB of further files. Experimental | [Download](../workflows/magi2_home_last_pass_h3.json) |
 | <img src="../workflows/magi2_home_compare.jpg" width="120" alt=""> | **[Compare clips](workflows/compare.md)** | several clips in one video, with their names | [Download](../workflows/magi2_home_compare.json) |
 
-In every workflow: [faster with small steps](workflows/small-steps.md), [what the picture should not show](workflows/negative.md), [new sound for a video](workflows/new-sound.md), [give two clips the same look](workflows/match-look.md), and [save a clip for Discord or for editing](workflows/save.md).
+In every workflow: [faster with small steps](workflows/small-steps.md), [what the picture should not show](workflows/negative.md), [less to read with fewer experts](workflows/fewer-experts.md), [new sound for a video](workflows/new-sound.md), [give two clips the same look](workflows/match-look.md), and [save a clip for Discord or for editing](workflows/save.md).
 
 ## Plan
 

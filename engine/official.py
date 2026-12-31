@@ -19,7 +19,7 @@ from .references import latents
 from .report import Changed
 from .settings import TEXT_FILE, TEXT_OWN, bits_per_pass, changed, not_tested, note
 from .small import choose, for_clips, say_untested
-from .steps import schedule
+from .steps import SOLVERS, schedule
 from .text import LAYERS, WIDTH
 from .when import behind, for_passes, length_note, short_steps
 from .preview import Player
@@ -268,16 +268,25 @@ def _check(guider, shapes):
                 cond.pop(name, None)
 
 
+def _solver(sampler):
+    """The name of ComfyUI's sampler if our own loop can take its steps, else None."""
+    from comfy.extra_samplers import uni_pc
+    from comfy.k_diffusion import sampling
+    function = getattr(sampler, "sampler_function", None)
+    if function is None or getattr(sampler, "extra_options", None) or getattr(sampler, "inpaint_options", None):
+        return None
+    theirs = {"uni_pc": getattr(uni_pc, "sample_unipc", None), "uni_pc_bh2": getattr(uni_pc, "sample_unipc_bh2", None)}
+    return next((name for name in SOLVERS if function is (theirs.get(name) or getattr(sampling, f"sample_{name}", None))), None)
+
+
 def _own_way(guider, sampler, sigmas, mask, shapes):
-    """Whether our own loop can make this clip: euler, one prompt, cfg 1, all steps to the end, nothing in between from other nodes."""
-    from comfy.k_diffusion.sampling import sample_euler
+    """Whether our own loop can make this clip: euler or another of SOLVERS, one prompt, cfg 1, all steps to the end, nothing in between from other nodes."""
     from comfy.patcher_extension import WrappersMP
     from comfy.samplers import CFGGuider
     options = guider.model_options
     extra = {k: v for k, v in options.get("transformer_options", {}).get("wrappers", {}).items() if k != WrappersMP.OUTER_SAMPLE and any(v.values())}
     positive = guider.conds.get("positive", ())
-    return (getattr(sampler, "sampler_function", None) is sample_euler and not getattr(sampler, "extra_options", None) and not getattr(sampler, "inpaint_options", None)
-            and guider.cfg == 1 and type(guider).predict_noise is CFGGuider.predict_noise and not set(guider.conds) - {"positive", "negative"} and not extra
+    return (_solver(sampler) and guider.cfg == 1 and type(guider).predict_noise is CFGGuider.predict_noise and not set(guider.conds) - {"positive", "negative"} and not extra
             and not set(options) - {"transformer_options", "to_load_options"} and len(positive) == 1 and not set(positive[0]) - {"cross_attn", "pooled_output", MARK, TEXTS, AGAINST, "uuid", "model_conds"}
             and len(sigmas) > 1 and 0 < sigmas[0] <= 1 and sigmas[-1] == 0 and bool((sigmas[:-1] > sigmas[1:]).all())
             and (mask is None or kept(mask) is not None))
@@ -329,7 +338,7 @@ def only(mask, numbers, count):
 def _each(executor, guider, noise, latent, sampler, sigmas, mask, callback, quiet, seed, shapes):
     """Clips that our own loop cannot compute side by side: one after the other, each as it comes out alone."""
     m, count = guider.model_patcher.model, shapes[0][0]
-    note(f"The {count} clips are computed one after the other. Side by side needs euler, cfg 1, all steps, and the same given pictures and sound; 'MAGI-2 Home Run Together' does it with any settings.", log.warning)
+    note(f"The {count} clips are computed one after the other. Side by side needs cfg 1, all steps, the same given pictures and sound, and the sampler euler, uni_pc, res_multistep or dpmpp_2m; 'MAGI-2 Home Run Together' does it with any settings.", log.warning)
     if guider.cfg != 1:
         not_tested("Several clips with cfg above 1 are not tested yet.")
     conds, whole, out, raw, reports, last, left = guider.conds, m.progress, [], [], [], [], []
@@ -594,9 +603,9 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
                 x = row(torch.stack([full(now[i % len(now)]) for i in range(count)]).float().cpu(), torch.zeros(shapes[1]))
                 callback(max(0, done * steps // total - 1), x, x, steps)
 
-        texts = [texts[i % len(texts)] for i in range(count)]
+        texts, solver = [texts[i % len(texts)] for i in range(count)], _solver(sampler)
         with E.offer(steps, getattr(m.home, "screen", None) is None) as offer, screen:
-            m.raw = session.run(texts, seed=[(seed or 0) + (i if m.progress is not None and not m.one_seed else 0) for i in range(count)], noise=states, frames=keep, sound=heard, check=check, progress=progress, **({"small": small} if small else {}), **settings)
+            m.raw = session.run(texts, seed=[(seed or 0) + (i if m.progress is not None and not m.one_seed else 0) for i in range(count)], noise=states, frames=keep, sound=heard, check=check, progress=progress, **({"small": small} if small else {}), **({"solver": solver} if solver != "euler" else {}), **settings)
         m.numbers, m.report, m.early = session.numbers, m.home._end(session), bool(offer and offer.taken)
         mm.soft_empty_cache()
         video, sound = torch.stack([v.float() for v, _ in m.raw]), torch.stack([s.T.float() for _, s in m.raw]).contiguous()
@@ -623,7 +632,7 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
 
     found = choose(files.get("small"), shapes[0], noise[0], sigmas)
     if len(found) > 1:
-        changed(f"Small steps: only the node with small_steps {found[-1][0].steps} is used. Several small sizes in a row need the sampler euler and cfg 1.")
+        changed(f"Small steps: only the node with small_steps {found[-1][0].steps} is used. Several small sizes in a row need cfg 1 and the sampler euler, uni_pc, res_multistep or dpmpp_2m.")
     small = _TwoSizes(found[-1][1], found[-1][0], m, noise, latent, mask, sigmas, shapes, (shift, sound_shift), super(type(m), m), device, check) if found else None
 
     def lead(callback, quiet, change=None):
@@ -742,7 +751,7 @@ class MAGI2HomeKSampler:
             "model": ("MAGI2_HOME_MODEL", {"tooltip": "From 'MAGI-2 Home Load Model' or 'MAGI-2 Home Load LoRA'."}),
             "seed": _words("seed", default=42, tooltip=SEED),
             "steps": _words("steps", default=16, tooltip="More steps: cleaner picture and movements, and proportionally more time. 16 is what the model is made for; 8 with a LoRA for few steps."),
-            "sampler_name": _words("sampler_name", advanced=True, default="euler", tooltip="How each step is computed. euler is the model's own. Some others, such as heun, take twice as long."),
+            "sampler_name": _words("sampler_name", advanced=True, default="euler", tooltip="How each step is computed. euler is the model's own. uni_pc, res_multistep and dpmpp_2m also use the steps before, in the same time. Some others, such as heun, take twice as long."),
             "scheduler": _words("scheduler", advanced=True, default="simple", tooltip="How the noise is spread over the steps. simple is the model's own. Costs no time."),
             "positive": (old["text"][0], {"lazy": True, "tooltip": "Your prompt, from 'MAGI-2 Home Text Encode'."}),
             "latent_image": ("LATENT", {"tooltip": "Size and length of the clip, from 'MAGI-2 Home Empty Latent'. Or a clip to change, with denoise below 1."}),
@@ -756,7 +765,7 @@ class MAGI2HomeKSampler:
     def check_lazy_status(self, model, seed, steps, sampler_name, scheduler, latent_image, denoise, quality, positive=None, ref_latents=None, node_id=None, graph=None):
         """ComfyUI calls this before it encodes the text. The usual clip can then start to read its first step."""
         look_ahead(graph, node_id)
-        if positive is None and (sampler_name, scheduler, denoise) == ("euler", "simple", 1):
+        if positive is None and sampler_name in SOLVERS and (scheduler, denoise) == ("simple", 1):
             self._ahead(model, latent_image, steps, quality, "auto", SHIFT, SOUND_SHIFT, ref_latents, node_id, graph)
         return [] if positive is not None else ["positive"]
 
@@ -801,11 +810,12 @@ class MAGI2HomeKSampler:
         positive = text(positive)
         negative = positive if negative is None else text(negative)
         short = short_steps(model.get("loras"))
+        whole = sampler_name in SOLVERS or sampler_name not in comfy.samplers.KSampler.DISCARD_PENULTIMATE_SIGMA_SAMPLERS          # ComfyUI leaves out the last noise level but one for some samplers. Our own loop needs that for none
         again = None
         if latent.get(improve.KEY, {}).get("strength", 1) < 1 and sigmas is None and denoise > .9999 and add_noise and not start:         # what was typed here counts more
             model, steps, again, denoise = improve.begin(latent, model, steps, short, video_shift, audio_shift)
             note(f"strength {denoise:g}: {steps} steps, from noise level {again[0][0]:.2f} on.")
-            if scheduler == "simple" and sampler_name not in comfy.samplers.KSampler.DISCARD_PENULTIMATE_SIGMA_SAMPLERS:
+            if scheduler == "simple" and whole:
                 sigmas = torch.tensor(again[0], dtype=torch.float64)
         model = dict(model, loras=behind(model.get("loras") or [], start))
         patcher = sampling_model(model, quality, bits, audio_shift, self.home, refs)
@@ -833,9 +843,9 @@ class MAGI2HomeKSampler:
 
         # the noise levels, cut as KSampler (Advanced) cuts them
         if sigmas is None:
-            exact = scheduler == "simple" and denoise > .9999 and sampler_name not in comfy.samplers.KSampler.DISCARD_PENULTIMATE_SIGMA_SAMPLERS
+            exact = scheduler == "simple" and denoise > .9999 and whole
             sigmas = torch.tensor(schedule(steps, video_shift, audio_shift, short=short)[0], dtype=torch.float64) if exact else \
-                comfy.samplers.KSampler(patcher, steps=steps, device=torch.device("cpu"), sampler=sampler_name, scheduler=scheduler, denoise=denoise).sigmas
+                comfy.samplers.KSampler(patcher, steps=steps, device=torch.device("cpu"), sampler="euler" if whole else sampler_name, scheduler=scheduler, denoise=denoise).sigmas
             if exact and length_note(steps, short):
                 note(length_note(steps, short))
         sigmas = sigmas.clone().cpu()
@@ -898,7 +908,7 @@ class MAGI2HomeKSamplerAdvanced(MAGI2HomeKSampler):
     def check_lazy_status(self, model, steps, cfg, sampler_name, scheduler, latent_image, start_at_step, end_at_step, quality, bits, video_shift, audio_shift, positive=None, sigmas=None,
                           sampler=None, ref_latents=None, node_id=None, graph=None, **others):
         look_ahead(graph, node_id)
-        usual = (cfg, sampler_name, scheduler, start_at_step) == (1, "euler", "simple", 0) and sampler is None and sigmas is None and end_at_step >= steps
+        usual = sampler_name in SOLVERS and (cfg, scheduler, start_at_step) == (1, "simple", 0) and sampler is None and sigmas is None and end_at_step >= steps
         if positive is None and usual:
             self._ahead(model, latent_image, steps, quality, bits, video_shift, audio_shift, ref_latents, node_id, graph)
         return [] if positive is not None else ["positive"]
@@ -967,7 +977,7 @@ class MAGI2HomeEmptyLatent:
     def INPUT_TYPES(cls):
         sizes = MAGI2HomeSampler.INPUT_TYPES()["required"]
         return {"required": {name: sizes[name] for name in ("width", "height", "seconds", "fps")},
-                "optional": {**INPUTS, "frame_fit": (INPUTS["frame_fit"][0], {**INPUTS["frame_fit"][1], "advanced": True}), "batch_size": ("INT", {"advanced": True, "default": 1, "min": 1, "max": 4096, "tooltip": "How many clips: one prompt with seed, seed + 1 and so on, or one prompt for each. With euler and cfg 1 they share the reading, which saves time on a slow SSD. "
+                "optional": {**INPUTS, "frame_fit": (INPUTS["frame_fit"][0], {**INPUTS["frame_fit"][1], "advanced": True}), "batch_size": ("INT", {"advanced": True, "default": 1, "min": 1, "max": 4096, "tooltip": "How many clips: one prompt with seed, seed + 1 and so on, or one prompt for each. With cfg 1 and euler, uni_pc, res_multistep or dpmpp_2m they share the reading, which saves time on a slow SSD. "
                                                                                                       "All get the same pictures and sound."}),
                              "frames": ("INT", {"display_name": "frames (0: seconds)", "advanced": True, "default": 0, "min": 0, "max": 100000, "tooltip": "The clip gets exactly this many frames, and seconds does not count. 0: seconds counts. 1: one still picture."})},
                 "hidden": {"node_id": "UNIQUE_ID"}}

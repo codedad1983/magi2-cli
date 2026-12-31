@@ -21,9 +21,10 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import torch
 
+from . import fewer
 from .live import Lane
 from .pieces import FILE, HEADS, read_index, read_side
-from .system import PAGE, close_file, forget, library, numa_cpus, numa_node_for_pci, open_direct, pages, prefer_numa
+from .system import PAGE, WINDOWS, close_file, forget, library, numa_cpus, numa_node_for_pci, open_direct, pages, prefer_numa
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIT = 393216                                                     # 384 KiB: 1 bit per weight of one expert
@@ -134,10 +135,48 @@ def gpu_numa_node(device):
         return None
 
 
+class HostPinLimit(MemoryError):
+    """The system does not let the card read this much RAM directly. Windows stops at about half of all RAM, with what ComfyUI holds for its other models."""
+
+
+REFUSED = 2, 304                                                 # out of memory, and an operating system that says no, as WSL and containers with a limit do
+beside_text = threading.local()                                   # .now: this thread works while the text encoder does, which needs the RAM that ComfyUI holds
+
+
+def _comfyui_gives(size):
+    """Asks ComfyUI for so much of the RAM that the card reads directly for its other models, as ComfyUI does for its own. True if it gave any."""
+    mm = sys.modules.get("comfy.model_management")
+    held = lambda: getattr(mm, "TOTAL_PINNED_MEMORY", 0)
+    before = held()
+    if getattr(beside_text, "now", False) or not before or not hasattr(mm, "free_registrations"):
+        return False
+    try:
+        mm.free_registrations(size)
+    except Exception as e:                                        # the block is then refused as before
+        logging.getLogger("MAGI-2 Home").warning("ComfyUI could not give RAM back: %r", e)
+    return held() < before
+
+
+def _forget_error(device):
+    """CUDA keeps a refusal for this thread, and PyTorch's next kernel would stop with it. A tiny one takes it away, as in ComfyUI's discard_cuda_async_error()."""
+    discard = getattr(sys.modules.get("comfy.model_management"), "discard_cuda_async_error", None)
+    try:
+        if discard:
+            discard()
+        else:
+            torch.ones(1, dtype=torch.uint8, device=device) + 1
+            torch.cuda.synchronize(device)
+    except Exception:                                             # that was it
+        pass
+
+
 class Memory:
     """RAM of exactly this size that the card reads directly. Not through torch, which rounds pinned memory up to the next power
-    of two (45 GB would take 68.7) and keeps it after use."""
-    def __init__(self, size, device="cuda"):
+    of two (45 GB would take 68.7) and keeps it after use. If the system refuses, ordinary RAM does the same job more slowly: the driver copies it in between.
+    locked: an error instead, for blocks that can also be smaller. The same beside the text encoder: there is a second try after it."""
+    plain = False
+
+    def __init__(self, size, device="cuda", locked=False):
         huge = size + (2 << 30) < unused_ram()                        # 2 MB pages are quicker to pin, but where the page cache must first make
         area = pages(size, huge)                                      # room for them, 20 GB took 35 s instead of 2
         self.data, self.size, self.pinned = torch.frombuffer(area, dtype=torch.uint8)[:size], len(area), False
@@ -169,21 +208,36 @@ class Memory:
                             pass
             with ThreadPoolExecutor(min(8, processors())) as pool:     # which brings PyTorch's own threads and takes nine times the processor time
                 list(pool.map(touch, range(0, self.size, step)))
-            error = int(torch.cuda.cudart().cudaHostRegister(self.address, self.size, 0))
-            if error:
-                raise MemoryError(f"The system did not let the card use {self.size / 1e9:.1f} GB of RAM directly (CUDA error {error}). "
-                                  "Lower 'ram_gb' in 'Load Model', or close other programs.")
+            error = self._register(device)
+            if error in REFUSED and _comfyui_gives(self.size):
+                error = self._register(device)
+            if error in REFUSED and not locked and not getattr(beside_text, "now", False):
+                self.plain = True
+                logging.getLogger("MAGI-2 Home").info("The system did not let the card use %.1f GB more of RAM directly. They go through ordinary RAM: a little slower, the same clip.", self.size / 1e9)
+                return
+            if error:                                             # not "CUDA error": there ComfyUI's page says to update the driver
+                raise (HostPinLimit if error in REFUSED else MemoryError)(
+                    (f"Windows lets the card use only about half of the RAM directly, and refused {self.size / 1e9:.1f} GB more. " if WINDOWS and error == 2 else
+                     f"The system did not let the card use {self.size / 1e9:.1f} GB of RAM directly (cudaHostRegister: {error}). ")
+                    + "Lower 'ram_gb' in 'Load Model', close other programs, or restart ComfyUI.")
             self.pinned = True
+
+    def _register(self, device):
+        error = int(torch.cuda.cudart().cudaHostRegister(self.address, self.size, 0))
+        if error:
+            _forget_error(device)
+        return error
 
     def close(self):
         """Gives the memory back to the system."""
-        if self.pinned:
+        if self.pinned or self.plain:
             torch.cuda.synchronize()
+        if self.pinned:
             torch.cuda.cudart().cudaHostUnregister(self.address)
-        self.pinned, self.data = False, None
+        self.pinned, self.plain, self.data = False, False, None
 
     def __del__(self):                                            # also when ComfyUI drops the node: locked RAM is not given back by itself
-        if getattr(self, "pinned", False) and not sys.is_finalizing():
+        if (getattr(self, "pinned", False) or self.plain) and not sys.is_finalizing():
             try:
                 self.close()
             except Exception:
@@ -385,33 +439,95 @@ class Plan:
     weight[layer, kind]: how much an error in this layer's experts moves the final video, sound and text.
     error[level, head]: measured relative error of a head's output when all its experts use that level.
     budget: the mean number of bits over all 147,456 experts, one number per step.
-    least: the fewest bits that an expert may get, one number per step."""
+    least: the fewest bits that an expert may get, one number per step.
+    active: [layer, 16, 256], False for experts that are left out, see fewer.py. The mean is then that of the others. None: all are used.
+    own: experts per head that every step after the clip's first one uses, those that the router wanted most in the step before. The first one uses all."""
 
-    def __init__(self, bits, error, weight, budget, prior=None, least=None):
+    def __init__(self, bits, error, weight, budget, prior=None, least=None, active=None, own=None):
         self.bits, self.budget = torch.tensor(bits, dtype=torch.float64), list(budget)
         self.lows = [min(sum(b < m for b in bits), len(bits) - 1) for m in least or [1] * len(self.budget)]
         self.low = self.lows[0]                                                                     # the first level that this step may use
         self.weight, layers = weight.double(), len(weight)
         self.harm = error.double().square().T.reshape(layers, 16, 1, len(bits))                     # [layer, head, 1, level]
+        self.active, self.part = active, 1. if active is None else round(active.double().mean().item(), 4)
+        self.own, self.step, self.lock = own, 0, threading.Lock()
+        if own:
+            self._all()
         self.score = self.weight.sum(1)[:, None, None].expand(layers, 16, 256).clone() / 256
         if prior is not None:                                                                       # what other clips used
             self.score = (prior.double() * self.weight[:, None, :, None]).sum(2)
+        if active is not None:
+            self.score *= active
         self.informed = prior is not None                                                           # the first step's plan is already good
         self.level = torch.zeros(layers, 16, 256, dtype=torch.int64)
         self.coming, self.price, self.means, self.late, self.cancelled = {}, 0., [], AHEAD // 16 + 1, False
         self.learns = len(bits) > 1                                                                 # False: there is nothing to choose, so nobody asks what the experts added. See make_plan()
-        self.follows, self.count, self.seen, self.scores = False, 0, {}, {}                         # follows: a step before this plan's first one is known. The rest is for again()
+        self.known, self.follows, self.count, self.seen, self.scores = False, False, 0, {}, {}                         # follows, known: a step before this plan's first one is known. The rest is for again()
+
+    def _all(self):
+        """Before the first step of a clip that chooses its own experts.
+        asked: what the last step's router wanted, for layers that have not chosen with it yet. turn: how often each has chosen. wants: the same of two steps, for again()."""
+        self.active, self.asked, self.wants, self.turn, self.biases = torch.ones(len(self.weight), 16, 256, dtype=torch.bool), {}, {}, [0] * len(self.weight), {}
+        self.worth, self.looks, self.before = {}, 0, {}
+
+    def want(self, layer, weights):
+        """weights [clips, 16, 3, 256], see fewer.wanted(). Still on the GPU: copied without waiting."""
+        found = weights.to("cpu", non_blocking=True), torch.cuda.current_stream(weights.device if weights.is_cuda else None).record_event()
+        step, self.looks = self.looks // len(self.weight), self.looks + 1
+        self.wants.setdefault(step, {})[layer] = found
+        self.wants.pop(step - 2, None)
+        self.asked[layer] = found
+
+    def chosen(self, layer):
+        """Chooses for the next step, once this one has asked. The loader's thread and the model's both come here: whoever is first does it."""
+        with self.lock:
+            if layer in self.asked:
+                weights, event = self.asked.pop(layer)
+                event.synchronize()
+                self.active[layer], self.worth[layer] = fewer.own(weights, self.own)
+                self.biases.pop(layer, None)
+                self.turn[layer] += 1
+            return self.turn[layer]
+
+    def bias(self, layer, bias):
+        """The router's bias for this step."""
+        if not self.own or not self.chosen(layer):
+            return bias
+        if layer not in self.biases:
+            self.biases[layer] = fewer.masked(bias, layer + 2, self.active)
+        return self.biases[layer]
+
+    def _wait_own(self, layer):
+        """The step before may still compute this layer."""
+        while self.chosen(layer) < self.step + self.known and not self.cancelled:
+            time.sleep(.0005)
+
+    def begins(self, r):
+        """What step r chooses with, for resume.py and again()."""
+        return dict(self.wants.get(r - 1, {}) if r else self.before)
+
+    def _begin_with(self, asked, before=False):
+        self._all()
+        self.asked, self.known, self.lock = dict(asked), bool(asked), threading.Lock()
+        if before:
+            self.before = dict(asked)
+        else:
+            self.wants[-1] = dict(asked)
 
     def again(self, r):
         """The same plan from step r on, as it was before that step began. What it chooses then is the same, wherever the step was broken off."""
         new = copy.copy(self)
         if not r:                                                                                   # a plan that began with what another one had learned, see after()
             new.score, new.coming, new.seen, new.scores, new.means, new.count, new.cancelled = self.start.clone(), {}, {}, {}, [], 0, False
+            if self.own:
+                new._begin_with(self.before, True)
             return new
         new.budget, new.lows, new.score, new.level = self.budget[r:], self.lows[r:], self.scores[r].clone(), self.level.clone()
         prev = self.seen.get(r - 1, {})
         new.coming, new.seen = dict(prev), {-1: prev}
         new.scores, new.means, new.count, new.cancelled, new.follows = {}, [], 0, False, True
+        if self.own:
+            new._begin_with(self.begins(r))
         return new
 
     def after(self, other):
@@ -420,6 +536,8 @@ class Plan:
             other.learn(i)
         self.start = other.score.clone()
         self.score = self.start.clone()
+        if self.own:
+            self._begin_with(other.wants[max(other.wants)] if other.wants else {}, True)
         return self
 
     def pick(self, score, harm):
@@ -436,15 +554,22 @@ class Plan:
         self.seen.pop(step - 2, None)
 
     def learn(self, layer):
+        if self.own:
+            self.chosen(layer)
         energy, event = self.coming.pop(layer)
         event.synchronize()
         share = energy.double() / energy.double().sum(-1, keepdim=True).clamp_min(1)                 # [16, 3, 256]
+        if self.own and layer in self.worth:                                                        # new ones have done nothing yet: what they are worth to the router
+            share = torch.where((energy.sum(1, keepdim=True) == 0) & self.active[layer][:, None], self.worth[layer][:, None], share)
         score = (share * self.weight[layer][None, :, None]).sum(1)
         self.score[layer] = score + 0.02 * score.mean(-1, keepdim=True)                             # unused so far, maybe next
+        if self.active is not None:
+            self.score[layer] *= self.active[layer]
 
     def begin(self, r):
         """Before step r: solves the mean over what the layers used in the step before. The last ones are still computing: see layer().
         Always the same layers, whatever the card's pace, so that two runs of a clip choose the same bits."""
+        self.step = r
         self.scores[r] = self.score.clone()                                                         # the card may still work at the step before, so two are kept
         self.scores.pop(r - 2, None)
         if not self.learns:
@@ -463,6 +588,11 @@ class Plan:
         lo, hi, self.low, bits = -45., 5., low, self.bits[low:].tolist()
         first, *others = [part.contiguous().numpy() for part in (self.score[..., None] * self.harm)[..., low:].unbind(-1)]
         cost, least, less = np.empty_like(first), np.empty_like(first), np.empty(first.shape, dtype=bool)           # one place for all 26 rounds
+        used = self.active
+        if self.own and (self.step or self.known):                                                  # the last layers may choose at any moment. Their scores are those of the step before, in every run
+            used = used.clone()
+            used[len(used) - self.late:] = fewer.keep(self.score[len(used) - self.late:], self.own)
+        used = None if used is None else used.numpy()
         for _ in range(26):
             self.price = 2.718281828 ** ((lo + hi) / 2)
             np.add(first, self.price * bits[0], out=least)
@@ -471,11 +601,14 @@ class Plan:
                 np.less(np.add(harm, self.price * bits[i], out=cost), least, out=less)
                 np.minimum(cost, least, out=least)
                 np.putmask(choice, less, i)
-            mean = sum(n * b for n, b in zip(np.bincount(choice.reshape(-1), minlength=len(bits)).tolist(), bits)) / choice.size
+            counted = choice.reshape(-1) if used is None else choice[used]
+            mean = sum(n * b for n, b in zip(np.bincount(counted, minlength=len(bits)).tolist(), bits)) / counted.size
             lo, hi = (lo, (lo + hi) / 2) if mean < budget else ((lo + hi) / 2, hi)
         self.level = torch.from_numpy(choice.astype(np.int64) + low)
 
     def layer(self, i):
+        if self.own:
+            self._wait_own(i)
         if not self.learns:
             return
         if i in self.coming:
@@ -491,10 +624,12 @@ class Plan:
         low, high = gain(0, 1), gain(1, 2)
         if self.low:                                                                                # nobody goes back to 1 bit
             low = torch.full_like(low, 50.)
-        return torch.stack((-low, low, high), -1)
+        out = torch.stack((-low, low, high), -1)
+        return out if self.active is None else out.masked_fill_(~self.active[i][..., None], -1e9)
 
     def end(self):
-        self.means.append(round(self.bits[self.level].mean().item(), 3))
+        bits = self.bits[self.level]
+        self.means.append(round((bits if self.active is None else bits[self.active]).mean().item(), 3))
 
 
 class Region:
@@ -582,7 +717,7 @@ def _record_stream(t, stream):
 class Loader:
     """start() begins a clip, get() delivers the next head, stop() ends the clip and frees the card, close() frees the RAM."""
 
-    def __init__(self, index, ram_gb, device="cuda", threads=THREADS, heads=None, ring_gb=0.):
+    def __init__(self, index, ram_gb, device="cuda", threads=THREADS, heads=None, ring_gb=0., *, shrink_cache=False):
         self.index = index if isinstance(index, dict) else read_index(index)
         self.ram_gb, self.device, self.N = ram_gb, device, heads or HEADS
         self.sizes = self.index["pieces"]
@@ -610,10 +745,10 @@ class Loader:
             self.reads = Reads(self.lib, self.fds, threads)
             self.side = self._memory(self.N * self.index["side_bytes"]).view(self.N, -1)
             with ThreadPoolExecutor(1) as beside:                                   # the experts' tables take the processor for a while: the rest of the RAM is reserved meanwhile
-                tables = beside.submit(self._tables)
+                tables = beside.submit(self._tables, getattr(beside_text, "now", False))
                 self.ring = Ring(self._memory(max((FEWEST_SLOTS if ring_gb else HOST_SLOTS) * self.slot_bytes, int(ring_gb * 1e9) // UNIT * UNIT)))
                 size = int(ram_gb * 1e9) // UNIT * UNIT
-                self.arena = self._memory(size) if size else None
+                self.arena = self._cache(size, shrink_cache)
             tables.result()
             self.reads = _readers(self.lib, self.fds, threads, self.index["files"])
             if isinstance(self.reads, MultiReads):
@@ -622,16 +757,31 @@ class Loader:
             self.close()
             raise
 
-    def _tables(self):
+    def _tables(self, text):
         """_fill_side() in a thread of its own, which begins with the first card of the PC."""
+        beside_text.now = text
         with torch.cuda.device(self.device) if str(self.device).startswith("cuda") else contextlib.nullcontext(), torch.no_grad():
             self._fill_side()
 
     def _fill_side(self):
         read_side(self.index, self.side, self.reads, lambda size: Memory(size, "cpu"))
 
-    def _memory(self, size):
-        memory = Memory(size, self.device)
+    def _cache(self, size, shrink):
+        """The RAM for experts, or with `shrink` half of it if the system refuses, or none. A refused block goes before the next one is taken."""
+        retry = True
+        while size:
+            try:
+                return self._memory(size, locked=True)
+            except HostPinLimit:
+                if not shrink:
+                    raise
+            size = size // (2 * UNIT) * UNIT if retry else 0
+            self.ram_gb = size / 1e9
+            retry = False
+        return None
+
+    def _memory(self, size, locked=False):
+        memory = Memory(size, self.device, locked)
         self.memory.append(memory)
         return memory.data                                          # not of self.memory[-1]: the tables are filled in another thread, which may take memory, too
 
@@ -668,14 +818,16 @@ class Loader:
 
     def _need(self, k):
         """Which pieces of head k this step uses, and the level per expert. Expert e's piece p has the number 256 * p + e: the order of the file.
-        With bits per clip: the pieces that any clip needs, and every different choice of levels, [n, 256]."""
+        With bits per clip: the pieces that any clip needs, and every different choice of levels, [n, 256]. Experts that are left out need none."""
+        at, active = divmod(k, 16), getattr(self.plan, "active", None)
         if hasattr(self.plan, "rows_of"):
-            level, need = self.plan.rows_of(*divmod(k, 16), self.levels, self.units_of)
+            level, need = self.plan.rows_of(*at, self.levels, self.units_of)
             return need.numpy().T.reshape(-1), level
-        level = self.plan.level[divmod(k, 16)].clone()
-        return self.uses[level.numpy()].T.reshape(-1), level
+        level = self.plan.level[at].clone()
+        need = self.uses[level.numpy()].T
+        return (need if active is None else need & active[at].numpy()).reshape(-1), level
 
-    def _share(self, bits, least=1):
+    def _share(self, bits, least=1, frac=1.):
         """Gives every head room in proportion to what heads usually need at this mean number of bits (rooms.json, from other clips): a few
         heads all of it on the card, the others the same part of it in RAM. What does not fit is read in every step."""
         for region in self.regions.values():
@@ -689,10 +841,12 @@ class Loader:
         part = (bits - float(low)) / (float(high) - float(low)) if high != low else 0.
         want, most = [(1 - part) * a + part * b for a, b in zip(self.typical[low], self.typical[high])], self.slot_bytes // UNIT
         want = head_rooms(want, target, least)
+        if frac < 1.:
+            want = [max(1., r * frac) for r in want]
         left, start = list(range(self.N)), self.card_start
         for n in range(self.N, 0, -1):
             chosen = [k for k in left if (k + 1) * n // self.N > k * n // self.N]
-            size = {k: min(most, int(padded_room(want[k], least))) for k in chosen}
+            size = {k: min(most, int(padded_room(want[k], least if frac >= 1. else 1))) for k in chosen}
             if sum(size.values()) <= self.card_bytes // UNIT:
                 for k in chosen:
                     self.regions[k] = Region(start, size[k], True)
@@ -700,7 +854,7 @@ class Loader:
                 break
         left = [k for k in left if k not in self.regions]
         if self.arena is not None and left:
-            sizes = divide_rooms([want[k] for k in left], least, len(self.arena) // UNIT)
+            sizes = divide_rooms([want[k] for k in left], least if frac >= 1. else 1, len(self.arena) // UNIT)
             start = 0
             for k, size in zip(left, sizes):
                 n = min(most, size)
@@ -720,12 +874,12 @@ class Loader:
         lows = getattr(self.plan, "lows", None)
         floors = self.level_bits[lows].tolist() if lows else [1] * len(self.plan.budget)
         bits, least = sorted((max(b, m), m) for b, m in zip(self.plan.budget, floors))[len(floors) // 2]
-        rooms = self.card_start, self.card_bytes
-        if self.shared_for and self.shared_for[2] == least and abs(bits - self.shared_for[0]) <= .3 and self.shared_for[1] != rooms and self._same_rooms():
-            self.shared_for = self.shared_for[0], rooms, least
-        if self.shared_for is None or self.shared_for[1:] != (rooms, least) or abs(bits - self.shared_for[0]) > .3:
-            self._share(bits, least)
-            self.shared_for = bits, rooms, least
+        rooms, part = (self.card_start, self.card_bytes), getattr(self.plan, "part", 1.)
+        if self.shared_for and self.shared_for[2:] == (least, part) and abs(bits - self.shared_for[0]) <= .3 and self.shared_for[1] != rooms and self._same_rooms():
+            self.shared_for = self.shared_for[0], rooms, least, part
+        if self.shared_for is None or self.shared_for[1:] != (rooms, least, part) or abs(bits - self.shared_for[0]) > .3:
+            self._share(bits, least, part)
+            self.shared_for = bits, rooms, least, part
 
     def _useful(self):
         """Bytes in RAM that the first step of the next clip can use again."""
@@ -873,9 +1027,15 @@ class Loader:
             pos += read
         if pos > self.slot_bytes:
             raise RuntimeError("a head needs more than a slot holds")
+        where, active = where.reshape(len(self.sizes), 256), getattr(self.plan, "active", None)
+        if active is not None:                                                      # the decoder reads something for every expert, so those that are left out
+            out, p = ~active[layer, head].numpy(), self.levels[0][-1]               # point at a piece that is there. Nobody uses what comes of it
+            there = where[p] if (where[p] >= 0).any() else where[where >= 0]
+            where[:, out] = there[there >= 0][0]
+            level[..., torch.from_numpy(out)] = 0
         if k == self.N - 1:
             self.plan.end()
-        return level, torch.from_numpy(where.reshape(len(self.sizes), 256).T.copy()), reads, copies, region, back
+        return level, torch.from_numpy(where.T.copy()), reads, copies, region, back
 
     # ---- a clip
 
@@ -1170,7 +1330,7 @@ class Loader:
         self.error = None
 
 
-def make_plan(index, budget, least=None, kind=Plan):
+def make_plan(index, budget, least=None, kind=Plan, active=None, own=None):
     """A plan that follows what each expert added for this clip in the step before. budget: mean bits per weight of every step."""
     bits = sorted(float(b) for b in index["levels"])
     typical = {1.: .28, 2.: .115, 4.: .04}                                          # for heads without a measurement
@@ -1180,6 +1340,6 @@ def make_plan(index, budget, least=None, kind=Plan):
     square = torch.stack([torch.tensor([[v[0] ** 2, v[1] ** 2] for v in case.values()]) for case in sens.values()]).mean(0)
     weight = torch.cat((square, square.mean(1, keepdim=True) / 4), 1)               # video, sound, text
     prior = os.path.join(index["folder"] or "", "prior.pt")
-    plan = kind(bits, error, weight, budget, torch.load(prior, weights_only=True) if index["folder"] and os.path.exists(prior) else None, least)
+    plan = kind(bits, error, weight, budget, torch.load(prior, weights_only=True) if index["folder"] and os.path.exists(prior) else None, least, active=active, own=own)
     plan.learns |= bool(index.get("more"))                                          # LatentFlow: one plane for all experts, finer ones for the busiest
     return plan

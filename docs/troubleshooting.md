@@ -181,9 +181,17 @@ Or compare the size of the file with [this table](weights.md#by-hand); if it is 
 
 Another program wrote to the file, for example a download. Wait until it has finished.
 
-### Windows did not give … GB of RAM. / Linux did not give … GB of RAM. / The system did not let the card use … GB of RAM directly
+### Windows did not give … GB of RAM. / Linux did not give … GB of RAM.
 
 Close other programs, or lower `ram_gb` in *Load Model*. On Windows, a larger page file helps too.
+
+### Windows lets the card use only about half of the RAM directly, and refused … GB more. / The system did not let the card use … GB of RAM directly
+
+Your driver is fine. Lower `ram_gb` in *Load Model*, for example to 16. If it stays, restart ComfyUI: its other models hold RAM in the same way.
+
+### CHANGED: This PC did not let the card use … GB of RAM directly. The clip goes on with … GB and reads more from the SSD. It stays the same clip.
+
+Nothing to do. A lower `ram_gb` in *Load Model* saves the first try.
 
 ## Size and length
 
@@ -332,7 +340,7 @@ Install the nodes again. [How to update](faq.md#how-do-i-update)
 
 ## Prompts and samplers
 
-### The … clips are computed one after the other. Side by side needs euler, cfg 1, all steps, and the same given pictures and sound; 'MAGI-2 Home Run Together' does it with any settings.
+### The … clips are computed one after the other. Side by side needs cfg 1, all steps, the same given pictures and sound, and the sampler euler, uni_pc, res_multistep or dpmpp_2m; 'MAGI-2 Home Run Together' does it with any settings.
 
 The clips come out as they would alone, but take longer. To share the reading from the SSD, use [Clips with different settings](workflows/different-clips.md).
 

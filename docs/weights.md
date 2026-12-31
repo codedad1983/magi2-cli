@@ -1,10 +1,11 @@
 # Which weights?
 
-*Download* in *Load Model* proposes the smallest file, `magi2_qtip_15_mix`: 134 GB with everything else, about 3 hours at 100 Mbit/s. The others are in the list above the button. If you already have one of these files, you need no other.
+*Download* in *Load Model* proposes the smallest file with the whole model, `magi2_qtip_15_mix`: 134 GB with everything else, about 3 hours at 100 Mbit/s. The others are in the list above the button. If you already have one of these files, you need no other.
 
 | File | Size | From | Choose it |
 |---|---|---|---|
-| `magi2_qtip_15_mix.safetensors` | 113 GB | [Alissonerdx](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/main) | to start: the smallest download |
+| `magi2_qtip_15_mix.safetensors` | 113 GB | [Alissonerdx](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/main) | to start |
+| the same with [75% or 50% of the experts](workflows/fewer-experts.md), experimental | 88 or 62 GB | cut out of Alissonerdx's file by *Download* | if your disk has no room for it. The clips differ, and details may suffer |
 | `magi2_1-2-4bit.safetensors` | 318 GB | [Mamad8](https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit) | to set the precision yourself, from 1 to 4 bits, for clips smaller than 896×512, or to read less from the SSD per step |
 | `magi2_qtip_2bit.safetensors` | 137 GB | Alissonerdx | for 2 bits everywhere |
 | [EntroPack](#entropack) | 114 to 213 GB | Alissonerdx | if you have it, or to mix sizes |

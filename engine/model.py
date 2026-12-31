@@ -5,7 +5,7 @@ the trunk, is there in 8 bits: on the card, or in RAM as far as it does not fit 
 import torch
 import torch.nn.functional as F
 
-from . import alike, experts, kernels as k, nearby
+from . import alike, experts, fewer, kernels as k, nearby
 from .trunk import Shuttle, layer_keys, layer_sizes
 from .layout import EXPERT_LAYERS, HEADS, LAYERS, ROUTE_SCALE, STREAMS, WIDTH, FPS, lengths, noise, rope, time_features, tokens
 from .when import forgets, hides, looks
@@ -30,7 +30,7 @@ def pick(w, kind):
 
 class Layer:
     """lora: what LoRAs add to this layer's matrices, see lora.py."""
-    def __init__(self, file, i, device, lora=None):
+    def __init__(self, file, i, device, lora=None, active=None):
         self.lora = lora or {}
         name = f"block.layers.{i}."
         get = lambda key, *shape: file.tensor(f"{name}{key}.weight").to(device).view(-1, *shape).contiguous()
@@ -48,7 +48,7 @@ class Layer:
             self.ffn = [(dense("mlp.shared_gate_up_proj", 4096), dense("mlp.shared_down_proj", WIDTH)),
                         (dense("mlp.modality_gate_up_proj", 4096), dense("mlp.modality_down_proj", WIDTH))]
             self.router = get("mlp.moe_mlp.router", 256, 512).bfloat16().contiguous().view(4096, 512)
-            self.bias = file.tensor(name + "mlp.moe_mlp.router.expert_bias").to(device).contiguous().view(-1)
+            self.bias = fewer.masked(file.tensor(name + "mlp.moe_mlp.router.expert_bias").to(device).contiguous().view(-1), i, active)
         else:
             self.ffn = [(dense("mlp.gate_up_proj", 32768), dense("mlp.down_proj", WIDTH))]
 
@@ -194,16 +194,16 @@ class Clip:
 class Model:
     look = staticmethod(lambda layer: None)                         # with several clips: called after each one's part of a layer, before the next one takes memory
 
-    def __init__(self, file, device="cuda", check=lambda: None, trunk=None, loras=None):
-        """trunk: the layers that wait in RAM, see trunk.py. All others stay on the card. loras: {layer: {part: Lora}}, always on the card."""
-        self.loras = loras or {}
+    def __init__(self, file, device="cuda", check=lambda: None, trunk=None, loras=None, active=None):
+        """trunk: the layers that wait in RAM, see trunk.py. All others stay on the card. loras: {layer: {part: Lora}}, always on the card. active: [36, 16, 256] bool mask from fewer.py, or None."""
+        self.loras, self.active = loras or {}, active
         self.device, self.text, self.energy, away = torch.device(device), {}, {}, trunk.away if trunk else []
         keys, rest = layer_keys(file)
         sizes, file = layer_sizes(file), file.load(self.device, check, keys=rest + [key for i in range(LAYERS) if i not in away for key in keys[i]])
         f = lambda key: file.tensor(key).to(device)
         self.embed = {n: (f(f"pre_adapter.{n}_embedder.weight"), f(f"pre_adapter.{n}_embedder.bias")) for n in ("video", "audio", "text")}
         self.final = [f(f"post_adapter.final_linear_{n}.weight") for n in ("video", "audio")]
-        self.layers = {i: Layer(file, i, device, self.loras.get(i)) for i in range(LAYERS) if i not in away}
+        self.layers = {i: Layer(file, i, device, self.loras.get(i), self.active) for i in range(LAYERS) if i not in away}
         self.shuttle = Shuttle(trunk, sizes, self.device) if away else None
 
     def leave(self):
@@ -212,7 +212,7 @@ class Model:
 
     def back(self, file, check, trunk):
         texts = self.known
-        self.__init__(file, self.device, check, trunk, self.loras)
+        self.__init__(file, self.device, check, trunk, self.loras, **fewer.given(self))
         self.project(*texts)
 
     def project(self, *texts):
@@ -223,9 +223,10 @@ class Model:
         return self.text[id(texts[0])]
 
     parts = None                                                    # parts.Parts for clips that are computed in pieces
+    active = None                                                   # the experts that all clips use, see fewer.py. None: all
 
     def layer(self, i):
-        return self.layers.get(i) or Layer(self.shuttle.get(i), i, self.device, self.loras.get(i))
+        return self.layers.get(i) or Layer(self.shuttle.get(i), i, self.device, self.loras.get(i), self.active)
 
     def layer_done(self, i):
         if i not in self.layers:
@@ -270,12 +271,13 @@ class Model:
         streams = [self.embed_state(c, *state, *t) for c, state, *t in zip(clips, states, each(tv), each(ta))]
         crew = [*clips, *(c.against for c, t in zip(clips, each(tv)) if getattr(c, "against", None) and c.against.on(t))]      # negative prompts go through the layers behind the clips
         streams += [c.streams() for c in crew[len(clips):]]
-        split, note = getattr(plan, "split", None), getattr(plan, "note", None)
+        split, note, bias = getattr(plan, "split", None), getattr(plan, "note", None), getattr(plan, "bias", None)
+        want = plan.want if getattr(plan, "own", None) else None     # auto of 'experts': see fewer.py
         done = [None] * len(crew)                                   # per clip, results of the last two branches with their mixing weights, not
         #                                                             yet in its streams: both are added together, so those are written once a layer
         for i in range(LAYERS):
             layer = self.layer(i)
-            shared, waiting = layer.lora, []
+            shared, waiting, asked = layer.lora, [], []
             own = [shared if getattr(c, "loras", None) is None else c.loras.get(i, {}) for c in crew]
 
             def mixed(j):
@@ -296,12 +298,16 @@ class Model:
                 del x
                 if layer.moe:
                     src = src.view(-1, HEADS, 512).contiguous()      # every head's rows are replaced by its result
-                    waiting.append((src, *k.route_all(src, layer.router, layer.bias, ROUTE_SCALE)))
+                    waiting.append((src, *k.route_all(src, layer.router, bias(layer.i - 2, layer.bias) if bias else layer.bias, ROUTE_SCALE)))
+                    if want and j < len(clips):
+                        asked.append(fewer.wanted(src, layer.router, layer.bias, ROUTE_SCALE, c.sizes))
                     done[j] = first, (ff, post, res)
                 else:
                     k.mix(s, (ff, post, res), first=first)
                 del ff, post, res, first, src
                 self.look(i)
+            if asked:
+                want(layer.i - 2, torch.stack(asked))
             if layer.moe:
                 for h in range(HEADS):
                     bank = loader.get((layer.i, h))

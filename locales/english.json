@@ -215,7 +215,7 @@
  "MAGI2HomeEmptyLatent": {
   "description": "Size and length of the clip, for any sampler. It can also take a first picture, a last picture and a sound of your own.",
   "inputs": {
-   "batch_size": "How many clips: one prompt with seed, seed + 1 and so on, or one prompt for each. With euler and cfg 1 they share the reading, which saves time on a slow SSD. All get the same pictures and sound.",
+   "batch_size": "How many clips: one prompt with seed, seed + 1 and so on, or one prompt for each. With cfg 1 and euler, uni_pc, res_multistep or dpmpp_2m they share the reading, which saves time on a slow SSD. All get the same pictures and sound.",
    "first_frame": "Experimental. The clip starts with this picture.",
    "fps": "Frames per second. The model was made for 12.5 and 25. 25 moves more smoothly and takes longer.",
    "frame_fit": "For a first or last picture of another shape than the clip. crop: cuts off what is too much. pad: adds black borders. stretch: distorts it.",
@@ -298,7 +298,7 @@
    "positive": "Your prompt, from 'MAGI-2 Home Text Encode'.",
    "quality": "How many bits per weight the model uses. More: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Weights with fixed bits, such as QTIP, stay as they are.",
    "ref_latents": "From 'MAGI-2 Home Encode References'. Give 'MAGI-2 Home Text Encode' the same references. All clips of a batch share them.",
-   "sampler_name": "How each step is computed. euler is the model's own. Some others, such as heun, take twice as long.",
+   "sampler_name": "How each step is computed. euler is the model's own. uni_pc, res_multistep and dpmpp_2m also use the steps before, in the same time. Some others, such as heun, take twice as long.",
    "scheduler": "How the noise is spread over the steps. simple is the model's own. Costs no time.",
    "seed": "Another number gives another clip. The same number and settings give the same clip again, with the same card and version of these nodes.",
    "steps": "More steps: cleaner picture and movements, and proportionally more time. 16 is what the model is made for; 8 with a LoRA for few steps."
@@ -325,7 +325,7 @@
    "ref_latents": "From 'MAGI-2 Home Encode References'. Give 'MAGI-2 Home Text Encode' the same references. All clips of a batch share them.",
    "return_with_leftover_noise": "enable: stop at end_at_step and leave the noise in, for the next sampler.",
    "sampler": "Your own sampler. Replaces sampler_name.",
-   "sampler_name": "How each step is computed. euler is the model's own. Some others, such as heun, take twice as long.",
+   "sampler_name": "How each step is computed. euler is the model's own. uni_pc, res_multistep and dpmpp_2m also use the steps before, in the same time. Some others, such as heun, take twice as long.",
    "scheduler": "How the noise is spread over the steps. simple is the model's own. Costs no time.",
    "sigmas": "Your own noise levels, from 1 to 0. Replaces steps and scheduler. The noise levels of the sound follow from yours, so that picture and sound are finished together.",
    "start_at_step": "How many steps to skip at the beginning. 0: none.",
@@ -526,7 +526,7 @@
    "positive": "Your prompt, from 'MAGI-2 Home Text Encode'.",
    "quality": "How many bits per weight the model uses. More: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Weights with fixed bits, such as QTIP, stay as they are.",
    "ref_latents": "From 'MAGI-2 Home Encode References'. Give 'MAGI-2 Home Text Encode' the same references. All clips of a batch share them.",
-   "sampler_name": "How each step is computed. euler is the model's own. Some others, such as heun, take twice as long.",
+   "sampler_name": "How each step is computed. euler is the model's own. uni_pc, res_multistep and dpmpp_2m also use the steps before, in the same time. Some others, such as heun, take twice as long.",
    "scheduler": "How the noise is spread over the steps. simple is the model's own. Costs no time.",
    "seed": "Another number gives another clip. The same number and settings give the same clip again, with the same card and version of these nodes.",
    "steps": "More steps: cleaner picture and movements, and proportionally more time. 16 is what the model is made for; 8 with a LoRA for few steps."
@@ -555,7 +555,7 @@
    "ref_latents": "From 'MAGI-2 Home Encode References'. Give 'MAGI-2 Home Text Encode' the same references. All clips of a batch share them.",
    "return_with_leftover_noise": "enable: stop at end_at_step and leave the noise in, for the next sampler.",
    "sampler": "Your own sampler. Replaces sampler_name.",
-   "sampler_name": "How each step is computed. euler is the model's own. Some others, such as heun, take twice as long.",
+   "sampler_name": "How each step is computed. euler is the model's own. uni_pc, res_multistep and dpmpp_2m also use the steps before, in the same time. Some others, such as heun, take twice as long.",
    "scheduler": "How the noise is spread over the steps. simple is the model's own. Costs no time.",
    "sigmas": "Your own noise levels, from 1 to 0. Replaces steps and scheduler. The noise levels of the sound follow from yours, so that picture and sound are finished together.",
    "start_at_step": "How many steps to skip at the beginning. 0: none.",
@@ -615,6 +615,7 @@
   "inputs": {
    "card_gb": "GB of the card for weights that stay there. More is faster, too much can stop the clip with an error. -1: what is left beside everything else.",
    "experts": "The weights of MAGI-2. auto: the file made for these nodes, otherwise the smallest one installed. Smaller files are read faster, larger ones are more precise. Weights in several files: choose the 1-bit file, or the folder of MAGI-2-INT4-ConvRot or lf_progressive.",
+   "keep_experts": "Experimental. How many of the model's experts are used. With fewer, less is read from the SSD, so steps get faster on PCs that wait for it. The clip comes out differently than with all, and details may suffer. For single shots. In stories with several shots, cuts can blur. auto: the first step uses all, every other one the half that the step before asked for most. 75% and 50%: only those that other clips needed most, from the first step on; QTIP Mix with only these is a smaller download. all and auto need the whole file. Not with EntroPack.",
    "keep_free_gb": "GB of the card that stay free for the screen and other programs. Raise it if a clip stops because the card's memory ran out. More is a little slower.",
    "keep_ram": "Keeps the weights in RAM, so the next clip starts sooner. Off: other programs get the RAM back after every clip. ComfyUI's 'Unload Models' does that too.",
    "keep_timings": "Remembers size, settings and times of each clip, so the time estimate gets better. No prompt, no file names; it stays on this PC, in user/magi2_home/runs.jsonl.",

@@ -358,6 +358,13 @@ used = []
 run(a, refs=refs); clean()
 session.make_plan = made
 assert used[-1] is ready and seen[-1].audio_normalized and not torch.equal(seen[-1].audios[0], refs.audios[0]) and seen[-2] is None
+index["held"], session.make_plan, asked = .5, lambda *k: used.append(a.setup) or made(*k), {"keep_experts": "all"}              # a download with half of the experts: "all" becomes "50%"
+with patch.object(session.fewer, "planned", lambda c: {}), patch.object(session.fewer, "given", lambda c: {}):
+    prepare(a, options=asked); part = a.setup
+    run(a, options=asked); clean()
+del index["held"]; session.make_plan = made
+assert part.keep_experts == "50%" and used[-1] is part and asked == {"keep_experts": "all"}, "what was read ahead is thrown away"
+print("a download with a part of the experts: what was read ahead counts")
 assert ready.tokens == session.token_count(896, 512, 5., S.TEXT, refs=refs) + 1000 == session.token_count(896, 512, 5., S.TEXT) + 1000 + 90 + 64 * 64
 refs.images[0][0, 0, 0, 0] = float("nan")
 try:

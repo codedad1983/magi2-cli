@@ -1,0 +1,40 @@
+# Less to read with fewer experts
+
+Experimental. MAGI-2 has 147,456 experts, and every step reads them from the SSD. With `experts` in *Load Model*, a clip uses only a part of them. That saves time on every PC that waits for its SSD. For single shots. In stories with several shots, cuts can blur.
+
+1. In *Load Model*, open *More settings* and set `experts` to auto.
+2. Press Run.
+
+The clip comes out differently than with all experts, and details may suffer. If faces or hands do, go back to *all*.
+
+## Settings
+
+| `experts` | What it does |
+|---|---|
+| all | every expert, as before |
+| auto | the first step uses all. Every other one uses half: those that the step before asked for most, chosen for picture, sound and text apart. What is still needed stays in RAM, so only new ones are read |
+| 75%, 50% | from the first step on, only those that 20 other clips needed most |
+
+## Measured
+
+One clip, the same seed: 5 seconds at 896×512, 8 steps with the LoRA, QTIP Mix, RTX 5090, 31 GB of RAM.
+
+| `experts` | From Run to the video | Read in a step |
+|---|---:|---:|
+| all | 154 s | 85 GB |
+| 75% | 129 s | 64 GB |
+| auto | 118 s | 41 GB |
+
+A film of 30 seconds with several shots at 720×512, with *Small Steps*, took 258 instead of 298 seconds with auto. But one hard cut became a dissolve, a fast movement blurred, and a second ribbon crossed the picture. For such films, stay with *all*.
+
+If the card sets the pace on your PC, or all weights fit in RAM, fewer experts save little. The report says how long the card waited for the SSD.
+
+With more RAM, *auto* reads less, because what is still needed stays there. Calculated, not measured: with 57 GB of RAM for experts, a step reads 10 to 13 GB from the third step on.
+
+## A smaller download
+
+*Download weights* in the right-click menu of *Load Model* also offers QTIP Mix with 75% or 50% of the experts: 88 or 62 GB instead of 113. `experts` is then 75% or 50%. The rest can be added there later, and nothing is loaded twice. *auto* and *all* need all of it.
+
+## It is made for
+
+QTIP Mix, our 1-2-4-bit weights, 4 bits and ConvRot, and with references, several prompts, *Small Steps* and *Scenes*. In *Run Together*, auto becomes 75%, because the clips share what is read. EntroPack packs many experts together, so there all are used.

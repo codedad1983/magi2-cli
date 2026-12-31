@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import torch
 
-from . import lora, nearby, precision, references as R, settings as S, when
+from . import fewer, lora, nearby, precision, references as R, settings as S, when
 from . import cancel as C
 from .layout import LAYERS, token_count
 from .loader import UNIT, Plan, make_plan
@@ -161,7 +161,7 @@ class Seat:
         self.worker, self.bar, self.notes = worker, (0, 1), []
 
     def run(self, text, width, height, seconds, seed, levels, fps, frames=None, sound=None, noise=None, refs=None, drive=None, progress=lambda done, total, clean: None, bits=None,
-            min_bits=None, quality="balanced", check=None, say=None, device=None, small=None, **pc):
+            min_bits=None, quality="balanced", check=None, say=None, device=None, small=None, solver="euler", **pc):
         from .session import STATS, given_parts
         from .sparse import give
         several = isinstance(text, list)
@@ -218,10 +218,10 @@ class Seat:
                     def seen(i, clean):
                         ideas[:] = clean
                         show(i, clean)
-                    sound = sample(self, None, None, [sizes_of(clips[0])[0]], (s.levels[:k + 1], levels[1][:k + 1]), after=seen, begin=begun)[0][1].cpu()
+                    sound = sample(self, None, None, [sizes_of(clips[0])[0]], (s.levels[:k + 1], levels[1][:k + 1]), after=seen, begin=begun, solver=solver)[0][1].cpu()
                     idea, sizes_of(clips[0])[1].small = ideas.pop().cpu(), None
                     begun = k, [[x.to(model.device) for x in change(lambda: s.begin(idea, sound, following[k], 0), s)]]
-                states = sample(self, None, None, clips, levels, after=show, begin=begun)
+                states = sample(self, None, None, clips, levels, after=show, begin=begun, solver=solver)
                 result = [tuple(x.cpu() for x in state) for state in states]
                 return result if several else result[0]
             count = 0
@@ -311,6 +311,7 @@ class Shared:
             self.at.append({g: g.done + seen.get(g, 0) for g in some})
             seen.update({g: seen.get(g, 0) + 1 for g in some})
         self.every = list(seen)
+        self.active, self.part = next(((g.plan.active, g.plan.part) for g in self.every if hasattr(g.plan, "part")), (None, 1.))       # the same for all: _run() saw to it
         self.budget = [joined_bits([g.plan.budget[self.at[r][g]] for g in some], exact) for r, some in enumerate(rounds)]
         for g in self.every:
             g.plan.cancelled, g.energy = False, {}
@@ -370,12 +371,13 @@ class Shared:
         has which choice. pieces: those of every level. units: the size of every piece."""
         uses, units = torch.tensor([[p in some for p in range(len(units))] for some in pieces]), torch.tensor(units)
         level, which = self.level[layer, head].unique(dim=0, return_inverse=True)
-        need = uses[level].any(0)
+        used = torch.ones(256, dtype=torch.bool) if self.active is None else self.active[layer, head]
+        need = uses[level].any(0) & used[:, None]
         over = int((need.sum(0) * units).sum()) - self.limit
         if over > 0 and len(level) > 1:                              # no room for all pieces of so many experts: clips with 1 bit take the 2 bits that are there anyway
-            both = ((level == 0).any(0) & (level > 0).any(0)).nonzero()[:over, 0]
+            both = ((level == 0).any(0) & (level > 0).any(0) & used).nonzero()[:over, 0]
             level[:, both] = level[:, both].clamp_min(1)
-            need, self.bumped = uses[level].any(0), self.bumped + len(both)
+            need, self.bumped = uses[level].any(0) & used[:, None], self.bumped + len(both)
         self.rows[self.r, layer, head] = dict(zip(self.rounds[self.r], which.tolist()))
         self.used += int((need.sum(0) * units).sum())
         return level, need
@@ -420,7 +422,8 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
     if unused:
         S.changed(f"{' and '.join(filter(None, (', '.join(unused[:-1]), unused[-1])))} {'have' if len(unused) > 1 else 'has'} no effect here, because 'MAGI-2 Home Run Together' computes whole clips and plans the reading itself.")
     index, file, slow, n = S.check_experts(pc["experts"]), S.check_trunk(pc["trunk"]), S.slower(device), len(requests)
-    typed_ram = pc.get("ram_gb") or None
+    typed_ram, options["keep_experts"] = pc.get("ram_gb") or None, fewer.fitting(fewer.shared(options.get("keep_experts")), index)[0]
+    read_gb = index["gb"] * fewer.part(options["keep_experts"]) if "gb" in index else None
     pc = {**pc, "ram_gb": S.ram_there(typed_ram, index)}
     gc.collect()
     torch.cuda.empty_cache()
@@ -462,7 +465,7 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
         stays = held and session.key[-1] == tuple(away) and free > S.leave_gb(pictures) - 2        # once chosen it stays, while the PC has room left
         ram = pc.get("ram_gb")
         if not ram:
-            read = [r["bits"] for r in timeline([budget(g.request, 0.) for g in requests], [t - 1000 for t in tokens], m, 0., disk, slow, exact, index.get("gb"))]
+            read = [r["bits"] for r in timeline([budget(g.request, 0.) for g in requests], [t - 1000 for t in tokens], m, 0., disk, slow, exact, read_gb)]
             ram = S.auto_ram(index, free, held, pictures, S.experts_gb(index, largest - 1000, disk, read, slow=slow, least=1 if "bits" in index else min(max(g.request.least) for g in requests), clips=m, on_card=card), away_gb, disk, m)
             if stays and session.key[2] > ram - 10:                    # unless these clips can use much more than the last ones
                 ram = session.key[2]
@@ -470,7 +473,7 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
             return None
         stay, ring = S.split_ram(ram, disk, index, away_gb, m)
         budgets = [budget(g.request, stay + card) for g in requests]
-        rounds = timeline(budgets, [t - 1000 for t in tokens], m, stay + card, disk, slow, exact, index.get("gb"))
+        rounds = timeline(budgets, [t - 1000 for t in tokens], m, stay + card, disk, slow, exact, read_gb)
         return SimpleNamespace(together=m, card_gb=card, away=away, away_gb=away_gb, ram_gb=ram, stay=stay, ring=ring, work=bytes_for([x["clips"] for x in rounds], tokens), budgets=budgets, rounds=rounds, total=sum(r["seconds"] for r in rounds))
 
     c = None
@@ -496,6 +499,10 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
     c.tight = tight
     if typed_ram != pc["ram_gb"]:
         S.changed(S.ram_line(typed_ram, c.ram_gb, index, c.away_gb))
+    less = session._refused(c.ram_gb, c.away)
+    if less:
+        S.changed(sessions._less(c.ram_gb, c.ram_gb - less))
+        c.ram_gb, c.stay = c.ram_gb - less, c.stay - less
     c.file, c.index, c.device, c.disk, c.slow, c.options, c.tokens, c.exact, c.passed = file, index, device, disk, slow, options, tokens, exact, 0
     c.disk_day, c.doubt = None if pc.get("ssd_gb_s") else S.speed_day(index), None
     c.key = str(pc["experts"]), str(pc["trunk"]), c.ram_gb, pc.get("ssd_gb_s"), sessions._device(device), sessions.weights(file, index), c.together, lora.size_gb(loras, True), tuple(c.away)
@@ -510,7 +517,7 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
         except S.CardFull:
             card, away = c.card_gb, c.away
         stay, _ = S.split_ram(c.ram_gb, disk, index, sum(sizes[i] for i in away) / 1e9 + lora.size_gb(loras, True))
-        c.alone.append(sum(precision.seconds(budget(g.request, stay + card), stay + card, disk, slow * S.gpu_seconds(g.request.tokens), index.get("gb"))))
+        c.alone.append(sum(precision.seconds(budget(g.request, stay + card), stay + card, disk, slow * S.gpu_seconds(g.request.tokens), read_gb)))
     session.setup = c
     return c
 
@@ -599,14 +606,25 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
     for name in MEMORY:
         if any(g.request.pc.get(name) != first.get(name) for g in requests):
             S.changed(f"{name}: {'auto' if first.get(name) is None else first[name]} for all, as in generation {requests[0].number}, because the generations share the memory.")
+    some = [fewer.label((g.request.pc.get("options") or {}).get("keep_experts")) for g in requests]
+    if "auto" in some:
+        S.changed("experts: auto is for one clip at a time. Generations that run together use the 75% that other clips needed most.")
+    some = [fewer.shared(x) for x in some]
+    if len(set(some)) > 1:
+        S.changed(f"experts: {some[0]} for all, as in generation {requests[0].number}, because the generations share the model.")
 
     c = _setup(session, requests, exact, at_once, extra, say, check, device)
     order = f"{len(requests)} generations, " + ("all at once" if c.together >= len(requests) else f"{c.together} at once; when one is finished, the next one starts")
     say(f"{order}. About {c.total:.0f} s for {len(c.rounds)} rounds; one after the other, about {sum(c.alone):.0f} s. Both calculated.")
     time_left.tell([c.total])
+    c.active, unread = fewer.active(c.options["keep_experts"]), fewer.fitting(some[0], c.index)[1]
+    if unread:
+        S.changed(unread)
+    elif c.active is not None:
+        S.note(fewer.line(c.options["keep_experts"]))
     with torch.inference_mode(False), torch.no_grad(), contextlib.nullcontext() if c.tight else S.CardLimit(device, c.options["keep_free_gb"]):       # the loader's threads must write into the plans
         for g, b in zip(requests, c.budgets):
-            g.plan = make_plan(c.index, b, g.request.least, OwnPlan)
+            g.plan = make_plan(c.index, b, g.request.least, OwnPlan, **fewer.given(c))
         loader = session._open(say)
         check()
         say("Loading the trunk")
@@ -614,7 +632,7 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
         if len(sets) > 1:
             log.info("%d different choices of LoRAs in this run: every clip gets its own.", len(sets))
         only = next(iter(sets.values()))
-        model = Model(c.file, device, check, session.trunk, only[0][1] if len(sets) == 1 and len(only) == 1 else None)
+        model = Model(c.file, device, check, session.trunk, only[0][1] if len(sets) == 1 and len(only) == 1 else None, **fewer.given(c))
         model.sets = sets
         model.project(*(t for g in requests for t in g.request.texts))
         model.look = spare = S.Spare(device, c.options["keep_free_gb"], max(c.tokens))

@@ -148,6 +148,7 @@ probe.project(*texts)
 jobs = dict(
     moose=lambda home: euler(home, 0, B(1.8, 3)),
     station=lambda home: euler(home, 1, B(2.1, 5), seed=9, width=96, height=64, seconds=1., number=5),
+    uni=lambda home: euler(home, 1, B(2.1, 5), seed=9, width=96, height=64, seconds=1., number=5, solver="uni_pc"),
     chess=lambda home: second_order(home, 2, B(1.5, 4)),
     noisy=lambda home: second_order(home, 3, B(1.7, 6), seed=5, number=3, random=True),
     picture=lambda home: euler(home, 0, B(1.6, 4), number=4, frames={0: torch.ones(48, 1, 3, 4), -1: -torch.ones(48, 1, 3, 4)}, sound=torch.ones(3, 64)),
@@ -191,10 +192,10 @@ def equal(results, names):
 
 truth = {n: alone(n) for n in jobs if n not in ("fails", "longer")}
 assert equal([alone("noisy")], ["noisy"]), "the stand-in itself is not steady"
-assert not equal([truth["moose"]], ["picture"])
+assert not equal([truth["moose"]], ["picture"]) and not equal([truth["station"]], ["uni"])
 
 for names, at_once in ((["moose"], 0), (["moose", "station"], 0), (["station", "moose", "chess", "noisy", "picture"], 0), (["moose", "station", "chess", "noisy", "picture"], 2),
-                       (["picture", "noisy", "chess"], 1), (["moose", "moose"], 0), (["never_low", "chess"], 0)):
+                       (["picture", "noisy", "chess"], 1), (["moose", "moose"], 0), (["never_low", "chess"], 0), (["uni", "moose", "station"], 0)):
     state = torch.get_rng_state()
     results, report = together(names, at_once=at_once)
     assert torch.equal(torch.get_rng_state(), state)

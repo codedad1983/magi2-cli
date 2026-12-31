@@ -27,7 +27,7 @@ Both workflows are ready to run. In your own:
 
 | Setting | Node | What to do |
 |---|---|---|
-| `sampler_name` | your sampler | *euler* is the model's own. *heun* and others that ask twice per step take twice as long |
+| `sampler_name` | your sampler | *euler* is the model's own. *uni_pc*, *res_multistep* and *dpmpp_2m* also use the steps before, in the same time. *heun* and others that ask twice per step take twice as long |
 | `cfg` | your sampler | 1. Any other value doubles the time and uses the negative prompt |
 | `quality` | *for KSampler* | Bits per weight, as in [our sampler](../reference/settings.md#magi-2-home-sampler) |
 

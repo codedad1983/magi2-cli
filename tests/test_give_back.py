@@ -173,5 +173,5 @@ for keep in (True, False):
     assert (home.session.loader is not None) == keep
     home.session.close()
 real = N.MAGI2HomeLoadModel.INPUT_TYPES()["optional"]
-assert list(real)[-2:] == ["keep_ram", "resume"] and real["keep_ram"][1]["default"] is True
+assert {"keep_ram", "resume"} <= set(real) and real["keep_ram"][1]["default"] is True
 print("keep_ram off: given back after every run, also after an error; on: kept")

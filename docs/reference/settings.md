@@ -24,6 +24,7 @@ The defaults work as they are. ComfyUI shows the same texts beside each node: se
 |---|---|---|
 | more precise experts | `quality` at *best*, or `bits` | more GB read per step |
 | faster steps | `ram_gb` higher | RAM |
+| less read from a slow SSD | `experts` in *Load Model* | another clip, details may suffer |
 | less RAM used | `max_ram_gb` in *Load Model* | slower steps with a slow SSD |
 | the RAM back after a clip | ComfyUI's *Unload Models*, or `keep_ram` off | the next clip starts later |
 | less card memory used | `keep_free_gb` higher, smaller `width`, `height` or `seconds` | fewer experts or layers on the card |
@@ -58,6 +59,7 @@ Chooses the MAGI-2 weights, and how much RAM and card memory they may use. The a
 | `keep_ram` ᴬ | on | on, off | Keeps the RAM for the next clip, which then starts sooner. Off: other programs get it back after every clip. It also goes back with ComfyUI's *Unload Models*, and when a workflow without MAGI-2 needs it for its models |
 | `resume` ᴬ | on | on, off | After a cancel, a crash or a restart, the next *Run* with the same settings and seed goes on after the last finished step. The step is kept in `user/magi2_home/resume` until the clip is done, at most a week |
 | `max_ram_gb` ᴬ | 0 | 0 to 10000 | GB of RAM that ComfyUI may use in all: weights, clip, finished pictures and ComfyUI itself. The nodes divide it by themselves. 0: all that is free. It is a plan, not a wall: other nodes can take more |
+| `experts` ᴬ (`keep_experts`) | all | all, auto, 75%, 50% | Experimental. How many of the model's experts are used. With fewer, less is read from the SSD, but the clip comes out differently and details may suffer. For single shots. In stories with several shots, cuts can blur. auto: the first step uses all, every other one the half that the step before asked for most. 75%, 50%: those that other clips needed most. Not with EntroPack. [Fewer experts](../workflows/fewer-experts.md) |
 | `min_bits` ᴬ | auto | auto, 1, 2, 4 | The fewest bits an expert may get: 1, 2 or 4. auto: 2 in steps with a LoRA if the clip has fewer than 10, otherwise 1. If you type `bits` in the sampler, such as `1.58*8`, auto leaves them as they are. 2 or 4 also raises typed bits |
 
 Only *MAGI-2 Home* samplers and *for KSampler* accept this `model`.
@@ -276,7 +278,7 @@ Size, length and number of clips. It fits our samplers and ComfyUI's own, and ca
 | `seconds` | 5 | 0 to 3600, steps of 0.1 | The length, rounded up to the next one possible. 0: one still picture, without sound |
 | `frames` ᴬ | 0 | 0 to 100,000 | Exactly this many frames instead of `seconds`. 0: `seconds` counts. 1: one still picture. *Decode* cuts to this number, ComfyUI's *VAE Decode* does not. With `first_frame` and `last_frame`, the clip can end up to three frames before the last one |
 | `fps` | 12.5 | 0.01 to 1000 | Frames per second. The model was made for 12.5 and 25. More take longer |
-| `batch_size` ᴬ | 1 | 1 to 4096 | Several clips: one prompt with `seed`, `seed` + 1 and so on, or one prompt per clip. With euler and cfg 1 they share the reading from the SSD; with other samplers or cfg above 1 they are computed one after the other. Each further clip takes 2.84 GB of the card's memory at 896×512. What doesn't fit runs in the next round. All clips get the same picture and sound |
+| `batch_size` ᴬ | 1 | 1 to 4096 | Several clips: one prompt with `seed`, `seed` + 1 and so on, or one prompt per clip. With `cfg` 1 and the samplers euler, uni_pc, res_multistep or dpmpp_2m they share the reading from the SSD; with others they are computed one after the other. Each further clip takes 2.84 GB of the card's memory at 896×512. What doesn't fit runs in the next round. All clips get the same picture and sound |
 | `first_frame` | — | wire | The clip starts with this picture. The contrast can come out harder than from text alone, and in a crowd, a similar person can appear twice |
 | `last_frame` | — | wire | The clip ends just before this picture, so another clip can start from it. Experimental: the model was not made for it. It works better together with `first_frame` |
 | `frame_fit` ᴬ | crop | crop, pad, stretch | A picture of another shape: crop, pad or stretch |
@@ -518,7 +520,7 @@ Makes the clip, picture and sound together. It works like ComfyUI's *KSampler*, 
 |---|---|---|---|
 | `seed` | 42 | 0 to 2⁶⁴ − 1 | The clip. The same seed gives the same clip only with the same version on the same kind of card |
 | `steps` | 16 | 1 to 10000 | The model is made for 16. Fewer only with a LoRA made for it. Each step takes the same time |
-| `sampler_name` ᴬ | euler | ComfyUI's list | euler is the model's own. heun and others compute the model twice per step |
+| `sampler_name` ᴬ | euler | ComfyUI's list | euler is the model's own. uni_pc, res_multistep and dpmpp_2m also use the steps before, in the same time. heun and others compute the model twice per step |
 | `scheduler` ᴬ | simple | ComfyUI's list | How the noise falls. simple is the model's own |
 | `denoise` ᴬ | 1 | 0 to 1 | 1 makes a new clip. Lower keeps more of the clip in `latent_image`. The number of steps stays the same |
 | `quality` | balanced | fast, balanced, best | Average bits per expert weight. *fast* 1.4, *balanced* 1.58, *best* 2.25. The first of 16 steps takes 1. *best* reads 40% more |

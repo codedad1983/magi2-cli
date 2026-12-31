@@ -658,7 +658,7 @@ def _one(graph, at, wires, me):
             more["self_test"] = False
         from .engine.settings import by_hand
         more.update(by_hand(**{n: given[n] for n in ("piece_tokens", "waiting_tokens", "trunk_from_ssd") if given.get(n) is not None and not _link(given[n])}))
-        more.update({n: given[n] for n in ("min_bits", "keep_free_gb") if given.get(n) is not None and not _link(given[n])})
+        more.update({n: given[n] for n in ("min_bits", "keep_free_gb", "keep_experts") if given.get(n) is not None and not _link(given[n])})
         result["files"] = given.get("experts"), given.get("trunk", "auto")
     text = wires["positive"] or next(filter(None, (_source(graph, node, n) for n in ("text", "positive", "guider"))), None)
     result["text"], result["prompts"] = _mark(graph, text) if text else None, _texts(graph, text)

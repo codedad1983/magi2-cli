@@ -155,6 +155,9 @@ try:
     scene(FOUR, QTIP, OURS); assert auto() == OURS and list(P._found("experts"))[0] == OURS
     scene(QTIP, FOUR); P._since[disk / QTIP] = ((disk / QTIP).stat().st_size, True)
     assert auto() == FOUR; P._since.clear(); assert auto() == QTIP                                                       # a form that runs since 2.9.0 comes after the others: an old workflow keeps its model
+    half = "magi2_qtip_15_mix_50.safetensors"
+    scene(FOUR); write(disk / half, MAKE[QTIP], 1.); assert half in P._found("experts") and auto() == FOUR                 # a whole model comes before a part of its experts
+    scene(); write(disk / half, MAKE[QTIP], 1.); assert auto() == half
     print("auto takes ours, otherwise the smallest of theirs, in one file or in 41 parts")
 
     # ---- EntroPack

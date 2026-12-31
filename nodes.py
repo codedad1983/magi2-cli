@@ -12,6 +12,7 @@ from .engine import actual, anywhere, download
 from .engine.layout import STILL
 from .engine.alisson import SOUND_FILES, TEXT_TYPES, Samples, Text, carried, clips, frame_size, is_theirs, own_encoder, references_wire
 from .engine.labels import CONVERT, CONVERT_TOOLTIP
+from .engine.partial import NAME as CUT, added
 from .engine.sound_finish import MAX_TREBLE_DB
 from .prompt_node import rendered
 
@@ -133,7 +134,7 @@ def _kinds(name):
     if not name.endswith(".safetensors"):
         return []
     rest = "lf_non_moe" in name                                       # LatentFlow's file with everything but the experts
-    experts = (EXPERTS.search(name) or ENTROPACK.fullmatch(name)) and not PART.search(name) and not rest
+    experts = (EXPERTS.search(name) or ENTROPACK.fullmatch(name)) and not PART.search(name) and not rest and not added(name)
     return [kind for kind, fits in (("experts", experts), ("trunk", "trunk" in name or rest)) if fits]
 
 
@@ -233,11 +234,12 @@ def _fixed_weights(path):
 
 def _fault(name, path):
     """Why this model cannot run, or "". It is checked as before a clip, so an unfinished download is noticed too. Remembered until one of its files changes."""
+    from .engine.partial import files as more
     from .engine.pieces import partners, read_index
     try:
         if not _fixed_weights(path) and "1-2-4bit" not in path.name.lower() and not _found("trunk"):
             raise FileNotFoundError(f"{TRUNK} is missing")
-        files = sorted(e.path for e in os.scandir(path)) if path.is_dir() else [p for p in partners(path) if os.path.isfile(p)]
+        files = sorted(e.path for e in os.scandir(path)) if path.is_dir() else [p for p in sorted({*partners(path), *more(path)}) if os.path.isfile(p)]
         stamp = [(p, os.path.getsize(p), os.stat(p).st_mtime_ns) for p in files]
         if _faults.get(path, (None,))[0] != stamp:
             try:
@@ -264,7 +266,7 @@ def _lacks_third(name, path):
 
 
 def _best(found):
-    """(the name that auto takes, what 'Load Model' says about those it left out, or ""). This pack's models come first, followed by fixed-weight models in size order. Those that run since 2.9.0 come last: an old workflow keeps its model.
+    """(the name that auto takes, what 'Load Model' says about those it left out, or ""). This pack's models come first, followed by fixed-weight models in size order. Those that run since 2.9.0 come after them, and files with a part of the experts last: an old workflow keeps its model.
     Ours without the third file come after every complete model."""
     from .engine.one_size import is_since_290
     def size(name):
@@ -280,7 +282,7 @@ def _best(found):
     def order(name):
         path, big = found[name], size(name)
         if _since.get(path, (None,))[0] != big:                      # its headers are read once
-            _since[path] = big, is_since_290(path)
+            _since[path] = big, 2 if CUT.match(name) else is_since_290(path)
         return _since[path][1], big
 
     def told():
@@ -672,6 +674,7 @@ class MAGI2HomeLoadModel:
             "keep_ram": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Keeps the weights in RAM, so the next clip starts sooner. Off: other programs get the RAM back after every clip. ComfyUI's 'Unload Models' does that too."}),
             "resume": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "After a cancel, a crash or a restart, the next Run with the same settings and seed goes on after the last finished step. The step is kept in magi2_home/resume in ComfyUI's user folder until the clip is done, at most a week."}),
             "max_ram_gb": ("INT", {"display_name": "max_ram_gb (0: all)", "default": 0, "min": 0, "max": 10000, "advanced": True, "tooltip": "GB of RAM that ComfyUI may use in all: weights, clip and finished pictures. The nodes divide it by themselves. 0: all that is free, which is right for most PCs. Set it to keep RAM for other programs."}),
+            "keep_experts": (["all", "auto", "75%", "50%"], {"default": "all", "display_name": "experts", "advanced": True, "tooltip": "Experimental. How many of the model's experts are used. With fewer, less is read from the SSD, so steps get faster on PCs that wait for it. The clip comes out differently than with all, and details may suffer. For single shots. In stories with several shots, cuts can blur. auto: the first step uses all, every other one the half that the step before asked for most. 75% and 50%: only those that other clips needed most, from the first step on; QTIP Mix with only these is a smaller download. all and auto need the whole file. Not with EntroPack."}),
         }}
 
     @classmethod
@@ -698,13 +701,13 @@ class MAGI2HomeLoadModel:
             return ""
 
     def load(self, experts, trunk, ram_gb, trunk_layers, card_gb=-1., ssd_gb_s=0., read_ahead="auto", retries=3, unload_models=True, self_test=True, keep_timings=True, keep_free_gb=1., min_bits="auto",
-             piece_tokens=0, waiting_tokens=-1, trunk_from_ssd="auto", keep_ram=True, resume=True, max_ram_gb=0):
+             piece_tokens=0, waiting_tokens=-1, trunk_from_ssd="auto", keep_ram=True, resume=True, max_ram_gb=0, keep_experts="all"):
         from .engine.settings import by_hand
         name, others = _best(_found("experts")) if experts == AUTO else (experts, "")
         weights = f"Model file: {name}" + (f" (chosen by auto{others})" if experts == AUTO else "")
         experts, trunk = _files(name or AUTO, trunk)
         return (dict(experts=experts, trunk=trunk, weights=weights, ram_gb=ram_gb or None, trunk_layers=None if trunk_layers < 0 else trunk_layers, card_gb=None if card_gb < 0 else card_gb,
-                     ssd_gb_s=ssd_gb_s or None, options=dict(read_ahead=read_ahead, retries=retries, keep_free_gb=keep_free_gb, resume=resume, **by_hand(piece_tokens, waiting_tokens, trunk_from_ssd)), unload_models=unload_models, self_test=self_test, keep_timings=keep_timings, keep_ram=keep_ram,
+                     ssd_gb_s=ssd_gb_s or None, options=dict(read_ahead=read_ahead, retries=retries, keep_free_gb=keep_free_gb, resume=resume, keep_experts=keep_experts, **by_hand(piece_tokens, waiting_tokens, trunk_from_ssd)), unload_models=unload_models, self_test=self_test, keep_timings=keep_timings, keep_ram=keep_ram,
                      min_bits=None if min_bits == "auto" else int(min_bits), **({"max_ram_gb": max_ram_gb} if max_ram_gb else {})),)
 
 

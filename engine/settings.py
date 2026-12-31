@@ -61,8 +61,18 @@ def count_on(free_gb):
     _silent.ram = free_gb and free_gb + 6
 
 
+_most = [float("inf")]
+
+
+def refused(gb):
+    """The system let the card use only so much RAM directly: plans ask for no more until ComfyUI starts again."""
+    _most[0] = gb
+
+
 def lockable_gb(share=.4):
-    return system.lockable_gb(share, getattr(_silent, "ram", None))
+    """share .5: what the system allows by its rules. Less: what a plan may ask for."""
+    ram = getattr(_silent, "ram", None)
+    return min(system.lockable_gb(share, ram), _most[0] if share < .5 and ram is None else float("inf"))
 
 
 def note(text, how=None):
@@ -366,9 +376,9 @@ def ram_line(typed, ram_gb, index, away_gb=0.):
 def check_ram(ram_gb, index, away_gb=0., auto=False, check=lambda: None, ring=None):
     need, free, end = host_gb(ram_gb, index, away_gb, ring), free_ram_gb(), time.monotonic() + RAM_WAIT
     if need > lockable_gb(.5):
-        fits = int(ram_gb - (need - lockable_gb(.45)))
-        not_tested(f"Windows lets the card use about half of the RAM directly, here {lockable_gb(.5):.0f} GB, and this needs {need:.0f} GB. Trying anyway. If it fails: "
-                   + (f"set 'ram_gb' to {fits} or less." if fits >= 0 and not auto else "make the clip smaller or shorter."))
+        shrinks = not auto and ram_gb >= need - lockable_gb(.45)
+        not_tested(f"Windows lets the card use about half of the RAM directly, here {lockable_gb(.5):.0f} GB, and this needs {need:.0f} GB. Trying anyway"
+                   + (", with less if Windows refuses." if shrinks else ". If it fails: make the clip smaller or shorter."))
     while need + RAM_RESERVE > free and time.monotonic() < end:                 # the last clip's RAM may still be on its way back
         check()
         gc.collect()

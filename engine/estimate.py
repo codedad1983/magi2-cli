@@ -12,12 +12,12 @@ import math
 import os
 from types import SimpleNamespace
 
-from . import nearby, precision, settings as S
+from . import fewer, nearby, precision, settings as S
 from . import plan as whole_plan
 from .layout import FPS, HEADS, LAYERS, attention_settings, STILL, clip_frames, first_step, lengths
 from .loader import CARD_SLOTS, slot_size
 from .other_attention import TIMES
-from .steps import schedule
+from .steps import SOLVERS, schedule
 from .trunk import room_size
 from . import when
 
@@ -446,7 +446,7 @@ def learn_around(lines, decoded, pc, ssd):
 
 DEFAULTS = dict(width=896, height=512, seconds=5., fps=FPS, latent_frames=None, steps=16, quality="balanced", bits=None, min_bits="auto", clips=1, sampler="euler", cfg=1., same_negative=False,
                 denoise=1., start_at_step=0, end_at_step=10000, leftover_noise=False, sigmas=None, scheduler="simple", provisional=False, add_noise=True, max_bits=4, loras=0, short=0, attention=None, first_frame=False, last_frame=False, text_tokens=None, small_steps=0, small_scale=.75, small=None,
-                reference_tokens=0, reference_text=0, reference_mp=0., reference_gb=0., begun=False, texts=1, self_test=True, decode=True, warm=False, read_ahead="auto", same_prompt=False, video_shift=7., audio_shift=3., trunk_layers=None, card_gb=None, keep_free_gb=None, weights=None, piece=None, waiting=None, disk=None, refine=None, nearby=None)
+                reference_tokens=0, reference_text=0, reference_mp=0., reference_gb=0., begun=False, texts=1, self_test=True, decode=True, warm=False, read_ahead="auto", same_prompt=False, video_shift=7., audio_shift=3., trunk_layers=None, card_gb=None, keep_free_gb=None, weights=None, piece=None, waiting=None, disk=None, refine=None, nearby=None, keep_experts="all")
 WORDS = dict(width="Width", height="Height", seconds="Length in seconds", fps="Frames per second", steps="Steps", clips="Clips at once", latent_frames="Latent frames", card_free_gb="Free card memory in GB",
              ram_free_gb="Free RAM in GB", ssd_gb_s="SSD speed in GB/s", pcie_gb_s="Speed between RAM and card in GB/s", card_speed="Speed of the card", lock_gb_s="Speed of reserving RAM in GB/s",
              video_shift="Video shift", audio_shift="Audio shift", text_tokens="Tokens of the prompt", reference_tokens="Tokens of the references")
@@ -475,7 +475,7 @@ def _tokens(c):
         c.sizes.append(SimpleNamespace(steps=few, width=w, height=h, video=video, work=c.work - c.video + video, pixels=w * h * c.frames / 1e6, network=network))
     if c.levels[0] < .9999 and not c.add_noise:
         c.sizes = []
-    elif c.sampler != "euler" or c.cfg != 1 or c.levels[-1] != 0:
+    elif c.sampler not in SOLVERS or c.cfg != 1 or c.levels[-1] != 0:
         c.sizes = c.sizes[-1:]  # official._TwoSizes uses only the last choice
     c.last = c.sizes[-1] if c.sizes else None                                                 # the last small size: from there the VAE enlarges the clip
     return c
@@ -599,7 +599,7 @@ def request(model, positive=None, latent=None, negative=None, sigmas=None, sampl
         model = inside["model"]
     for key, value in (("trunk_layers", model.get("trunk_layers")), ("card_gb", model.get("card_gb")), ("read_ahead", (model.get("options") or {}).get("read_ahead")), ("attention", model.get("attention") or (model.get("options") or {}).get("attention")), ("nearby", (model.get("options") or {}).get("nearby")),
                        ("keep_free_gb", (model.get("options") or {}).get("keep_free_gb")), ("min_bits", (model.get("options") or {}).get("min_bits", model.get("min_bits"))),
-                       *((k, (model.get("options") or {}).get(k)) for k in ("piece", "waiting", "disk"))):
+                       *((k, (model.get("options") or {}).get(k)) for k in ("piece", "waiting", "disk", "keep_experts"))):
         if value is not None:
             clip.setdefault(key, value)
     if model.get("small"):
@@ -626,7 +626,7 @@ def request(model, positive=None, latent=None, negative=None, sigmas=None, sampl
     if sigmas is not None:
         clip["sigmas"] = [float(x) for x in (sigmas.flatten().tolist() if hasattr(sigmas, "flatten") else sigmas)]
     if sampler is not None:
-        clip["sampler"] = (sampler if isinstance(sampler, str) else getattr(getattr(sampler, "sampler_function", None), "__name__", "euler").removesuffix("_function")).removeprefix("sample_")
+        clip["sampler"] = (sampler if isinstance(sampler, str) else getattr(getattr(sampler, "sampler_function", None), "__name__", "euler").removesuffix("_function").replace("unipc", "uni_pc")).removeprefix("sample_")
     if references is not None:
         from .references import count, latents
         clip["reference_tokens"] = count(latents(references))
@@ -655,7 +655,7 @@ def plan(c, pc, together=None, bits=None, pictures=None, others=None, least=None
     pictures = pictures or c.frames * c.width * c.height * 12 / 1e9 * (c.clips + 1) / 2
     bits, spare = [c.one["bits"]] * (len(bits) if bits and bits != "rise" else c.calls) if c.one else bits or c.fixed, S.KEEP if c.keep_free_gb is None else c.keep_free_gb
     if others is None:
-        return _whole(c, pc, index, bits, slow, spare, pictures, together or (1 if c.clips == 1 or c.card_gb is not None or c.sampler != "euler" or c.cfg != 1 else None))
+        return _whole(c, pc, index, bits, slow, spare, pictures, together or (1 if c.clips == 1 or c.card_gb is not None or c.sampler not in SOLVERS or c.cfg != 1 else None))
     together = together or 1
     try:
         share, away = S.choose_card(c.card_gb, c.tokens + 1000, TRUNK, index, None, c.lora_gb + _tables(c, together) + 93e3 * (others or 0) / 1e9, c.trunk_layers, clips=together if others is None else 1, spare=spare, card=card)
@@ -671,7 +671,11 @@ def plan(c, pc, together=None, bits=None, pictures=None, others=None, least=None
     early = S.ahead_now(c.read_ahead, ram, index, away_gb, free=pc.ram, text_gb=S.TEXT_OWN)[0] and not c.same_prompt
     budget = bits if c.one or others is not None and bits and bits != "rise" else _raise(c, None if bits == "rise" else bits, lambda: S.choose_bits(c.tokens, pc.disk, stay + share, c.quality, slow, c.levels, bits == "rise", together))
     on_card = sum(SIZES) / 1e9 - away_gb + room_size(SIZES, away) / 1e9 + .53 + CARD_SLOTS * slot_size(index) / 1e9 + (S.work_gb(c.tokens, together) if others is None else S.work_gb(c.tokens) + 93e3 * others / 1e9) + share
-    return SimpleNamespace(card=pc.card, whole=c.one and c.one["gb"], index=index, decode=getattr(pc, "decode", None), own=getattr(pc, "own", NEUTRAL), early=early, share=share, away=away, away_gb=away_gb, stay=stay, ring=ring, bits=budget, together=together, need=need, card_gb=on_card + S.fragments_gb(S.together_tokens(c.tokens + 1000, together)) + S.CONTEXT, slow=slow)
+    return SimpleNamespace(card=pc.card, whole=c.one and c.one["gb"], parts=fewer.per_step(_experts(c), len(budget)), index=index, decode=getattr(pc, "decode", None), own=getattr(pc, "own", NEUTRAL), early=early, share=share, away=away, away_gb=away_gb, stay=stay, ring=ring, bits=budget, together=together, need=need, card_gb=on_card + S.fragments_gb(S.together_tokens(c.tokens + 1000, together)) + S.CONTEXT, slow=slow)
+
+
+def _experts(c):
+    return fewer.fitting(c.keep_experts, c.one or {})[0]
 
 
 def _tables(c, clips=1):
@@ -696,7 +700,7 @@ def _whole(c, pc, index, bits, slow, spare, pictures, together):
     """The plan of one kind of clip: plan.choose(), as in the session."""
     fixed = bits if bits and bits != "rise" else None
     usual = _raise(c, fixed, lambda: S.choose_bits(c.tokens, pc.disk, 0., c.quality, slow, c.levels)) if not c.one else fixed
-    clip = whole_plan.clip_of(c.tokens, usual, c.clips, c.one and c.one["gb"], pictures, c.lora_gb, asked=bits, quality=c.quality, levels=c.levels, min_bits=1 if c.one or fixed else min(c.max_bits, max(c.least)))
+    clip = whole_plan.clip_of(c.tokens, usual, c.clips, c.one and c.one["gb"], pictures, c.lora_gb, asked=bits, quality=c.quality, levels=c.levels, min_bits=1 if c.one or fixed else min(c.max_bits, max(c.least)), keep_experts=fewer.part(_experts(c)))
     wish = {k: v for k, v in dict(together=together, trunk_layers=c.trunk_layers, card_gb=c.card_gb, ram_gb=pc.ram_gb, piece=c.piece, waiting=c.waiting if c.piece else None, disk=False if c.one and c.disk != "more" else c.disk).items() if v is not None}              # disk: as session._other_way, these files are not read layer by layer
     tabled = SimpleNamespace(**{**vars(clip), "lora_gb": clip.lora_gb + _tables(c, c.clips)})                   # in pieces there are no tables
     p = whole_plan.choose(tabled, whole_plan.pc_of(pc.free, pc.total, pc.ram, pc.disk, SIZES, index, pc.link, slow, lock_gb=S.lockable_gb(), pin_gb=S.lockable_gb(.5), keep_free_gb=spare), {**wish, "piece": 0} if (cheaper := bool(c.attention) and c.attention["method"] != "full") else wish)
@@ -712,7 +716,7 @@ def _whole(c, pc, index, bits, slow, spare, pictures, together):
     budget = usual if bits != "rise" else _raise(c, None, lambda: S.choose_bits(c.tokens, pc.disk, p.stay_gb + p.share_gb, c.quality, slow, c.levels, True, p.together))
     away_gb = size(p.away)
     early = S.ahead_now(c.read_ahead, p.stay_gb + p.ring_gb + away_gb + whole_plan.waiting_gb(p), index, away_gb, free=pc.ram, text_gb=S.TEXT_OWN)[0] and not c.same_prompt
-    return SimpleNamespace(card=pc.card, whole=c.one and c.one["gb"], index=index, decode=getattr(pc, "decode", None), own=getattr(pc, "own", NEUTRAL), early=early, share=p.share_gb, away=p.away, away_gb=away_gb, disk_gb=size(p.disk),
+    return SimpleNamespace(card=pc.card, whole=c.one and c.one["gb"], parts=fewer.per_step(_experts(c), len(budget)), index=index, decode=getattr(pc, "decode", None), own=getattr(pc, "own", NEUTRAL), early=early, share=p.share_gb, away=p.away, away_gb=away_gb, disk_gb=size(p.disk),
                            stay=p.stay_gb, ring=p.ring_gb, bits=budget, together=p.together, need=p.ram_gb, slow=slow, extra=whole_plan.extra_s(c.tokens, p, pc.link, slow) if p.piece else 0., link=pc.link, chosen=p,
                            card_gb=p.card_gb if p.piece else p.share_gb + size(set(range(LAYERS)) - set(p.away) - set(p.disk)) + room_size(SIZES, [*p.away, *p.disk]) / 1e9 + .53 + p.slots * slot_size(index) / 1e9 + S.work_gb(c.tokens, p.together)
                            + S.fragments_gb(S.together_tokens(c.tokens + 1000, p.together)) + S.CONTEXT)
@@ -720,11 +724,34 @@ def _whole(c, pc, index, bits, slow, spare, pictures, together):
 
 # ---- seconds
 
-def reads(bits, stay, share, ahead, warm=False, whole=None):
+# Fewer experts, chosen anew in each step: (RAM for experts / size of the chosen ones, share of these that is read) in the second step and in later ones.
+# Counted with the loader's own code from the choices of one clip, 640 x 368, 3 s; the speed on the card was measured with 12.7 GB of RAM for experts only.
+CHANGING = (((0, 1), (.21, .896), (.54, .661), (.91, .465), (1.15, .359), (1.5, .227), (2, .1)),
+            ((0, 1), (.21, .873), (.54, .566), (.91, .275), (1.15, .218), (1.5, .178), (2, .1)))
+
+
+def _between(points, x):
+    for (a, low), (b, high) in zip(points, points[1:]):
+        if x <= b:
+            return low + (high - low) * (x - a) / (b - a)
+    return points[-1][1]
+
+
+def reads(bits, stay, share, ahead, warm=False, whole=None, parts=None):
     """(GB read, GB needed) of every step. ahead: GB of the first step that were read while the text was encoded.
-    warm: the last clip's experts are still in RAM."""
-    if whole:                                                                               # every step needs every expert, so all that is kept is of use
-        return [(max(0., whole - (max(ahead, stay if warm else 0.) if i == 0 else stay + share)), whole) for i in range(len(bits))]
+    warm: the last clip's experts are still in RAM. parts: how much of the experts each step reads, see fewer.per_step(). None: all."""
+    parts = parts or [1.] * len(bits)
+    if len(set(parts)) > 1:                                                                 # auto: the first step reads all. The RAM keeps from the clip before only what that one had chosen, unless everything fits
+        rows = {n: reads(bits, stay, share, ahead, warm and bool(whole) and stay + share >= whole, whole, [n] * len(bits)) for n in set(parts)}
+        out = [rows[n][i] for i, n in enumerate(parts)]
+        for i in range(1, len(parts) if whole and stay + share < whole else 0):                 # what a step reads, by the RAM there is for its experts: the choice changes, and the small tables are read each time
+            need = whole * parts[i]
+            out[i] = need * _between(CHANGING[min(i, 2) - 1], (stay + share * parts[i]) / need), need
+        return out
+    if whole:                                                                               # every step needs every expert, so all that is kept is of use. A head on the card keeps the room of the experts that are left out
+        return [(max(0., whole * n - (max(ahead, stay if warm else 0.) if i == 0 else stay + share * n)), whole * n) for i, n in enumerate(parts)]
+    if min(parts) < 1:                                                                      # as a clip with fewer bits, read in the same way
+        return [(n * gb, n * need) for n, (gb, need) in zip(parts, reads(bits, stay / min(parts), share / min(parts), ahead / parts[0], warm))]
     size, kept, out = precision.SIZE, stay + share, []
     for i, b in enumerate(bits):
         if i == 0:
@@ -779,11 +806,11 @@ def one_size(path, bits=None):
         from . import one_size as other
         from . import latentflow
         lf = latentflow.is_latentflow(path)
-        stamp = os.path.realpath(path), os.stat(path).st_mtime_ns, latentflow.stamp(path, bits) if lf else None
+        stamp = tuple(os.path.realpath(p) for p in other.partial.files(path)), os.stat(path).st_mtime_ns, latentflow.stamp(path, bits) if lf else None
         if stamp not in _ones:
             from . import entropack
             index = latentflow.at_bits(latentflow.read_index(path), bits) if lf else entropack.read_index(path) if entropack.is_entropack(path) else other.read_index(path) if other.is_one(path) else None
-            _ones[stamp] = index and {k: index[k] for k in ("gb", "bits", "slot", "pieces", "side_bytes", "levels", "latentflow") if k in index}
+            _ones[stamp] = index and {k: index[k] for k in ("gb", "bits", "slot", "pieces", "side_bytes", "levels", "latentflow", "entropack", "source", "held") if k in index}
         return _ones[stamp]
     except ValueError as e:                                                                 # such a file, but in a form that the pack cannot read
         raise S.SetupError(str(e)) from None
@@ -840,7 +867,7 @@ def _step_plan(c, pc, p):
         else:
             out.append(row)
     notes = []
-    if c.provisional or c.scheduler != "simple" or c.sampler not in ("euler", "heun"):
+    if c.provisional or c.scheduler != "simple" or c.sampler not in (*SOLVERS, "heun"):
         notes.append("The sampler or scheduler can change the pass sequence at run time.")
     if getattr(c, "unverified_attention", False):
         notes.append("Could not verify Sol or Spark attention on this PC.")
@@ -901,7 +928,7 @@ def after(c, p):
 def _rounds(pc, p, cards, ahead, warm):
     """Per step (seconds, reading, card, link, GB read). cards: the card's seconds. All clips on the card share the reading."""
     disk, out = pc.disk * (ONE_SSD if p.whole else 1.) / getattr(pc, "own", NEUTRAL)["ssd"], []
-    for i, ((gb, need), card) in enumerate(zip(reads(p.bits, p.stay, p.share, ahead, warm, p.whole), cards)):
+    for i, ((gb, need), card) in enumerate(zip(reads(p.bits, p.stay, p.share, ahead, warm, p.whole, getattr(p, "parts", None)), cards)):
         again = getattr(p, "disk_gb", 0.)                                                  # layers that found no room in RAM
         gb, link = gb + again, (need - p.share + p.away_gb + again) / pc.link
         card += (1 - 1 / getattr(pc, "beside", 1.)) * min(link, card)                        # copies slow the card's own work down on some PCs: measure.py times both at once
@@ -1055,7 +1082,7 @@ def learned(lines, pc):
     expected = 0.
     one = last.get("asked_bits") == "file"
     whole = next((x["gb"] for x in ONE.values() if x["bits"] == budget[0]), None) if one else None
-    for (gb, _), b in zip(reads(budget, stay, share, (whole or precision.SIZE * budget[0]) - last["rows"][0][1], whole=whole), budget):
+    for (gb, _), b in zip(reads(budget, stay, share, (whole or precision.SIZE * budget[0]) - last["rows"][0][1], whole=whole, parts=fewer.per_step(last.get("keep_experts"), len(budget))), budget):
         work = n / pc.speed * own["card"] * (S.gpu_seconds(last["tokens"]) + lora_seconds(last.get("loras") or 0, last["tokens"]) + bits_work(b, one, size))
         expected += pace(gb / last["disk"] / (ONE_SSD if one else 1.) * own["ssd"], work, hinder(pc.card, own))
     return {"runs": len(lines), "last_estimated_s": round(expected + FIRST, 1), "last_measured_s": round(sum(row[2] for row in last["rows"]), 1)}
@@ -1097,7 +1124,7 @@ def _faster(c, pc, base):
         if total / d.clips < .95 * base:
             kinds.setdefault(group, []).append((total / d.clips, {"text": text, "per_clip_s": round(total / d.clips), "total_s": round(total), "kind": kind, "change": values}))
     for n in (2, 4, 8):
-        if n > c.clips and c.sampler == "euler" and c.cfg == 1:
+        if n > c.clips and c.sampler in SOLVERS and c.cfg == 1:
             attempt("clips", "setting", f"{n} clips at once", {"clip": {"clips": n}}, {"clips": n})
     if pc.ram_gb is None:
         for gib, free in ((64, 58), (96, 90), (128, 122)):                                  # and what is usually free of it
@@ -1269,7 +1296,7 @@ def estimate(request, files=None, where=None, held=0.):
     step = steps[mid]
     detail = {}
     if not several:
-        detail = dict(number=c.at[mid] + 1, expert_gb=round(reads(p.bits, p.stay, p.share, 0., whole=p.whole)[mid][1], 1))
+        detail = dict(number=c.at[mid] + 1, expert_gb=round(reads(p.bits, p.stay, p.share, 0., whole=p.whole, parts=getattr(p, "parts", None))[mid][1], 1))
         # Full attention sees all reference rows too. Reuse the largest grid even with small first steps.
         video = c.video + int(c.reference_tokens or 0)
         answer["probe_sizes"] = [video, c.audio, c.work - video - c.audio]

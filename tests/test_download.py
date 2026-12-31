@@ -47,6 +47,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 os.environ["HF_ENDPOINT"] = f"http://127.0.0.1:{server.server_port}/"        # a mirror
 os.environ["NO_PROXY"] = "127.0.0.1"
 for i, (key, f) in enumerate(REAL.items()):                           # the real list with small contents
+    if f.cut: continue                                                # they come from the same file as "mix": see tests/test_partial.py
     data[f.path] = random.Random(i).randbytes(900_000 if f.kind == "diffusion_models" else 150_001)
     D.FILES[key] = f._replace(size=len(data[f.path]), sha=hashlib.sha256(data[f.path]).hexdigest())
 F, n = D.FILES["mix"], 0
@@ -169,8 +170,8 @@ try:
     pc = lambda *have, more=(), **k: dict(have=set(have), broken=set(), folders={kind: [f"{root}/{kind}", *(more if kind == "diffusion_models" else ())] for kind in kinds})
     for space in 900, 341, 160, 135:                                 # the smallest one, however much room there is
         free[root] = space * 10**9; plan, got = D.survey(pc()); assert got["weights"] == "mix" and got["lack"] == 0 and len(plan) == 4, (space, got["weights"], got["lack"])
-    assert got["why"].startswith("The smallest download.") and got["need"] == 113111058024 + 18253926187 + 1409400960 + 591453838 and [c["key"] for c in got["choices"] if c["fits"]] == ["mix"]
-    free[root] = 100 * 10**9; _, got = D.survey(pc()); assert got["weights"] == "mix" and got["why"] == "Not enough space: 100 GB free. Free 34.9 GB more.", got["why"]
+    assert got["why"].startswith("The smallest one with all experts.") and got["need"] == 113111058024 + 18253926187 + 1409400960 + 591453838 and [c["key"] for c in got["choices"] if c["fits"]] == ["mix", "mix_75", "mix_50"]
+    free[root] = 100 * 10**9; _, got = D.survey(pc()); assert got["weights"] == "mix" and got["why"] == "Not enough space: 100 GB free. Free 34.9 GB more, or choose smaller weights.", got["why"]          # half of the experts fits
     free[root] = 200 * 10**9; _, got = D.survey(pc(), weights="ours"); assert "or choose smaller weights" in got["why"] and got["lack"] > 0
     _, got = D.survey(pc(), weights="ours_2bit"); assert got["lack"] and [f["name"] for f in got["files"]][:3] == ["magi2_experts_1bit.safetensors", "magi2_experts_2bit.safetensors", "magi2_trunk_int8.safetensors"]
     _, got = D.survey(pc("weights", "text", "vae"), lora=True); assert got["weights"] is None and [f["name"] for f in got["files"]] == ["ear_vae.pyt", REAL["lora"].name] and got["why"] == ""
@@ -183,6 +184,10 @@ try:
     Path(root, "diffusion_models", REAL["mix"].name + ".part.json").write_text(json.dumps(dict(sha=REAL["mix"].sha, piece=1, pieces=[[10**11, 0]])))
     _, got = D.survey(pc()); assert got["weights"] == "mix" and got["why"] == "100 GB are there already." and got["need"] < 34 * 10**9
     _, got = D.survey(pc(), weights="qtip"); assert got["left"] == [dict(name=REAL["mix"].name + ".part", folder=f"{root}/diffusion_models", size=10**11)]
+    begun = lambda key, gb_: Path(root, "diffusion_models", REAL[key].name + ".part.json").write_text(json.dumps(dict(sha=REAL[key].sha, piece=1, pieces=[[gb_ * 10**9, 0]]))) and Path(root, "diffusion_models", REAL[key].name + ".part").touch()
+    for name in (".part", ".part.json"): os.rename(f"{root}/diffusion_models/{REAL['mix'].name}{name}", f"{root}/{name}")
+    begun("mix_50", 3); _, got = D.survey(pc()); assert got["weights"] == "mix_50" and got["why"].endswith("are there already."), (got["weights"], got["why"])                     # after ComfyUI started again: not the 75% that need it too
+    for name in (".part", ".part.json"): os.unlink(f"{root}/diffusion_models/{REAL['mix_50'].name}{name}"); os.rename(f"{root}/{name}", f"{root}/diffusion_models/{REAL['mix'].name}{name}")
     for wrong in (dict(weights="../x"), dict(weights="https://example.com/x"), dict(where=7), dict(where=-1), dict(where="/etc")): fails(lambda: D.survey(pc(), **wrong), "not on the list")
     print("the smallest weights first, others on request; only keys of the list")
 

@@ -506,7 +506,7 @@
   "description": "Taille et durée du clip, pour n'importe quel sampler. Peut aussi recevoir une première image, une dernière image et un son à vous.",
   "inputs": {
    "batch_size": {
-    "tooltip": "Combien de clips : un prompt avec seed, seed + 1 et ainsi de suite, ou un prompt pour chacun. Avec euler et cfg 1, ils partagent la lecture, ce qui fait gagner du temps avec un SSD lent. Tous reçoivent les mêmes images et le même son."
+    "tooltip": "Combien de clips : un prompt avec seed, seed + 1 et ainsi de suite, ou un prompt pour chacun. Avec cfg 1 et euler, uni_pc, res_multistep ou dpmpp_2m, ils partagent la lecture, ce qui fait gagner du temps avec un SSD lent. Tous reçoivent les mêmes images et le même son."
    },
    "first_frame": {
     "tooltip": "Expérimental. Le clip commence par cette image."
@@ -685,7 +685,7 @@
     "tooltip": "De 'MAGI-2 Home Encode References'. Donnez les mêmes références à 'MAGI-2 Home Text Encode'. Tous les clips d'un batch les partagent."
    },
    "sampler_name": {
-    "tooltip": "La façon de calculer chaque étape. euler est celle du modèle. Certaines autres, comme heun, prennent deux fois plus de temps."
+    "tooltip": "La façon de calculer chaque étape. euler est celle du modèle. uni_pc, res_multistep et dpmpp_2m utilisent aussi les étapes précédentes, pour la même durée. Certaines autres, comme heun, prennent deux fois plus de temps."
    },
    "scheduler": {
     "tooltip": "La répartition du bruit sur les étapes. simple est celle du modèle. Ne coûte pas de temps."
@@ -752,7 +752,7 @@
     "tooltip": "Votre propre sampler. Remplace sampler_name."
    },
    "sampler_name": {
-    "tooltip": "La façon de calculer chaque étape. euler est celle du modèle. Certaines autres, comme heun, prennent deux fois plus de temps."
+    "tooltip": "La façon de calculer chaque étape. euler est celle du modèle. uni_pc, res_multistep et dpmpp_2m utilisent aussi les étapes précédentes, pour la même durée. Certaines autres, comme heun, prennent deux fois plus de temps."
    },
    "scheduler": {
     "tooltip": "La répartition du bruit sur les étapes. simple est celle du modèle. Ne coûte pas de temps."
@@ -1271,7 +1271,7 @@
     "tooltip": "De 'MAGI-2 Home Encode References'. Donnez les mêmes références à 'MAGI-2 Home Text Encode'. Tous les clips d'un batch les partagent."
    },
    "sampler_name": {
-    "tooltip": "La façon de calculer chaque étape. euler est celle du modèle. Certaines autres, comme heun, prennent deux fois plus de temps."
+    "tooltip": "La façon de calculer chaque étape. euler est celle du modèle. uni_pc, res_multistep et dpmpp_2m utilisent aussi les étapes précédentes, pour la même durée. Certaines autres, comme heun, prennent deux fois plus de temps."
    },
    "scheduler": {
     "tooltip": "La répartition du bruit sur les étapes. simple est celle du modèle. Ne coûte pas de temps."
@@ -1344,7 +1344,7 @@
     "tooltip": "Votre propre sampler. Remplace sampler_name."
    },
    "sampler_name": {
-    "tooltip": "La façon de calculer chaque étape. euler est celle du modèle. Certaines autres, comme heun, prennent deux fois plus de temps."
+    "tooltip": "La façon de calculer chaque étape. euler est celle du modèle. uni_pc, res_multistep et dpmpp_2m utilisent aussi les étapes précédentes, pour la même durée. Certaines autres, comme heun, prennent deux fois plus de temps."
    },
    "scheduler": {
     "tooltip": "La répartition du bruit sur les étapes. simple est celle du modèle. Ne coûte pas de temps."
@@ -1466,6 +1466,9 @@
    },
    "experts": {
     "tooltip": "Les poids de MAGI-2. auto : le fichier fait pour ces nœuds, sinon le plus petit installé. Les petits fichiers sont lus plus vite, les grands sont plus précis. Poids en plusieurs fichiers : choisissez le fichier 1-bit, ou le dossier de MAGI-2-INT4-ConvRot ou de lf_progressive."
+   },
+   "keep_experts": {
+    "tooltip": "Expérimental. Combien d'experts du modèle sont utilisés. Avec moins d'experts, il y a moins à lire sur le SSD et les étapes sont plus rapides sur les PC qui l'attendent. Le clip est différent de celui obtenu avec all, et les détails peuvent en souffrir. Pour des plans uniques. Dans les histoires à plusieurs plans, les coupes peuvent devenir floues. auto : la première étape les utilise tous, chacune des autres la moitié que l'étape précédente a le plus demandée. 75% et 50% : dès la première étape, seulement ceux dont d'autres clips ont eu le plus besoin ; QTIP Mix avec ceux-ci seulement est un téléchargement plus petit. all et auto ont besoin du fichier entier. Pas avec EntroPack."
    },
    "keep_free_gb": {
     "tooltip": "Go de la carte graphique qui restent libres pour l'écran et les autres programmes. Augmentez si un clip s'arrête parce que la mémoire de la carte est pleine. Plus, c'est un peu plus lent."

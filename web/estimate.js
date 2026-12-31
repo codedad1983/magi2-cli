@@ -63,7 +63,7 @@ const mark = text => "#long:" + [...text].reduce((h, c) => (Math.imul(h, 31) + c
 // The compact estimate needs settings and file selections, never prompt contents,
 // node titles, reference filenames or arbitrary strings from third-party nodes.
 const SETTINGS = new Set(["experts", "trunk", "lora_name", "clip_name", "vae_name", "text_encoder", "quality", "upscaler", "bits", "method",
-  "add_noise", "return_with_leftover_noise", "read_ahead", "trunk_from_ssd", "sampler_name", "scheduler", "skip_layers", "extra_tokens", "sigmas", "steps"]);
+  "add_noise", "return_with_leftover_noise", "read_ahead", "trunk_from_ssd", "keep_experts", "sampler_name", "scheduler", "skip_layers", "extra_tokens", "sigmas", "steps"]);
 function compactValue(name, v) {
   if (typeof v !== "string" || SETTINGS.has(name)) return v;
   if (name === "prompts" && /^\d{1,3}$/.test(v)) return v;

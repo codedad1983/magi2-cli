@@ -4,6 +4,8 @@ A file comes in pieces over several connections into NAME.part. NAME.part.json n
 restart. It gets its name when its size and its SHA-256 are right. Only the files in FILES and EXTRAS are ever fetched. Needs neither torch nor ComfyUI.
 
 Not with huggingface_hub: it deletes an unfinished file (version 2.8), and 16 connections are nearly as fast as its hf_xet: 0.9 and 1.1 GB/s on the same line."""
+import base64
+import bisect
 import contextlib
 import hashlib
 import http.client
@@ -15,13 +17,14 @@ import ssl
 import struct
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
 from collections import deque
 from typing import NamedTuple
 
-from . import drives
+from . import drives, partial
 from .system import awake, long as _long, replace as _replace
 
 log = logging.getLogger("MAGI-2 Home")
@@ -38,6 +41,7 @@ class File(NamedTuple):
     path: str                                                        # its name there
     does: str
     sub: str = ""                                                    # a folder in ComfyUI's folder
+    cut: tuple = ()                                                  # (0, 1 or 2, bytes of the whole file) for a part of partial.py: only its bytes are fetched
 
 
 def _file(name, kind, size, sha, source, does, path=None, sub=""):
@@ -62,6 +66,13 @@ FILES = {
     "lora": _file(_LORA, "loras", 184062856, "74458244d1ef03e08453a5a26ceae137680c7c410ec4fb2eded40d55d7672da6", (ALISSON[0], "362e27c6d2750dec5cdbe06752180253da6315e7"), "8 steps instead of 16", "loras/" + _LORA),
     "preview": _file("lighttaew2_2_v2.safetensors", "vae_approx", 45684280, "8a85b34fcf31c639c8f9d66dc09ce5d63ead7c57910f54bc4089549306aa8c32", ("lightx2v/Autoencoders", "043793f3b3a2ea8db7d0ed8b5a0e8134436d529b"), "a sharper preview"),
 }
+MIX = FILES["mix"]
+FILES.update({                                                       # MIX in three parts, see partial.py
+    "mix_50": _file("magi2_qtip_15_mix_50.safetensors", "diffusion_models", 62225843424, "fc792aea6c932b8c80d4f6c3c237b50c0758dc6e81f3a70276f0481578c98b9a", ALISSON, "MAGI-2 with half of its experts", MIX.path)._replace(cut=(0, MIX.size)),
+    "mix_75": _file("magi2_qtip_15_mix_50_to_75.safetensors", "diffusion_models", 25442725888, "e7bc70907e413430b11da2cbda9b6428d8414088653b2ab414b01c81eac69742", ALISSON, "a quarter more of the experts", MIX.path)._replace(cut=(1, MIX.size)),
+    "mix_100": _file("magi2_qtip_15_mix_75_to_100.safetensors", "diffusion_models", 25442725888, "119d623284e3b12259a358a6c49ef6ecd615e1a9975d7ec33b70aa49cb02a003", ALISSON, "the other experts", MIX.path)._replace(cut=(2, MIX.size)),
+})
+PARTS = "mix_50", "mix_75", "mix_100"
 PREVIEW = "preview"                                                  # comes along when anything else is missing, but nobody is asked for it alone
 _REFINER = ALISSON[0], "4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07"
 REFINER = {                                                          # for 'MAGI-2 Home Refiner'. Never part of a download that nobody asked for
@@ -104,7 +115,10 @@ finders = {}                                                         # name -> i
 before = {}                                                          # name -> what is done with the same values before its download starts
 # In the page's order: files, what the page says, whether we propose them by ourselves, and one more sentence (translated: HEARD in locales/words.py)
 WEIGHTS = {
-    "mix": (("mix",), "Alissonerdx, 1.5 and 2 bits", True, "The smallest download. It makes the clip on our start page."),
+    "mix": (("mix",), "Alissonerdx, 1.5 and 2 bits", True, "The smallest one with all experts. It makes the clip on our start page."),
+    "mix_75": (PARTS[:2], "QTIP Mix with 75% of the experts", False, "Experimental. The clip comes out differently than with all. You can add the other experts later."),
+    "mix_50": (PARTS[:1], "QTIP Mix with 50% of the experts", False, "Experimental. The clip changes more than with 75%. You can add the other experts later."),
+    "mix_100": (PARTS, "the other experts of QTIP Mix", False, ""),
     "ours": (("ours",), "ours, 1 to 4 bits", False, "1 to 4 bits: quality in the sampler sets how many. More: cleaner details, slower."),
     "qtip": (("qtip",), "Alissonerdx, 2 bits", False, ""),
     "ours_2bit": (("1bit", "2bit", "trunk"), "ours, 1 and 2 bits", False, ""),
@@ -195,6 +209,8 @@ def _place(keys, folders, broken, where, beside=False):
         folder = max(some, key=lambda f: _begun(file, f))            # goes on where it began, otherwise the first
         if key not in (*ALWAYS, "lora", PREVIEW) and where is not None and not _begun(file, folder):
             folder = some[where]
+        if key in PARTS:                                             # they belong into one folder
+            folder = next((f for f in some for part in PARTS if os.path.isfile(os.path.join(f, FILES[part].name))), folder)
         elif beside and not _begun(file, folder):
             folder = next((f for f in some if _disk(f)[0] == drive), folder)
         result.append((file, folder, file.size - _begun(file, folder)))
@@ -238,6 +254,7 @@ def survey(there, weights=None, where=None, lora=False, preview=False):
     if where is not None and not (type(where) is int and 0 <= where < len(folders["diffusion_models"])):
         raise Failed("This folder is not on the list of this version. Reload the page (F5) and choose again.")
     size = lambda key: sum(FILES[f].size for f in WEIGHTS[key][0])
+    rest = lambda key: sum(f.size for f, *_ in fits[key][0] if any(f is FILES[part] for part in PARTS))      # those that are there are not fetched again
     others = [key for key in ALWAYS if key not in have] + (["lora"] if lora and "lora" not in have else [])
     if PREVIEW not in have and folders.get(FILES[PREVIEW].kind) and (preview or others or weights or "weights" not in have):
         others.append(PREVIEW)
@@ -245,7 +262,7 @@ def survey(there, weights=None, where=None, lora=False, preview=False):
     chosen, why = weights, ""
     if not chosen and "weights" not in have:
         first = [key for key, (_, _, propose, _) in WEIGHTS.items() if propose]
-        started = [key for key in WEIGHTS if any(_begun(FILES[f], folder) for f in WEIGHTS[key][0] for folder in folders["diffusion_models"])]
+        started = sorted((key for key in WEIGHTS if any(_begun(FILES[f], folder) for f in WEIGHTS[key][0] for folder in folders["diffusion_models"])), key=size)        # 50% before 75%: the rest can still be added
         chosen = next((key for key in [*started, *first] if fits[key][1][0] <= 0), first[-1])
     plan, (lack, free) = fits[chosen] if chosen else _fit(others, folders, broken, where)
     if lack > 0:
@@ -261,7 +278,7 @@ def survey(there, weights=None, where=None, lora=False, preview=False):
     return plan, dict(
         missing=bool(plan), weights=chosen, why=why, lack=max(0, lack), need=sum(n for *_, n in plan), total=sum(f.size for f, *_ in plan), have=sorted(have), lora=dict(size=FILES["lora"].size, name=FILES["lora"].name),
         files=[dict(name=f.name, does=f.does, size=f.size, begun=f.size - n, folder=folder) for f, folder, n in plan], left=left,
-        choices=[dict(key=key, says=says, size=size(key), fits=fits[key][1][0] <= 0) for key, (_, says, *_) in WEIGHTS.items()],
+        choices=[dict(key=key, says=says, size=rest(key) or size(key), fits=fits[key][1][0] <= 0) for key, (_, says, *_) in WEIGHTS.items() if key != "mix_100" or rest("mix_50") == 0 < rest(key)],
         folders=folders["diffusion_models"], where=next((folders["diffusion_models"].index(folder) for f, folder, _ in plan if f.kind == "diffusion_models"), None))
 
 
@@ -334,12 +351,17 @@ def _alone(path):
                 os.remove(path + ".part.lock")
 
 
+HEADERS = {"User-Agent": "ComfyUI-MAGI2-Mamad", "Accept-Encoding": "identity"}
+NEAR, MOST = 512 << 10, 8 << 20                                      # for the parts of a file: up to so many unneeded bytes are fetched along, which is quicker than another request; bytes per request
+
+
 class Part:
     """A file on its way."""
     def __init__(self, file, folder, stop, broken=()):
         self.file, self.path, self.stop, self.replace = file, _long(os.path.join(folder, file.name)), stop, os.path.join(folder, file.name) in broken
         self.url, self.near = link(file), None                       # near: where the answers come from in the end. Asked directly, it saves the detour
         self.pieces, self.lock = [[0, 0] for _ in range(-(-file.size // PIECE))], threading.Lock()
+        self.lines, self.planning = threading.local(), threading.Lock()                # only for Cut
         self.checked, self.failed, self.plain, self.trouble, self.heard, self.context = None, None, False, "", time.monotonic(), _context()
 
     done = property(lambda self: sum(n for n, _ in self.pieces))
@@ -444,30 +466,37 @@ class Part:
             log.exception("The download failed")
             self.failed = Failed(f"The download failed: {e!r}")
 
+    def _read(self, start, end, near, plain):
+        """[(place, bytes)] from start to end of this file, as they arrive."""
+        request = urllib.request.Request(near or self.url, headers={**HEADERS, **({} if plain else {"Range": f"bytes={start}-{end - 1}"})})
+        with urllib.request.urlopen(request, timeout=PATIENCE, context=self.context if request.type == "https" else None) as answer:
+            if not plain and answer.status != 206:
+                self.plain = True
+                return
+            size = answer.headers.get("Content-Length") if plain else answer.headers.get("Content-Range", "").rpartition("/")[2]
+            if size and size.isdigit() and int(size) != self.file.size:
+                raise Failed(f"{request.host} has another {self.file.name}: {int(size):,} bytes instead of {self.file.size:,}. Update these nodes, then press Download again.")
+            self.near = answer.geturl()
+            while start < end and not self._over():
+                data = answer.read(min(BLOCK, end - start))
+                if not data:
+                    raise ConnectionError("the connection broke off")
+                yield start, data
+                start += len(data)
+
     def _fetch(self, f, i, plain):
         tries = 0
         while self.pieces[i][0] < self._length(i) and not self._over() and plain == self.plain:
             before, near = self.done if plain else self.pieces[i][0], self.near
             start, end = (0, self.file.size) if plain else (i * PIECE + before, i * PIECE + self._length(i))
             try:
-                request = urllib.request.Request(near or self.url, headers={"User-Agent": "ComfyUI-MAGI2-Mamad", "Accept-Encoding": "identity", **({} if plain else {"Range": f"bytes={start}-{end - 1}"})})
-                with urllib.request.urlopen(request, timeout=PATIENCE, context=self.context if request.type == "https" else None) as answer:
-                    if not plain and answer.status != 206:
-                        self.plain = True
+                for at, data in self._read(start, end, near, plain):
+                    if self._over():
                         return
-                    size = answer.headers.get("Content-Length") if plain else answer.headers.get("Content-Range", "").rpartition("/")[2]
-                    if size and size.isdigit() and int(size) != self.file.size:
-                        raise Failed(f"{request.host} has another {self.file.name}: {int(size):,} bytes instead of {self.file.size:,}. Update these nodes, then press Download again.")
-                    self.near = answer.geturl()
-                    while start < end and not self._over():
-                        data = answer.read(min(BLOCK, end - start))
-                        if not data:
-                            raise ConnectionError("the connection broke off")
-                        if self._over():
-                            return
-                        self._put(f, start, data)
-                        start += len(data)
-                        self.heard, self.trouble = time.monotonic(), ""
+                    self._put(f, at, data)
+                    self.heard, self.trouble = time.monotonic(), ""
+                if self.plain != plain:
+                    return
             except (OSError, http.client.HTTPException) as e:
                 tries = 0 if (self.done if plain else self.pieces[i][0]) > before else tries + 1
                 code = getattr(e, "code", None)
@@ -538,6 +567,108 @@ class Part:
                 os.remove(self.path + end)
 
 
+class Cut(Part):
+    """A part of a file, see partial.py: tens of thousands of small pieces of it. Each connection stays open for the next request, which makes that quick."""
+    runs = None
+
+    def _open(self, near):
+        """This thread's connection, and what to ask it for."""
+        place = urllib.parse.urlsplit(near)
+        mine = self.lines.__dict__
+        if mine.get("host") != (place.scheme, place.netloc):
+            if mine.get("line"):
+                mine["line"].close()
+            proxy = urllib.request.getproxies().get(place.scheme) if not urllib.request.proxy_bypass(place.hostname) else None
+            there = urllib.parse.urlsplit(proxy if "//" in proxy else "//" + proxy) if proxy else place
+            kind = http.client.HTTPSConnection if place.scheme == "https" else http.client.HTTPConnection
+            line = kind(there.hostname, there.port, timeout=PATIENCE, **({"context": self.context} if place.scheme == "https" else {}))
+            if proxy and place.scheme == "https":
+                line.set_tunnel(place.hostname, place.port or 443, _login(there))
+            mine.update(host=(place.scheme, place.netloc), line=line, extra=_login(there) if proxy and place.scheme != "https" else {}, full=bool(proxy) and place.scheme != "https")
+        return mine["line"], near if mine["full"] else urllib.parse.urlunsplit(("", "", place.path or "/", place.query, "")), mine["extra"]
+
+    def _ask(self, start, end, near):
+        """The bytes from start to end of the whole file."""
+        if not near:                                                 # where they come from in the end
+            with urllib.request.urlopen(urllib.request.Request(self.url, headers={**HEADERS, "Range": "bytes=0-0"}), timeout=PATIENCE, context=self.context if self.url.startswith("https") else None) as answer:
+                if answer.status != 206:
+                    raise Failed(f"{urllib.parse.urlsplit(self.url).netloc} only sends whole files here. Choose the whole QTIP Mix instead.")
+                near = self.near = answer.geturl()
+        line, what, extra = self._open(near)
+        try:
+            line.request("GET", what, headers={**HEADERS, **extra, "Range": f"bytes={start}-{end - 1}"})
+            answer = line.getresponse()
+            if answer.status != 206:
+                raise urllib.error.HTTPError(near, answer.status, answer.reason, answer.headers, None)
+            size = answer.headers.get("Content-Range", "").rpartition("/")[2]
+            if size.isdigit() and int(size) != self.file.cut[1]:
+                raise Failed(f"{urllib.parse.urlsplit(near).netloc} has another {self.file.path}: {int(size):,} bytes instead of {self.file.cut[1]:,}. Update these nodes, then press Download again.")
+            while start < end:
+                data = answer.read(min(BLOCK, end - start))
+                if not data:
+                    raise ConnectionError("the connection broke off")
+                yield start, data
+                start += len(data)
+        finally:
+            if start < end:                                          # what is left of the answer would come first at the next request
+                line.close()
+
+    def _plan(self):
+        """What to fetch from where: the header of the whole file says it."""
+        n, = struct.unpack("<Q", b"".join(d for _, d in self._ask(0, 8, self.near)))
+        if not 2 < n < 100 << 20:
+            raise Failed(f"{self.url} is no safetensors file.")
+        head, runs = partial.cut(b"".join(d for _, d in self._ask(0, 8 + n, self.near)), self.file.cut[0])
+        if runs[-1][0] + runs[-1][2] != self.file.size:
+            raise Failed(f"{self.file.name} would get another size than expected. Update these nodes, then press Download again.")
+        self.runs = [(0, head, len(head)), *runs]
+        self.begins = [to for to, *_ in self.runs]
+
+    def _read(self, start, end, near, plain):
+        with self.planning:
+            if self.runs is None:
+                self._plan()
+        near, n = near or self.near, bisect.bisect_right(self.begins, start) - 1
+        while start < end and not self._over():
+            to, source, size = self.runs[n]
+            if isinstance(source, bytes):
+                data = source[start - to:end - to]
+                yield start, data
+                start, n = start + len(data), n + 1
+                continue
+            wanted, stop = [], None                                  # [(place in the whole file, place here, bytes)] of one request
+            while n < len(self.runs) and self.runs[n][0] < end and not isinstance(self.runs[n][1], bytes):
+                to, source, size = self.runs[n]
+                a, b = max(start, to), min(end, to + size)
+                if wanted and (source + a - to - stop > NEAR or source + a - to - wanted[0][0] >= MOST):
+                    break
+                b = min(b, a + MOST)
+                wanted.append((source + a - to, a, b - a))
+                stop = source + b - to
+                if b < to + size:
+                    break
+                n += 1
+            k = 0
+            for at, data in self._ask(wanted[0][0], stop, near):
+                while k < len(wanted) and wanted[k][0] < at + len(data):
+                    place, here, size = wanted[k]
+                    low, high = max(at, place), min(at + len(data), place + size)
+                    if low < high:
+                        yield here + low - place, data[low - at:high - at]
+                    if place + size > at + len(data):
+                        break
+                    k += 1
+            start = wanted[-1][1] + wanted[-1][2]
+
+
+def _login(place):
+    """The name and the password of a proxy's address, as a header."""
+    if not place.username:
+        return {}
+    text = f"{urllib.parse.unquote(place.username)}:{urllib.parse.unquote(place.password or '')}"
+    return {"Proxy-Authorization": "Basic " + base64.b64encode(text.encode()).decode()}
+
+
 # ---- all files
 
 class Job:
@@ -551,7 +682,7 @@ class Job:
         awake(True)                                                  # until this thread ends
         try:
             for file, folder in self.plan:
-                self.part = Part(file, folder, self.stop, self.broken)
+                self.part = (Cut if file.cut else Part)(file, folder, self.stop, self.broken)
                 log.info("Downloading %s (%s) into %s", file.name, gb(file.size), folder)
                 self.part.get(self._tick)
                 self.done[file.name] = file.size

@@ -43,7 +43,7 @@ class RoomTests(TestCase):
         self.assertEqual(tensor.dtype, torch.float32)
         self.assertEqual(tensor.device.type, "cpu")
         self.assertEqual(room.held, [])
-        self.assertIn("CUDA error 2", logs.output[0])
+        self.assertIn("RAM directly", logs.output[0])
 
 
 if __name__ == "__main__":

@@ -506,7 +506,7 @@
   "description": "片段的尺寸和长度，适用于任何采样器。还可以加入首张图片、最后一张图片和您自己的声音。",
   "inputs": {
    "batch_size": {
-    "tooltip": "生成多少个片段：一个提示词配种子、种子 + 1，依此类推；或每个提示词一个片段。用 euler 和 cfg 1 时，它们共用读取，在慢速 SSD 上可节省时间。所有片段使用相同的图片和声音。"
+    "tooltip": "生成多少个片段：一个提示词配种子、种子 + 1，依此类推；或每个提示词一个片段。cfg 为 1 且采样器为 euler、uni_pc、res_multistep 或 dpmpp_2m 时，它们共用读取，在慢速 SSD 上可节省时间。所有片段使用相同的图片和声音。"
    },
    "first_frame": {
     "tooltip": "实验性。片段从这张图片开始。"
@@ -685,7 +685,7 @@
     "tooltip": "来自 'MAGI-2 Home Encode References'。请给 'MAGI-2 Home Text Encode' 接上同样的参考。一批中的所有片段共用它们。"
    },
    "sampler_name": {
-    "tooltip": "每一步怎样计算。euler 是模型自己的。有些采样器，例如 heun，用时是两倍。"
+    "tooltip": "每一步怎样计算。euler 是模型自己的。uni_pc、res_multistep 和 dpmpp_2m 还会利用前面的步骤，用时相同。有些采样器，例如 heun，用时是两倍。"
    },
    "scheduler": {
     "tooltip": "噪声怎样分配到各步。simple 是模型自己的。不增加用时。"
@@ -752,7 +752,7 @@
     "tooltip": "自己的采样器。代替 sampler_name。"
    },
    "sampler_name": {
-    "tooltip": "每一步怎样计算。euler 是模型自己的。有些采样器，例如 heun，用时是两倍。"
+    "tooltip": "每一步怎样计算。euler 是模型自己的。uni_pc、res_multistep 和 dpmpp_2m 还会利用前面的步骤，用时相同。有些采样器，例如 heun，用时是两倍。"
    },
    "scheduler": {
     "tooltip": "噪声怎样分配到各步。simple 是模型自己的。不增加用时。"
@@ -1271,7 +1271,7 @@
     "tooltip": "来自 'MAGI-2 Home Encode References'。请给 'MAGI-2 Home Text Encode' 接上同样的参考。一批中的所有片段共用它们。"
    },
    "sampler_name": {
-    "tooltip": "每一步怎样计算。euler 是模型自己的。有些采样器，例如 heun，用时是两倍。"
+    "tooltip": "每一步怎样计算。euler 是模型自己的。uni_pc、res_multistep 和 dpmpp_2m 还会利用前面的步骤，用时相同。有些采样器，例如 heun，用时是两倍。"
    },
    "scheduler": {
     "tooltip": "噪声怎样分配到各步。simple 是模型自己的。不增加用时。"
@@ -1344,7 +1344,7 @@
     "tooltip": "自己的采样器。代替 sampler_name。"
    },
    "sampler_name": {
-    "tooltip": "每一步怎样计算。euler 是模型自己的。有些采样器，例如 heun，用时是两倍。"
+    "tooltip": "每一步怎样计算。euler 是模型自己的。uni_pc、res_multistep 和 dpmpp_2m 还会利用前面的步骤，用时相同。有些采样器，例如 heun，用时是两倍。"
    },
    "scheduler": {
     "tooltip": "噪声怎样分配到各步。simple 是模型自己的。不增加用时。"
@@ -1466,6 +1466,9 @@
    },
    "experts": {
     "tooltip": "MAGI-2 的权重。auto：为这些节点制作的文件，没有则用已安装的最小文件。文件越小读取越快，越大越精确。分成多个文件的权重：选择 1-bit 文件，或 MAGI-2-INT4-ConvRot、lf_progressive 的文件夹。"
+   },
+   "keep_experts": {
+    "tooltip": "实验性。使用模型中的多少专家。专家越少，从 SSD 读取的数据越少，在需要等待 SSD 的电脑上步骤会更快。生成的视频会与 all 不同，细节可能变差。适合单个镜头。在有多个镜头的故事里，镜头切换处可能变模糊。auto：第一步使用全部专家，之后每一步使用上一步请求最多的那一半。75% 和 50%：从第一步起只用其他视频最需要的专家；只含这些专家的 QTIP Mix 下载量更小。all 和 auto 需要完整文件。不适用于 EntroPack。"
    },
    "keep_free_gb": {
     "tooltip": "为屏幕和其他程序留出多少 GB 显存。如果片段因显存不足而停止，请调高。越多会稍慢。"

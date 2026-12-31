@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.9.3
+
+**New**
+
+- *Sampler*: `uni_pc`, `res_multistep` and `dpmpp_2m` now do what so far only `euler` could: *Small Steps* with several small sizes, several clips at once, and going on after a stop. Without a LoRA, 8 steps of `uni_pc` come out cleaner than 8 of `euler`, but people who walk fast can dissolve
+
+**Experimental**
+
+- *Load Model*: with `experts` on *auto*, each step reads only the half of the model's experts that it needs most. On a PC that waits for its SSD, clips are done sooner: 5 seconds at 896×512 took 118 instead of 154 seconds on an RTX 5090 with 31 GB of RAM. The clip comes out differently, and details may suffer. For single shots. In stories with several shots, cuts can blur. [How it works](workflows/fewer-experts.md)
+- *Download weights* also offers QTIP Mix with 75% or 50% of the experts: 88 or 62 GB instead of 113 GB. The rest can be added later
+
+**Fixed**
+
+- On some PCs a clip stopped with "The system did not let the card use … GB of RAM directly", and ComfyUI advised a new driver. The clip now goes on with less RAM, also if you typed `ram_gb`
+- The block for a report in the console showed the text of `negative`. It now only counts its words, as with your other texts
+
+**Changed**
+
+- `uni_pc` in our own *Sampler* nodes now uses MAGI-2's own noise levels. A clip made with it before comes out differently
+
 ## 2.9.2
 
 **New**

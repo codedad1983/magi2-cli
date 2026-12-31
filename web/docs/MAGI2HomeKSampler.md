@@ -6,7 +6,7 @@ The line at the bottom says how long the clip will take, or what is missing, wit
 
 - **`seed`** (default 42): the clip. The same seed gives the same clip only with the same version on the same kind of card
 - **`steps`** (default 16): the model is made for 16. Fewer only with a LoRA made for it. Each step takes the same time
-- **`sampler_name`** (advanced, default euler): euler is the model's own. heun and others compute the model twice per step
+- **`sampler_name`** (advanced, default euler): euler is the model's own. uni_pc, res_multistep and dpmpp_2m also use the steps before, in the same time. heun and others compute the model twice per step
 - **`scheduler`** (advanced, default simple): how the noise falls. simple is the model's own
 - **`denoise`** (advanced, default 1): 1 makes a new clip. Lower keeps more of the clip in `latent_image`. The number of steps stays the same
 - **`quality`** (default balanced): average bits per expert weight. *fast* 1.4, *balanced* 1.58, *best* 2.25. The first of 16 steps takes 1. *best* reads 40% more: 2% longer steps with 11.5 GB/s (RTX PRO 4500)

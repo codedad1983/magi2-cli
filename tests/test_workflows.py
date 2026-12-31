@@ -45,7 +45,7 @@ def described(ours):
 
 
 # Inputs that came later than their node: the value with which an older workflow gives the same clip, if it isn't 0, off or empty
-SAME = {"upscaler": "pixels", "detail": "all", "leave_out": .5, "scenes": 1, "first_step": 1, "last_step": 10000, "sound_strength": "same", "keep": True, "keep_ram": True, "resume": True,
+SAME = {"upscaler": "pixels", "detail": "all", "leave_out": .5, "scenes": 1, "first_step": 1, "last_step": 10000, "sound_strength": "same", "keep": True, "keep_experts": "all", "keep_ram": True, "resume": True,
         "trunk_from_ssd": "auto", "waiting_tokens": -1, "show_settings": "off", "memory_until": 1, "end_percent": 1., "decoding": "same as before", "convert": "off", "format": "our nodes", "one_step_lora": "auto", "refine": True, "where": "after", "also": "nothing",
         **dict.fromkeys(("shot", "camera_moves", "light", "look", "sound"), "as written")}
 SAME["encoder"] = "processor"                                               # of Save Clip, since 2.9.0

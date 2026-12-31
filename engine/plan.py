@@ -51,9 +51,9 @@ class Plan:
     places: int = 2                                               # in RAM, through which the layers in `disk` come
 
 
-def clip_of(tokens, bits, clips=1, whole=None, pictures_gb=0., lora_gb=0., lora_ram_gb=0., asked=None, quality=None, levels=None, min_bits=1):
-    """bits: of every step. asked (None, "rise" or bits), quality, levels, min_bits: what share_out() wants to know, if several clips may run at once."""
-    return SimpleNamespace(asked=bits if levels is None else asked, quality=quality, levels=levels or [0.] * (len(bits) + 1), min_bits=min_bits, tokens=tokens, bits=list(bits), clips=clips, whole=whole, pictures_gb=pictures_gb, lora_gb=lora_gb, lora_ram_gb=lora_ram_gb)
+def clip_of(tokens, bits, clips=1, whole=None, pictures_gb=0., lora_gb=0., lora_ram_gb=0., asked=None, quality=None, levels=None, min_bits=1, keep_experts=1.):
+    """bits: of every step. asked (None, "rise" or bits), quality, levels, min_bits: what share_out() wants to know, if several clips may run at once. keep_experts: the part of the experts that is read, see fewer.py."""
+    return SimpleNamespace(asked=bits if levels is None else asked, quality=quality, levels=levels or [0.] * (len(bits) + 1), min_bits=min_bits, tokens=tokens, bits=list(bits), clips=clips, whole=whole, pictures_gb=pictures_gb, lora_gb=lora_gb, lora_ram_gb=lora_ram_gb, keep_experts=keep_experts)
 
 
 def pc_of(card_free_gb, card_total_gb, ram_free_gb, ssd_gb_s, sizes, index, link_gb_s=25., slow=1., lock_gb=float("inf"), keep_free_gb=S.KEEP, pool_gb=None, pin_gb=float("inf")):
@@ -100,9 +100,10 @@ def extra_s(tokens, p, link, slow=1.):
 
 def seconds(clip, pc, plan):
     """Of one step after the first two, for one round of clips."""
-    kept, read, need = plan.share_gb + plan.stay_gb, sum(pc.sizes[i] for i in plan.disk) / 1e9, clip.whole or precision.SIZE * clip.bits[-1]
+    share = plan.share_gb * (clip.keep_experts if clip.whole else 1)                          # there the experts that are left out keep their place on the card
+    kept, read, need = share + plan.stay_gb, sum(pc.sizes[i] for i in plan.disk) / 1e9, (clip.whole or precision.SIZE * clip.bits[-1]) * clip.keep_experts
     card = pc.slow * S.gpu_seconds(clip.tokens) * plan.together + extra_s(clip.tokens, plan, pc.link_gb_s, pc.slow)
-    link = (need - min(need, plan.share_gb) + read + sum(pc.sizes[i] for i in plan.away) / 1e9) / pc.link_gb_s
+    link = (need - min(need, share) + read + sum(pc.sizes[i] for i in plan.away) / 1e9) / pc.link_gb_s
     return max(card, (need - (1 if clip.whole else .9) * min(kept, need) + read) / pc.ssd_gb_s, link)
 
 

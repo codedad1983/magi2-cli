@@ -190,7 +190,7 @@ class Room:
             return torch.empty(shape, dtype=dtype, device=where)
         from .loader import Memory
         try:
-            self.held.append(Memory(math.prod(shape) * dtype.itemsize, self.device))
+            self.held.append(Memory(math.prod(shape) * dtype.itemsize, self.device, locked=True))
         except (MemoryError, OSError, RuntimeError) as e:
             log.info("The refiner's tokens wait in RAM that is not locked, which is slower: %s", str(e))
         else:

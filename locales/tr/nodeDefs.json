@@ -506,7 +506,7 @@
   "description": "Her sampler için klibin boyutu ve süresi. Bir ilk resim, bir son resim ve kendi sesinizi de alabilir.",
   "inputs": {
    "batch_size": {
-    "tooltip": "Kaç klip: seed, seed + 1 ve devamıyla tek bir prompt, ya da her biri için bir prompt. euler ve cfg 1 ile okumayı paylaşırlar, bu da yavaş bir SSD'de zaman kazandırır. Hepsi aynı resimleri ve sesi alır."
+    "tooltip": "Kaç klip: seed, seed + 1 ve devamıyla tek bir prompt, ya da her biri için bir prompt. cfg 1 ve euler, uni_pc, res_multistep veya dpmpp_2m ile okumayı paylaşırlar, bu da yavaş bir SSD'de zaman kazandırır. Hepsi aynı resimleri ve sesi alır."
    },
    "first_frame": {
     "tooltip": "Deneysel. Klip bu resimle başlar."
@@ -685,7 +685,7 @@
     "tooltip": "'MAGI-2 Home Encode References' düğümünden. 'MAGI-2 Home Text Encode' düğümüne de aynı referansları verin. Bir batch içindeki bütün klipler bunları paylaşır."
    },
    "sampler_name": {
-    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendisininkidir. heun gibi bazıları iki kat uzun sürer."
+    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendisininkidir. uni_pc, res_multistep ve dpmpp_2m önceki adımları da kullanır ve aynı süreyi alır. heun gibi bazıları iki kat uzun sürer."
    },
    "scheduler": {
     "tooltip": "Gürültünün adımlara nasıl dağıtıldığı. simple modelin kendisininkidir. Süreyi etkilemez."
@@ -752,7 +752,7 @@
     "tooltip": "Kendi sampler'ınız. sampler_name yerine geçer."
    },
    "sampler_name": {
-    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendisininkidir. heun gibi bazıları iki kat uzun sürer."
+    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendisininkidir. uni_pc, res_multistep ve dpmpp_2m önceki adımları da kullanır ve aynı süreyi alır. heun gibi bazıları iki kat uzun sürer."
    },
    "scheduler": {
     "tooltip": "Gürültünün adımlara nasıl dağıtıldığı. simple modelin kendisininkidir. Süreyi etkilemez."
@@ -1271,7 +1271,7 @@
     "tooltip": "'MAGI-2 Home Encode References' düğümünden. 'MAGI-2 Home Text Encode' düğümüne de aynı referansları verin. Bir batch içindeki bütün klipler bunları paylaşır."
    },
    "sampler_name": {
-    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendisininkidir. heun gibi bazıları iki kat uzun sürer."
+    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendisininkidir. uni_pc, res_multistep ve dpmpp_2m önceki adımları da kullanır ve aynı süreyi alır. heun gibi bazıları iki kat uzun sürer."
    },
    "scheduler": {
     "tooltip": "Gürültünün adımlara nasıl dağıtıldığı. simple modelin kendisininkidir. Süreyi etkilemez."
@@ -1344,7 +1344,7 @@
     "tooltip": "Kendi sampler'ınız. sampler_name yerine geçer."
    },
    "sampler_name": {
-    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendisininkidir. heun gibi bazıları iki kat uzun sürer."
+    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendisininkidir. uni_pc, res_multistep ve dpmpp_2m önceki adımları da kullanır ve aynı süreyi alır. heun gibi bazıları iki kat uzun sürer."
    },
    "scheduler": {
     "tooltip": "Gürültünün adımlara nasıl dağıtıldığı. simple modelin kendisininkidir. Süreyi etkilemez."
@@ -1466,6 +1466,9 @@
    },
    "experts": {
     "tooltip": "MAGI-2'nin ağırlıkları. auto: bu düğümler için yapılmış dosya, yoksa kurulu en küçük dosya. Küçük dosyalar daha hızlı okunur, büyükler daha hassastır. Birden çok dosyadaki ağırlıklar: 1-bit dosyasını ya da MAGI-2-INT4-ConvRot veya lf_progressive klasörünü seçin."
+   },
+   "keep_experts": {
+    "tooltip": "Deneysel. Modelin uzmanlarından kaçının kullanılacağı. Daha azıyla SSD'den daha az okunur ve SSD'yi bekleyen PC'lerde adımlar hızlanır. Klip, all ile olandan farklı çıkar ve ayrıntılar bozulabilir. Tek çekimler için. Birden çok çekimli hikâyelerde kesmeler bulanıklaşabilir. auto: ilk adım hepsini kullanır, diğer her adım bir önceki adımın en çok istediği yarısını. 75% ve 50%: ilk adımdan itibaren yalnızca diğer kliplerin en çok ihtiyaç duydukları; yalnızca bunlarla QTIP Mix daha küçük bir indirmedir. all ve auto dosyanın tamamını gerektirir. EntroPack ile çalışmaz."
    },
    "keep_free_gb": {
     "tooltip": "Ekran kartında ekran ve diğer programlar için boş kalan GB. Kartın belleği bittiği için bir klip durursa artırın. Fazlası biraz daha yavaştır."

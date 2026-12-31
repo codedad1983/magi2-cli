@@ -38,7 +38,8 @@ HEARD = [
     "The time of Mamad-Attn is only calculated here, not measured.", "The time with small steps is only calculated, not measured.",
     "{0} GB of RAM", "An SSD that reads {0} GB/s", "A second SSD as fast as yours, with a copy of the weights", "Weights: 1, 2 and 4 bits", "Weights: QTIP Mix, 1.58 bits", "Weights: QTIP, 2 bits",
     "Close other programs that use the card", "More RAM", "More RAM, as long as ram_gb sets a limit", "A faster or second SSD", "Another card", "Other weights",
-    "The smallest download.", "It makes the clip on our start page.", "{0} to {1} bits: quality in the sampler sets how many.", "More: cleaner details, slower.",
+    "The smallest one with all experts.", "Experimental.", "The clip comes out differently than with all.", "The clip changes more than with {0}%.", "You can add the other experts later.",
+    "It makes the clip on our start page.", "{0} to {1} bits: quality in the sampler sets how many.", "More: cleaner details, slower.",
     "Your idea in one sentence, in any language", "The written prompt appears here.", "You can change it.",
     "One name per line", "A folder of clips", "Prompt {0}: what happens in clip {1}\nOr paste a whole list of prompts here.", "Prompt {0}: what happens in clip {1}",
 ]
