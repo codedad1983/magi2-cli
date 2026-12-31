@@ -31,14 +31,16 @@ pause
 exit /b 1
 :found
 set "RUN=%~dp0installer.py"
-if exist "%RUN%" goto run
+rem Only ours, in the nodes: beside a file in Downloads, another program's installer.py may lie
+if exist "%RUN%" if exist "%~dp0engine\report.py" goto run
 set "RUN=%TEMP%\magi2_installer.py"
-curl.exe -fsSL -o "%RUN%" https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/installer.py
-if not errorlevel 1 goto run
+rem A bare name for curl: a user name with letters of another language can break its path
+pushd "%TEMP%"
+curl.exe -fsSL -o magi2_installer.py https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/installer.py && popd && goto run
 echo GitHub does not answer. Try again later.
 pause
 exit /b 1
 :run
-rem Each in one line: an update may replace this file while it runs
-if defined AT ("%PY%" -s "%RUN%" --comfyui "%AT%" %* & pause & exit /b)
+rem Each in one line: an update may replace this file while it runs. The dot: after D:\ the quote would not end
+if defined AT ("%PY%" -s "%RUN%" --comfyui "%AT%\." %* & pause & exit /b)
 "%PY%" -s "%RUN%" %* & pause & exit /b

@@ -75,6 +75,13 @@ assert [w for w, _ in T.lines("One.\n---\nTwo.", 15, 2.4)] == ["One.", "Two."]
 first, second = T.prompt("Hello.", "calm", "", "Snow falls"), T.prompt("", "natural", "The man", first=False)
 assert first.startswith('The person in the first picture looks into the camera and says in a calm, even voice: "Hello." The lips') and "Snow falls. One" in first and "goes on speaking" in second and '"' not in second
 assert T.prompt("Hi.", "sad", "", voice=True).startswith("ref_1: the voice.") and "with the voice from ref_1" in T.prompt("Hi.", "sad", "", voice=True)
+assert T.scenes([(5, "A."), (6.4, "B."), (2, "C.")]) == "seconds: 5.00\nA.\n---\nseconds: 6.40\nmemory: 0\nB.\n---\nseconds: 2.00\nmemory: 0\nC."            # the second and third see only the last picture before them
+two = [(5, "A."), (6, "B.")]                                         # no recording: the second scene sees and hears the last second of the first, so that the voice goes on. Typed words: the film keeps its last quarter of a second
+assert T.scenes(two, voice=False, typed=True) == "seconds: 5.00\nA.\n---\nseconds: 6.00\nmemory: 0\noverlap: 1\nending: yes\nB." and T.scenes(two, ["memory: 8"], False).endswith("6.00\nmemory: 8\nB.")
+assert T.scenes(two, typed=True).endswith("6.00\nmemory: 0\nending: yes\nB.") and T.scenes(two[:1], voice=False, typed=True) == "seconds: 5.00\nending: yes\nA." and T.scenes(two, ["overlap: 2"], False).endswith("memory: 0\noverlap: 2\nB.")
+a, b = T.lines("One two three four five six seven.\n---\nOne two three four five six seven.", 15, 2.4); assert T.LAST - T.GRID < b[1] - a[1] < T.LAST + T.GRID        # the last scene ends later
+assert T.sees("Snow falls.\nmemory: 8") == ([], "Snow falls.\nmemory: 8") and T.sees("memory: 8, overlap: 1.5s\nSnow falls.") == (["memory: 8", "overlap: 1.5"], "Snow falls.") and T.sees("memory: sound") == (["memory: sound"], "") and T.sees("") == ([], "")
+assert T.scenes([(5, "A."), (6, "B.")], ["overlap: 1"]).endswith("memory: 0\noverlap: 1\nB.") and T.scenes([(5, "A."), (6, "B.")], ["Memory: 8"]) == "seconds: 5.00\nA.\n---\nseconds: 6.00\nMemory: 8\nB."      # what the user typed stays
 assert T.size(1000, 1000, 896 * 512) == (672, 672) and T.size(1920, 1080, 640 * 368) == (640, 368)
 print("no cut falls into a word, and every word has its scene")
 
@@ -131,6 +138,7 @@ if len(sys.argv) > 1:
             got = N["Talk"]().make(picture, "One is here. Two is here. Three is here. Four is here. Five is here.", "calm", "640 x 368", audio=sound, longest_scene=6.)
             text, guide, width, height, refs, latents = got["result"]
             parts = S.parse(text)
+            assert [p.memory for p in parts] == [None] + [0.] * (len(parts) - 1) and not any(p.overlap is not None or p.ending for p in parts), text
             assert len(parts) >= 3 and refs is latents is None and abs(width / height - 1.5) < .1 and guide["waveform"].shape[-1] > wave.shape[1] and got["ui"]["magi2_talk"][0]["scenes"] == text
             takes, (heard, r) = film(text, f"Talk {rate}", guide, first_frame=picture)
             assert len(takes) == len(parts) and r == rate, r
@@ -147,9 +155,12 @@ if len(sys.argv) > 1:
         assert r == 44100 and len(takes) == 3 and heard[:, -20000:].std() < 1e-3 and heard[0, -1] > .05, (r, heard[0, -1])
         # only words, and only the voice
         text, guide, *_, refs, latents = N["Talk"]().make(picture, "Hello, I am Dora.", "natural", "896 x 512")["result"]
-        assert guide is refs is latents is None and len(S.parse(text)) == 1 and '"Hello, I am Dora."' in text
+        assert guide is refs is latents is None and len(S.parse(text)) == 1 and '"Hello, I am Dora."' in text and S.parse(text)[0].ending
+        text = N["Talk"]().make(picture, "Hello, I am Dora.\n---\nI bake bread.\n---\nCome in.", "natural", "896 x 512")["result"][0]
+        parts = S.parse(text)
+        assert [(p.memory, p.overlap, p.ending) for p in parts] == [(None, None, False), (0., 1., False), (0., 1., True)], text
         text, guide, *_, refs, latents = N["Talk"]().make(picture, "Hello, I am Dora.", "natural", "896 x 512", audio=sound, recording="only use its voice")["result"]
-        assert guide is None and len(refs.groups) == 1 and len(latents.audios) == 1 and "voice from ref_1" in text
+        assert guide is None and len(refs.groups) == 1 and len(latents.audios) == 1 and "voice from ref_1" in text and S.parse(text)[0].ending
         for more in ({}, dict(audio=sound, recording="only use its voice")):
             try:
                 N["Talk"]().make(picture, " ", "natural", "896 x 512", **more)

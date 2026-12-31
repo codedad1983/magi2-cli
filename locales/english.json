@@ -8,6 +8,7 @@
    "keep": "The share of the comparisons that is kept: 0.3 is 30%. Lower: faster, and further from the clip without this node. 0: automatic.",
    "last_step": "The last step with the method; the steps after leave nothing out. Lower: closer to the clip without this node, slower. 10000: to the end.",
    "method": "Choose the method, the node sets the rest. The report shows what it used.\nfull: nothing left out, as without this node.\nmamad 0.7: experimental, our newest Mamad-Attn, made for this model. RTX 50 for now; clips of more than 5 seconds or computed in pieces use 0.5 by themselves, other cards 0.6. Specks or dark spots: use full.\nmamad: version 0.5, for clips that must stay as they were.\nsol: keeps the comparisons that matter most.\nspark: keeps a fixed share of them, set with keep.\nspark adaptive: like spark, and the clip decides the share.\nThe next four are experimental and leave nothing out, like full. If the package for one is missing, the report gives the command to install it.\nflash (exact): PyTorch's own, in 16 bits.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): from the package SageAttention.\nkitchen (8-bit): from ComfyUI's own package.",
+   "nearby_seconds": "Experimental, for clips longer than 30 s. In the second half of the steps, each moment of the picture sees only so many seconds before and after it. Sound, prompt and references are always seen in full. Lower: faster. -1: 4 s in clips longer than 30 s, off in shorter ones.",
    "tau": "How many comparisons are left out. Higher: faster, and further from the clip without this node. 0: automatic.",
    "tau_noise": "tau at the start of the clip; it rises to tau towards the end. Lower: the start stays closer to the clip without this node, and slower. 0: tau in all steps. -1: automatic."
   }
@@ -251,6 +252,7 @@
    "leave_out": "For 'leave out what looks alike': the most that goes, as a share of each picture and video. 0.5: half. Where less looks alike, less goes.",
    "longest_side": "The most pixels on the long side of a video or picture. 0: no limit.",
    "loudest": "How loud a reference sound may be on average, in dB. Louder ones are turned down to it. -31 is Sand.ai's own value. 0: none is turned down.",
+   "pictures_after": "The part of the steps before the model sees the reference pictures. 0.1: it sees them in every step of 8 but the first, so that the clip doesn't begin with one of them for a moment. 0: from the first step on. Reference videos and sounds are there in every step.",
    "references": "From 'MAGI-2 Home References', or from the last 'MAGI-2 Home Reference'.",
    "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
    "video_fps": "Frames taken from every second of a reference video. 12.5 is what the model was made for. Fewer are faster to compute, but quick movements get lost. Other values work only with the samplers of these nodes.",
@@ -616,22 +618,38 @@
    "keep_free_gb": "GB of the card that stay free for the screen and other programs. Raise it if a clip stops because the card's memory ran out. More is a little slower.",
    "keep_ram": "Keeps the weights in RAM, so the next clip starts sooner. Off: other programs get the RAM back after every clip. ComfyUI's 'Unload Models' does that too.",
    "keep_timings": "Remembers size, settings and times of each clip, so the time estimate gets better. No prompt, no file names; it stays on this PC, in user/magi2_home/runs.jsonl.",
+   "max_ram_gb": "GB of RAM that ComfyUI may use in all: weights, clip and finished pictures. The nodes divide it by themselves. 0: all that is free, which is right for most PCs. Set it to keep RAM for other programs.",
    "min_bits": "The fewest bits per weight that any part of the model may get. Higher: cleaner details, slower. auto: 1, or 2 with a LoRA and fewer than 10 steps. Only for weights with 1, 2 and 4 bits.",
    "piece_tokens": "How much of the clip the card computes at once, in tokens: 5 s at 896 x 512 has about 30,000. Smaller needs less of the card and takes longer; the clip stays the same. 0: the whole clip if it fits, otherwise pieces. -1: always the whole clip.",
-   "ram_gb": "GB of RAM that hold weights, so that less is read from the SSD. More is faster. 0: all that is free, minus room for the rest of the PC. Lower it if other programs run out of RAM.",
+   "ram_gb": "GB of RAM that hold weights, so that less is read from the SSD. More is faster. 0: chosen for the clip, within max_ram_gb. To limit the RAM, use max_ram_gb: it counts everything.",
    "read_ahead": "Start reading the weights while the prompt is encoded, so the first step begins sooner. auto: only if the RAM is enough for both. on with little RAM makes the start slower.",
    "resume": "After a cancel, a crash or a restart, the next Run with the same settings and seed goes on after the last finished step. The step is kept in magi2_home/resume in ComfyUI's user folder until the clip is done, at most a week.",
    "retries": "If the card's memory runs out, the clip goes on by itself, with 2.5 GB less for weights. This is how many times it may do so. Finished steps are kept.",
    "self_test": "Checks once that the card computes correctly, and again after a new driver, card, PyTorch or version of these nodes. Up to 30 s.",
    "ssd_gb_s": "How fast the SSD reads, in GB/s. Only used to plan the clip. 0: measured once, in 1.5 seconds.",
    "trunk": "The 4% of the model that every step uses in full. auto finds it. Only choose a file for weights that come without it.",
-   "trunk_from_ssd": "For PCs with little RAM. auto: layers that fit neither on the card nor in RAM are read from the SSD in every step, which is slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close.",
+   "trunk_from_ssd": "For PCs with little RAM. auto: layers that fit neither on the card nor in RAM are read from the SSD in every step, which is slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close. more: Experimental, for PCs with 16 GB of RAM. It needs less RAM, and works with QTIP Mix, 4-bit and EntroPack too: for them, about 19 GB are written to ComfyUI's user folder once.",
    "trunk_layers": "How many of the trunk's 40 layers stay on the card; the others wait in RAM. Fewer: room for larger clips, slower steps. -1: as many as fit.",
    "unload_models": "Moves ComfyUI's other models off the card before the clip, which makes room. Off: they stay and need no reloading.",
    "waiting_tokens": "Only used with piece_tokens above 0. While the card computes one piece of the clip, the others can wait in RAM: this is how many tokens may do so, 49 KB each. More frees more of the card and takes longer. -1: as many as needed."
   },
   "outputs": {
    "0": "For a sampler, or a node in between, such as 'MAGI-2 Home Load LoRA'."
+  }
+ },
+ "MAGI2HomeMatchLook": {
+  "description": "Gives a clip the colors and the grain of another one, for example before 'MAGI-2 Home Join Clips'. Experimental.",
+  "inputs": {
+   "clip": "The clip to change.",
+   "colors": "How far its colors and its light move towards the other clip. 0: not at all.",
+   "contrast": "How far light and dark, and the colors, spread as in the other clip. Lower it if the two clips show very different places. 0: only the average color and light move.",
+   "fps": "Only for clips that come as pictures. Connect 'fps' of 'MAGI-2 Home Decode'.",
+   "grain": "1: as much grain as the other clip. 0: none is added. Grain that is there is never taken away.",
+   "grain_seed": "Another number gives other grain.",
+   "like": "The clip, or a picture, whose look it gets."
+  },
+  "outputs": {
+   "0": "With the clip's own sound. For 'MAGI-2 Home Join Clips' or 'Save Video'."
   }
  },
  "MAGI2HomeMixSound": {
@@ -1133,6 +1151,8 @@
    "clip": "Another Qwen3.5-27B, opened by ComfyUI's 'Load CLIP', also with a LoRA. It takes the place of text_encoder. ComfyUI keeps up to 18 GB of it in RAM. Without this wire, one layer at a time is read.",
    "convert": "auto: names such as <image_1>, [Image 1] or @图片1 become those that MAGI-2 knows, and the JSON of Sand.ai's prompt helper becomes headings. off: only @Image1, @Video1, @Audio1 and @Ref1, as before 2.9.0.",
    "keep": "Keep the encoded prompt, and the encoded pictures, videos and sounds of the workflow, in magi2_home in ComfyUI's user folder: after a restart they are there at once. At most 1.3 GB in all. Your words are not stored, but a picture can be made again from its file, so pictures, videos and sounds go after 7 days unused. off: nothing of this workflow is kept.",
+   "negative": "Experimental. What the picture should not show, such as: text, logo, subtitles. Works with cfg 1 and with a LoRA for 8 steps. Empty: off.",
+   "negative_strength": "How strongly the picture is pushed away from negative. Higher: the thing appears less. Lower it if colors or shapes suffer. 0: off.",
    "prompt": "What happens, one thing after the other, what the camera does and what one hears. Put speech in quotation marks. References are called ref_1, ref_2, or @Image1, @Video1, @Audio1. 'MAGI-2 Home Prompt' helps you write it.",
    "references": "The pictures, videos and sounds that the prompt names. Connect them to 'MAGI-2 Home Encode References' too.",
    "text_encoder": "Qwen3.5-27B, which reads the prompt for MAGI-2. From models/text_encoders or models/magi2: one file (ComfyUI's W4A8, GGUF) or the folder with its parts (BF16, FP8, AWQ, GPTQ)."

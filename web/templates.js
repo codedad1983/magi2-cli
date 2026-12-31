@@ -41,6 +41,7 @@ const NAMES = {                                                     // file name
   tall_small_steps: say("720x1280, tall for phones"),
   "25_fps": say("25 fps, smoother movement"),
   "30_seconds": say("30 seconds at 1280x720"),
+  "60_seconds": say("A story of 60 seconds"),
   references: say("Follow the movement in a video"),
   rough_scene: say("A rough 3D scene becomes a film"),
   camera_move: say("Decide how the camera moves"),

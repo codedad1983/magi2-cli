@@ -4,7 +4,7 @@ import math
 import torch
 import torch.nn.functional as F
 
-from .continued import pieces
+from .continued import pieces, steady
 from .improve import CELL, SIZES
 from .inputs import scaled
 from .settings import SetupError
@@ -96,7 +96,7 @@ def filled(seen, W, H, left, top):
 class Canvas:
     """A clip on its canvas, for continued.pieces(). It is laid there piece by piece, each time anew: so a long clip never fills the RAM."""
     def __init__(self, video, fps, shape, size=SAME, zoom=1., place=MIDDLE, move=(0, 0), follow=None, width=0, height=0):
-        self.video = video
+        self.video = video = steady(video)
         self.fps = float(fps if isinstance(video, torch.Tensor) else video.get_frame_rate() if hasattr(video, "get_frame_rate") else video.get_components().frame_rate)
         first = next(iter(pieces(video)), None)
         if first is None:

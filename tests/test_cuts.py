@@ -69,6 +69,32 @@ for seed in range(6):
     for name, clip in stays.items():
         new, count = both(clip)
         assert count == 0 and np.array_equal(new, clip), (seed, name, count)
+# a new part that was made to go on after a clip, but begins with another shot
+for seed in range(6):
+    a, b = shot(seed, 14), shot(seed + 100, 30)
+    old, r = eight(a[-2:]), np.random.default_rng(seed)
+    assert C.another_shot(old, eight(b)) == 0 and C.another_shot(old[:0], eight(b)) is None and C.another_shot(old, eight(b[:1])) is None, seed
+    spots = np.zeros((H, W), bool)
+    while spots.mean() < .12:
+        spots |= np.hypot(x - r.uniform(0, W), y - r.uniform(0, H)) < r.uniform(10, 30)
+    for n in (4, 8):                                                  # pieces of the old one in one or two latent frames
+        torn = b.copy()
+        torn[:n] = np.where(spots[..., None], a[-1], b[:n])
+        assert C.another_shot(old, eight(torn)) == n, (seed, n, C.another_shot(old, eight(torn)))
+    torn = np.where(spots[..., None], a[-1], b)
+    torn[8:] = b[8:]
+    assert C.another_shot(old, eight(torn), 8) == 8, seed                # twice the frames per second
+    for weights in ((.4,), (.3, .7), (.2, .4, .6, .8)):                   # both over each other
+        double = b.copy()
+        for i, w in enumerate(weights):
+            double[i] = a[-1] * (1 - w) + b[i] * w
+        assert C.another_shot(old, eight(double)) == len(weights), (seed, weights, C.another_shot(old, eight(double)))
+    for speed in (0, 1.5, 12, 30, 70):                                   # the same shot goes on
+        one = eight(shot(seed, 30, speed))
+        assert C.another_shot(one[:2], one[2:]) is None, (seed, speed)
+    one = shot(seed, 30)
+    one[2:] = one[2:] * .8 + .1                                      # in other light
+    assert C.another_shot(eight(one[:2]), eight(one[2:])) is None, seed
 # several cuts, and 16 bits
 a, b, c = shot(1, 12), shot(101, 12), shot(201, 12)
 one, two = mixed(a, b, (.4,))[0], mixed(b, c, (.3, .7))[0]

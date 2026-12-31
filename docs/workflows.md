@@ -35,6 +35,7 @@ In ComfyUI, open *Templates* and search for *magi*. Or get one here and drop the
 | <img src="../workflows/magi2_home_tall_small_steps.jpg" width="120" alt=""> | **[Tall, for phones](workflows/720p.md#faster)** | 720×1280, 8 steps | [Download](../workflows/magi2_home_tall_small_steps.json) |
 | <img src="../workflows/magi2_home_25_fps.jpg" width="120" alt=""> | **[25 fps](faq.md#125-or-25-frames-per-second)** | smoother movement, 8 steps | [Download](../workflows/magi2_home_25_fps.json) |
 | <img src="../workflows/magi2_home_30_seconds.jpg" width="120" alt=""> | **[30 seconds](workflows/30-seconds.md)** | the main workflow at 1280×720. Experimental | [Download](../workflows/magi2_home_30_seconds.json) |
+| <img src="../workflows/magi2_home_60_seconds.jpg" width="120" alt=""> | **[60 seconds](workflows/long-stories.md)** | a story in one go, 720×512. Experimental | [Download](../workflows/magi2_home_60_seconds.json) |
 | <img src="../workflows/magi2_home_scenes.jpg" width="120" alt=""> | **[Several scenes](workflows/scenes.md)** | one clip, scene by scene; make a bad one again. Experimental | [Download](../workflows/magi2_home_scenes.json) |
 | <img src="../workflows/magi2_home_film.jpg" width="120" alt=""> | **[A film from one sentence](workflows/idea.md#a-film-from-one-sentence)** | *Idea* writes all scenes, *Scenes* makes them. Experimental | [Download](../workflows/magi2_home_film.json) |
 | <img src="../workflows/magi2_home_storyboard.jpg" width="120" alt=""> | **[A film, its pictures first](workflows/storyboard.md)** | stills of every scene to choose from, then the clips. Experimental | [Download](../workflows/magi2_home_storyboard.json) |
@@ -93,7 +94,7 @@ For any clip, also from other programs.
 | <img src="../workflows/magi2_home_last_pass_h3.jpg" width="120" alt=""> | **[Skin and detail from MiniMax H3](workflows/last-pass.md)** | your clip once more through another model, 42 GB of further files. Experimental | [Download](../workflows/magi2_home_last_pass_h3.json) |
 | <img src="../workflows/magi2_home_compare.jpg" width="120" alt=""> | **[Compare clips](workflows/compare.md)** | several clips in one video, with their names | [Download](../workflows/magi2_home_compare.json) |
 
-In every workflow: [faster with small steps](workflows/small-steps.md), [new sound for a video](workflows/new-sound.md), and [save a clip for Discord or for editing](workflows/save.md).
+In every workflow: [faster with small steps](workflows/small-steps.md), [what the picture should not show](workflows/negative.md), [new sound for a video](workflows/new-sound.md), [give two clips the same look](workflows/match-look.md), and [save a clip for Discord or for editing](workflows/save.md).
 
 ## Plan
 

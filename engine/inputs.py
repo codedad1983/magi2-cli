@@ -219,9 +219,10 @@ class MAGI2HomeEncodeReferences:
         }, "optional": {
             "detail": (list(R.DETAIL), {"default": R.DETAIL[0], "tooltip": "all: pictures and videos are used whole. leave out what looks alike: without smooth areas, black borders and what a video repeats, so the steps are shorter. Sounds stay whole."}),
             "leave_out": ("FLOAT", {"default": R.LEAVE_OUT, "min": 0.0, "max": 0.95, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "For 'leave out what looks alike': the most that goes, as a share of each picture and video. 0.5: half. Where less looks alike, less goes."}),
+            "pictures_after": ("FLOAT", {"default": 0.1, "min": 0.0, "max": 1.0, "step": 0.05, "round": 0.0001, "advanced": True, "tooltip": "The part of the steps before the model sees the reference pictures. 0.1: it sees them in every step of 8 but the first, so that the clip doesn't begin with one of them for a moment. 0: from the first step on. Reference videos and sounds are there in every step."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
 
-    def encode(self, references, vae, video_scale=1., image_scale=1., longest_side=0, video_fps=12.5, image_fit="pad", loudest=-31., detail=R.DETAIL[0], leave_out=R.LEAVE_OUT, node_id=None):
+    def encode(self, references, vae, video_scale=1., image_scale=1., longest_side=0, video_fps=12.5, image_fit="pad", loudest=-31., detail=R.DETAIL[0], leave_out=R.LEAVE_OUT, pictures_after=0., node_id=None):    # without the last one: a workflow from before 2.9.1
         from comfy import model_management as mm
         from comfy.utils import ProgressBar
         references, say = R.bundle(references), _say(node_id)
@@ -235,6 +236,7 @@ class MAGI2HomeEncodeReferences:
         try:
             with torch.inference_mode():
                 result = R.encode(references, lambda frames: wan(vae, frames, ready), lambda wave: kept_inputs.sound(_part("ear_vae.pyt", "reads the sound"), STATS, wave, ready), step, say, image_scale, video_scale, longest_side, image_fit, loudest or None, video_fps, R.share(detail, leave_out))
+            result.pictures_after = pictures_after
             say(f"All references: {R.count(result):,} tokens")
             return (result,)
         finally:

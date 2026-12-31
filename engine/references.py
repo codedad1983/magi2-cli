@@ -5,6 +5,7 @@
 
 A bundle (MAGI2_REFERENCES) keeps them as they came, in order: the text encoder looks at them. Latents (MAGI2_REF_LATENTS) are what the
 model itself reads. The nodes of ComfyUI-MAGI2Wrapper and MAGI-2-ComfyUI fit here too: see bundle() and latents()."""
+import bisect
 import math
 import os
 import re
@@ -20,6 +21,7 @@ from . import alike
 MOST = {"image": 50, "video": 10, "audio": 10}
 SHORTEST, LONGEST, TOGETHER, SLACK = 2., 30., 60., .1      # seconds of a video or sound
 FPS, PIXELS = 12.5, 896 * 512                              # of a reference video
+EVEN = 25.                                                 # frames per second into which a video of changing rate is brought
 DETAIL = "all", "leave out what looks alike"              # of the reference pictures and videos
 LEAVE_OUT = .5                                             # the share that may stay out then
 KINDS = "one video", "one reference each"                   # what several pictures on one input of 'MAGI-2 Home References' are
@@ -79,6 +81,7 @@ class Latents(dict):
     soft = 0.                                              # with before: the noise level of what a continued clip sees of the old one, continued.py
     until = 1.                                             # with before: the part of the steps in which the model sees that video, when.forgets()
     later = False                                          # with before: that video comes after the clip, and before is its length, earlier.py
+    pictures_after = 0.                                    # the part of the steps before the model sees the pictures, when.hides()
     before = None                                          # seconds from the start of the last video to the start of the clip, if that video is what came before it: see layout.rope()
 
 
@@ -146,6 +149,7 @@ def add(previous=None, image=None, video=None, audio=None, fps=FPS, own=True, cu
         groups += [Group("image", image=p) for p in pictures(image)]
     track = sound(audio) if audio is not None else None
     if video is not None:
+        shown = None
         if not isinstance(video, torch.Tensor):
             long = hasattr(video, "get_duration") and video.get_duration() > LONGEST + SLACK
             if long and cut and hasattr(video, "as_trimmed"):
@@ -159,18 +163,47 @@ def add(previous=None, image=None, video=None, audio=None, fps=FPS, own=True, cu
             parts = video.get_components()
             inside = parts.audio if own else None
             track = track or (sound(inside) if inside is not None and inside["waveform"].numel() else None)
-            video, fps = parts.images, float(parts.frame_rate)
+            shown = _at_their_times(video, len(parts.images), float(parts.frame_rate))
+            video, fps = parts.images, float(parts.frame_rate) if shown is None else EVEN
+            if shown:
+                say(f"The frame rate of the reference video changes, or the file gives a wrong one. Its frames are used at their real times: {len(shown) / EVEN:.1f} s.")
         most = math.floor(LONGEST * fps)
-        if cut and len(video) > most:
-            say(f"The reference video has {len(video)} frames. Its first {most} are used: {LONGEST:g} s.")
-            video = video[:most]
-        groups.append(Group("video", video_frames=pictures(video), video_fps=float(fps), audio=track))
+        if cut and len(shown or video) > most:
+            say(f"The reference video has {len(shown or video)} frames. Its first {most} are used: {LONGEST:g} s.")
+            video, shown = (video, shown[:most]) if shown else (video[:most], None)
+        frames = pictures(video)
+        groups.append(Group("video", video_frames=frames[shown] if shown else frames, video_fps=float(fps), audio=track))
     elif track is not None:
         if cut and track.seconds > LONGEST:
             say(f"The reference sound runs {track.seconds:.1f} s. Its first {LONGEST:g} s are used.")
             track = Sound(track.waveform[:, :round(LONGEST * track.sample_rate)], track.sample_rate, track.channels)
         groups.append(Group("audio", audio=track))                  # check() follows once, with the whole bundle: before the text and the pictures are encoded
     return longer(previous, groups[len(previous.groups):] if previous is not None else groups)
+
+
+def _at_their_times(video, count, fps):
+    """For a file whose frames don't come evenly, as from phones, browsers and screen recorders: which frame is shown at every 25th of a second. With an average rate, movements would run too fast
+    or too slow, beside a sound that doesn't. None: they come evenly, or the file doesn't say it. Reads the times only, no picture. count, fps: of the decoded frames, count None: not known yet."""
+    if hasattr(video, "_VideoFromComponents__components"):                         # frames, no file: they would be made into one first
+        return None
+    try:
+        import av
+        source = video.get_stream_source()
+        start, length = video.get_active_trim_window() if hasattr(video, "get_active_trim_window") else (0, 0)
+        if hasattr(source, "seek"):
+            source.seek(0)
+        with av.open(source) as file:
+            times = sorted(float(p.pts * p.time_base) for p in file.demux(file.streams.video[0]) if p.pts is not None and p.size)
+        start += times[0]
+        times = [t for t in times if t > start - 1e-3 and (not length or t < start + length - 1e-3)]
+        times = [t - times[0] for t in times]
+        count = len(times) if count is None else count
+        if len(times) != count or count < 3 or all(abs(t - i / fps) <= .04 for i, t in enumerate(times)):
+            return None
+        last = sorted(b - a for a, b in zip(times, times[1:]))[(count - 1) // 2]          # how long the last one stays: as long as most
+        return [max(0, bisect.bisect_right(times, k / EVEN + 1e-3) - 1) for k in range(max(1, round((times[-1] + last) * EVEN)))]
+    except Exception:                                      # not a file, or an older ComfyUI
+        return None
 
 
 def _too_much(video):
@@ -428,4 +461,5 @@ def ready(refs, stats, device):
     out = Latents(audios, [put(x) for x in refs.images], [put(x) for x in refs.videos], list(refs.audio_parents), fps, keep)
     out.before, out.soft, out.until = getattr(refs, "before", None), getattr(refs, "soft", 0.), getattr(refs, "until", 1.)
     out.later = getattr(refs, "later", False)
+    out.pictures_after = getattr(refs, "pictures_after", 0.)
     return out

@@ -202,7 +202,7 @@ class Keeper:
                 step, r, end = about["step"], about["plan_step"], about["end"]
                 plan = make_plan(step - r, end)
                 if r:
-                    plan.scores[r], plan.seen[r - 1] = x["plan.score"], {i: (energy, _Done()) for i, energy in enumerate(x["plan.energy"])}
+                    plan.scores[r], plan.seen[r - 1] = x["plan.score"], {i: (energy, _Done()) for i, energy in enumerate(x.get("plan.energy", ()))}
                 else:
                     plan.start = x["plan.score"]
                 means, read, waited = about["earlier"]
@@ -222,7 +222,7 @@ class Keeper:
         """Writes a finished step beside the work. saved: as in session.py, None between two clips. end: the step after the last one of the plan."""
         if self.failed:
             return
-        seen = saved.plan.seen[saved.plan_step - 1] if saved and saved.plan_step else None   # the plan itself keeps it for two steps only
+        seen = saved.plan.seen.get(saved.plan_step - 1) if saved and saved.plan_step else None      # the plan itself keeps it for two steps only. Weights of one size for all experts have nothing to learn, so there is none
         with self.lock:
             self.next = c, saved, list(made), end, seen
             if self.thread is None:

@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import torch
 
-from . import lora, precision, references as R, settings as S, when
+from . import lora, nearby, precision, references as R, settings as S, when
 from . import cancel as C
 from .layout import LAYERS, token_count
 from .loader import UNIT, Plan, make_plan
@@ -177,13 +177,15 @@ class Seat:
         self.progress, passes, pc = progress, len(levels[0]) - 1, dict(pc, loras=when.placed(pc.get("loras") or (), levels[0]))
         with torch.inference_mode(False), torch.no_grad():
             texts = [t.detach().float().clone() for t in texts]
+        if pc.get("options"):
+            pc["options"] = nearby.fitted(pc["options"], token_count(width, height, seconds, S.TEXT, fps, refs), width, height, seconds, fps, R.count(refs))
         model = self.worker.ask("ready", SimpleNamespace(             # comes back when its first round begins
             texts=texts, passes=passes, levels=levels, bits=bits, quality=quality, pc=pc, tokens=token_count(width, height, seconds, S.TEXT, fps, refs), refs=R.count(refs),
             least=S.least_bits(min_bits, levels[0], pc.get("loras") or (), bits not in (None, "rise")), pixels_gb=fps * seconds * width * height * 12 / 1e9, size=f"{width}x{height}"))
         with torch.inference_mode(False), torch.no_grad():
             put = lambda x: x.detach().to(model.device, torch.float32, copy=True)
             given = dict(refs=R.ready(refs, STATS, model.device) if R.count(refs) else None, frames={i: put(x) for i, x in frames.items()}, sound=None if sound is None else put(sound))
-            clips, choice = [], (pc.get("options") or {}).get("attention")
+            clips, choice, near = [], (pc.get("options") or {}).get("attention"), (pc.get("options") or {}).get("nearby")
             for i, t in enumerate(texts):
                 clip, how = Clip(model, t, width, height, seconds, seeds[0], fps, noises[0], **given), (max(len(texts), self.many), f"Text {i + 1}: " if len(texts) > 1 else "", len(texts) > 1)
                 if small:
@@ -194,10 +196,14 @@ class Seat:
             stages = model.sets[_loras(pc)]
             for clip, own in [x for y in clips for x in zip(sizes_of(y), [*(s.levels for s in (small.chain() if small else ())), levels[0]])]:
                 clip.loras, clip.stages = stages[0][1] if len(model.sets) > 1 else None, when.timed(stages, own)
+                nearby.give(clip, near, fps)
                 if getattr(clip, "sparse", None):
                     clip.sparse.notes = self.notes
             self.notes += [x for x in when.lines(pc.get("loras") or (), levels[0]) if x not in self.notes]
-            self.notes += [x.attention_note for x in sizes_of(clips[0]) if getattr(x, "attention_note", None)]
+            if (pc.get("options") or {}).get("against"):
+                from .report import Changed
+                self.notes.append(Changed("Negative prompt: not used, because 'MAGI-2 Home Run Together' cannot do it yet. A sampler alone can."))
+            self.notes += [x for x in (*(getattr(y, "attention_note", None) for y in sizes_of(clips[0])), nearby.line(clips[0], near, fps)) if x]
 
             def change(work, small=small):
                 result, small.seconds = self.worker.ask("change", (small, work))
@@ -280,6 +286,9 @@ class OwnPlan(Plan):
     def begin(self, r):
         """As Plan.begin(), but once per round."""
         if r == self.solved:
+            return
+        if not self.learns:
+            self.low, self.solved, self.fresh = self.lows[r], r, frozenset()
             return
         for i in range(len(self.score) - self.late) if r else ():
             while i not in self.fresh and i not in self.coming and not self.cancelled:

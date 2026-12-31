@@ -18,7 +18,7 @@ from .layout import LAYERS, SHIFT
 from .files import SafeFile, check_full
 from .pieces import read_index
 from .report import Changed
-from .system import lockable_gb, promise_left
+from .system import promise_left
 from .trunk import layer_sizes, room_size
 
 DESKTOP, CONTEXT = 1.5, .55                        # GB of the card counted for the desktop, and for CUDA itself in this process
@@ -48,12 +48,21 @@ def silent(ask):
     """For what only calculates: the page asks for the time of a clip while another one runs, and a note belongs to a run."""
     @functools.wraps(ask)
     def quietly(*a, **k):
-        before, _silent.on = getattr(_silent, "on", False), True
+        before, _silent.on, _silent.ram = (getattr(_silent, "on", False), getattr(_silent, "ram", None)), True, None
         try:
             return ask(*a, **k)
         finally:
-            _silent.on = before
+            _silent.on, _silent.ram = before
     return quietly
+
+
+def count_on(free_gb):
+    """Inside a silent() call: how much RAM may be locked is that of a PC where so many GB are free, not of this one."""
+    _silent.ram = free_gb and free_gb + 6
+
+
+def lockable_gb(share=.4):
+    return system.lockable_gb(share, getattr(_silent, "ram", None))
 
 
 def note(text, how=None):
@@ -178,10 +187,10 @@ def name_card(device):
 
 # ---- memory
 
-def host_gb(ram_gb, index, away_gb=0.):
+def host_gb(ram_gb, index, away_gb=0., ring=None):
     """RAM that this pack pins: the experts that stay, the ring for those on their way, the layers that do not fit on the card, and the
-    side data. ram_gb is all of it but the last; less than the least it can work with counts as that."""
-    return max(ram_gb, away_gb + L.HOST_SLOTS * L.slot_size(index) / 1e9) + L.HEADS * index["side_bytes"] / 1e9
+    side data. ram_gb is all of it but the last; less than the least it can work with counts as that. ring: GB, if plan.py chose it."""
+    return max(ram_gb, away_gb + (L.HOST_SLOTS * L.slot_size(index) / 1e9 if ring is None else ring)) + L.HEADS * index["side_bytes"] / 1e9
 
 
 def ring_gb(disk, index, clips=1):
@@ -209,9 +218,31 @@ def card_was_full(e):
     return "CUDA driver error 2 " in str(e) or "out of memory" in str(e).lower()
 
 
+max_ram = None                                     # GB of RAM that this program may use in all: max_ram_gb of 'Load Model'. None: all that the PC has
+
+
+def own_ram_gb():
+    """RAM that this program holds. Pages of files don't count: the system takes them back when it needs them."""
+    import psutil
+    try:
+        files = psutil.Process().memory_info().shared / 1e9
+    except AttributeError:                                          # Windows does not tell them apart
+        files = 0.
+    return max(0., sum(used_ram_gb()) - files)
+
+
+def within(free, most):
+    """What is left of `free` GB if this program may use `most` in all."""
+    return free if most is None else max(0., min(free, most - own_ram_gb()))
+
+
 def free_ram_gb():
-    """What the system can still give, or what is left of this container's limit if that is less. Files in the page cache count as free,
-    because they are given back when needed."""
+    """What the system can still give, or what is left of this container's limit or of max_ram_gb if that is less."""
+    return within(pc_free_gb(), max_ram)
+
+
+def pc_free_gb():
+    """Files in the page cache count as free, because they are given back when needed."""
     import psutil
     free, box = min(psutil.virtual_memory().available, promise_left()), L.container_ram()
     return (free if box is None else min(free, box[0] - box[1] + box[2])) / 1e9
@@ -221,7 +252,8 @@ def whole_ram_gb():
     """(GB of RAM that this program can have at most, whether a container's limit sets it and not the PC)."""
     import psutil
     total, box = psutil.virtual_memory().total, L.container_ram()
-    return (total / 1e9, False) if box is None or box[0] >= total else (box[0] / 1e9, True)
+    whole, container = (total / 1e9, False) if box is None or box[0] >= total else (box[0] / 1e9, True)
+    return (whole, container) if max_ram is None else (min(whole, max_ram), container and whole <= max_ram)
 
 
 def settled_ram_gb(check=lambda: None):
@@ -328,11 +360,11 @@ def ram_there(ram_gb, index):
 def ram_line(typed, ram_gb, index, away_gb=0.):
     """What the report says when ram_there() took auto instead."""
     whole, used = whole_ram_gb()[0], host_gb(ram_gb, index, away_gb)
-    return f"ram_gb {typed:g}: this PC has {whole:.0f} GB, " + (f"{used:.0f} are used." if used <= whole else f"and this clip needs {used:.0f}. Trying anyway.")
+    return f"ram_gb {typed:g}: {'this PC has' if max_ram is None else 'max_ram_gb allows'} {whole:.0f} GB, " + (f"{used:.0f} are used." if used <= whole else f"and this clip needs {used:.0f}. Trying anyway.")
 
 
-def check_ram(ram_gb, index, away_gb=0., auto=False, check=lambda: None):
-    need, free, end = host_gb(ram_gb, index, away_gb), free_ram_gb(), time.monotonic() + RAM_WAIT
+def check_ram(ram_gb, index, away_gb=0., auto=False, check=lambda: None, ring=None):
+    need, free, end = host_gb(ram_gb, index, away_gb, ring), free_ram_gb(), time.monotonic() + RAM_WAIT
     if need > lockable_gb(.5):
         fits = int(ram_gb - (need - lockable_gb(.45)))
         not_tested(f"Windows lets the card use about half of the RAM directly, here {lockable_gb(.5):.0f} GB, and this needs {need:.0f} GB. Trying anyway. If it fails: "
@@ -348,6 +380,8 @@ def check_ram(ram_gb, index, away_gb=0., auto=False, check=lambda: None):
             "Close other programs, or make the clip smaller or shorter."
         if away_gb:
             hint = f"{away_gb:.0f} GB of it are layers that do not fit on the card. " + hint
+        if max_ram is not None and pc_free_gb() > free + .5:
+            hint = f"max_ram_gb is {max_ram:g}: raise it, or make the clip smaller or shorter."
         not_tested(f"By our calculation there is not enough free RAM: this needs {need:.0f} GB and leaves {RAM_RESERVE:.0f} GB for the rest, but only {free:.0f} GB is free. Trying anyway. "
                    f"If ComfyUI closes without a message, the RAM was full. {hint}")
 
@@ -389,7 +423,7 @@ def parts_gb(tokens, piece, waiting=0):
 def by_hand(piece_tokens=0, waiting_tokens=-1, trunk_from_ssd="auto"):
     """The three boxes of 'MAGI-2 Home Load Model' about long clips, as session.OPTIONS has them. None: chosen by plan.py."""
     return dict(piece=None if not piece_tokens else 0 if piece_tokens < 0 else max(128, round(piece_tokens / 128) * 128), waiting=None if waiting_tokens < 0 else waiting_tokens,
-                disk=False if trunk_from_ssd == "off" else None)
+                disk={"off": False, "more": "more"}.get(trunk_from_ssd))
 
 
 def together_tokens(tokens, clips):
@@ -448,7 +482,7 @@ def choose_card(asked, tokens, file, index, device, extra=0., layers=None, keep=
     if layers is not None:
         plans = [p for p in plans if LAYERS - len(p[2]) == layers]
     room = free - rest - (asked or 0)
-    fits = [p for p in plans if p[0] + p[1] <= room + (fragments if layers is not None or asked else 0)]
+    fits = [p for p in plans if p[0] + p[1] <= room] or [p for p in plans if (layers is not None or asked) and p[0] + p[1] <= room + fragments]      # typed values may use the reserve, but only if nothing fits beside it
     if not fits:
         least = min(plans, key=lambda p: p[0] + p[1])
         need = rest + (asked or 0) + least[0] + least[1]

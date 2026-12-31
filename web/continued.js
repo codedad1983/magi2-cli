@@ -1,9 +1,9 @@
-// 'Continue Clip', 'Scenes', 'Decode' and 'Small Steps' from a workflow that was saved before these settings came (2.8.3, decoding 2.8.9, light 2.9.0): they get the values that give the same clip as then. New nodes begin with 0.5, 1, auto and 0.
+// 'Continue Clip', 'Scenes', 'Decode', 'Small Steps' and 'Encode References' from a workflow that was saved before these settings came (2.8.3, decoding 2.8.9, light 2.9.0, pictures_after 2.9.1): they get the values that give the same clip as then. New nodes begin with 0.5, 1, auto, 0 and 0.1.
 import { app } from "../../scripts/app.js";
 import { all, root } from "./graph.js";
 import { helper } from "./split_prompts.js";
 
-const BEFORE = { memory_until: 1, match_detail: 0, together: 0, decoding: "same as before", clean_cuts: false, light: 0 };
+const BEFORE = { memory_until: 1, match_detail: 0, together: 0, decoding: "same as before", clean_cuts: false, light: 0, pictures_after: 0 };
 
 // 'Text Encode' from before 2.9.0: 'convert' is off only if it would change one of the texts in this workflow. Otherwise it stays on auto, for what is pasted later.
 const WORD = "image|img|picture|pic|photo|figure|fig|图片|图像|图|video|vid|视频|audio|sound|音频|reference|ref";
@@ -29,7 +29,7 @@ app.registerExtension({
         return result;
       };
     }
-    if (!["MAGI2HomeContinue", "MAGI2HomeScenes", "MAGI2HomeDecode", "MAGI2HomeSmallSteps"].includes(node.comfyClass)) return;
+    if (!["MAGI2HomeContinue", "MAGI2HomeScenes", "MAGI2HomeDecode", "MAGI2HomeSmallSteps", "MAGI2HomeEncodeReferences"].includes(node.comfyClass)) return;
     const { onConfigure } = node;
     node.onConfigure = function (saved) {
       const result = onConfigure?.apply(this, arguments), kept = (this.widgets ?? []).filter(w => w.serialize !== false);

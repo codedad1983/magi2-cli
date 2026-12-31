@@ -45,7 +45,9 @@ Set its seconds above its box. The other settings go into the box, above the tex
 | `cut: yes` | A new place: nothing goes on from the scene before. With `together`: a new shot in the same clip |
 | `still: beach.png` | Begins with this picture from ComfyUI's `input` folder, as a new shot |
 | `memory: 8` | How many seconds of the clip before the model sees at half size |
+| `memory: sound` | It hears the seconds before, but sees only the last picture. For one person who goes on talking |
 | `overlap: 1` | How many it sees at full size |
+| `ending: yes` | The film ends here: the last sound dies away, 0.24 s longer |
 
 References, LoRAs, *Small Steps* and *Attention* work as in other workflows.
 
@@ -79,4 +81,5 @@ Send `workflows/api/magi2_home_scenes_api.json` to ComfyUI once for each scene, 
 ## Problems
 
 - **A new LoRA or other steps change nothing.** Finished scenes stay. Use *scene again*, or another `name`.
+- **A scene begins with another shot.** *Save Scene* says so. *scene again* makes it with another seed.
 - **The person does the same thing again.** Write only what comes next.

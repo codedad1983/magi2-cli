@@ -3,7 +3,7 @@
 Trunk holds the layers in RAM and stays for the next clip. Shuttle brings them, one ahead, through a small room on the card. The copies run
 beside the card's work on a stream of their own, so they cost next to nothing as long as a layer takes longer than its copy.
 
-Where the RAM is too small as well, Feed reads some of them from the SSD in every step, two ahead, through two places in locked RAM."""
+Where the RAM is too small as well, Feed reads some of them from the SSD in every step, two ahead, through two places in locked RAM, or one ahead through a single place."""
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -34,9 +34,16 @@ def room_size(sizes, away):
     return max(waiting[0], waiting[-1] * min(2, len(waiting))) if waiting else 0
 
 
-def can_read_each_step(file):
-    """Whether single layers can come straight from this file. In Alisson's files, the card must first make our INT8 form of them."""
-    return isinstance(file, SafeFile)
+def can_read_each_step(file, choice=None):
+    """Whether single layers can come from the SSD: straight from this file, or with "more" for trunk_from_ssd from its INT8 form there, see trunk_file.py."""
+    from .trunk_file import possible
+    return isinstance(file, SafeFile) or choice == "more" and possible(file)
+
+
+def written_first(file):
+    """Whether that form is not on the SSD yet."""
+    from .trunk_file import there
+    return not isinstance(file, SafeFile) and hasattr(getattr(file, "file", None), "parts") and there(file) is None
 
 
 def ranges(file, keys):
@@ -59,12 +66,12 @@ def ranges(file, keys):
 
 class Feed:
     """Layers that are read from the SSD in every step. One thread reads, so that the card's work never waits for a layer that is not needed yet."""
-    def __init__(self, file, layers, keys, device):
+    def __init__(self, file, layers, keys, device, places=2):
         from . import loader as L
         self.path, self.order, self.whole = file.path, sorted(layers), None
         self.at = {i: ranges(file, keys[i]) for i in self.order}
         self.each = max(n for _, n, _ in self.at.values())
-        self.memory, self.file, self.thread, self.slots = L.Memory(2 * self.each, device), None, None, [None, None]       # slots: [layer, its reading, event of its copy to the card]
+        self.memory, self.file, self.thread, self.slots = L.Memory(places * self.each, device), None, None, [None] * places       # slots: [layer, its reading, event of its copy to the card]
         try:
             self.file, self.direct = L.open_direct(self.path)
             self.reads, self.thread = L.Reads(L.library(), [self.file], L.THREADS), ThreadPoolExecutor(1, "MAGI-2 trunk")       # as many as the experts' loader: both wait in one queue,
@@ -116,13 +123,13 @@ class Feed:
         return next((k for k, slot in enumerate(self.slots) if slot and slot[0] == i), None)
 
     def ahead(self, i):
-        """Starts to read i and the layer after it. Never waits: the thread does, until the card has copied what was in the place."""
-        coming = [self.order[(self.order.index(i) + n) % len(self.order)] for n in range(min(2, len(self.order)))]
+        """Starts to read i, and with two places the layer after it. Never waits: the thread does, until the card has copied what was in the place."""
+        coming = [self.order[(self.order.index(i) + n) % len(self.order)] for n in range(min(len(self.slots), len(self.order)))]
         for slot in self.slots:
             if slot and slot[1].done() and slot[1].exception():                 # read it once more
                 slot[0] = None
         for layer in coming:
-            if self._find(layer) is None:                                       # then one of the two places holds neither
+            if self._find(layer) is None:                                       # then a place holds none of them
                 place = next(k for k, slot in enumerate(self.slots) if not slot or slot[0] not in coming)
                 before = self.slots[place]
                 self.slots[place] = [layer, self.thread.submit(self._read, layer, place, before and before[2]), None]
@@ -149,10 +156,13 @@ class Feed:
 
 class Trunk:
     """The layers in `away`: those in `disk` stay in the file, the others in locked RAM."""
-    def __init__(self, file, away, device, check=lambda: None, disk=()):
+    def __init__(self, file, away, device, check=lambda: None, disk=(), places=2):
         from .loader import Memory
         keys, self.away, self.tables, self.feed, self.memory, at = layer_keys(file)[0], sorted(away), {}, None, None, 0
         self.disk = sorted(disk)
+        if self.disk:
+            from .trunk_file import source
+            each = source(file, device, check)                                  # before any RAM is taken: it may have to be written
         for i in self.disk:
             p, table = 0, []
             for key in keys[i]:
@@ -171,11 +181,11 @@ class Trunk:
         try:
             if at:
                 self.memory = Memory(at, device)
-                places = {key: self.memory.data[start + p:start + p + size] for start, _, table in self.tables.values() if start is not None for key, _, _, p, size in table}
-                file.load(device, check, keys=places, place=places.get)
+                room = {key: self.memory.data[start + p:start + p + size] for start, _, table in self.tables.values() if start is not None for key, _, _, p, size in table}
+                file.load(device, check, keys=room, place=room.get)
             if self.disk:
-                self.feed = Feed(file, self.disk, keys, device)
-                self.size += 2 * self.feed.each
+                self.feed = Feed(each, self.disk, keys, device, places)
+                self.size += places * self.feed.each
         except BaseException:
             self.close()
             raise
@@ -205,6 +215,7 @@ class Shuttle:
         self.trunk, self.device, self.order = trunk, device, trunk.away
         self.room = torch.empty(room_size(sizes, trunk.away), dtype=torch.uint8, device=device)
         self.stream, self.next, self.held, self.ended = torch.cuda.Stream(device), 0, {}, []         # held: layer -> (start, end, event of its copy)
+        self.stream.wait_stream(torch.cuda.current_stream(device))              # room may lie where the card is still at work: its first copy comes after that
         self._read_ahead(-1)                                                    # before the experts' loader fills the queue of the SSD
 
     def _fetch(self, i, now=False):

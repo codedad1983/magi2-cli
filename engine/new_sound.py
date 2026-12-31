@@ -5,7 +5,7 @@ import torch
 from torch.nn.functional import interpolate
 
 from . import actual, ear_vae, references, settings
-from .continued import pieces
+from .continued import pieces, steady
 from .inputs import STATS, wan
 from .layout import SHIFT, SOUND_SHIFT, clip_frames
 from .loader import fewer_threads
@@ -14,8 +14,9 @@ from .. import nodes
 
 def pictures(video, fps, longest_side, rate, check):
     """Read the video once. Keep only the small pictures at the model's rate, never the source sound."""
+    video = steady(video)
     if not isinstance(video, torch.Tensor):
-        if hasattr(video, "_decode_frames") and hasattr(video, "get_frame_rate"):
+        if (hasattr(video, "_decode_frames") or hasattr(video, "pieces")) and hasattr(video, "get_frame_rate"):
             fps = video.get_frame_rate()
         else:
             parts = video.get_components()

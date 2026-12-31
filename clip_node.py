@@ -33,6 +33,7 @@ class MAGI2HomeEncodeClip:
         if getattr(vae, "latent_channels", 48) != 48:
             raise SetupError(WRONG_VAE)
         say, heard, kept, seen, size = _say(node_id), [], [], 0, None
+        video = C.steady(video)
         own = float(video.get_frame_rate() if hasattr(video, "get_frame_rate") else video.get_components().frame_rate)
         rate = own if not fps or max(own / fps, fps / own) < C.NEAR else fps
         step, wanted = own / rate, 0                                 # `wanted`: the next frame of the new clip. Its place in the old one is that of continued.at_rate

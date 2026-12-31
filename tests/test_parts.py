@@ -14,7 +14,7 @@ from torch.utils._pytree import tree_flatten
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 torch.cuda.get_device_capability = lambda *a: (12, 0)
-from engine import experts, files, kernels as k, model as M, parts as P, settings as S
+from engine import experts, files, kernels as k, model as M, nearby, parts as P, settings as S
 from engine.layout import LAYERS, STREAMS, WIDTH
 
 META = torch.device("meta")
@@ -96,6 +96,20 @@ for tokens, piece, waiting in ((31000, 8192, 0), (31000, 8192, 16384), (31000, 4
     assert -.6 < formula - gb < .8, (tokens, piece, waiting, gb, formula)
     assert (copied > 0) == (waiting > 0)
     print(f"{tokens:,} tokens in pieces of {piece:,}, {waiting:,} wait: {gb:.2f} GB, by the formula {formula:.2f}")
+
+# attention over nearby seconds, whole and in pieces: right shapes in every layer, hardly more memory
+make = clip
+clip = lambda tokens: nearby.give(make(tokens), nearby.Choice(4., whole=0.), 12.5)
+for tokens, piece, waiting in ((31000, 0, 0), (120000, 16384, 120000)):
+    calls = []
+    near = nearby.attend
+    nearby.attend = lambda *a: (calls.append(1), near(*a))[1]
+    gb, _, _ = one_step(tokens, piece, waiting)
+    nearby.attend = near
+    assert len(calls) == LAYERS * (k.cdiv(tokens, piece) if piece else 1), len(calls)
+    assert gb < (S.parts_gb(tokens, piece, waiting) + .8 if piece else whole + .3), gb
+    print(f"{tokens:,} tokens{f' in pieces of {piece:,}' if piece else ''}, nearby seconds only: {gb:.2f} GB")
+clip = make
 
 # the card's memory runs out: only that piece again, and after the second time the streams of the last piece wait in RAM
 failed = []

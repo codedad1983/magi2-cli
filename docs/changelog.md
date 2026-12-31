@@ -1,5 +1,41 @@
 # Changelog
 
+## 2.9.1
+
+**New**
+
+- *Load Model*: `max_ram_gb` sets how much RAM ComfyUI may use in all. The nodes divide it by themselves
+- *Scenes*: `ending: yes` above the text of your last scene lets its sound die away instead of cutting it off
+
+**Experimental**
+
+- PCs with 16 GB of RAM: `trunk_from_ssd` *more* reads a part of the model from the SSD in every step. 5 seconds need about half the RAM, take longer and look the same
+- `negative` in *Text Encode*: say what the picture should not show, such as text or logos. It acts after the first quarter of the steps, so the scene stays. It works with the 8-step LoRA too
+- Stories of up to 2 minutes in one go: `nearby_seconds` in *Attention*, and a new example of 60 seconds
+- *Match Look*: a clip gets the colors, the light and the grain of another one, so that both fit into one film
+
+**Faster**
+
+- PCs with much RAM: the weights reach the graphics card sooner. On an RTX 5090, a step for 5 seconds at 896×512 takes about 5.3 instead of 6.9 seconds
+- Weights on two or three drives: each drive reads as much as its speed allows, so a slow one no longer holds up the others
+
+**Fixed**
+
+- Main workflow: the *Download* button is no longer hidden behind another node when files are missing
+- A clip with references no longer begins with one of your pictures for a moment (`pictures_after` in *Encode References*, on in new nodes and all examples)
+- If the model changes the shot where a scene begins, the pictures there are clean now, and *Save Scene* tells you
+- *Talk*: the picture jumps to another view less often where the next part begins, and the last word is no longer cut short
+- Videos from phones, browsers and screen recorders move at their real speed, in time with their sound, in every node that takes a clip
+- `trunk_layers` and `card_gb` typed by hand no longer fill the graphics card's memory when a smaller choice fits
+- Windows: the nodes plan only as much RAM as Windows gives to a graphics card
+- *Load Model*: if one of our three weight files is missing, `auto` takes another complete model, such as the QTIP Mix, and the report says which file is missing
+- If a drive fails once while the weights are read, the nodes read that part again instead of stopping the clip
+- `install_windows.bat` accepts a whole drive such as D:\, user names in any alphabet, and works when you drop ComfyUI's Python folder on it
+
+**Known**
+
+- *Talk*: the voice can change a little where the next part begins
+
 ## 2.9.0
 
 **New**

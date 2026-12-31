@@ -622,10 +622,16 @@ def _one(graph, at, wires, me):
             method = str(of(here, "method")[0]).partition(" 0")[0]                                # "mamad 0.6" is as fast as "mamad" for the estimate, or faster
             from .engine.layout import BEST
             if method in BEST:
-                more["attention"] = {k: of(here, k)[0] for k in given if k != "model"}
+                more["attention"] = {k: of(here, k)[0] for k in given if k not in ("model", "nearby_seconds")}
                 also.append(f"{method} attention")
             elif method != "full":
                 more["provisional"] = True
+            near = _number(of(here, "nearby_seconds")[0]) if given.get("nearby_seconds") is not None else 0
+            if near is None:
+                more["provisional"] = True
+            elif near:
+                more["nearby"] = float(near)
+                also.append("nearby seconds")
         if "smallsteps" in kind:                                                                  # all of them count, see engine/small.py
             few, scale = (_number(of(here, n)[0]) for n in ("small_steps", "scale"))
             few = min(int(4 if few is None else few), steps - 1)
@@ -642,7 +648,7 @@ def _one(graph, at, wires, me):
     result["loader_at"] = loader
     if loader:
         given = graph[loader]["inputs"]
-        result["pc"] = {name: _number(_value(graph, loader, name)[0]) or None for name in ("ram_gb", "ssd_gb_s")}                 # 0: read from this PC
+        result["pc"] = {name: _number(_value(graph, loader, name)[0]) or None for name in ("ram_gb", "ssd_gb_s", "max_ram_gb")}                 # 0: read from this PC
         if more["read_ahead"] == "auto" and given.get("read_ahead") in ("on", "off"):
             more["read_ahead"] = given["read_ahead"]
         for name, whole in (("trunk_layers", int), ("card_gb", float)):

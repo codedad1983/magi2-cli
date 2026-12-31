@@ -14,8 +14,9 @@ from types import SimpleNamespace
 import torch
 import torch.nn.functional as F
 
-from . import experts, kernels as k
+from . import experts, kernels as k, nearby
 from .layout import HEADS, LAYERS, ROUTE_SCALE, STREAMS, WIDTH, time_features, tokens
+from .when import looks
 
 CHUNK = 8192                                                        # as in model.py: 32-bit products may depend on how many rows they have
 LEAVE = 1.5                                                         # GB of RAM that stay free when more of a clip has to wait there
@@ -592,12 +593,10 @@ class Parts:
         """Model.embed_state, piece by piece."""
         times = torch.zeros(c.T, device=self.device)
         times[:c.V], times[c.S:c.S + c.A] = tv, ta
-        forgot = getattr(c, "forgot", False)
-        if forgot or getattr(c, "soft", 0.):
-            times[c.S - c.past:c.S] = 1. if forgot else c.soft
+        seen = looks(c, times)
         def make(p):
             s = torch.empty((p.n, STREAMS * WIDTH), device=self.device, dtype=torch.bfloat16)
-            for name, rows, more, first in (("video", tokens(video), c.blank if forgot else c.refs[0], 0), ("audio", audio, c.refs[1], c.S)):
+            for name, rows, more, first in (("video", tokens(video), seen, 0), ("audio", audio, c.refs[1], c.S)):
                 count = len(rows) + (0 if more is None else len(more))
                 a, b = max(p.a - first, 0), min(p.b - first, count)
                 if a < b:
@@ -655,7 +654,7 @@ class Parts:
                     if c.sparse and i == LAYERS - 1:
                         if self._d2h_stream is not None:
                             self._d2h_stream.synchronize()
-                        c.sparse.report(c.sparse.first <= c.sparse.step <= c.sparse.choice.last)
+                        c.sparse.report(c.sparse.on())
                 if layer.moe:
                     self.experts(model, layer, clips, [p for some in cut for p in some], plan, loader)
                 layer.lora = shared
@@ -752,7 +751,7 @@ def attention(parts, layer, c, pieces, may=True):
     plain = layer.qkv.mods == 1 and layer.proj.mods == 1 and len(layer.q_norm) == 1
     norms = (layer.q_norm[0].contiguous(), layer.k_norm[0].contiguous()) if plain else None
     chosen = may and plain and by_choice(layer, c)                     # Mamad-Attn: queries, keys and values of the whole clip first, then all of it at once
-    if may and plain and c.sparse and c.sparse.broken and c.sparse.first <= c.sparse.step <= c.sparse.choice.last and not c.sparse.whole(layer.i, True):
+    if may and plain and c.sparse and c.sparse.broken and c.sparse.on() and not c.sparse.whole(layer.i, True):
         c.sparse.failed += 1                                            # for the report's line of this step
     v = parts.safe(lambda: torch.empty((8, T, 128), dtype=torch.bfloat16, device=d))
     if chosen:
@@ -877,7 +876,7 @@ def attention(parts, layer, c, pieces, may=True):
                     k.norm_rope(raw, 0, 64, layer.q_norm[kind if len(layer.q_norm) > 1 else 0], c.rope[p.a:p.b], q, sl.start)
                     del raw
                 q = k.quantise(q, 0)
-            out = k.attend_part(*q, key, sk, v, sv, layer.sinks, T, p.g)
+            out = nearby.attend(k, (*q, key, sk, v, sv), layer.sinks, T, p.g, c.near, p.a) if getattr(c, "close", False) else k.attend_part(*q, key, sk, v, sv, layer.sinks, T, p.g)
             del q
             return output(*k.quant_blocks(out), lora_out and lora_out.down(out, p.sizes))
 
@@ -933,7 +932,7 @@ def attention(parts, layer, c, pieces, may=True):
 def by_choice(layer, c):
     """Whether this layer gets Mamad-Attn now."""
     s = c.sparse
-    if not s or s.choice.method != "mamad" or s.plain or s.broken or not s.first <= s.step <= s.choice.last or s.whole(layer.i, True):
+    if not s or s.choice.method != "mamad" or s.plain or s.broken or not s.on() or s.whole(layer.i, True):
         return False
     from . import mamad
     return mamad.fits(layer, c)

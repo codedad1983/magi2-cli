@@ -10,6 +10,7 @@ import torch
 from ..nodes import HERE, SEED, STILL, MAGI2HomeLoadLoRA, MAGI2HomeSampler, MAGI2HomeTextEncode, _empty_card, _part, _with_lora, TEXTS, _text_path, _embeddings, conditioning, look_ahead
 from . import cancel as C, continued, early as E, improve, usual_loras
 from .actual import timed
+from .against import KEY as AGAINST, into
 from .alisson import Samples, carried, check_layer, ids, numbers, own_encoder
 from .inputs import INPUTS, NOTES, REFS, kept, put_in
 from .layout import SHIFT, SOUND_SHIFT, clip_frames, exact_frames, lengths, noise as seeded
@@ -277,7 +278,7 @@ def _own_way(guider, sampler, sigmas, mask, shapes):
     positive = guider.conds.get("positive", ())
     return (getattr(sampler, "sampler_function", None) is sample_euler and not getattr(sampler, "extra_options", None) and not getattr(sampler, "inpaint_options", None)
             and guider.cfg == 1 and type(guider).predict_noise is CFGGuider.predict_noise and not set(guider.conds) - {"positive", "negative"} and not extra
-            and not set(options) - {"transformer_options", "to_load_options"} and len(positive) == 1 and not set(positive[0]) - {"cross_attn", "pooled_output", MARK, TEXTS, "uuid", "model_conds"}
+            and not set(options) - {"transformer_options", "to_load_options"} and len(positive) == 1 and not set(positive[0]) - {"cross_attn", "pooled_output", MARK, TEXTS, AGAINST, "uuid", "model_conds"}
             and len(sigmas) > 1 and 0 < sigmas[0] <= 1 and sigmas[-1] == 0 and bool((sigmas[:-1] > sigmas[1:]).all())
             and (mask is None or kept(mask) is not None))
 
@@ -530,7 +531,7 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
         mask = None
     shapes = [tuple(x.shape) for x in noise]
     files = m.settings["model"]
-    files = dict(files, loras=[*files.get("loras", ()), *guider.model_options.get(LORAS, ())])
+    files = into(dict(files, loras=[*files.get("loras", ()), *guider.model_options.get(LORAS, ())]), guider.conds.get("positive"))
     begin = lambda **more: m.home._begin(**{**m.settings, "model": files, "refs": continued.found(m.settings["refs"], latent[0]), **more}, node_id=_node(), width=video[4] * 16, height=video[3] * 16, seconds=(frames - STILL) / fps, fps=fps, video_shift=shift)
     check, room = m.check or mm.throw_exception_if_processing_interrupted, video[2] * video[3] * video[4] * 48
     m.latent_shapes = shapes

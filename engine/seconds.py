@@ -9,7 +9,7 @@ import torch
 
 from . import kept_inputs, references as R
 from .alisson import OWN, Own
-from .continued import AFTER, HALO, bent, match, pieces, size_for, whole
+from .continued import AFTER, HALO, bent, match, pieces, size_for, steady, whole
 from .inputs import FADE, NOTES, RATES, STATS, _resample, scaled, wan
 from .report import Changed
 from .settings import SetupError
@@ -182,6 +182,7 @@ def make(video, vae, start, end, what=BOTH, seen=3., width=0, height=0, model_fp
     from comfy.nested_tensor import NestedTensor
     from . import official
     notes = []
+    video = steady(video)
     frames, w, count, own_fps, sound = read(video, audio, fps, start, end, seen, model_fps)
     h0, w0 = frames.shape[1:3]
     if width or height or w0 * h0 > 1280 * 720:

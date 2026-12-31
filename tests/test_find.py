@@ -246,8 +246,12 @@ try:
     def separate(folder, *tags):
         for t in tags: write(folder / f"magi2_experts_{t}.safetensors", ours([t]))
     scene(QTIP); separate(disk, "1bit", "2bit"); assert auto() == QTIP and "trunk" in " ".join(said)
-    write(own / P.TRUNK, {"x": ("I8", [8])}); experts, trunk = P._files("auto", "auto")
+    write(own / P.TRUNK, {"x": ("I8", [8])}); assert auto() == QTIP and load()["weights"] == f"Model file: {QTIP} (chosen by auto; left out: magi2_experts_1bit.safetensors, because magi2_experts_2bit_to_4bit.safetensors is not there)"      # two of the three files: a complete model goes first, and nobody loads the two again
+    write(disk / FOUR, MAKE[FOUR], .4); os.remove(disk / QTIP); assert load()["weights"] == f"Model file: magi2_experts_1bit.safetensors (chosen by auto; unfinished or not readable: {FOUR})"; os.remove(disk / FOUR); write(disk / QTIP, MAKE[QTIP])
+    os.remove(disk / QTIP); experts, trunk = P._files("auto", "auto")                                                    # nothing else is there: at most 2 bits
     assert [e and Path(e).name for e in experts] == ["magi2_experts_1bit.safetensors", "magi2_experts_2bit.safetensors", None] and trunk == own / P.TRUNK
+    write(disk / QTIP, MAKE[QTIP]); write(net / "elsewhere" / "magi2_experts_2bit_to_4bit.safetensors", ours(["4bit"])); experts, trunk = P._files("auto", "auto")
+    assert experts == [str(disk / "magi2_experts_1bit.safetensors"), str(disk / "magi2_experts_2bit.safetensors"), str(net / "elsewhere" / "magi2_experts_2bit_to_4bit.safetensors")] and trunk == own / P.TRUNK      # all three, in two folders
     os.remove(disk / "magi2_experts_2bit.safetensors"); assert auto() == QTIP and "magi2_experts_2bit.safetensors was not found" in told("magi2_experts_1bit.safetensors")
     separate(net / "elsewhere", "2bit"); assert P._files("auto", "auto")[0][1] == str(net / "elsewhere" / "magi2_experts_2bit.safetensors")
     scene(); (disk / "mine").mkdir(); (disk / "mine" / "planes.bin").touch(); (disk / "mine" / "index.json").touch(); assert P._path("experts", "mine") == disk / "mine"

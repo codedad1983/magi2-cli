@@ -7,7 +7,7 @@ import { say } from "./words.js";
 import { ask } from "./estimate.js";
 
 const TYPES = { MAGI2HomeScenes: "scenes", MAGI2HomeIdea: "prompt" };       // node -> its text
-const BETWEEN = /^[ \t]*-{3,}[ \t]*$/m, HEADER = /^\s*(?:(?:seconds|seed|take|cut|memory(?:_seconds)?|overlap|seen_seconds|still)\s*[:=]\s*[^\s,;]+\s*[,;]?\s*)+$/i, STILL = /^\s*still\s*[:=]\s*(?:\S+|"?\S.*\.(?:png|jpe?g|webp|bmp)"?)\s*$/i, SECONDS = /^\s*seconds\s*[:=]\s*([\d.]+)\s*s?\s*[,;]?\s*$/i;
+const BETWEEN = /^[ \t]*-{3,}[ \t]*$/m, HEADER = /^\s*(?:(?:seconds|seed|take|cut|memory(?:_seconds)?|overlap|seen_seconds|still|ending)\s*[:=]\s*[^\s,;]+\s*[,;]?\s*)+$/i, STILL = /^\s*still\s*[:=]\s*(?:\S+|"?\S.*\.(?:png|jpe?g|webp|bmp)"?)\s*$/i, SECONDS = /^\s*seconds\s*[:=]\s*([\d.]+)\s*s?\s*[,;]?\s*$/i;
 
 /** The text -> [{ seconds, text }]. seconds: "" if the scene has none of its own, or if they stand in a line with something else, which stays in the text. */
 export const parts = value => String(value ?? "").replace(/\r\n?/g, "\n").split(new RegExp(BETWEEN.source, "gm")).filter(p => p.trim()).map(part => {

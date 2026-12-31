@@ -289,6 +289,7 @@ export class Panel {
       const high = () => this.tall() + 8;
       this.widget ??= this.node.addDOMWidget(this.name, "magi2_home_files", this.box, { getMinHeight: high, getMaxHeight: high, hideOnZoom: false, margin: 4, serialize: false });
       this.widget.serialize = false;
+      if (this.node.graph === app.canvas?.graph) app.canvas?.bringToFront?.(this.node);           // it grows over the node below, as in the main workflow: else that one hides the button
     } else {
       if (this.node.subgraph) this.node.removeWidget(this.widget);   // the list of a block is made anew each time
       else {

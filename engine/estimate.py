@@ -12,7 +12,7 @@ import math
 import os
 from types import SimpleNamespace
 
-from . import precision, settings as S
+from . import nearby, precision, settings as S
 from . import plan as whole_plan
 from .layout import FPS, HEADS, LAYERS, attention_settings, STILL, clip_frames, first_step, lengths
 from .loader import CARD_SLOTS, slot_size
@@ -179,9 +179,12 @@ def _long(picture):
     return picture >= LONG_FROM
 
 
-def card_seconds(attention, i, tokens, picture, card, plan=None, link=25., even=0.):
-    """(seconds that an RTX 5090 computes in step i, from 0, seconds that it waits for data from RAM), without LoRAs. plan: of plan.py, for a clip in pieces."""
+def card_seconds(attention, i, tokens, picture, card, plan=None, link=25., even=0., near=1.):
+    """(seconds that an RTX 5090 computes in step i, from 0, seconds that it waits for data from RAM), without LoRAs. plan: of plan.py, for a clip in pieces. near: the part of the pairs that is left where the picture sees only nearby seconds, calculated."""
     full, saved = S.gpu_seconds(tokens), attention_saved(attention, i, tokens, even, picture, card) if attention else 0.
+    if near < 1:
+        attention, saved = None, 0.
+        full -= (1 - near) * 2.4 * (tokens / 30814) ** 2                                    # the part of settings.gpu_seconds that grows with the square
     if not getattr(plan, "piece", 0):
         return full - saved, 0.
     more = whole_plan.extra_s(tokens, plan, link)
@@ -314,7 +317,8 @@ def read_pc(typed, files=None, where=None, held=0., last=None):
     if total is None and free is not None:
         total = next((g * 1.0737 for g in (8, 12, 16, 24, 32, 48, 96) if free <= g * 1.0737 + .1), free)
     speed = put("card_speed", (own["card_speed"] / SUM if own.get("card_speed") and not typed.get("card") else None, "measured"), (processors and 1 / {**OLDER, **MEASURED}.get(known, S.slower(None, processors) * OLD.get(mamad_kernels(name), 1.)), "read" if known in MEASURED else "guessed"))
-    ram = put("ram_free_gb", (S.free_ram_gb() + held, "read"))
+    most = typed.get("max_ram_gb") or None
+    ram = put("ram_free_gb", ((S.free_ram_gb() if most == S.max_ram else S.within(S.pc_free_gb(), most)) + held, "read"))
     first = files[0] if files else None
     path = os.path.realpath(first[0] if isinstance(first, (list, tuple)) else first) if first else None
     disk = put("ssd_gb_s", (S._speeds.get(path), "measured"), (last and last.get("auto_disk") is not False and last["disk"] or None, "measured"), (own.get("ssd_gb_s"), "measured"), (3.5, "guessed"))
@@ -442,7 +446,7 @@ def learn_around(lines, decoded, pc, ssd):
 
 DEFAULTS = dict(width=896, height=512, seconds=5., fps=FPS, latent_frames=None, steps=16, quality="balanced", bits=None, min_bits="auto", clips=1, sampler="euler", cfg=1., same_negative=False,
                 denoise=1., start_at_step=0, end_at_step=10000, leftover_noise=False, sigmas=None, scheduler="simple", provisional=False, add_noise=True, max_bits=4, loras=0, short=0, attention=None, first_frame=False, last_frame=False, text_tokens=None, small_steps=0, small_scale=.75, small=None,
-                reference_tokens=0, reference_text=0, reference_mp=0., reference_gb=0., begun=False, texts=1, self_test=True, decode=True, warm=False, read_ahead="auto", same_prompt=False, video_shift=7., audio_shift=3., trunk_layers=None, card_gb=None, keep_free_gb=None, weights=None, piece=None, waiting=None, disk=None, refine=None)
+                reference_tokens=0, reference_text=0, reference_mp=0., reference_gb=0., begun=False, texts=1, self_test=True, decode=True, warm=False, read_ahead="auto", same_prompt=False, video_shift=7., audio_shift=3., trunk_layers=None, card_gb=None, keep_free_gb=None, weights=None, piece=None, waiting=None, disk=None, refine=None, nearby=None)
 WORDS = dict(width="Width", height="Height", seconds="Length in seconds", fps="Frames per second", steps="Steps", clips="Clips at once", latent_frames="Latent frames", card_free_gb="Free card memory in GB",
              ram_free_gb="Free RAM in GB", ssd_gb_s="SSD speed in GB/s", pcie_gb_s="Speed between RAM and card in GB/s", card_speed="Speed of the card", lock_gb_s="Speed of reserving RAM in GB/s",
              video_shift="Video shift", audio_shift="Audio shift", text_tokens="Tokens of the prompt", reference_tokens="Tokens of the references")
@@ -539,6 +543,8 @@ def read_clip(wish):
     if c.quality not in S.QUALITY:
         raise S.SetupError(f"Quality: one of {', '.join(S.QUALITY)}, not '{c.quality}'.")
     c.sampler, c.attention = c.sampler.removeprefix("sample_"), _attention(c.attention)
+    if isinstance(c.nearby, (int, float)):
+        c.nearby = nearby.choose(c.nearby)
     if c.sampler == "dpm_adaptive":
         raise S.SetupError("dpm_adaptive chooses its own number of steps, so its time cannot be estimated. You can still press Run.")
     if isinstance(c.loras, (int, float)):
@@ -591,7 +597,7 @@ def request(model, positive=None, latent=None, negative=None, sigmas=None, sampl
         inside, levels = model.model.settings, model.get_model_object("model_sampling")
         clip = {**{k: inside[k] for k in ("quality", "bits", "audio_shift")}, "video_shift": float(getattr(levels, "shift", 7.)), "read_ahead": "off", **clip}
         model = inside["model"]
-    for key, value in (("trunk_layers", model.get("trunk_layers")), ("card_gb", model.get("card_gb")), ("read_ahead", (model.get("options") or {}).get("read_ahead")), ("attention", model.get("attention") or (model.get("options") or {}).get("attention")),
+    for key, value in (("trunk_layers", model.get("trunk_layers")), ("card_gb", model.get("card_gb")), ("read_ahead", (model.get("options") or {}).get("read_ahead")), ("attention", model.get("attention") or (model.get("options") or {}).get("attention")), ("nearby", (model.get("options") or {}).get("nearby")),
                        ("keep_free_gb", (model.get("options") or {}).get("keep_free_gb")), ("min_bits", (model.get("options") or {}).get("min_bits", model.get("min_bits"))),
                        *((k, (model.get("options") or {}).get(k)) for k in ("piece", "waiting", "disk"))):
         if value is not None:
@@ -624,7 +630,7 @@ def request(model, positive=None, latent=None, negative=None, sigmas=None, sampl
     if references is not None:
         from .references import count, latents
         clip["reference_tokens"] = count(latents(references))
-    return {"clip": clip, "pc": {k: model[k] for k in ("ram_gb", "ssd_gb_s") if model.get(k)}}, (model.get("experts"), model.get("trunk"))
+    return {"clip": clip, "pc": {k: model[k] for k in ("ram_gb", "ssd_gb_s", "max_ram_gb") if model.get(k)}}, (model.get("experts"), model.get("trunk"))
 
 
 def text_tokens(prompt):
@@ -669,11 +675,21 @@ def plan(c, pc, together=None, bits=None, pictures=None, others=None, least=None
 
 
 def _tables(c, clips=1):
-    """GB of the card for Mamad-Attn's tables."""
+    """GB of the card for Mamad-Attn's tables, and for nearby seconds."""
     if not c.attention or c.attention["method"] != "mamad":
-        return 0.
+        return _near_gb(c)
     from .sparse import tables_gb
-    return tables_gb(c.tokens, clips, getattr(c, "reference_tokens", 0) or 0)
+    return _near_gb(c) + tables_gb(c.tokens, clips, getattr(c, "reference_tokens", 0) or 0)
+
+
+def _near_gb(c):
+    return nearby.room_gb(c.nearby, c.tokens, c.video, (c.frames - 1) // 4 + 1, c.fps, int(c.reference_tokens or 0)) if c.nearby else 0.
+
+
+def _near(c, i):
+    """The part of the pairs of tokens that pass i computes, 1 for all: see nearby.py."""
+    now = _size_at(c, c.at[i])
+    return nearby.share(c.nearby, now.work, now.video, (c.frames - 1) // 4 + 1, c.fps, int(c.reference_tokens or 0)) if nearby.works(c.nearby, c.levels[i]) else 1.
 
 
 def _whole(c, pc, index, bits, slow, spare, pictures, together):
@@ -681,13 +697,14 @@ def _whole(c, pc, index, bits, slow, spare, pictures, together):
     fixed = bits if bits and bits != "rise" else None
     usual = _raise(c, fixed, lambda: S.choose_bits(c.tokens, pc.disk, 0., c.quality, slow, c.levels)) if not c.one else fixed
     clip = whole_plan.clip_of(c.tokens, usual, c.clips, c.one and c.one["gb"], pictures, c.lora_gb, asked=bits, quality=c.quality, levels=c.levels, min_bits=1 if c.one or fixed else min(c.max_bits, max(c.least)))
-    wish = {k: v for k, v in dict(together=together, trunk_layers=c.trunk_layers, card_gb=c.card_gb, ram_gb=pc.ram_gb, piece=c.piece, waiting=c.waiting if c.piece else None, disk=False if c.one else c.disk).items() if v is not None}              # disk: as session._other_way, these files are not read layer by layer
+    wish = {k: v for k, v in dict(together=together, trunk_layers=c.trunk_layers, card_gb=c.card_gb, ram_gb=pc.ram_gb, piece=c.piece, waiting=c.waiting if c.piece else None, disk=False if c.one and c.disk != "more" else c.disk).items() if v is not None}              # disk: as session._other_way, these files are not read layer by layer
     tabled = SimpleNamespace(**{**vars(clip), "lora_gb": clip.lora_gb + _tables(c, c.clips)})                   # in pieces there are no tables
-    p = whole_plan.choose(tabled, whole_plan.pc_of(pc.free, pc.total, pc.ram, pc.disk, SIZES, index, pc.link, slow, keep_free_gb=spare), {**wish, "piece": 0} if (cheaper := bool(c.attention) and c.attention["method"] != "full") else wish)
+    p = whole_plan.choose(tabled, whole_plan.pc_of(pc.free, pc.total, pc.ram, pc.disk, SIZES, index, pc.link, slow, lock_gb=S.lockable_gb(), pin_gb=S.lockable_gb(.5), keep_free_gb=spare), {**wish, "piece": 0} if (cheaper := bool(c.attention) and c.attention["method"] != "full") else wish)
+    clip.lora_gb += _near_gb(c)
     if cheaper and (c.piece or not p.fits):                                               # as in the session
         if c.attention["method"] == "mamad" and mamad_kernels(pc.card):
             clip = SimpleNamespace(**{**vars(clip), "lora_gb": clip.lora_gb + whole_plan.MAMAD_GB * c.tokens})
-        q = whole_plan.choose(clip, whole_plan.pc_of(pc.free, pc.total, pc.ram, pc.disk, SIZES, index, pc.link, slow, keep_free_gb=spare), wish)
+        q = whole_plan.choose(clip, whole_plan.pc_of(pc.free, pc.total, pc.ram, pc.disk, SIZES, index, pc.link, slow, lock_gb=S.lockable_gb(), pin_gb=S.lockable_gb(.5), keep_free_gb=spare), wish)
         p = q if q.piece else p
     if not p.fits:
         raise DoesNotFit(p.why.split("By our calculation ")[-1].split(". Trying")[0])
@@ -806,7 +823,7 @@ def _step_plan(c, pc, p):
     for i, step in enumerate(c.at):
         size = _size_at(c, step)
         attention = _active_attention(c.attention, c.noise_at[i], size.video, c.video, pc.card, p.chosen)
-        row = dict(width=size.width, height=size.height, loras=[j + 1 for j in c.active[i]], attention=attention["method"] if attention else "full")
+        row = dict(width=size.width, height=size.height, loras=[j + 1 for j in c.active[i]], attention="nearby seconds" if _near(c, i) < 1 else attention["method"] if attention else "full")
         number = c.start_at_step + step + 1
         if spans and spans[-1]["last"] == number and all(spans[-1][k] == v for k, v in row.items()):
             spans[-1]["bits"].append(p.bits[i])
@@ -836,15 +853,15 @@ def work(c, pc, p, i):
     """The card's seconds for one clip in pass i."""
     now, x = _size_at(c, c.at[i]), c.levels[i]
     return one_step(c.attention, c.noise_at[i], now.work, now.video, c.video, pc.card, getattr(p, "chosen", None), getattr(p, "link", 25.), [c.loras[j] for j in c.active[i]], p.slow * getattr(pc, "own", NEUTRAL)["card"],
-                    bits_work(p.bits[i], c.one, now.work / 30814), x / (c.video_shift - (c.video_shift - 1) * x))
+                    bits_work(p.bits[i], c.one, now.work / 30814), x / (c.video_shift - (c.video_shift - 1) * x), _near(c, i))
 
 
-def one_step(attention, i, tokens, picture, whole, card, plan, link, loras=(), slow=1., bits_s=0., even=0.):
+def one_step(attention, i, tokens, picture, whole, card, plan, link, loras=(), slow=1., bits_s=0., even=0., near=1.):
     """The card's seconds for step i, from 0. picture: the picture tokens of this step's size, whole: those of the clip's own size. For the estimate and for the sampler's log."""
     attention = _active_attention(attention, i, picture, whole, card, plan)
     if getattr(plan, "piece", 0):
         plan = SimpleNamespace(piece=plan.piece, waiting=max(0, plan.waiting - (whole - picture)), parked=plan.parked if picture == whole else 0)     # as many tokens stay on the card at every size
-    own, wait = card_seconds(attention, i, tokens, picture, card, plan, link, even)
+    own, wait = card_seconds(attention, i, tokens, picture, card, plan, link, even, near)
     return slow * (own + lora_seconds(loras, tokens) + bits_s) + wait
 
 
@@ -1000,7 +1017,7 @@ def _spread(c, pc, seen, p, parts, steps):
     if not known:                                                                           # calculated speeds were wrong by up to 2 on the first other card
         return _wide(c, _known(pc.card), seen, parts, steps)
     size = abs(math.log(c.work / 30814)) * .05                                            # the card's time was measured at one size
-    more = (.1 if p.together > 1 else 0) + (.2 if getattr(p, "extra", 0.) else 0) + (.2 if _guessed_mamad(c, pc) else .1 if c.attention else 0) + (.05 if c.calls > c.steps else 0) + (.05 if c.loras else 0) + (.1 if c.last else 0)
+    more = (.1 if p.together > 1 else 0) + (.2 if getattr(p, "extra", 0.) else 0) + (.2 if _guessed_mamad(c, pc) or min(_near(c, i) for i in range(c.calls)) < 1 else .1 if c.attention else 0) + (.05 if c.calls > c.steps else 0) + (.05 if c.loras else 0) + (.1 if c.last else 0)
     disk = {"learned": (.05, .1), "guessed": (.35, .5)}.get(where[0], (.12, .35) if c.one else (.06, .17))           # the pod's SSD gave 3.0 to 3.7 GB/s on one day
     card, link = math.hypot(.03, size, more), .3
     early, late = card if where[1] == "learned" else max(card, .12), card                 # the RTX PRO 4000 and 4500 were up to 8% faster at 896 x 512 with 2.0.0 and 2.1.0 than when they were measured
@@ -1092,6 +1109,8 @@ def _faster(c, pc, base):
     if pc.free < pc.total - S.DESKTOP - S.CONTEXT - 1:
         free = round(pc.total - S.DESKTOP - S.CONTEXT, 1)
         attempt("card", "setting", "Close other programs that use the card", {"pc": {"card_free_gb": free}}, free=free)
+    if not c.nearby and c.seconds > nearby.LONGER - 1.:
+        attempt("near", "setting", "nearby_seconds -1 in 'MAGI-2 Home Attention'. Experimental", {"clip": {"nearby": -1}}, {"nearby": nearby.choose(-1)})
     best = [next(e for e in tries if e[0] <= 1.07 * min(t[0] for t in tries)) for tries in kinds.values()]
     best.sort(key=lambda e: e[0])
     free = [e for e in best if e[1]["kind"] == "setting"]                                   # costs nothing: stays, even if a purchase would bring more
@@ -1185,6 +1204,7 @@ def estimate(request, files=None, where=None, held=0.):
     where = where or folder()
     past = [] if typed.get("card") else _finished(where)
     seen, pc = read_pc(typed, files, where, held, past[-1] if past else None)
+    S.count_on(typed.get("ram_free_gb"))
     at = first[0] if isinstance(first, (list, tuple)) else first
     pc.tested = bool(at) and os.path.exists(at) and S.speed_known({"files": [at]})
     pc.new = bool(where) and not typed.get("card") and not past and not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(where)), "magi2_home_selftest.json"))
@@ -1277,6 +1297,8 @@ def estimate(request, files=None, where=None, held=0.):
     chosen = getattr(p, "chosen", None)
     if chosen and (chosen.piece or chosen.disk):
         exact, note = False, "This clip needs a way of computing that saves memory. Its time is only calculated, not measured."
+    elif any(_near(one, i) < 1 for one in several or [c] for i in range(one.calls)):
+        exact, note = False, "The time with nearby seconds is only calculated, not measured."
     elif any(_guessed_mamad(one, pc) for one in several or [c]):
         exact, note = False, "The time of Mamad-Attn is only calculated here, not measured."
     elif c.refine and refined(c)[0] // (2 * ((c.frames - 1) // 4 + 1) - 1) > 8160:

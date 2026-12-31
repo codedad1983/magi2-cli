@@ -48,6 +48,7 @@ class Plan:
     step_s: float = 0.                                            # after the first two steps
     fits: bool = True
     why: str = ""
+    places: int = 2                                               # in RAM, through which the layers in `disk` come
 
 
 def clip_of(tokens, bits, clips=1, whole=None, pictures_gb=0., lora_gb=0., lora_ram_gb=0., asked=None, quality=None, levels=None, min_bits=1):
@@ -55,10 +56,10 @@ def clip_of(tokens, bits, clips=1, whole=None, pictures_gb=0., lora_gb=0., lora_
     return SimpleNamespace(asked=bits if levels is None else asked, quality=quality, levels=levels or [0.] * (len(bits) + 1), min_bits=min_bits, tokens=tokens, bits=list(bits), clips=clips, whole=whole, pictures_gb=pictures_gb, lora_gb=lora_gb, lora_ram_gb=lora_ram_gb)
 
 
-def pc_of(card_free_gb, card_total_gb, ram_free_gb, ssd_gb_s, sizes, index, link_gb_s=25., slow=1., lock_gb=float("inf"), keep_free_gb=S.KEEP, pool_gb=None):
-    """pool_gb: (nothing waits, something waits), None = what POOL says for the allocator in use."""
+def pc_of(card_free_gb, card_total_gb, ram_free_gb, ssd_gb_s, sizes, index, link_gb_s=25., slow=1., lock_gb=float("inf"), keep_free_gb=S.KEEP, pool_gb=None, pin_gb=float("inf")):
+    """lock_gb: GB of RAM that a plan may let the card read directly, pin_gb: the most that the system allows. pool_gb: (nothing waits, something waits), None = what POOL says for the allocator in use."""
     return SimpleNamespace(card_free_gb=card_free_gb, card_total_gb=card_total_gb, ram_free_gb=ram_free_gb, ssd_gb_s=ssd_gb_s, sizes=list(sizes), index=index, link_gb_s=link_gb_s, slow=slow,
-                           lock_gb=lock_gb, keep_free_gb=keep_free_gb, pool_gb=POOL[allocator()] if pool_gb is None else pool_gb)
+                           lock_gb=lock_gb, pin_gb=pin_gb, keep_free_gb=keep_free_gb, pool_gb=POOL[allocator()] if pool_gb is None else pool_gb)
 
 
 def allocator():
@@ -125,9 +126,10 @@ def _today(clip, pc, wish, now):
     except S.CardFull:
         return None
     away_gb = sum(pc.sizes[i] for i in away) / 1e9 + clip.lora_ram_gb
+    asked_ram = ram is not None
     ram = S.auto_ram(pc.index, pc.ram_free_gb, 0., clip.pictures_gb, _useful(clip, pc, n, share), away_gb, pc.ssd_gb_s, n) if ram is None else ram
     need = S.host_gb(ram, pc.index, away_gb)
-    if need + S.RAM_RESERVE > pc.ram_free_gb:
+    if need + S.RAM_RESERVE > pc.ram_free_gb or S.host_gb(0. if asked_ram else ram, pc.index, away_gb) > pc.pin_gb:      # Windows gives the card about half of the RAM: more layers than that cannot wait there
         return None
     stay, ring = S.split_ram(ram, pc.ssd_gb_s, pc.index, away_gb, n)
     return Plan(away=list(away), together=n, keep_free_gb=pc.keep_free_gb, share_gb=share, stay_gb=stay, ring_gb=ring, ram_gb=need, card_gb=pc.card_free_gb - pc.keep_free_gb - S.DRIVER)
@@ -143,17 +145,21 @@ def _place(clip, pc, piece, waiting, parked, slots, halves, wish):
         ways = [w for w in ways if LAYERS - len(w[2]) == asked]
     fits = [w for w in ways if w[0] + w[1] <= room]
     on_card, moving, away = max(fits, key=lambda w: (w[0], -w[1])) if fits else min(ways, key=lambda w: w[0] + w[1])
-    left, plan = room - on_card - moving, Plan(piece, waiting, parked, [], [], slots, halves, keep_free_gb=pc.keep_free_gb)
+    plan = Plan(piece, waiting, parked, [], [], slots, halves, keep_free_gb=pc.keep_free_gb)
     streams, least_ring = waiting_gb(plan) + clip.lora_ram_gb, L.HOST_SLOTS * slot
     ram = min(pc.ram_free_gb - S.RAM_RESERVE, pc.lock_gb) - side - streams - least_ring
-    away_gb, places = sum(pc.sizes[i] for i in away) / 1e9, 0.
-    if away_gb > ram and wish.get("disk", BUILT["disk"]):                                    # layers that find no RAM are read from the SSD, small ones first, through two places as large as the largest of them
-        for i in sorted(away, key=lambda i: (pc.sizes[i], i)):
-            if away_gb + places <= ram:
-                break
-            plan.disk.append(i)
-            away_gb, places = away_gb - pc.sizes[i] / 1e9, 2 * pc.sizes[i] / 1e9
-    away_gb += places
+    can = wish.get("disk", BUILT["disk"])
+    plan.disk, away_gb = _from_ssd(pc.sizes, away, ram, can)
+    if away_gb > ram and wish.get("tight"):                                                  # too little RAM: a smaller ring, then one place instead of two, then a division that keeps the large layers on the card
+        ram, least_ring = ram + least_ring - L.FEWEST_SLOTS * slot, L.FEWEST_SLOTS * slot
+        plan.disk, away_gb = _from_ssd(pc.sizes, away, ram, can)
+        if away_gb > ram and plan.disk:
+            plan.places = 1
+            plan.disk, away_gb = _from_ssd(pc.sizes, away, ram, can, 1)
+        if away_gb > ram and fits:
+            on_card, moving, away = min(fits, key=lambda w: (max(0., _from_ssd(pc.sizes, w[2], ram, can, plan.places)[1] - ram), -w[0], w[1]))
+            plan.disk, away_gb = _from_ssd(pc.sizes, away, ram, can, plan.places)
+    left = room - on_card - moving
     plan.away, plan.disk = [i for i in away if i not in plan.disk], sorted(plan.disk)
     spare = (min(pc.ram_free_gb - S.leave_gb(clip.pictures_gb, pc.ram_free_gb), pc.lock_gb) - side if wish.get("ram_gb") is None else wish["ram_gb"]) - streams - away_gb
     plan.ring_gb = max(least_ring, min(1.2 * pc.ssd_gb_s, 12., spare / 3))
@@ -165,6 +171,18 @@ def _place(clip, pc, piece, waiting, parked, slots, halves, wish):
     plan.fits = left >= 0 and ram >= away_gb - 1e-9
     plan.step_s = seconds(clip, pc, plan)
     return plan, max(0., -left), max(0., away_gb - ram)
+
+
+def _from_ssd(sizes, away, ram, can=True, count=2):
+    """(layers read from the SSD in every step, GB of RAM that all in `away` then take). Those that find no RAM, small ones first, through `count` places as large as the largest of them."""
+    disk, gb, places = [], sum(sizes[i] for i in away) / 1e9, 0.
+    if gb > ram and can:
+        for i in sorted(away, key=lambda i: (sizes[i], i)):
+            if gb + places <= ram:
+                break
+            disk.append(i)
+            gb, places = gb - sizes[i] / 1e9, count * sizes[i] / 1e9
+    return disk, gb + places
 
 
 @functools.lru_cache(8)
@@ -206,6 +224,8 @@ def _search(clip, pc, wish, now):
 
 def choose(clip, pc, wish={}, now=None):
     """The fastest plan that fits, or with fits=False the one that lacks least. wish: fields set by hand, kept as they are. now: the plan of the last clip."""
+    if wish.get("disk") == "more":                                                          # the choice of 'trunk_from_ssd'
+        wish = {**{k: v for k, v in wish.items() if k != "disk"}, "tight": True}
     plan, card, ram = None if wish.get("piece") or any(wish.get(k) for k in ("waiting", "parked", "slots", "halves", "disk")) else _today(clip, pc, wish, now), 0., 0.
     if plan is None:
         plan, card, ram = _search(clip, pc, wish, now)
@@ -214,6 +234,8 @@ def choose(clip, pc, wish={}, now=None):
             if closer[1] < card:
                 plan, card, ram = closer
     plan.step_s, plan.why = seconds(clip, pc, plan), _why(clip, pc, plan, card, ram)
+    if ram and not plan.fits and not wish.get("tight"):
+        plan.why += " 'more' for trunk_from_ssd in Load Model needs less RAM."
     return plan
 
 
@@ -223,7 +245,7 @@ def smaller(plan, clip, pc, trunk=False):
     First at least 10% less for the clip's own data: more tokens wait in RAM, which works at once; a smaller piece comes last and counts from the next layer on. Nothing else changes, the loader
     keeps what it has. If that is not possible: the pieces that need least. trunk: then more layers leave the card, at least .5 GB at a time; away and disk change, so the loader starts anew."""
     now, held = data_gb(clip.tokens, plan.piece, plan.waiting, plan.parked, pc.pool_gb), waiting_gb(plan)
-    free, least = held + max(0., pc.ram_free_gb - S.RAM_RESERVE), (now - .02, None)
+    free, least = held + max(0., min(pc.ram_free_gb - S.RAM_RESERVE, pc.pin_gb - plan.ram_gb)), (now - .02, None)
     for piece in (p for p in PIECES if not plan.piece or p <= plan.piece):
         for park in (False, True) if BUILT["parked"] or plan.parked else (False,):
             for n in range(-(-plan.waiting // piece), -(-clip.tokens // piece) + 1) if BUILT["waiting"] or plan.waiting else (0,):

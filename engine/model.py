@@ -5,10 +5,10 @@ the trunk, is there in 8 bits: on the card, or in RAM as far as it does not fit 
 import torch
 import torch.nn.functional as F
 
-from . import alike, experts, kernels as k
+from . import alike, experts, kernels as k, nearby
 from .trunk import Shuttle, layer_keys, layer_sizes
 from .layout import EXPERT_LAYERS, HEADS, LAYERS, ROUTE_SCALE, STREAMS, WIDTH, FPS, lengths, noise, rope, time_features, tokens
-from .when import forgets
+from .when import forgets, hides, looks
 
 CHUNK = 8192
 
@@ -65,7 +65,7 @@ def attention(layer, x, clip):
     if layer.qkv.mods == 1 and layer.proj.mods == 1 and len(layer.q_norm) == 1:
         packed = k.qkv8(xq, sx, *layer.qkv(), layer.q_norm[0].contiguous(), layer.k_norm[0].contiguous(), clip.rope, lora=lora and (lora.down(x, sizes, layer.norm), lora.part()[1]))
         del xq, sx
-        out = k.attend8(packed, layer.sinks, T, g)
+        out = nearby.attend(k, packed, layer.sinks, T, g, clip.near) if getattr(clip, "close", False) else k.attend8(packed, layer.sinks, T, g)
         del packed
         more = lora_out and lora_out.down(out, sizes)
         xq, sx = k.quant_blocks(out)
@@ -87,7 +87,10 @@ def attention(layer, x, clip):
             del raw
         start += n
     del xq, sx, more
-    out = k.attention8(q, key, v, layer.sinks, g)
+    if getattr(clip, "close", False):
+        out = nearby.attend(k, (*k.quantise(q, 0), *k.pack(key, False), *k.pack(v, True)), layer.sinks, T, g, clip.near)
+    else:
+        out = k.attention8(q, key, v, layer.sinks, g)
     del q, key, v
     more = lora_out and lora_out.down(out, sizes)
     xq, sx = k.quant_blocks(out)
@@ -149,6 +152,9 @@ class Clip:
     sparse = None                                                    # what the attention node chose, sparse.Sparse
     loras = None                                                     # {layer: {part: Lora}} of this clip alone, instead of the model's: together.py
     stages = None                                                    # [(noise level, LoRAs)] if they change on the way: when.timed()
+    hidden, pictures, pictures_after = False, 0, 0.                  # whether this step sees only noise in the place of the reference pictures: when.hides()
+    near, close = None, False                                        # which keys the queries of a long clip see, and whether they do in this step: nearby.py
+    against = None                                                   # its negative prompt, against.Against
     forgot = False                                                   # whether this step sees only noise in the place of the memory: when.forgets()
 
     def __init__(self, model, text, width, height, seconds, seed, fps=FPS, start=None, refs=None, frames=None, sound=None):
@@ -162,7 +168,7 @@ class Clip:
         self.sizes = [self.S, a + more[1], len(text)]
         self.T = sum(self.sizes)
         self.rope = alike.positions(rope(self.grid, a, len(text), model.device, fps, refs), refs, self.V)
-        self.text = model.project(text)
+        self.words, self.text = text, model.project(text)
         if start is None:
             self.video, self.audio = noise((48, *self.grid), seed, "base_video", model.device), noise((a, 64), seed, "base_audio", model.device)
         else:
@@ -170,6 +176,10 @@ class Clip:
             if tuple(self.video.shape) != (48, *self.grid) or tuple(self.audio.shape) != (a, 64):
                 raise ValueError(f"The noise must have the shapes {(48, *self.grid)} and {(a, 64)}, not {tuple(self.video.shape)} and {tuple(self.audio.shape)}.")
         self.frames, self.sound = frames or {}, sound
+        if refs and refs.images and getattr(refs, "pictures_after", 0.):
+            self.pictures_after = refs.pictures_after
+            self.pictures = sum(len(rows) for rows in alike.rows(refs, tokens)[:len(refs.images)])
+            self.dark = noise((48, self.pictures), seed, "hidden_pictures", model.device).T.to(self.refs[0])
         self.soft, self.until, self.past = *((getattr(refs, "soft", 0.), getattr(refs, "until", 1.)) if getattr(refs, "before", None) is not None else (0., 1.)), 0
         if self.soft or self.until < 1:
             self.past = refs.videos[-1][0].numel()
@@ -229,18 +239,16 @@ class Model:
 
     def embed_state(self, c, video, audio, tv, ta):
         """The four residual streams [T, 4 * 6144] at the start of a step. tv, ta: the noise levels, one number or one per token.
-        References are clean, at time 0, in every step. Only a continued clip's memory may have a little noise, or be nothing but noise."""
+        References are clean, at time 0. Only a continued clip's memory may have a little noise, or be nothing but noise, as the pictures can be in the first steps."""
         s = torch.empty((c.T, STREAMS * WIDTH), device=self.device, dtype=torch.bfloat16)
-        for name, rows, more, first in (("video", tokens(video), c.blank if c.forgot else c.refs[0], 0), ("audio", audio, c.refs[1], c.S)):
+        times = torch.zeros(c.T, device=self.device)
+        times[:c.V], times[c.S:c.S + c.A] = tv, ta
+        for name, rows, more, first in (("video", tokens(video), looks(c, times), 0), ("audio", audio, c.refs[1], c.S)):
             rows = (rows if more is None else torch.cat((rows, more))).float()
             for p in range(0, len(rows), CHUNK):
                 part = rows[p:p + CHUNK]
                 s[first + p:first + p + len(part)] = F.linear(part, *self.embed[name]).bfloat16()
         s[c.T - len(c.text):] = c.text
-        times = torch.zeros(c.T, device=self.device)
-        times[:c.V], times[c.S:c.S + c.A] = tv, ta
-        if c.forgot or c.soft:
-            times[c.S - c.past:c.S] = 1. if c.forgot else c.soft
         s[:, :64] = time_features(64, times).bfloat16()
         return s
 
@@ -253,26 +261,35 @@ class Model:
         for c, t, level in zip(clips, each(tv), each(schedule_level)):
             level = t if level is None else level
             turn(c, level)
-            c.forgot = forgets(c, level)
+            c.forgot, c.hidden = forgets(c, level), hides(c, level)
+            nearby.begin(c, level)
             if c.sparse:
-                c.sparse.begin(level)
+                c.sparse.begin(level, getattr(c, "close", False))
         if self.parts:
             return self.parts.step(self, clips, states, tv, ta, plan, loader, tick)
         streams = [self.embed_state(c, *state, *t) for c, state, *t in zip(clips, states, each(tv), each(ta))]
+        crew = [*clips, *(c.against for c, t in zip(clips, each(tv)) if getattr(c, "against", None) and c.against.on(t))]      # negative prompts go through the layers behind the clips
+        streams += [c.streams() for c in crew[len(clips):]]
         split, note = getattr(plan, "split", None), getattr(plan, "note", None)
-        done = [None] * len(clips)                                  # per clip, results of the last two branches with their mixing weights, not
+        done = [None] * len(crew)                                   # per clip, results of the last two branches with their mixing weights, not
         #                                                             yet in its streams: both are added together, so those are written once a layer
         for i in range(LAYERS):
             layer = self.layer(i)
             shared, waiting = layer.lora, []
-            own = [shared if getattr(c, "loras", None) is None else c.loras.get(i, {}) for c in clips]
-            for j, c in enumerate(clips):
-                layer.lora = own[j]
-                s, last = streams[j], done[j] or (None, None)
-                done[j] = None
-                x, post, res = k.mix(s, last[1], layer.mixers[0], c.sizes, last[0])
-                del last
-                c.sparse(layer, x, c, attention) if c.sparse else attention(layer, x, c)
+            own = [shared if getattr(c, "loras", None) is None else c.loras.get(i, {}) for c in crew]
+
+            def mixed(j):
+                last, done[j] = done[j] or (None, None), None
+                return k.mix(streams[j], last[1], layer.mixers[0], crew[j].sizes, last[0])
+            for j, c in enumerate(crew):
+                layer.lora, s = own[j], streams[j]
+                if j < len(clips):
+                    x, post, res = mixed(j)
+                    usual = lambda: c.sparse(layer, x, c, attention) if c.sparse else attention(layer, x, c)
+                    beside = crew.index(c.against) if getattr(c, "against", None) in crew[len(clips):] else None
+                    usual() if beside is None else c.against.attention(layer, x, c, mixed(beside), usual)
+                else:
+                    (x, post, res), c.first = c.first, None
                 first = x, post, res
                 x, post, res = k.mix(s, None, layer.mixers[1], c.sizes, first)
                 ff, src = feed_forward(layer, x, c.sizes)
@@ -288,21 +305,22 @@ class Model:
             if layer.moe:
                 for h in range(HEADS):
                     bank = loader.get((layer.i, h))
-                    changed, found = [o["experts"] if "experts" in o and h in o["experts"].heads else None for o in own], [None] * len(clips)
-                    for level, some in split(layer.i - 2, h, bank["level"]) if split and "decode" not in bank else [(bank["level"], range(len(clips)))]:
+                    changed, found = [o["experts"] if "experts" in o and h in o["experts"].heads else None for o in own], [None] * len(crew)
+                    for level, some in split(layer.i - 2, h, bank["level"]) if split and "decode" not in bank else [(bank["level"], range(len(crew)))]:
                         weights = bank["decode"]() if "decode" in bank else experts.decode_planes(bank["data"], bank["where"], level, bank["side"])
                         before = {j: waiting[j][0][:, h].clone() for j in some if changed[j]}
                         for j in some:
                             src, tok, w, counts = waiting[j]
-                            found[j] = experts.add_head(weights, src, h, tok[h], w[h], counts[h], clips[j].sizes)                     # in place
+                            found[j] = experts.add_head(weights, src, h, tok[h], w[h], counts[h], crew[j].sizes)                      # in place
                         for j, x in before.items():
                             src, tok, w, counts = waiting[j]
                             changed[j].add(weights, x, h, tok[h], w[h], counts[h], src[:, h])
                         weights = src = tok = w = counts = before = x = None                    # else .5 GB would stay on the card through the next layer
+                    del found[len(clips):]                                    # the plan for the next step follows the clips alone
                     note(layer.i - 2, h, found) if note else self.note(plan, layer.i, h, found)
                     loader.release()
                     del bank
-                for j, c in enumerate(clips):
+                for j, c in enumerate(crew):
                     lora = own[j].get("mlp.merge_linear")
                     if lora:
                         lora.up(lora.down(waiting[j][0].flatten(1), c.sizes), done[j][1][0], c.sizes)

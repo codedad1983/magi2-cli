@@ -8,7 +8,7 @@ import torch
 from comfy_api.latest import InputImpl, io
 
 from .engine import references as R, system
-from .engine.continued import pieces, whole
+from .engine.continued import pieces, steady, whole
 from .engine.inputs import _resample, scaled
 from .engine.scenes import _open, _sound_packets, rate_of
 from .engine.settings import SetupError
@@ -26,6 +26,7 @@ FONTS = ("C:/Windows/Fonts/arial.ttf", "/System/Library/Fonts/Helvetica.ttc", "/
 class Clip:
     """Gives the frames of a clip one after the other, at another frame rate if need be. After the last one it keeps giving the last one."""
     def __init__(self, video, fps, audio=None):
+        video = steady(video)
         self.fps = float(fps if isinstance(video, torch.Tensor) else video.get_frame_rate() if hasattr(video, "get_frame_rate") else video.get_components().frame_rate)
         self.heard, self.audio, self.count, self.over = [], audio, 0, False
         self.source, self.part, self.at = pieces(video, self.heard if audio is None else None, AT_ONCE), None, 0

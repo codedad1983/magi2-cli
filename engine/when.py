@@ -50,11 +50,36 @@ def length_note(steps, short):
         return f"{'Step 1 is' if short == 1 else f'Steps 1 to {short} are'} as long as in a clip of {STEPS} steps, because a LoRA starts after {'it' if short == 1 else 'them'}. The others share the rest of the clip."
 
 
+def border(part):
+    """The noise level at which this part of the steps is over, on the model's own schedule. The step that begins there already belongs to the rest."""
+    return SHIFT * (1 - part) / (1 + (SHIFT - 1) * (1 - part)) + .001
+
+
 def forgets(clip, level):
     """Whether a step at this noise level sees only noise in the place of a continued clip's memory. The model decides movement and light in the first steps. In the later ones it would copy texture
     from the small pictures, at twice the size: patterns. clip.until: the part of the steps with the memory, as levels of the model's own schedule. A step right at the border is already without."""
     until = getattr(clip, "until", 1.)
-    return until < 1 and float(level.max() if torch.is_tensor(level) else level) <= SHIFT * (1 - until) / (1 + (SHIFT - 1) * (1 - until)) + .001
+    return until < 1 and float(level.max() if torch.is_tensor(level) else level) <= border(until)
+
+
+def hides(clip, level):
+    """Whether a step at this noise level sees only noise in the place of the reference pictures. The first step lays out every frame. With the pictures in sight, it often makes one of them the first
+    frame, and the clip begins with a flash. clip.pictures_after: the part of the steps without them, as levels of the model's own schedule. A step right at the border sees them."""
+    after = getattr(clip, "pictures_after", 0.)
+    return after > 0 and float(level.max() if torch.is_tensor(level) else level) > border(after)
+
+
+def looks(clip, times):
+    """The reference pictures and videos as this step sees them: pure noise in the place of what is hidden. Writes their noise levels into `times`, one per token."""
+    forgot, soft, rows = getattr(clip, "forgot", False), getattr(clip, "soft", 0.), clip.refs[0]
+    if forgot or soft:
+        times[clip.S - clip.past:clip.S] = 1. if forgot else soft
+    if forgot:
+        rows = clip.blank
+    if getattr(clip, "hidden", False):
+        rows = torch.cat((clip.dark, rows[clip.pictures:]))
+        times[clip.V:clip.V + clip.pictures] = 1.
+    return rows
 
 
 def behind(specs, start):

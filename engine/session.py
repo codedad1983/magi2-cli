@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import torch
 
 from . import estimate, give_back, kernels, latentflow, lora, plan as whole_plan, precision, references as R, resume, settings as S, when
-from . import cancel as C, early
+from . import against, cancel as C, early
 from .clips import share_out
 from .layout import FPS, LAYERS, first_step, lengths, token_count
 from .live import Live
@@ -31,12 +31,12 @@ from .small import sizes_of
 from .sparse import give
 from .steps import sample, schedule
 from .system import names_the_test
-from . import time_left
-from .trunk import Trunk, can_read_each_step
+from . import nearby, time_left
+from .trunk import Trunk, can_read_each_step, written_first
 
 log = logging.getLogger("MAGI-2 Home")
 STATS = Path(__file__).parent / "audio_latent_stats.safetensors"
-OPTIONS = dict(read_ahead="auto", retries=3, keep_free_gb=S.KEEP, attention=None, piece=None, waiting=None, disk=None, resume=False)      # resume: see resume.folder(). attention: a sparse.Choice. piece: tokens at once, 0: never in pieces, None: auto. disk: False: no trunk layers from the SSD
+OPTIONS = dict(read_ahead="auto", retries=3, keep_free_gb=S.KEEP, attention=None, piece=None, waiting=None, disk=None, resume=False, nearby=None)      # resume: see resume.folder(). attention: a sparse.Choice. nearby: a nearby.Choice. piece: tokens at once, 0: never in pieces, None: auto. disk: False: no trunk layers from the SSD, "more": also with less RAM than usual, see trunk_from_ssd
 TRUNK_BESIDE_RAM = False                            # True: the trunk comes to the card while the RAM is still being reserved. Up to 3 s sooner by calculation, but it never ran on a card
 _holder = lambda: None                              # weak: the session that holds RAM now. Two shares would not fit.
 
@@ -64,10 +64,11 @@ def _cheaper(options):
 
 
 def tables_gb(options, tokens, clips=1, refs=0):
-    """The card's memory that Mamad-Attn needs beyond full attention."""
+    """The card's memory that Mamad-Attn, nearby seconds and a negative prompt need beyond full attention."""
+    more = options.get("near_gb", 0.) + against.room_gb(options, tokens)
     if options.get("attention") is None or options["attention"].method != "mamad":
-        return 0.
-    return sparse.tables_gb(tokens, clips, refs, bool(sparse._without_kernels("cuda")))
+        return more
+    return more + sparse.tables_gb(tokens, clips, refs, bool(sparse._without_kernels("cuda")))
 
 
 def _way_out(options):
@@ -197,7 +198,8 @@ class Session:
             for i, read in enumerate(c.reading):
                 w, h = next((w, h) for until, w, h in sizes if i < until)
                 own = video * (w // 16) * (h // 16)
-                times.append(((w, h), max(read, c.together * estimate.one_step(way, i, c.tokens - 1000 - whole + own, own, whole, card, c.plan, estimate.link_now(), loras, c.slow))))
+                near = nearby.share(c.options["nearby"], c.tokens - 1000 - whole + own, own, video, c.fps, c.ref_tokens or 0) if nearby.works(c.options.get("nearby"), c.levels[0][i]) else 1.
+                times.append(((w, h), max(read, c.together * estimate.one_step(way, i, c.tokens - 1000 - whole + own, own, whole, card, c.plan, estimate.link_now(), loras, c.slow, near=near))))
             time_left.tell([s for _, s in times], -(-c.clips // c.together))
             each = [(size, [s for at, s in times if at == size]) for size in dict.fromkeys(at for at, _ in times)]
             log.info("About %.0f s for the %d steps%s.", sum(s for _, s in times), steps, "" if len(each) < 2 else ": " + ", ".join(f"{len(some)} at {w} x {h} with {sum(some) / len(some):.0f} s" for (w, h), some in each))
@@ -242,6 +244,7 @@ class Session:
             say("Testing the SSD")
         disk = ssd_gb_s or S.disk_speed(index)
         day = None if ssd_gb_s else S.speed_day(index)
+        options = nearby.fitted(options, size, width, height, seconds, fps, more)
         tables = tables_gb(options, size, clips, more)
         room = self.card_room(device)
         together = 1 if clips == 1 or card_gb is not None else share_out(clips, size, file, index, device, disk, ram_gb, held, pictures, quality, bits, slow, levels[0], trunk_layers, keep, options["keep_free_gb"], loras=loras, min_bits=min_bits,
@@ -263,9 +266,10 @@ class Session:
                 ram_gb = self.key[2]
         p, from_ssd = None, []
         clip, pc = self._ask(file, index, device, size, clips, disk, slow, held, pictures, loras, options, levels[0], bits, quality, min_bits)
-        if small or options["piece"] or S.host_gb(ram_gb, index, away_gb) + S.RAM_RESERVE > S.free_ram_gb() + held:            # today's way has no room: engine/plan.py looks for another
+        if small or options["piece"] or S.host_gb(ram_gb, index, away_gb) + S.RAM_RESERVE > S.free_ram_gb() + held or S.host_gb(ram_gb if asked is None else 0., index, away_gb) > S.lockable_gb(.5):            # today's way has no room: engine/plan.py looks for another
             by_hand, cheaper = dict(card_gb=card_gb, ram_gb=asked, trunk_layers=trunk_layers, piece=options["piece"], waiting=options["waiting"] if options["piece"] else None, disk=options["disk"]), _cheaper(options)
             whole = SimpleNamespace(**{**vars(clip), "lora_gb": clip.lora_gb + tables})                # in pieces there are no tables
+            clip.lora_gb += options.get("near_gb", 0.)
             p = self._other_way(file, whole, pc, {**by_hand, "piece": 0} if cheaper else by_hand)
             if cheaper and (options["piece"] or not (p and p.fits)):                             # parts.py knows only full attention
                 mamad = options["attention"].method == "mamad" and not sparse._without_kernels("cuda")                 # it can be computed in pieces, see parts.chosen_pairs()
@@ -283,7 +287,7 @@ class Session:
             log.info(p.why)
             say(p.why)
             card, from_ssd, away, together = p.share_gb, p.disk, sorted(p.away + p.disk), p.together
-            away_gb = (sum(S.layer_sizes(file)[i] for i in p.away) + 2 * max((S.layer_sizes(file)[i] for i in p.disk), default=0)) / 1e9 + lora.size_gb(loras, True)
+            away_gb = (sum(S.layer_sizes(file)[i] for i in p.away) + p.places * max((S.layer_sizes(file)[i] for i in p.disk), default=0)) / 1e9 + lora.size_gb(loras, True)
             ram_gb, options = away_gb + p.stay_gb + p.ring_gb, {**options, "keep_free_gb": p.keep_free_gb}
             beside = " and ".join(name for name, there in (("references", more), ("several clips", clips > 1)) if there)
             if p.piece and beside and options["attention"] and options["attention"].method == "mamad":
@@ -295,7 +299,7 @@ class Session:
         key = str(experts), str(trunk), ram_gb, ssd_gb_s, _device(device), weights(file, index), together, lora.size_gb(loras, True), tuple(from_ssd), tuple(away)
         self.match(key, card)
         if self.loader is None:
-            S.check_ram(ram_gb, index, away_gb, asked is None, check)
+            S.check_ram(ram_gb, index, away_gb, asked is None, check, **({"ring": p.ring_gb} if p else {}))
         held = ((self.loader.host_bytes if self.loader else 0) + (self.trunk.size if self.trunk else 0)) / 1e9
         early, why = S.ahead_now(options["read_ahead"], ram_gb, index, away_gb, held, text_gb=text_gb)
         stay, ring = (p.stay_gb, p.ring_gb) if p else S.split_ram(ram_gb, disk, index, away_gb, together)
@@ -380,12 +384,12 @@ class Session:
         least = 1 if "bits" in index else max(S.least_bits(min_bits, levels, loras, bool(fixed)))
         clip = whole_plan.clip_of(size, usual, clips, index.get("gb"), pictures, lora.size_gb(loras), lora.size_gb(loras, True), asked=bits, quality=quality, levels=levels, min_bits=least)
         card = self.card_room(device) or [x / 1e9 for x in torch.cuda.mem_get_info(device)]
-        return clip, whole_plan.pc_of(*card, free, disk, S.layer_sizes(file), index, estimate.link_now(), slow=slow, lock_gb=S.lockable_gb(), keep_free_gb=options["keep_free_gb"])
+        return clip, whole_plan.pc_of(*card, free, disk, S.layer_sizes(file), index, estimate.link_now(), slow=slow, lock_gb=S.lockable_gb(), pin_gb=S.lockable_gb(.5), keep_free_gb=options["keep_free_gb"])
 
     def _other_way(self, file, clip, pc, by_hand):
         """The plan of engine/plan.py. Settings made by hand are kept. fits=False: by calculation nothing fits, and this lacks the least."""
         wish = {k: v for k, v in by_hand.items() if v is not None}
-        if not can_read_each_step(file):
+        if not can_read_each_step(file, *filter(None, [wish.get("disk")])):
             wish["disk"] = False
         p, last = whole_plan.choose(clip, pc, wish, self.planned), self.planned
         if last and self.loader and (last.away, last.disk, last.piece, last.waiting) == (p.away, p.disk, p.piece, p.waiting) and last.ram_gb + S.RAM_RESERVE <= pc.ram_free_gb and abs(last.ram_gb - p.ram_gb) < 3:
@@ -411,7 +415,7 @@ class Session:
             return None
         held = ((self.loader.host_bytes if self.loader else 0) + (self.trunk.size if self.trunk else 0)) / 1e9
         pc = SimpleNamespace(**{**vars(c.pc), "card_free_gb": 1e3, "card_total_gb": 1e3, "ram_free_gb": S.free_ram_gb() + held})            # how full the card is was seen: only the RAM is a question
-        wish = dict(trunk_layers=n, card_gb=0., piece=c.piece, together=c.together, **({"waiting": c.waiting} if c.piece else {}), **({} if c.ram_asked is None else {"ram_gb": c.ram_asked}), **({} if c.options["disk"] is None and can_read_each_step(c.file) else {"disk": False}))
+        wish = dict(trunk_layers=n, card_gb=0., piece=c.piece, together=c.together, **({"waiting": c.waiting} if c.piece else {}), **({} if c.ram_asked is None else {"ram_gb": c.ram_asked}), **({"disk": False} if c.options["disk"] is False or not can_read_each_step(c.file, *filter(None, [c.options["disk"]])) else {"disk": "more"} if c.options["disk"] else {}))
         p = whole_plan.choose(c.clip, pc, wish)
         return p if p.fits else None
 
@@ -420,7 +424,7 @@ class Session:
         self.close()
         sizes = S.layer_sizes(c.file)
         c.plan, c.from_ssd, c.away, c.card_gb, c.stay, c.ring = p, p.disk, sorted(p.away + p.disk), 0., p.stay_gb, p.ring_gb
-        c.away_gb = (sum(sizes[i] for i in p.away) + 2 * max((sizes[i] for i in p.disk), default=0)) / 1e9 + lora.size_gb(c.loras, True)
+        c.away_gb = (sum(sizes[i] for i in p.away) + p.places * max((sizes[i] for i in p.disk), default=0)) / 1e9 + lora.size_gb(c.loras, True)
         c.ram_gb = c.away_gb + c.stay + c.ring
         c.key = (*c.key[:2], c.ram_gb, *c.key[3:-2], tuple(c.from_ssd), tuple(c.away))
         text = f"The card's memory ran out in step {self.step + 1}. The clip goes on from there with {len(sizes) - len(c.away)} of the trunk's {len(sizes)} layers on the card"
@@ -448,7 +452,9 @@ class Session:
         if self.loader is None:
             say(_reserving(c))
             if c.away and self.trunk is None:
-                self.trunk = Trunk(c.file, c.away, c.device, **({"disk": c.from_ssd} if c.from_ssd else {}))
+                if c.from_ssd and written_first(c.file):
+                    say("Writing the trunk to the SSD, only this once")
+                self.trunk = Trunk(c.file, c.away, c.device, **({"disk": c.from_ssd, **({"places": 1} if c.plan and c.plan.places == 1 else {})} if c.from_ssd else {}))
             try:
                 from .entropack import Loader as EntroLoader
                 reader = latentflow.Loader if c.index.get("latentflow") else EntroLoader if c.index.get("entropack") else OneSizeLoader if "slot" in c.index else Loader
@@ -504,7 +510,9 @@ class Session:
             tries, broke, self.saved, finished = 0, 0, None, False                        # saved: what a clip needs to go on after its last finished step
             went_on = broken = None                                                       # went_on: the step after which a kept clip goes on, and how many were finished then
             self.keeper = None if drive else resume.open_for(c.options["resume"], experts=experts, trunk=trunk, loras=c.loras, small=small, size=(width, height, seconds, fps), levels=c.levels, bits=bits, quality=quality,
-                                                             min_bits=min_bits, attention=c.options["attention"], texts=texts, seeds=seeds, noise=noise, frames=frames, sound=sound, refs=refs, **({"soft": refs.soft} if getattr(refs, "soft", 0.) else {}), **({"until": refs.until} if getattr(refs, "until", 1.) < 1 else {}))
+                                                             min_bits=min_bits, attention=c.options["attention"], texts=texts, seeds=seeds, noise=noise, frames=frames, sound=sound, refs=refs, **({"soft": refs.soft} if getattr(refs, "soft", 0.) else {}), **({"until": refs.until} if getattr(refs, "until", 1.) < 1 else {}), **({"pictures_after": refs.pictures_after} if getattr(refs, "pictures_after", 0.) else {}),
+                                                             **({"nearby": repr(c.options["nearby"])} if c.options.get("nearby") else {}),
+                                                             **({"against": [(x.text, x.prompt, x.strength) for x in c.options["against"]]} if c.options.get("against") else {}))
             if self.keeper:
                 self.saved, some = self.keeper.find(c, lambda a, b: make_plan(c.index, c.budget[a:b], c.least[a:b]))
                 made += some
@@ -643,8 +651,9 @@ class Session:
 
     def _all(self, c, model, made, wanted, given, size, fps, start, say, check, progress, drive):
         count = len(wanted)
-        if count > 1:
-            model.project(*(text for text, _, _ in wanted))
+        more = against.texts(c.options, [text for text, _, _ in wanted])
+        if count > 1 or more:
+            model.project(*(text for text, _, _ in wanted), *more)
         def clips(some, first=0):
             name = lambda i: "" if count == 1 else f"Text {i + 1}: " if drive else f"Clip {first + i + 1}: "
             out, small = [], c.small
@@ -657,10 +666,15 @@ class Session:
                     out.append(give(one, c.options["attention"], c.levels[0], *how))
             for one, levels in [x for y in out for x in zip(sizes_of(y), [*(s.levels for s in (small.chain() if small else ())), c.levels[0]])]:
                 one.stages = when.timed(model.stages, levels)
+                line = against.give(model, one, c.options, one.words, bool(c.piece)) if c.options.get("against") else None
+                if line and line not in c.notes:
+                    c.notes.append(line)
+                    log.info(line)
                 if getattr(one, "sparse", None):
                     one.sparse.notes = c.notes
-            for one in sizes_of(out[0]) if out else ():
-                note = getattr(one, "attention_note", None)
+            for one in [x for y in out for x in sizes_of(y)]:
+                nearby.give(one, c.options.get("nearby"), fps)
+            for note in [getattr(one, "attention_note", None) for one in sizes_of(out[0])] + [nearby.line(out[0], c.options.get("nearby"), fps)] if out else ():
                 if note and note not in c.notes:
                     c.notes.append(note)
                     log.info(note)
@@ -694,7 +708,7 @@ class Session:
                 sparse.carry_on(now, layers, "cpu" if c.piece else c.device)
         plan = old.plan.again(old.plan_step) if old else make_plan(c.index, c.budget[:end], c.least[:end])
         torch.cuda.reset_peak_memory_stats()
-        loader.start(plan, end - self.step, c.card_gb)
+        loader.start(plan, end - self.step, c.card_gb, **_slots(c))
         if not old and not before:
             log.info("The first step begins %.1f s after our sampler was asked, the text included.", time.time() - c.began)
         done, t0, clock, earlier = LAYERS * self.step, time.time(), [(0., 0.)], ([], [], 0.)        # earlier: what a plan before this one used
@@ -789,7 +803,7 @@ class Session:
             torch.cuda.synchronize()
             origin, small.seconds = at, time.time() - began
             t0 += small.seconds                                                      # the steps' times are those of the steps
-            loader.start(plan, len(plan.budget), c.card_gb)
+            loader.start(plan, len(plan.budget), c.card_gb, **_slots(c))
             live.begin()
             return result
 
@@ -863,7 +877,7 @@ class Session:
                     loader.stop()
                     plan = make_plan(c.index, [c.budget[-1]] * left, [c.least[-1]] * left)
                     plan.score = old.score
-                    loader.start(plan, left, c.card_gb)
+                    loader.start(plan, left, c.card_gb, **_slots(c))
                     live.begin()
                 one = clips[which].small if small and tuple(video.shape[1:]) == small.grid else clips[which]
                 v, = model.step([one], [(video, sound)], video_level, sound_level, plan, view, tick)
@@ -896,7 +910,7 @@ class Session:
                                pinned_gb=(loader.host_bytes + (self.trunk.size if self.trunk else 0)) / 1e9, layers_in_ram=len(c.away) - len(c.from_ssd), layers_from_ssd=len(c.from_ssd), piece=c.piece, waiting_gb=model.parts.ram_bytes / 1e9 if model.parts else 0., copy_seconds=model.parts.copy_seconds if model.parts else 0., repeated=model.parts.repeated if model.parts else 0, plan=c.plan.why if c.plan else "The whole clip is computed at once" + (", because card and RAM have room for it." if not c.tight else ". By our calculation it does not fit."), layers=LAYERS, clips=len(clips), which=which(), numbers=[i + 1 for i in (range(before, before + some) if group is None else group.indices())],
                                width=size[0], height=size[1], frames=(clips[0].grid[0] - 1) * 4 + 1, fps=fps, seed=seeds, tokens=c.tokens - 1000, ref_tokens=c.ref_tokens, ref_pictures=c.ref_pictures, chosen=c.chosen, stay=c.stay, ring=c.ring,
                                side=S.L.HEADS * c.index["side_bytes"] / 1e9, away_gb=c.away_gb, threads=THREADS, reader=S.L.library().name, torch_threads=(torch.get_num_threads(), torch.get_num_threads() == S.L.processor_limit()), direct=loader.direct, budget=c.budget, read_ahead=c.read_ahead, tries=c.tries, notes=c.notes,
-                               kernels=kernels.cards(), ram_whole=S.whole_ram_gb(), rows=[(b, n / 1e9, z[0] - a[0], z[1] - a[1]) for b, n, a, z in zip(means, read, clock, clock[1:])], **c.asked,
+                               kernels=kernels.cards(), ram_whole=S.whole_ram_gb(), max_ram=S.max_ram, rows=[(b, n / 1e9, z[0] - a[0], z[1] - a[1]) for b, n, a, z in zip(means, read, clock, clock[1:])], **c.asked,
                                **({"small": [dict(steps=s.steps, width=s.width, height=s.height, tokens=clips[0].T - clips[0].V + s.grid[0] * s.grid[1] * s.grid[2], change_seconds=s.seconds, stayed=s.stayed) for s in chain]} if small else {}))
         r["lora_strengths"] = [l.get("kinds") or float(l["strength"]) for l in c.loras if l["strength"]]
         self.reports.append(r)
@@ -923,7 +937,47 @@ def given_parts(frames, sound, width, height, seconds, fps):
 
 
 def _reserving(c):
-    return f"Reserving {S.host_gb(c.ram_gb, c.index, c.away_gb):.0f} GB of RAM. If ComfyUI closes now, another program needed the RAM too: lower ram_gb"
+    return f"Reserving {S.host_gb(c.ram_gb, c.index, c.away_gb, c.ring):.0f} GB of RAM. If ComfyUI closes now, another program needed the RAM too: lower ram_gb"
+
+
+def _slots(c):
+    """For the loader's start() and warm(): more heads on their way to the card than usual, where copying sets the pace."""
+    n = _extra_slots(c)
+    return {"extra_slots": n} if n else {}
+
+
+def _extra_slots(c):
+    """Extra GPU streaming slots carved from existing card_gb (zero extra VRAM) to saturate PCIe H2D during attention/FFN when SSD has headroom."""
+    if c.piece or c.card_gb <= 0:
+        return 0
+    slot_bytes = S.L.slot_size(c.index)
+    card_bytes = int(c.card_gb * 1e9) // S.L.UNIT * S.L.UNIT
+    max_fit = min(16 - S.L.CARD_SLOTS, card_bytes // slot_bytes)
+    if max_fit <= 0:
+        return 0
+    fixed = "gb" in c.index
+    heads = len(c.index["segments"]) if "segments" in c.index else (len(c.index["at"][0]) if c.index.get("at") else S.L.HEADS)
+    need_gb = c.index["gb"] if fixed else heads * 256 * c.index["pieces"][0] * max(c.budget[1:] or c.budget) / 1e9
+    if card_bytes / 1e9 >= need_gb:
+        return 0                                                                     # whole model fits statically on the card
+    h2d_gb_s = min(estimate.link_now(), 28.)                                         # conservative effective pinned H2D across PCIe 4 and 5
+    h2d_s = (need_gb / max(1, heads)) / max(h2d_gb_s, 1.)
+    tokens = max(1, c.tokens - 1000)
+    head_compute_s = c.slow * c.together * (0.0009 + 0.0017 * tokens / 30814.)
+    if h2d_s <= head_compute_s:
+        return 0                                                                     # H2D already hides behind each head's compute
+    live = int(16 * head_compute_s / h2d_s)
+    want = min(max_fit, max(0, 16 - live + 1 - S.L.CARD_SLOTS))
+    if want <= 0:
+        return 0
+    step_s = max(0.80 * c.slow * c.together * S.gpu_seconds(tokens), need_gb / max(h2d_gb_s, 1.))
+    reuse = 1. if fixed else 0.9
+    for extra in range(want, 0, -1):
+        rem_card = (card_bytes - extra * slot_bytes) / 1e9
+        ssd_gb = max(0., need_gb - reuse * min(need_gb, c.stay + rem_card))
+        if ssd_gb / max(c.disk, 0.5) <= 0.85 * step_s:
+            return extra
+    return 0
 
 
 def _named(loras):
@@ -941,7 +995,7 @@ def _ahead(session, c):
             t = time.time()
             loader = s._open(c=c)
             opened = time.time() - t
-            read = loader.warm(make_plan(c.index, c.budget, c.least), c.card_gb, lambda: s.warming) if s.warming else 0
+            read = loader.warm(make_plan(c.index, c.budget, c.least), c.card_gb, lambda: s.warming, **_slots(c)) if s.warming else 0
             log.info("Before the first step: RAM reserved in %.1f s, %.0f GB of that step read in %.1f s", opened, read / 1e9, time.time() - t - opened)
     except BaseException as e:
         s.failed = e

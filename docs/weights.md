@@ -14,7 +14,7 @@
 
 If you already have one of the [other public files](#other-files), it loads too.
 
-`model` in *Load Model* on auto takes our file if it is there, otherwise the smallest one from Alissonerdx. A name you choose always wins. Leave `trunk` on auto.
+`model` in *Load Model* on auto takes our file if it is there and complete, otherwise the smallest one from Alissonerdx. A name you choose always wins. Leave `trunk` on auto.
 
 With every file but ours, use 896×512 or larger: at 640×368, small faces break.
 

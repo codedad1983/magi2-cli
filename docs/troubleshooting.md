@@ -18,7 +18,7 @@ Messages about: [Files](#files) · [The card](#the-card) · [RAM and SSD](#ram-a
 | The nodes are missing in ComfyUI | Restart ComfyUI and read the lines about ComfyUI-MAGI2-Mamad in its window. ComfyUI 0.50 or newer is needed |
 | No workflow under *Templates* | Open a file from `custom_nodes/ComfyUI-MAGI2-Mamad/workflows` with *Open* |
 | `hf: command not found` during the download | `pip install -U huggingface_hub`, then the same command again |
-| ComfyUI closes while it loads, or other programs run out of RAM | Close other programs, or lower `ram_gb` in *Load Model* |
+| ComfyUI closes while it loads, or other programs run out of RAM | Close other programs, or set `max_ram_gb` in *Load Model* |
 | A clip takes much longer than on [other PCs](your-pc.md#your-card) | Read the last column of the [report](reference/report.md#an-example): it shows whether the SSD or the card is slow. Then [A slow SSD](your-pc.md#a-slow-ssd) |
 | The same seed gives another clip | [Why](reference/how-it-works.md#why-the-same-seed-can-give-another-clip) |
 

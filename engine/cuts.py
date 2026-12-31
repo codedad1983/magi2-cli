@@ -7,8 +7,8 @@ MOST = 7                                                          # pictures tha
 SMALL = 144                                                       # pixels: about the longer side of a small copy
 
 
-def small(picture):
-    """[H, W, 3] in whole numbers or from 0 to 1, numpy or a tensor -> its small copy as one row, without the mean of each colour."""
+def tiny(picture):
+    """[H, W, 3] in whole numbers or from 0 to 1, numpy or a tensor -> its small copy, from 0 to 1."""
     h, w = picture.shape[:2]
     n = max(1, max(h, w) // SMALL)
     if hasattr(picture, "numpy"):
@@ -16,6 +16,12 @@ def small(picture):
         x = torch.nn.functional.avg_pool2d(picture[..., :3].float().movedim(-1, 0)[None], n)[0].movedim(0, -1).cpu().numpy()
     else:
         x = np.add.reduceat(np.add.reduceat(picture[:h // n * n, :w // n * n, :3], range(0, h // n * n, n), 0, dtype="f4"), range(0, w // n * n, n), 1) / (n * n * float(np.iinfo(picture.dtype).max))
+    return x
+
+
+def small(picture):
+    """The same as one row, without the mean of each colour."""
+    x = tiny(picture)
     return (x - x.mean((0, 1))).ravel().astype("f4")
 
 
@@ -73,6 +79,41 @@ class Cuts:
                 return False
             before, clear = u, max(clear, min(u, v))
         return clear > .12 and parts(a, a - 1, b)[1] < .05 and parts(b, b + 1, a)[1] < .05 and parts(a, a - 1, b)[2] > .5 and parts(b, b + 1, a)[2] > .5
+
+
+def another_shot(old, new, group=4):
+    """A new part that was made to go on after a clip, but begins with another shot. Its first latent frame can then hold pieces of the old shot, side by side with the new one, or both over each other.
+    old: the last two pictures before it. new: its first ones, 3 groups and one more are enough. group: pictures in a latent frame. -> None: the same shot goes on. A number: so many of the first pictures are not clean yet."""
+    if len(old) < 2 or len(new) < 2:
+        return None
+    was, last, *pictures = [tiny(p) for p in (*old[-2:], *new[:3 * group + 1])]
+    row = lambda x: (x - x.mean((0, 1))).ravel()
+    like = lambda x, y: float(np.dot(row(x), row(y)) / max(1e-9, np.linalg.norm(row(x)) * np.linalg.norm(row(y))))
+    far = lambda x, y: np.square(x - y).sum(-1)
+
+    def pieces(p, own, other):
+        """How much of what tells the two shots apart looks in p like `own`, with its detail"""
+        apart = far(own, other)
+        there = (apart > .04) & (far(p, own) < .06 * apart)
+        if there.sum() < 20:
+            return 0.
+        x, y = p[there] - p[there].mean(0), own[there] - own[there].mean(0)
+        return float(there.sum() / (apart > .04).sum()) if (x * y).sum() > .8 * ((x * x).sum() * (y * y).sum()) ** .5 else 0.
+    if like(was, last) < .85:                                     # movement so fast that a jump can't be told from it
+        return None
+    cuts = Cuts()
+    for p in (was, last, *pictures):
+        cuts.see(row(p).astype("f4"))
+    cuts.end()
+    double = [i for i in cuts.swap if i - 2 < 2 * group]
+    if 2 in double:
+        return max(double) - 1
+    if like(last, pictures[0]) > .8:
+        return None
+    for n in (group, 2 * group):
+        if len(pictures) > n + group and like(pictures[n], pictures[n + 1]) > .85 and like(last, pictures[n]) < .8 and pieces(pictures[n], last, pictures[n + group]) < .015 and min(pieces(p, last, pictures[n]) for p in pictures[:n]) > .03:
+            return n
+    return 0 if like(pictures[0], pictures[1]) > .85 else None
 
 
 def said(count):

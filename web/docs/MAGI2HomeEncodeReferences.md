@@ -12,3 +12,4 @@ For reference videos, set `video_scale` to 0.5, as in our examples: it is faster
 - **`loudest`** (advanced, default -31): louder reference sounds are turned down to this mean, in dB. 0: never. -31 is Sand.ai's value
 - **`detail`** (default all): *leave out what looks alike* leaves out smooth areas, black borders and what a video repeats, for shorter steps. Sounds stay whole
 - **`leave_out`** (advanced, default 0.5): the most that `detail` leaves out, as a share of each picture and video. Where less looks alike, less goes
+- **`pictures_after`** (advanced, default 0.1): the part of the steps before the model sees the reference pictures. 0.1: it sees them in every step of 8 but the first, so that the clip doesn't begin with one of them for a moment. 0: from the first step on, as in workflows from before 2.9.1. Reference videos and sounds are there in every step

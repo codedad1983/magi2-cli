@@ -215,6 +215,17 @@ for c in cells:
     for line in c.splitlines():
         if "installer.py" in line and line.startswith("!"): assert set(__import__("re").findall(r"(?<!\S)\"?(--[a-z0-9-]+)", line)) <= known, line
 assert "install.py" not in {p.name for p in ROOT.iterdir()}                                                           # ComfyUI Manager would start it by itself
-for bat in ROOT.glob("*.bat"): bat.read_bytes().decode("ascii")
+for bat in ROOT.glob("*.bat"):
+    text = bat.read_bytes().decode("ascii"); assert text.count("\n") == text.count("\r\n"), f"{bat.name}: Windows needs CRLF"
+    assert not __import__("re").search(r'\\" %\*', text), f"{bat.name}: a backslash before the quote takes the quote with it"
+assert '--comfyui "%AT%\\." %*' in (ROOT / "install_windows.bat").read_text("ascii")                                 # D:\ too
+box = home / "portable"
+for name in ("main.py", "folder_paths.py"): (box / "ComfyUI").mkdir(parents=True, exist_ok=True); (box / "ComfyUI" / name).write_text("")
+(box / "python_embeded").mkdir()
+for said in (box, f"{box}/.", box / "ComfyUI", f"{box}/ComfyUI/.", box / "python_embeded", f"{box}/python_embeded/."): assert I.named(said).home == (box / "ComfyUI").absolute(), said
+(box / "models").mkdir()
+try: I.named(box / "models")
+except I.Problem: pass
+else: raise AssertionError("only the Python's folder stands for the ComfyUI beside it")
 shutil.rmtree(home)
 print("installer: ok")

@@ -68,6 +68,26 @@ class MultiReads(unittest.TestCase):
         reads.wait()
         self.assertEqual(self.lib.ram[8:20], self.expected)
 
+    def test_primary_only_fails_once(self):
+        self.verified.return_value = ()
+        reads, wait, bad = self.readers(), self.lib.wait_for, [0]
+        self.lib.wait_for = lambda job: wait(job) or job in bad
+        with patch.object(L.time, "sleep"):
+            reads.submit(self.pieces)
+            reads.submit([(0, 4, 30)])
+            reads.wait()                                              # job 0 fails, job 2 is the same again
+            self.assertEqual(self.lib.jobs[2], self.lib.jobs[0])
+            reads.wait()
+            self.assertEqual((self.lib.waited, bytes(self.lib.ram[8:20])), ([0, 2, 1], self.expected))
+            bad[:] = [3, 4]                                           # twice: the drive is gone
+            reads.submit(self.pieces)
+            with self.assertRaises(OSError):
+                reads.wait()
+            bad[:] = [5]                                              # the clip ends: nothing is read again
+            reads.submit(self.pieces)
+            self.assertFalse(reads.drain())
+            self.assertEqual(len(self.lib.jobs), 6)
+
     def test_open_failure_and_buffered_copy(self):
         self.open.side_effect = [OSError(), (12, False)]
         self.assertIs(type(self.readers()), L.Reads)
@@ -105,6 +125,32 @@ class MultiReads(unittest.TestCase):
         pieces = OneSizeLoader._reads(model, 0, page, 2 * PART + page, 32)
         self.assertEqual(pieces, [(L.FILE + 2 * page, PART, 32),
                                   (L.FILE + 2 * page + PART, PART - page, 32 + PART)])
+
+    def test_slow_drive_gets_less(self):
+        self.verified.return_value = self.copies[:1]
+        reads = self.readers()
+        reads.speeds = {10: 4., 11: .5}
+        for i in range(36):
+            reads.submit([(i, 1, i + 1)])
+            reads.wait()
+        used = [job[0][0] for job in self.lib.jobs]
+        self.assertEqual((used.count(10), used.count(11)), (32, 4))
+
+    def test_neighbours_stay_on_one_drive(self):
+        self.verified.return_value = self.copies[:1]
+        with patch.object(L, "RUN", 4):
+            reads = self.readers()
+            reads.submit([(0, 2, 1), (2, 2, 9), (4, 2, 4), (6, 2, 6), (20, 10, 20)])
+            reads.wait()
+        self.assertEqual(self.lib.jobs[-1], [(10, 0, 2, 1), (10, 2, 2, 9), (11, 4, 2, 4), (11, 6, 2, 6), (10, 20, 4, 20), (11, 24, 4, 24), (10, 28, 2, 28)])
+        self.assertEqual(self.lib.ram[20:30], bytes(range(20, 30)))
+
+    def test_two_files_on_one_drive_count_together(self):
+        self.verified.return_value = self.copies[:1]
+        reads = L._readers(self.lib, [10, 13], 2, ["10", "13"])
+        reads.submit([(0, 4, 1), (L.FILE + 8, 4, 8), (16, 4, 16), (L.FILE + 24, 4, 24)])
+        reads.wait()
+        self.assertEqual([job[0] for job in self.lib.jobs[-1]], [10, 11, 10, 11])
 
     def test_unregistered_file_is_not_remapped(self):
         self.verified.side_effect = [self.copies, ()]
@@ -184,7 +230,7 @@ class MultiReads(unittest.TestCase):
                 patch.object(L.Loader, "_memory", side_effect=lambda n: torch.empty(n, dtype=torch.uint8)):
             model = OneSizeLoader(index, 0, "cpu", heads=1)
         model.reads.submit(self.pieces)
-        model.running, model.trust, model.workers = True, True, (Mock(), Mock())
+        model.running, model.trust, model.workers, model.per_step = True, True, (Mock(), Mock()), []
         model.plan, model.pending, model.free, model.stream, model.ahead = (Mock() for _ in range(5))
         self.close.side_effect = lambda fd: self.assertEqual(self.lib.waited, [0])
         with patch.object(torch.cuda, "current_stream"):

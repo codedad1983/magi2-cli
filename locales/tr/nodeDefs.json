@@ -20,6 +20,9 @@
    "method": {
     "tooltip": "Yöntemi seçin, gerisini düğüm ayarlar. Rapor ne kullandığını gösterir.\nfull: hiçbir şey atlanmaz, bu düğüm yokmuş gibi.\nmamad 0.7: deneysel, bu model için yapılmış en yeni Mamad-Attn'imiz. Şimdilik RTX 50 için; 5 saniyeden uzun ya da parça parça hesaplanan klipler kendiliğinden 0.5, diğer kartlar 0.6 kullanır. Benek ya da koyu leke çıkarsa full kullanın.\nmamad: sürüm 0.5, olduğu gibi kalması gereken klipler için.\nsol: en önemli karşılaştırmaları korur.\nspark: bunların sabit bir payını korur, pay keep ile ayarlanır.\nspark adaptive: spark gibi, ama paya klip karar verir.\nSonraki dördü deneyseldir ve full gibi hiçbir şeyi atlamaz. Birinin paketi eksikse rapor onu kuracak komutu verir.\nflash (exact): PyTorch'un kendisininki, 16 bit.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): SageAttention paketinden.\nkitchen (8-bit): ComfyUI'nin kendi paketinden."
    },
+   "nearby_seconds": {
+    "tooltip": "Deneysel, 30 s'den uzun klipler için. Adımların ikinci yarısında görüntünün her anı yalnızca kendinden önceki ve sonraki bu kadar saniyeyi görür. Ses, prompt ve referanslar her zaman bütünüyle görülür. Daha az: daha hızlı. -1: 30 s'den uzun kliplerde 4 s, daha kısalarda kapalı."
+   },
    "tau": {
     "tooltip": "Kaç karşılaştırmanın atlandığı. Yüksek: daha hızlı ve bu düğüm olmadan çıkan klipten daha uzak. 0: otomatik."
    },
@@ -584,6 +587,9 @@
    },
    "loudest": {
     "tooltip": "Bir referans sesin ortalama ne kadar yüksek olabileceği, dB olarak. Daha yüksek olanlar bu değere kısılır. -31, Sand.ai'nin kendi değeridir. 0: hiçbiri kısılmaz."
+   },
+   "pictures_after": {
+    "tooltip": "Modelin referans resimlerini görmesinden önceki adımların payı. 0.1: 8 adımın ilki dışında hepsinde görür, böylece klip bir an onlardan biriyle başlamaz. 0: ilk adımdan itibaren. Referans videoları ve sesleri her adımda vardır."
    },
    "references": {
     "tooltip": "'MAGI-2 Home References' düğümünden, ya da son 'MAGI-2 Home Reference' düğümünden."
@@ -1470,6 +1476,9 @@
    "keep_timings": {
     "tooltip": "Her klibin boyutunu, ayarlarını ve sürelerini hatırlar, böylece süre tahmini iyileşir. Prompt yok, dosya adı yok; bu bilgisayarda, user/magi2_home/runs.jsonl içinde kalır."
    },
+   "max_ram_gb": {
+    "tooltip": "ComfyUI'nin toplam kullanabileceği RAM, GB: ağırlıklar, klip ve biten görüntüler. Düğümler bunu kendileri paylaştırır. 0: boş olanın tümü, çoğu bilgisayar için doğrusu budur. Başka programlara RAM bırakmak için ayarlayın."
+   },
    "min_bits": {
     "tooltip": "Modelin herhangi bir parçasının alabileceği ağırlık başına en az bit. Yüksek: daha temiz ayrıntılar, daha yavaş. auto: 1, ya da bir LoRA ve 10 adımdan azı ile 2. Yalnızca 1, 2 ve 4 bitli ağırlıklar için."
    },
@@ -1477,7 +1486,7 @@
     "tooltip": "Ekran kartının klibin ne kadarını bir seferde hesapladığı, token olarak: 896 x 512 boyutunda 5 sn yaklaşık 30.000 token içerir. Azı kartın belleğini daha az kullanır ve daha uzun sürer; klip aynı kalır. 0: sığarsa klibin tamamı, yoksa parça parça. -1: her zaman klibin tamamı."
    },
    "ram_gb": {
-    "tooltip": "SSD'den daha az okumak için ağırlıkları tutan RAM, GB olarak. Fazlası daha hızlıdır. 0: boş olanın tamamı, bilgisayarın geri kalanı için bir pay hariç. Diğer programların RAM'i yetmezse azaltın."
+    "tooltip": "Ağırlıkları tutan RAM, GB; böylece SSD'den daha az okunur. Fazlası daha hızlıdır. 0: klibe göre seçilir, max_ram_gb sınırı içinde. RAM'i sınırlamak için max_ram_gb kullanın: her şeyi sayar."
    },
    "read_ahead": {
     "tooltip": "Prompt kodlanırken ağırlıkları okumaya başlar, böylece ilk adım daha erken başlar. auto: yalnızca RAM ikisine de yetiyorsa. on, az RAM ile başlangıcı yavaşlatır."
@@ -1498,7 +1507,7 @@
     "tooltip": "Modelin her adımda tamamı kullanılan %4'lük kısmı. auto onu bulur. Yalnızca bu kısım olmadan gelen ağırlıklar için bir dosya seçin."
    },
    "trunk_from_ssd": {
-    "tooltip": "RAM'i az olan bilgisayarlar için. auto: ne karta ne RAM'e sığan katmanlar her adımda SSD'den okunur, bu daha yavaştır; klip aynı kalır. off: RAM'e giderler, RAM dolarsa ComfyUI kapanabilir."
+    "tooltip": "RAM'i az olan bilgisayarlar için. auto: ne karta ne RAM'e sığan katmanlar her adımda SSD'den okunur, bu daha yavaştır; klip aynı kalır. off: RAM'e giderler, RAM dolarsa ComfyUI kapanabilir. more: deneysel, 16 GB RAM'li bilgisayarlar için. Daha az RAM ister ve QTIP Mix, 4-bit ve EntroPack ile de çalışır: onlar için ComfyUI'nin kullanıcı klasörüne bir kez yaklaşık 19 GB yazılır."
    },
    "trunk_layers": {
     "tooltip": "trunk'ın 40 katmanından kaçının ekran kartında kalacağı; diğerleri RAM'de bekler. Azı: daha büyük klipler için yer, daha yavaş adımlar. -1: sığdığı kadar."
@@ -1513,6 +1522,37 @@
   "outputs": {
    "0": {
     "tooltip": "Bir sampler için, ya da aradaki 'MAGI-2 Home Load LoRA' gibi bir düğüm için."
+   }
+  }
+ },
+ "MAGI2HomeMatchLook": {
+  "description": "Bir klibe başka bir klibin renklerini ve grenini verir, örneğin 'MAGI-2 Home Join Clips' öncesinde. Deneysel.",
+  "inputs": {
+   "clip": {
+    "tooltip": "Değiştirilecek klip."
+   },
+   "colors": {
+    "tooltip": "Renklerinin ve ışığının öteki klibe ne kadar yaklaştığı. 0: hiç."
+   },
+   "contrast": {
+    "tooltip": "Açık, koyu ve renklerin öteki klipteki gibi ne kadar yayıldığı. İki klip çok farklı yerler gösteriyorsa düşürün. 0: yalnızca ortalama renk ve ışık değişir."
+   },
+   "fps": {
+    "tooltip": "Yalnızca resimler halinde gelen klipler için. 'MAGI-2 Home Decode' düğümünün 'fps' çıkışını bağlayın."
+   },
+   "grain": {
+    "tooltip": "1: öteki klip kadar gren. 0: hiç eklenmez. Var olan gren asla silinmez."
+   },
+   "grain_seed": {
+    "tooltip": "Başka bir sayı başka gren verir."
+   },
+   "like": {
+    "tooltip": "Görünümünü aldığı klip ya da resim."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Klibin kendi sesiyle. 'MAGI-2 Home Join Clips' veya 'Save Video' için."
    }
   }
  },
@@ -2792,6 +2832,12 @@
    },
    "keep": {
     "tooltip": "Kodlanmış prompt'u ve iş akışının kodlanmış görüntülerini, videolarını ve seslerini ComfyUI'nin kullanıcı klasöründeki magi2_home içinde sakla: yeniden başlatınca hemen hazır olurlar. Toplam en fazla 1.3 GB. Sözleriniz kaydedilmez, ama bir görüntü dosyasından yeniden oluşturulabilir; bu yüzden görüntüler, videolar ve sesler 7 gün kullanılmazsa silinir. off: bu iş akışından hiçbir şey saklanmaz."
+   },
+   "negative": {
+    "tooltip": "Deneysel. Görüntüde olmaması gerekenler, örneğin: text, logo, subtitles. cfg 1 ile ve 8 adımlık bir LoRA ile çalışır. Boş: kapalı."
+   },
+   "negative_strength": {
+    "tooltip": "Görüntünün negative metninden ne kadar güçlü uzaklaştırıldığı. Daha yüksek: o şey daha az görünür. Renkler veya biçimler bozulursa düşürün. 0: kapalı."
    },
    "prompt": {
     "tooltip": "Sırayla neler olduğu, kameranın ne yaptığı ve ne duyulduğu. Konuşmayı tırnak içine alın. Referansların adı ref_1, ref_2 ya da @Image1, @Video1, @Audio1 olur. 'MAGI-2 Home Prompt' yazmanıza yardım eder."

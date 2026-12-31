@@ -52,7 +52,26 @@ All with an SSD at 6.4 GB/s or more, a [slower one](#a-slow-ssd) takes longer. W
 24 GB are enough, also at 1280×720. 16 GB were enough for 5 seconds at 640×368. Layers that do not fit in RAM are read from the SSD in every step.
 
 - Close large programs, such as the browser. You can open ComfyUI's page on another device.
-- If a message about free RAM names a number, enter it as `ram_gb` in *Load Model*.
+- To keep RAM for other programs, enter in `max_ram_gb` of *Load Model* how much ComfyUI may use in all. The nodes divide it by themselves. 0: all that is free.
+
+What this means for 5 seconds at 896×512, calculated with 6.5 GB for the system and ComfyUI:
+
+| RAM | Card | Layers read from the SSD in every step | RAM for weights |
+|---|---|---|---|
+| 16 GB | 12 GB | nearly all ² | 5 GB |
+| 16 GB | 16 GB | most, about 34 of 40 (QTIP Mix: 24) | 5 GB |
+| 16 GB | 24 GB | 11 (QTIP Mix: none) | 5 GB |
+| 24 GB | 12 GB | 25 (QTIP Mix: 15) | 13 GB |
+| 24 GB | 16 GB | 13 (QTIP Mix: none) | 13 GB |
+| 24 GB | 24 GB | none | 10 GB |
+| 32 GB | 12 GB | 4 (QTIP Mix: none) | 21 GB |
+| 32 GB | 16 GB or more | none | 18 GB |
+
+² Only with `trunk_from_ssd` *more*, see below. So is every number for QTIP Mix above 0.
+
+By calculation, the text encoder takes about 1 GB of RAM and is gone before the steps begin. The finished pictures need 0.4 GB.
+
+**Experimental, if the RAM is still too short:** choose `trunk_from_ssd` *more* in *Load Model*. It saves up to 2 GB of RAM with our weights. With QTIP Mix, 4-bit and EntroPack, layers can come from the SSD only this way: the nodes then write about 19 GB to ComfyUI's user folder, once, and need 29 GB of free space there.
 
 ## A slow SSD
 

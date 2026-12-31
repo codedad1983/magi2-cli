@@ -6,6 +6,7 @@ import torch
 
 class Now:
     wait_event = lambda self, e: None
+    wait_stream = lambda self, s: None
     record_event = lambda self, e=None: self
     elapsed_time = lambda self, e: 0.
     synchronize = lambda self: None

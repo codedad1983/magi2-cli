@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import queue
+import random
 import sys
 import threading
 import time
@@ -22,12 +23,14 @@ import torch
 
 from .live import Lane
 from .pieces import FILE, HEADS, read_index, read_side
-from .system import PAGE, close_file, forget, library, open_direct, pages
+from .system import PAGE, close_file, forget, library, numa_cpus, numa_node_for_pci, open_direct, pages, prefer_numa
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 UNIT = 393216                                                     # 384 KiB: 1 bit per weight of one expert
 HOST_SLOTS, CARD_SLOTS = 5, 3                                     # largest heads that fit the smallest ring in RAM, and heads on their way on the card
+FEWEST_SLOTS = 3                                                  # of HOST_SLOTS, where the RAM is too short for more. The ring needs two: a head, and what stays empty at its end
 THREADS = 64                                                      # that read. One drive gave 2.1 GB/s with 16, 2.8 with 32 and 3.6 with 64 (384 KiB pieces)
+RUN = 2 << 20                                                     # neighbours in the file that one drive reads together, where there are copies on others
 AHEAD = 96                                                        # heads that may be read before the card needs them: far enough for its longest
 #                                                                   pause, and short of a whole step
 
@@ -92,6 +95,45 @@ def fewer_threads():
             torch.set_num_threads(before)
 
 
+_gpu_numa_cache = {}
+
+
+def _cu_driver():
+    """CUDA driver library (libcuda.so.1 / nvcuda.dll), or None if unavailable."""
+    try:
+        from . import cu
+        return cu._d()
+    except Exception:
+        return None
+
+
+def gpu_numa_node(device):
+    """Linux NUMA node attached to this CUDA device, or None if unavailable / single-node."""
+    if sys.platform != "linux" or not str(device).startswith("cuda"):
+        return None
+    try:
+        if isinstance(device, torch.device) and device.index is not None:
+            idx = device.index
+        elif ":" in str(device):
+            idx = int(str(device).split(":", 1)[1])
+        else:
+            idx = torch.cuda.current_device()
+        if idx in _gpu_numa_cache:
+            return _gpu_numa_cache[idx]
+        drv = _cu_driver()
+        node = None
+        if drv is not None:
+            dev = ctypes.c_int()
+            if int(drv.cuDeviceGet(ctypes.byref(dev), ctypes.c_int(idx))) == 0:
+                buf = ctypes.create_string_buffer(32)
+                if int(drv.cuDeviceGetPCIBusId(buf, ctypes.c_int(len(buf)), dev)) == 0:
+                    node = numa_node_for_pci(buf.value.decode("ascii"))
+        _gpu_numa_cache[idx] = node
+        return node
+    except Exception:
+        return None
+
+
 class Memory:
     """RAM of exactly this size that the card reads directly. Not through torch, which rounds pinned memory up to the next power
     of two (45 GB would take 68.7) and keeps it after use."""
@@ -100,11 +142,33 @@ class Memory:
         area = pages(size, huge)                                      # room for them, 20 GB took 35 s instead of 2
         self.data, self.size, self.pinned = torch.frombuffer(area, dtype=torch.uint8)[:size], len(area), False
         self.address = self.data.data_ptr()
+        self.numa_node = None
         if str(device).startswith("cuda"):
             torch.cuda.init()
+            node = gpu_numa_node(device)
+            self.numa_node = node
+            if node is not None:
+                prefer_numa(self.address, self.size, node)
+            local = numa_cpus(node)
             step = 1 << 28                                        # touched by several threads first: pinning alone is slow. Not with zero_(),
+            def touch(a):
+                prev = None
+                if local:
+                    try:
+                        prev = os.sched_getaffinity(0)
+                        os.sched_setaffinity(0, local)
+                    except OSError:
+                        prev = None
+                try:
+                    ctypes.memset(self.address + a, 0, min(step, self.size - a))
+                finally:
+                    if prev is not None:
+                        try:
+                            os.sched_setaffinity(0, prev)
+                        except OSError:
+                            pass
             with ThreadPoolExecutor(min(8, processors())) as pool:     # which brings PyTorch's own threads and takes nine times the processor time
-                list(pool.map(lambda a: ctypes.memset(self.address + a, 0, min(step, self.size - a)), range(0, self.size, step)))
+                list(pool.map(touch, range(0, self.size, step)))
             error = int(torch.cuda.cudart().cudaHostRegister(self.address, self.size, 0))
             if error:
                 raise MemoryError(f"The system did not let the card use {self.size / 1e9:.1f} GB of RAM directly (CUDA error {error}). "
@@ -128,6 +192,8 @@ class Memory:
 
 class Reads:
     """Reads on their way, oldest first. The threads that do them write into our memory, so nothing may be freed before drain()."""
+    ending = False                                                 # inside drain(): what fails now is not needed any more
+
     def __init__(self, lib, fds, threads):
         self.lib, self.fds, self.threads, self.flying = lib, (ctypes.c_int * len(fds))(*fds), threads, deque()
 
@@ -144,17 +210,26 @@ class Reads:
     def wait(self):
         """Until the oldest job is done."""
         job, lists = self.flying.popleft()
-        if self.lib.wait_for(job):                                 # ctypes lets the other Python threads run meanwhile
+        if self.lib.wait_for(job) and not self._again(lists):      # ctypes lets the other Python threads run meanwhile
             raise OSError("Reading the experts file failed. It may be incomplete, or the SSD has a problem. Press Download in 'Load Model': it completes the file.")
+
+    def _again(self, lists):
+        """A drive that wakes up or a loose cable may fail once: a second later the same job is read again. True if that worked."""
+        if self.ending:
+            return False
+        logging.getLogger("MAGI-2 Home").warning("Reading from the SSD failed. Trying once more.")
+        time.sleep(1)
+        return not self.lib.wait_for(self.lib.submit(self.fds, ctypes.c_long(len(lists[0])), *lists, self.threads))
 
     def drain(self):
         """Until every job is done. False if one failed."""
-        good = True
+        good, self.ending = True, True
         while self.flying:
             try:
                 self.wait()
             except OSError:
                 good = False
+        self.ending = False
         return good
 
 
@@ -162,24 +237,52 @@ class MultiReads(Reads):
     """Interleave groups within each head. Waiting on the head still covers every byte in it."""
     def __init__(self, lib, fds, threads, slots, copies):
         super().__init__(lib, fds, threads)
-        self.slots, self.copies, self.next = slots, copies, 0
+        self.slots, self.copies = slots, copies
         self.primaries = {file: copies[options[1]] for file, options in slots.items()}
+        self.drive = {**{slot: copy.stamp[0] for slot, copy in copies.items()}, **{file: copy.primary[0] for file, copy in self.primaries.items()}}      # slot -> its drive: several files may lie on one
+        self.speeds, self.given = {}, dict.fromkeys(self.drive.values(), 0.)      # by drive: GB/s, and the seconds of reading that it got
 
     def submit(self, pieces):
-        slots, turn, used, jobs = self.slots, self.next, set(), []
+        slots, used, jobs = self.slots, set(), []
+        slot = end = run = None
         for at, size, address in pieces:
             file, offset = divmod(at, FILE)
-            if file in slots:
-                options = slots[file]
-                slot = options[turn % len(options)]
-                turn += 1
+            if file not in slots:
+                jobs.append((at, size, address))
+                continue
+            for a in range(0, size, RUN):
+                n = min(RUN, size - a)
+                if at + a != end or run + n > RUN:                                  # not the neighbour of the one before: to the drive that would be through first
+                    slot, run = min(slots[file], key=lambda s: self.given[self.drive[s]] + n / self.speeds.get(self.drive[s], 1.)), 0
+                self.given[self.drive[slot]] += n / self.speeds.get(self.drive[slot], 1.)
+                end, run = at + a + n, run + n
                 if slot != file:
                     used.add((slot, file))
-                    at = slot * FILE + offset
-            jobs.append((at, size, address))
-        self.next = turn
+                jobs.append((slot * FILE + offset + a, n, address + a))
         self.flying.append((*self._send(jobs), pieces, used))
         return sum(p[1] for p in pieces)
+
+    def weigh(self, seconds=.2):
+        """Measures each drive for a moment, so that a slow one gets less to read than a quick one."""
+        for options in self.slots.values():
+            size = self.copies[options[1]].primary[2] // RUN
+            if size < 256:                                                          # a small file: not worth it
+                continue
+            memory = Memory(64 * RUN, "cpu")
+            try:
+                for slot in options:
+                    if self.drive[slot] not in self.speeds:
+                        total, start = 0, time.perf_counter()
+                        while time.perf_counter() - start < seconds:
+                            job, lists = self._send([(slot * FILE + random.randrange(size) * RUN, RUN, memory.address + i * RUN) for i in range(64)])
+                            if self.lib.wait_for(job):
+                                return self.speeds.clear()                          # submit() and wait() deal with it
+                            total += 64 * RUN
+                        self.speeds[self.drive[slot]] = total / (time.perf_counter() - start) / 1e9
+            finally:
+                memory.close()
+        if self.speeds:
+            logging.getLogger("MAGI-2 Home").info("The drives with copies read %s GB/s. Each gets its share.", ", ".join(f"{v:.1f}" for v in self.speeds.values()))
 
     def wait(self):
         from . import replicas
@@ -198,6 +301,8 @@ class MultiReads(Reads):
             # The first job is finished. Refill every destination before the card sees any of it.
             retry, lists = self._send(pieces)
             failed = self.lib.wait_for(retry)
+        elif failed:
+            failed = not self._again(lists)
         if failed:
             raise OSError("Reading the experts file failed. The file may be incomplete, or the SSD has a problem. Press Download in 'Load Model': it completes the file.")
         for primary in {at // FILE for at, _, _ in pieces}:
@@ -294,6 +399,7 @@ class Plan:
         self.informed = prior is not None                                                           # the first step's plan is already good
         self.level = torch.zeros(layers, 16, 256, dtype=torch.int64)
         self.coming, self.price, self.means, self.late, self.cancelled = {}, 0., [], AHEAD // 16 + 1, False
+        self.learns = len(bits) > 1                                                                 # False: there is nothing to choose, so nobody asks what the experts added. See make_plan()
         self.follows, self.count, self.seen, self.scores = False, 0, {}, {}                         # follows: a step before this plan's first one is known. The rest is for again()
 
     def again(self, r):
@@ -303,7 +409,8 @@ class Plan:
             new.score, new.coming, new.seen, new.scores, new.means, new.count, new.cancelled = self.start.clone(), {}, {}, {}, [], 0, False
             return new
         new.budget, new.lows, new.score, new.level = self.budget[r:], self.lows[r:], self.scores[r].clone(), self.level.clone()
-        new.coming, new.seen = dict(self.seen[r - 1]), {-1: self.seen[r - 1]}
+        prev = self.seen.get(r - 1, {})
+        new.coming, new.seen = dict(prev), {-1: prev}
         new.scores, new.means, new.count, new.cancelled, new.follows = {}, [], 0, False, True
         return new
 
@@ -320,7 +427,10 @@ class Plan:
 
     def saw(self, layer, energy):
         """energy [16, 3, 256]: what each expert of this layer added in this step. Still on the GPU: copied without waiting."""
-        found = self.coming[layer] = energy.to("cpu", non_blocking=True), torch.cuda.current_stream().record_event()       # the reader's thread may take it out again at once
+        if not self.learns:
+            return
+        cur = torch.cuda.current_stream(energy.device if energy.is_cuda else None)
+        found = self.coming[layer] = energy.to("cpu", non_blocking=True), cur.record_event()       # the reader's thread may take it out again at once
         step, self.count = self.count // len(self.score), self.count + 1
         self.seen.setdefault(step, {})[layer] = found
         self.seen.pop(step - 2, None)
@@ -337,6 +447,9 @@ class Plan:
         Always the same layers, whatever the card's pace, so that two runs of a clip choose the same bits."""
         self.scores[r] = self.score.clone()                                                         # the card may still work at the step before, so two are kept
         self.scores.pop(r - 2, None)
+        if not self.learns:
+            self.low = self.lows[r]
+            return
         if r or self.follows:
             for i in range(len(self.score) - self.late):
                 while i not in self.coming and not self.cancelled:                                  # soon there
@@ -363,6 +476,8 @@ class Plan:
         self.level = torch.from_numpy(choice.astype(np.int64) + low)
 
     def layer(self, i):
+        if not self.learns:
+            return
         if i in self.coming:
             self.learn(i)
             self.level[i] = self.pick(self.score[i], self.harm[i])
@@ -458,6 +573,12 @@ def divide_rooms(want, least, units):
     return result
 
 
+def _record_stream(t, stream):
+    """Record cross-stream use on CUDA tensors, or when a CPU stream-order checker patches record_stream."""
+    if t is not None and (t.is_cuda or hasattr(torch.Tensor.record_stream, "__code__")):
+        t.record_stream(stream)
+
+
 class Loader:
     """start() begins a clip, get() delivers the next head, stop() ends the clip and frees the card, close() frees the RAM."""
 
@@ -475,6 +596,7 @@ class Loader:
         self.lib, self.fds, self.memory, self.running, self.ring = library(), [], [], False, None
         self.regions, self.shared_for, self.card, self.card_bytes, self.margin, self.kept = {}, None, None, 0, None, None
         self.per_step, self.unused, self.lost = [], 0, 0            # bytes read in every step; bytes of the card's share that no head uses, and what that cost so far, see _same_rooms()
+        self.stream_slots = CARD_SLOTS
         with open(os.path.join(HERE, "rooms.json")) as f:
             self.typical = json.load(f)                             # units per head at several mean numbers of bits
         self.direct = True
@@ -489,11 +611,13 @@ class Loader:
             self.side = self._memory(self.N * self.index["side_bytes"]).view(self.N, -1)
             with ThreadPoolExecutor(1) as beside:                                   # the experts' tables take the processor for a while: the rest of the RAM is reserved meanwhile
                 tables = beside.submit(self._tables)
-                self.ring = Ring(self._memory(max(HOST_SLOTS * self.slot_bytes, int(ring_gb * 1e9) // UNIT * UNIT)))
+                self.ring = Ring(self._memory(max((FEWEST_SLOTS if ring_gb else HOST_SLOTS) * self.slot_bytes, int(ring_gb * 1e9) // UNIT * UNIT)))
                 size = int(ram_gb * 1e9) // UNIT * UNIT
                 self.arena = self._memory(size) if size else None
             tables.result()
             self.reads = _readers(self.lib, self.fds, threads, self.index["files"])
+            if isinstance(self.reads, MultiReads):
+                self.reads.weigh()
         except BaseException:
             self.close()
             raise
@@ -583,16 +707,25 @@ class Loader:
                 self.regions[k] = Region(start, n)
                 start += n * UNIT
 
+    def _card_layout(self, card_gb, extra_slots=0):
+        """Carves extra GPU streaming slots out of the existing card_gb buffer without using extra VRAM."""
+        total_extra = int(card_gb * 1e9) // UNIT * UNIT
+        max_slots = min(16, max(CARD_SLOTS, self.N - 1)) if self.N > CARD_SLOTS else CARD_SLOTS
+        extra = max(0, min(int(extra_slots), max_slots - CARD_SLOTS, total_extra // self.slot_bytes))
+        stream_slots = CARD_SLOTS + extra
+        return stream_slots, total_extra - extra * self.slot_bytes, stream_slots * self.slot_bytes
+
     def _share_for(self):
         """Shares are made for the bits that most steps of the clip use, and kept while the next clip wants nearly the same."""
         lows = getattr(self.plan, "lows", None)
         floors = self.level_bits[lows].tolist() if lows else [1] * len(self.plan.budget)
         bits, least = sorted((max(b, m), m) for b, m in zip(self.plan.budget, floors))[len(floors) // 2]
-        if self.shared_for and self.shared_for[2] == least and abs(bits - self.shared_for[0]) <= .3 and self.shared_for[1] != self.card_bytes and self._same_rooms():
-            self.shared_for = self.shared_for[0], self.card_bytes, least
-        if self.shared_for is None or self.shared_for[1:] != (self.card_bytes, least) or abs(bits - self.shared_for[0]) > .3:
+        rooms = self.card_start, self.card_bytes
+        if self.shared_for and self.shared_for[2] == least and abs(bits - self.shared_for[0]) <= .3 and self.shared_for[1] != rooms and self._same_rooms():
+            self.shared_for = self.shared_for[0], rooms, least
+        if self.shared_for is None or self.shared_for[1:] != (rooms, least) or abs(bits - self.shared_for[0]) > .3:
             self._share(bits, least)
-            self.shared_for = bits, self.card_bytes, least
+            self.shared_for = bits, rooms, least
 
     def _useful(self):
         """Bytes in RAM that the first step of the next clip can use again."""
@@ -660,12 +793,12 @@ class Loader:
         margin = self.plan.margins(layer)
         return None if margin is None else margin.numpy()
 
-    def warm(self, plan, card_gb, go_on):
+    def warm(self, plan, card_gb, go_on, extra_slots=0):
         """Before start(): reads what the first step needs into the RAM share, as long as go_on() is true. Does not use the card."""
         if self.running or self.arena is None:
             return 0
-        self.plan, self.card_bytes, total = plan, int(card_gb * 1e9) // UNIT * UNIT, 0
-        self.card_start = CARD_SLOTS * self.slot_bytes
+        self.plan, total = plan, 0
+        self.stream_slots, self.card_bytes, self.card_start = self._card_layout(card_gb, extra_slots)
         try:
             plan.begin(0)
             self._share_for()
@@ -751,19 +884,57 @@ class Loader:
         if self.kept is not None and len(self.kept) != CARD_SLOTS * self.slot_bytes + int(card_gb * 1e9) // UNIT * UNIT:
             self.let_go()
 
-    def start(self, plan, passes, card_gb=0.):
+    def start(self, plan, passes, card_gb=0., extra_slots=0):
         if self.running:
             self.stop()
         self.fit_card(card_gb)
         self.plan, self.passes, self.stopping, self.error, self.trust = plan, passes, False, None, True
-        self.card_bytes, self.card_start = int(card_gb * 1e9) // UNIT * UNIT, CARD_SLOTS * self.slot_bytes
+        self.stream_slots, self.card_bytes, self.card_start = self._card_layout(card_gb, extra_slots)
         self.stream = torch.cuda.Stream(self.device)
-        self.free, self.pending, self.ready, self.ahead = queue.Queue(), queue.Queue(), queue.Queue(), threading.Semaphore(min(AHEAD, self.N // 2))
         plan.late = min(AHEAD, self.N // 2) // 16 + 1
+        if len(self.levels) == 1 and not self.index.get("more"):
+            ahead = max(1, self.N - 1)
+        elif self.N >= 128:
+            ahead = max(min(AHEAD, self.N // 2), self.N - self.stream_slots - 32)
+        else:
+            ahead = min(AHEAD, self.N // 2)
+        self.free, self.pending, self.ready, self.ahead = queue.Queue(), queue.Queue(), queue.Queue(), threading.Semaphore(ahead)
         self.ring.reset()
-        for i in range(CARD_SLOTS):
+        for i in range(self.stream_slots):
             self.free.put((i * self.slot_bytes, None))
         self.gaps, self.gap_ms, self.per_step, self.finished, self.lane = deque(), 0., [], False, Lane()
+        # Until the stream and both workers exist, stop() must still be able to invalidate the old regions.
+        kept_was, self._stage = self.kept, None
+        try:
+            self.card = torch.empty(self.card_start + self.card_bytes, dtype=torch.uint8, device=self.device) if kept_was is None else kept_was
+            drv = _cu_driver() if (self.card.is_cuda and hasattr(self.stream, "cuda_stream")) else None
+            memcpy_htod = getattr(drv, "cuMemcpyHtoDAsync_v2", None) if drv is not None else None
+            use_direct = memcpy_htod is not None
+            dev_idx = self.card.device.index if use_direct else None
+            card_ptr = self.card.data_ptr() if use_direct else 0
+            stream_ptr = self.stream.cuda_stream if use_direct else 0
+            side_bytes = self.index["side_bytes"]
+            side_card = torch.empty((self.stream_slots, side_bytes), dtype=torch.uint8, device=self.device) if (use_direct and side_bytes <= 65536) else None
+            if use_direct and len(self.levels) > 1:
+                where_host = [torch.empty((256, len(self.sizes)), dtype=torch.int64, pin_memory=True) for _ in range(self.stream_slots)]
+                where_dev = [torch.empty((256, len(self.sizes)), dtype=torch.int64, device=self.device) for _ in range(self.stream_slots)]
+                level_host = [torch.empty((256,), dtype=torch.int32, pin_memory=True) for _ in range(self.stream_slots)]
+                level_dev = [torch.empty((256,), dtype=torch.int32, device=self.device) for _ in range(self.stream_slots)]
+            else:
+                where_host = where_dev = level_host = level_dev = None
+            self._stage = (side_card, where_host, where_dev, level_host, level_dev)
+            # Under cudaMallocAsync, allocations above are stream-ordered on current_stream:
+            # wait_stream ensures self.stream cannot write before cudaMallocAsync completes,
+            # and record_stream prevents cross-stream reuse if torn down on another stream.
+            self.stream.wait_stream(self._cur_stream())
+            for t in (self.card, side_card, *(where_dev or ()), *(level_dev or ())):
+                _record_stream(t, self.stream)
+            self.kept = None
+        except BaseException:
+            if kept_was is None:
+                self.card = None
+            self._stage = None
+            raise
 
         def reader():
             try:
@@ -782,37 +953,129 @@ class Loader:
                 self.ready.put(None)
 
         def loader():
+            inflight = deque()
+            slot_done = [None] * self.stream_slots
+            if use_direct and dev_idx is not None:
+                torch.cuda.set_device(dev_idx)
+
+            def finish_one(sync):
+                ev, reg, ret, begin, size = inflight.popleft()
+                if sync:
+                    ev.synchronize()
+                self.lane.copied(size, begin.elapsed_time(ev) / 1000, True)          # by the card's clock: this thread does not wait for each copy
+                if reg:
+                    reg.idle.set()
+                if ret:
+                    self.ring.give(ret)
+                self.ahead.release()
+
+            def drain_ready():
+                while inflight and inflight[0][0].query():
+                    finish_one(False)
+
+            def htod_async(dst_addr, src_addr, nbytes):
+                err = int(memcpy_htod(
+                    ctypes.c_uint64(dst_addr),
+                    ctypes.c_void_p(src_addr),
+                    ctypes.c_size_t(nbytes),
+                    ctypes.c_void_p(stream_ptr),
+                ))
+                if err:
+                    raise RuntimeError(f"cuMemcpyHtoDAsync_v2 failed (CUDA driver error {err})")
+
             try:
                 for _ in range(passes * self.N):
-                    item = self.pending.get()
+                    drain_ready()
+                    while True:
+                        if self.stopping:
+                            return
+                        try:
+                            item = self.pending.get_nowait()
+                            break
+                        except queue.Empty:
+                            if inflight:
+                                finish_one(True)
+                            else:
+                                item = self.pending.get()
+                                break
                     if item is None:
                         return
                     began = time.perf_counter()
                     self.reads.wait()
                     self.lane.ssd += time.perf_counter() - began
-                    place = self.free.get()
+                    drain_ready()
+                    while True:
+                        if self.stopping:
+                            return
+                        try:
+                            place = self.free.get_nowait()
+                            break
+                        except queue.Empty:
+                            if inflight:
+                                finish_one(True)
+                            else:
+                                place = self.free.get()
+                                break
                     if place is None or self.stopping:
                         return
                     (k, back, level, where, copies, region), (slot_at, last) = item, place
-                    began, empty = time.perf_counter(), last is None or last.query()
+                    slot_idx = slot_at // self.slot_bytes
                     if last is not None:
                         self.stream.wait_event(last)
-                    with torch.cuda.stream(self.stream):
+                    begin = self.stream.record_event(torch.cuda.Event(enable_timing=True))      # it also makes the card current in this thread, which the driver's own copies need
+                    if use_direct:
                         for source, a, n, to in copies:
                             to += 0 if to >= self.card_start else slot_at           # places on the card count from the start of all slots
-                            self.card[to:to + n].copy_(source[a:a + n], non_blocking=True)
-                        where[(where >= 0) & (where < self.card_start)] += slot_at
-                        side = self.side[k].to(self.device, non_blocking=True)
-                        there = where.pin_memory().to(self.device, non_blocking=True)
-                        chosen = self.level_bits[level].int().pin_memory().to(self.device, non_blocking=True)
-                    done = self.stream.record_event()
+                            htod_async(card_ptr + to, source.data_ptr() + a, n)
+                        if side_card is not None:
+                            side = side_card[slot_idx]
+                            htod_async(side.data_ptr(), self.side[k].data_ptr(), side_bytes)
+                        else:
+                            with torch.cuda.stream(self.stream):
+                                side = self.side[k].to(self.device, non_blocking=True)
+                        if where is not None:
+                            where[(where >= 0) & (where < self.card_start)] += slot_at
+                            if where_host is not None:
+                                prev_ev = slot_done[slot_idx]
+                                if prev_ev is not None:
+                                    prev_ev.synchronize()
+                                wh, wd = where_host[slot_idx], where_dev[slot_idx]
+                                wh.copy_(where)
+                                htod_async(wd.data_ptr(), wh.data_ptr(), wh.numel() * wh.element_size())
+                                there = wd
+                                bits_i32 = self.level_bits[level].int()
+                                if tuple(bits_i32.shape) == (256,):
+                                    lh, ld = level_host[slot_idx], level_dev[slot_idx]
+                                    lh.copy_(bits_i32)
+                                    htod_async(ld.data_ptr(), lh.data_ptr(), lh.numel() * lh.element_size())
+                                    chosen = ld
+                                else:
+                                    with torch.cuda.stream(self.stream):
+                                        chosen = bits_i32.pin_memory().to(self.device, non_blocking=True)
+                            else:
+                                with torch.cuda.stream(self.stream):
+                                    there = where.pin_memory().to(self.device, non_blocking=True)
+                                    chosen = None if level is None else self.level_bits[level].int().pin_memory().to(self.device, non_blocking=True)
+                        else:
+                            there = chosen = None
+                    else:
+                        with torch.cuda.stream(self.stream):
+                            for source, a, n, to in copies:
+                                to += 0 if to >= self.card_start else slot_at       # places on the card count from the start of all slots
+                                self.card[to:to + n].copy_(source[a:a + n], non_blocking=True)
+                            side = self.side[k].to(self.device, non_blocking=True)
+                            if where is not None:
+                                where[(where >= 0) & (where < self.card_start)] += slot_at
+                                there = where.pin_memory().to(self.device, non_blocking=True)
+                                chosen = None if level is None else self.level_bits[level].int().pin_memory().to(self.device, non_blocking=True)
+                            else:
+                                there = chosen = None
+                    done = self.stream.record_event(torch.cuda.Event(enable_timing=True))
+                    slot_done[slot_idx] = done
                     self.ready.put((k, slot_at, side, there, chosen, done))
-                    done.synchronize()
-                    self.lane.copied(sum(n for _, _, n, _ in copies), time.perf_counter() - began, empty)
-                    if region:
-                        region.idle.set()
-                    self.ring.give(back)
-                    self.ahead.release()
+                    inflight.append((done, region, back, begin, sum(n for _, _, n, _ in copies)))
+                while inflight:
+                    finish_one(True)
                 self.finished = True
             except OSError as e:
                 self.error, self.trust = e, False
@@ -822,9 +1085,7 @@ class Loader:
                 self.ready.put(None)
 
         self.workers = [threading.Thread(target=f, daemon=True, name=f"MAGI-2 {f.__name__}") for f in (reader, loader)]
-        # Until the stream and both workers exist, stop() must still be able to invalidate the old regions.
-        self.card = torch.empty(self.card_start + self.card_bytes, dtype=torch.uint8, device=self.device) if self.kept is None else self.kept
-        self.kept, self.running = None, True
+        self.running = True
         try:
             for t in self.workers:
                 t.start()
@@ -840,8 +1101,12 @@ class Loader:
             self.gap_ms += begin.elapsed_time(end)
         return self.gap_ms / 1000
 
+    def _cur_stream(self):
+        return torch.cuda.current_stream(self.device if str(self.device).startswith("cuda") else None)
+
     def get(self, key, check=lambda: None):
-        idle = torch.cuda.current_stream().record_event(torch.cuda.Event(enable_timing=True))       # the card is through with the work before
+        here = self._cur_stream()
+        idle = here.record_event(torch.cuda.Event(enable_timing=True))          # the card is through with the work before
         while True:
             try:
                 item = self.ready.get(timeout=.2)
@@ -853,17 +1118,16 @@ class Loader:
         k, slot_at, side, where, level, done = item
         if k != (key[0] - 2) * 16 + key[1]:
             raise RuntimeError(f"expected experts {key}, got head {k}")
-        here = torch.cuda.current_stream()
+        here = self._cur_stream()
         here.wait_event(done)
         self.gaps.append((idle, here.record_event(torch.cuda.Event(enable_timing=True))))
         for t in (side, where, level):                                              # made on the loader's stream: without this, their memory is used
-            if t.is_cuda:                                                           # again for a later head while the card still decodes this one
-                t.record_stream(here)
+            _record_stream(t, here)                                                 # again for a later head while the card still decodes this one
         self.held = slot_at
         return dict(data=self.card, side=side, where=where, level=level)
 
     def release(self):
-        self.free.put((self.held, torch.cuda.current_stream().record_event()))
+        self.free.put((self.held, self._cur_stream().record_event()))
 
     def let_go(self):
         """Gives up the experts that stop(keep=True) left on the card."""
@@ -891,7 +1155,7 @@ class Loader:
         self.ahead.release()
         if reader.ident is not None:
             reader.join()
-        torch.cuda.current_stream().synchronize()
+        self._cur_stream().synchronize()
         if not self.reads.drain() or not self.trust:                                # a read failed: do not trust the RAM share
             self.regions, self.shared_for = {}, None
         for region in self.regions.values():
@@ -902,7 +1166,7 @@ class Loader:
         self.kept = self.card
         if not (keep and self.finished and self.card_bytes and any(r.on_card for r in self.regions.values())):
             self.let_go()
-        self.card = self.plan = self.stream = self.free = self.pending = self.ready = self.ahead = self.workers = None
+        self.card = self.plan = self.stream = self.free = self.pending = self.ready = self.ahead = self.workers = self._stage = None
         self.error = None
 
 
@@ -916,4 +1180,6 @@ def make_plan(index, budget, least=None, kind=Plan):
     square = torch.stack([torch.tensor([[v[0] ** 2, v[1] ** 2] for v in case.values()]) for case in sens.values()]).mean(0)
     weight = torch.cat((square, square.mean(1, keepdim=True) / 4), 1)               # video, sound, text
     prior = os.path.join(index["folder"] or "", "prior.pt")
-    return kind(bits, error, weight, budget, torch.load(prior, weights_only=True) if index["folder"] and os.path.exists(prior) else None, least)
+    plan = kind(bits, error, weight, budget, torch.load(prior, weights_only=True) if index["folder"] and os.path.exists(prior) else None, least)
+    plan.learns |= bool(index.get("more"))                                          # LatentFlow: one plane for all experts, finer ones for the busiest
+    return plan

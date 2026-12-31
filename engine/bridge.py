@@ -35,7 +35,7 @@ class Clip:
 
 def look(video, audio, fps, first, last, name):
     """first, last: seconds at its beginning and its end that are kept."""
-    heard, head, tail, count = [], [], [], 0
+    video, heard, head, tail, count = C.steady(video), [], [], [], 0
     fps = float(fps if isinstance(video, torch.Tensor) else video.get_frame_rate() if hasattr(video, "get_frame_rate") else video.get_components().frame_rate)
     for x in C.pieces(video, heard if audio is None else None):
         if count < math.ceil(first * fps) + 1:

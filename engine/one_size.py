@@ -183,9 +183,12 @@ def _segments(places):
 
 
 def _index(path, file, segments, kinds, bits, **more):
-    slot = -(-max(max(p[-1][1] + p[-1][3], p[-1][4] + p[-1][5]) for p in segments) // UNIT) * UNIT
+    ram = [p[-1][1] + p[-1][3] for p in segments]
+    card = [-(-(p[-1][4] + p[-1][5]) // 256) * 256 for p in segments]
+    slots = [-(-max(pair) // UNIT) * UNIT for pair in zip(ram, card)]
+    slot = max(slots)
     bits, files = round(bits, 3), [f.path for f in file.parts]
-    return {**dict(name=str(path), files=files, pieces=[slot], slot=slot, side_bytes=2 * TABLE, side=None, folder=None, error={}, levels={f"{bits:g}": [0]}, bits=bits, segments=segments, forms=kinds,
+    return {**dict(name=str(path), files=files, pieces=[slot], slot=slot, slots=slots, ram_sizes=ram, card_sizes=card, side_bytes=2 * TABLE, side=None, folder=None, error={}, levels={f"{bits:g}": [0]}, bits=bits, segments=segments, forms=kinds,
                    file=file, convrot=False, gb=sum(p[5] for s in segments for p in s) / 1e9, id=str([(p, os.path.getsize(p), os.stat(p).st_mtime_ns) for p in files])), **more}
 
 
@@ -213,6 +216,42 @@ def _other_index(path, file):
             others.append(pair)
             tables.append(places)
     return _index(path, file, segments, kinds, total / len(segments), side_bytes=side_bytes, others=others, tables=tables, source=forms.NAMES.get(others[0][0].kind, others[0][0].kind))
+
+
+def _waterfill_ram(left, spans, arena_bytes):
+    """Assign PAGE-aligned RAM slices in [0, arena_bytes] that equalize remaining SSD bytes (span - kept) across heads."""
+    avail = arena_bytes // PAGE
+    if not left or avail <= 0:
+        return {}
+    pages = [spans[k] // PAGE for k in left]
+    total = sum(pages)
+    if avail >= total:
+        kept_pages = pages
+    else:
+        active, rem_ssd, kept_pages = list(range(len(left))), total - avail, [0] * len(left)
+        while active:
+            n, keep, drop = len(active), [], 0
+            for i in active:
+                if pages[i] * n <= rem_ssd:
+                    drop += pages[i]
+                else:
+                    keep.append(i)
+            if len(keep) == n:
+                break
+            rem_ssd -= drop
+            active = keep
+        if active:
+            n = len(active)
+            q, r = divmod(rem_ssd, n)
+            for pos, i in enumerate(active):
+                kept_pages[i] = pages[i] - (q + ((pos + 1) * r // n > pos * r // n))
+    regions, start = {}, 0
+    for k, p in zip(left, kept_pages):
+        if p > 0:
+            size = p * PAGE
+            regions[k] = (start, size)
+            start += size
+    return regions
 
 
 class Region:
@@ -270,24 +309,45 @@ class OneSizeLoader(Loader):
     def _useful(self):
         return sum(region.size for region in self.regions.values() if region.there and not region.on_card)
 
+    def _ram_size(self, k):
+        if "ram_sizes" in self.index:
+            return self.index["ram_sizes"][k]
+        segs = self.index["segments"][k]
+        return segs[-1][1] + segs[-1][3] if segs else self.slot_bytes
+
+    def _card_size(self, k):
+        if "card_sizes" in self.index:
+            return self.index["card_sizes"][k]
+        segs = self.index["segments"][k]
+        return -(-(segs[-1][4] + segs[-1][5]) // 256) * 256 if segs else self.slot_bytes
+
     def _share_for(self):
-        if self.shared_for == self.card_bytes or self.shared_for is not None and self._same_rooms():
-            self.shared_for = self.card_bytes
+        key = self.card_start, self.card_bytes
+        if self.shared_for == key or self.shared_for is not None and self._same_rooms():
+            self.shared_for = key
             return
         for region in self.regions.values():
             region.idle.wait()
-        self.regions, n = {}, min(self.N, self.card_bytes // self.slot_bytes)
-        chosen = [k for k in range(self.N) if (k + 1) * n // self.N > k * n // self.N]
-        for i, k in enumerate(chosen):
-            self.regions[k] = Region(self.card_start + i * self.slot_bytes, self.slot_bytes, True)
-        left = [k for k in range(self.N) if k not in self.regions]
+        self.regions = {}
+        card_sizes = [self._card_size(k) for k in range(self.N)]
+        start, seen, left = self.card_start, 0, []
+        total_card = sum(card_sizes)
+        budget = min(self.card_bytes, total_card)
+        if budget > 0 and total_card > 0:
+            for k, size in enumerate(card_sizes):
+                seen += size
+                if start + size - self.card_start <= budget * seen // total_card:
+                    self.regions[k] = Region(start, size, True)
+                    start += size
+                else:
+                    left.append(k)
+        else:
+            left = list(range(self.N))
         if self.arena is not None and left:
-            units = len(self.arena) // UNIT
-            for i, k in enumerate(left):
-                a, b = units * i // len(left), units * (i + 1) // len(left)
-                if b > a:
-                    self.regions[k] = Region(a * UNIT, min(b - a, self.slot_bytes // UNIT) * UNIT, False)
-        self.shared_for = self.card_bytes
+            ram_sizes = {k: self._ram_size(k) for k in left}
+            for k, (pos, size) in _waterfill_ram(left, ram_sizes, len(self.arena)).items():
+                self.regions[k] = Region(pos, size, False)
+        self.shared_for = key
 
     def _reads(self, k, a, b, address):
         """Brings the bytes from a to b of head k to `address`."""
@@ -304,13 +364,19 @@ class OneSizeLoader(Loader):
             first = ram + skip
             low, high = max(a, first), min(b, first + size, ram + self.ends[at // FILE] - at % FILE)
             if low < high:
-                result.append((source, start + low - a, high - low, to + card + low - first))
+                src_off, length, dst_off = start + low - a, high - low, to + card + low - first
+                if result and result[-1][0] is source and result[-1][1] + result[-1][2] == src_off and result[-1][3] + result[-1][2] == dst_off:
+                    prev_s, prev_a, prev_n, prev_to = result[-1]
+                    result[-1] = (prev_s, prev_a, prev_n + length, prev_to)
+                else:
+                    result.append((source, src_off, length, dst_off))
         return result
 
-    def warm(self, plan, card_gb, go_on):
+    def warm(self, plan, card_gb, go_on, extra_slots=0):
         if self.running or self.arena is None:
             return 0
-        self.plan, self.card_bytes, self.card_start, total = plan, int(card_gb * 1e9) // UNIT * UNIT, CARD_SLOTS * self.slot_bytes, 0
+        self.plan, total = plan, 0
+        self.stream_slots, self.card_bytes, self.card_start = self._card_layout(card_gb, extra_slots)
         try:
             self._share_for()
             for k, region in sorted(self.regions.items()):
@@ -338,10 +404,11 @@ class OneSizeLoader(Loader):
         if k % 16 == 0:
             self.plan.layer(k // 16)
         region = self.regions.get(k)
-        size = self.index["slots"][k] if "slots" in self.index else self.slot_bytes
+        size = self._ram_size(k)
         on_card, reads, copies = region is not None and region.on_card, [], []
-        kept = region.size if region and (not on_card or region.there) else 0           # of the first bytes, nothing passes through the ring
-        at, back = self.ring.take(size - kept)
+        kept = size if (on_card and region.there) else (region.size if (region and not on_card) else 0)      # of the first bytes, nothing passes through the ring
+        need = max(0, size - kept)
+        at, back = self.ring.take(need) if need else (0, 0)
         if self.stopping:
             return None
         if region and not on_card:
@@ -362,7 +429,7 @@ class OneSizeLoader(Loader):
             self.plan.end()
             if hasattr(self.plan, "rows_of"):                                 # several generations: one choice for all of them
                 self.plan.means[-1] = self.index["bits"]
-        return torch.zeros(256, dtype=torch.int64), torch.full((1,), -1, dtype=torch.int64), reads, copies, region, back
+        return None, None, reads, copies, region, back
 
     def get(self, key, check=lambda: None):
         bank = super().get(key, check)

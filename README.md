@@ -1,12 +1,12 @@
 # ComfyUI-MAGI2-Mamad
 
-[![A woman whispers to the camera while a moose walks past behind her](samples/moose_720p.webp)](samples/moose_720p.mp4)
+[![Four neighbours blow soap bubbles, race on office chairs and catch a rubber duck as big as an armchair](samples/summer_games.webp)](samples/summer_games.mp4)
 
 [MAGI-2](https://huggingface.co/sand-ai/MAGI-2) turns a text into a video with sound. These ComfyUI nodes run the whole model on your PC, optimized for small and large setups: from 8 GB cards to workstations.
 
 **Needs an NVIDIA card. Non-commercial use only.** [Does it run on my PC?](docs/faq.md#does-it-run-on-my-card) [What do I take for 8, 12, 16, 24 or 32 GB?](docs/your-pc.md#what-to-take)
 
-*Click the picture for the sound. The clip was made with MAGI-2 (AI) on an RTX 4090. [Gallery: more clips, each with its workflow](samples/README.md). These pages are also a [website with a search](https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/).*
+*Click the picture for the sound. The clip was made with MAGI-2 (AI), 30 seconds in one go: 5 minutes on an RTX 5090 with 32 GB of RAM. [Gallery: more clips, each with its workflow](samples/README.md). These pages are also a [website with a search](https://mamad8c.github.io/ComfyUI-MAGI2-Mamad/).*
 
 ## What you need
 

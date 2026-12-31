@@ -9,6 +9,8 @@ HOP, WINDOW = .01, .03                                               # seconds b
 SHORTEST = .2                                                        # seconds of a pause. The silence before a t or a k is shorter
 SMALL = 4.                                                           # a scene shorter than this is avoided
 MOMENT = .5                                                          # seconds after the last word
+REST = .4                                                            # typed words: more seconds for each scene. Without them the last syllable was cut
+LAST = .6                                                            # and so many more after the last one, where the film ends: a voice that goes on from the scene before ends later
 SENTENCE, COMMA, SPACE = 0., 1., 2.5                                 # what it costs to part the words there, as seconds beside the best place
 SAID = "\"“”„«»「」『』"
 NATURAL = "natural"
@@ -137,7 +139,7 @@ def lines(text, longest, words_per_second):
         seconds = speaking_time(part, words_per_second)
         n = max(1, math.ceil(seconds / longest - 1e-9))
         out += [p for p in share(part, [seconds / n] * n) if p]
-    return [(p, max(2., math.ceil((speaking_time(p, words_per_second) + 2 * MOMENT) / GRID) * GRID)) for p in out]
+    return [(p, max(2., math.ceil((speaking_time(p, words_per_second) + 2 * MOMENT + REST + LAST * (i == len(out))) / GRID) * GRID)) for i, p in enumerate(out, 1)]
 
 
 def prompt(words, manner, person, more="", first=True, voice=False):
@@ -147,7 +149,7 @@ def prompt(words, manner, person, more="", first=True, voice=False):
     how = f" {sounds}" if sounds else ""
     said = f"says{how}{' with the voice from ref_1' if voice else ''}: \"{words}\"" if words else f"speaks{how}."
     text = [f"{person} looks into the camera and {said}" if first else f"{person} goes on speaking into the camera, without a break in the movement, and {said}",
-            "The lips follow every word of the voice, and the mouth is closed when the voice pauses.", looks]
+            "The lips follow every word of the voice. The mouth opens only when the voice starts, and it is closed when the voice pauses.", looks]
     more = more.strip()
     if more:
         text.append(more if more[-1] in ".!?…。！？" else more + ".")
@@ -155,9 +157,22 @@ def prompt(words, manner, person, more="", first=True, voice=False):
     return ("ref_1: the voice. Keep its sound, its pitch and its way of speaking. Leave out the words and the noises.\n\n" if voice else "") + " ".join(text)
 
 
-def scenes(parts):
-    """[(seconds, prompt)] as the text that 'MAGI-2 Home Scenes' reads"""
-    return "\n---\n".join(f"seconds: {seconds:.2f}\n{text}" for seconds, text in parts)
+def sees(more):
+    """What was typed first in `more` for the scenes themselves, such as 'memory: 8, overlap: 1' -> (these, the rest of the text)"""
+    own = []
+    while hit := re.match(r"\s*((?:memory|overlap)\s*[:=]\s*(?:\d+(?:\.\d+)?|sound))\s*s?\s*(?:[,;]|\n|$)\s*", more, re.I):
+        own.append(hit[1])
+        more = more[hit.end():]
+    return own, more
+
+
+def scenes(parts, own=(), voice=True, typed=False):
+    """[(seconds, prompt)] as the text that 'MAGI-2 Home Scenes' reads. From the second scene on, the model sees only the last picture of the one before: with the seconds before it at half size,
+    as other scenes have them, it cut to another view or mixed two. voice: a recording gives the voice. Without one, every scene sees and hears the last second before it, so that the voice stays.
+    typed: the model says typed words, so the last of them needs the end that other scenes lose. own: what the user wants instead, from sees()."""
+    if not any(line.lower().startswith("memory") for line in own):
+        own = ["memory: 0", *(own or ([] if voice else ["overlap: 1"]))]
+    return "\n---\n".join("\n".join([f"seconds: {seconds:.2f}", *(own if i else ()), *(["ending: yes"] if typed and i == len(parts) - 1 else ()), text]) for i, (seconds, text) in enumerate(parts))
 
 
 def size(width, height, area):

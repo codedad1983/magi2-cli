@@ -3,6 +3,7 @@ from comfy_api.latest import io
 
 from ..nodes import CLIP_WIRE, MAGI2HomeTextEncode, _embeddings, conditioning, encode_prompts
 from ..prompt_node import rendered
+from .against import KEY, kept
 from .alisson import TEXT_TYPES, Text
 from .labels import CONVERT, CONVERT_TOOLTIP
 from .settings import SetupError, not_tested
@@ -67,7 +68,8 @@ class MAGI2HomeJoinTexts(io.ComfyNode):
             found = _embeddings(text)
             every += found
             words += (text.get("prompts") or [text.get("prompt") or ""] if hasattr(text, "get") else [""] * len(found))
-        return io.NodeOutput(Text.of(conditioning(every), words), len(every))
+        against = tuple(one for text in texts.values() for one in kept(text))
+        return io.NodeOutput(Text.of(conditioning(every, **({KEY: against} if against else {})), words), len(every))
 
 
 NODE_CLASS_MAPPINGS = {c.__name__: c for c in (MAGI2HomeTextEncodeSeveral, MAGI2HomeJoinTexts)}

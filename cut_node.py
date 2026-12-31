@@ -33,9 +33,10 @@ class MAGI2HomeCutClip:
         import numpy as np
         import torch
         from comfy_api.latest import InputImpl, Types
-        from .engine.continued import pieces
+        from .engine.continued import pieces, steady
         from .engine.join import rate_near
         from .engine.settings import SetupError
+        video = steady(video)
         if not isinstance(video, torch.Tensor):
             fps = video.get_frame_rate() if hasattr(video, "get_frame_rate") else video.get_components().frame_rate
         rate = rate_near(float(fps), None)                           # 23.976 is 24000/1001

@@ -20,6 +20,9 @@
    "method": {
     "tooltip": "Scegli il metodo, il nodo imposta il resto. Il rapporto mostra che cosa ha usato.\nfull: non viene saltato nulla, come senza questo nodo.\nmamad 0.7: sperimentale, il nostro Mamad-Attn più recente, fatto per questo modello. Per ora per RTX 50; i clip di più di 5 secondi o calcolati a pezzi usano 0.5 da soli, le altre schede 0.6. Puntini o macchie scure: usa full.\nmamad: versione 0.5, per i clip che devono restare com'erano.\nsol: conserva i confronti che contano di più.\nspark: ne conserva una parte fissa, impostata con keep.\nspark adaptive: come spark, e il clip decide la parte.\nI quattro seguenti sono sperimentali e non saltano nulla, come full. Se manca il pacchetto di uno, il rapporto dà il comando per installarlo.\nflash (exact): quello di PyTorch, a 16 bit.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): dal pacchetto SageAttention.\nkitchen (8-bit): dal pacchetto di ComfyUI stesso."
    },
+   "nearby_seconds": {
+    "tooltip": "Sperimentale, per clip di oltre 30 s. Nella seconda metà dei passi, ogni momento dell'immagine vede solo questi secondi prima e dopo di sé. Suono, prompt e riferimenti si vedono sempre per intero. Meno: più veloce. -1: 4 s nei clip di oltre 30 s, disattivato in quelli più corti."
+   },
    "tau": {
     "tooltip": "Quanti confronti vengono saltati. Più alto: più veloce, e più lontano dal clip senza questo nodo. 0: automatico."
    },
@@ -584,6 +587,9 @@
    },
    "loudest": {
     "tooltip": "Il volume medio che un suono di riferimento può avere, in dB. Quelli più forti vengono abbassati fin lì. -31 è il valore di Sand.ai. 0: nessuno viene abbassato."
+   },
+   "pictures_after": {
+    "tooltip": "La parte dei passi prima che il modello veda le immagini di riferimento. 0.1: le vede in tutti i passi su 8 tranne il primo, così il clip non inizia per un attimo con una di esse. 0: dal primo passo. Video e suoni di riferimento ci sono in ogni passo."
    },
    "references": {
     "tooltip": "Da 'MAGI-2 Home References', o dall'ultimo 'MAGI-2 Home Reference'."
@@ -1470,6 +1476,9 @@
    "keep_timings": {
     "tooltip": "Ricorda dimensioni, impostazioni e tempi di ogni clip, così la stima del tempo migliora. Nessun prompt, nessun nome di file; resta su questo PC, in user/magi2_home/runs.jsonl."
    },
+   "max_ram_gb": {
+    "tooltip": "GB di RAM che ComfyUI può usare in tutto: pesi, clip e immagini finite. I nodi li dividono da soli. 0: tutta quella libera, giusto per la maggior parte dei PC. Impostalo per lasciare RAM ad altri programmi."
+   },
    "min_bits": {
     "tooltip": "I bit per peso minimi che ogni parte del modello può avere. Più alto: dettagli più puliti, più lento. auto: 1, oppure 2 con un LoRA e meno di 10 passi. Solo per pesi con 1, 2 e 4 bit."
    },
@@ -1477,7 +1486,7 @@
     "tooltip": "Quanta parte del clip la scheda video calcola in una volta, in token: 5 s a 896 x 512 ne hanno circa 30.000. Meno richiede meno memoria della scheda e più tempo; il clip resta uguale. 0: il clip intero se ci sta, altrimenti a pezzi. -1: sempre il clip intero."
    },
    "ram_gb": {
-    "tooltip": "GB di RAM che tengono i pesi, per leggere meno dall'SSD. Di più è più veloce. 0: tutta quella libera, meno una riserva per il resto del PC. Abbassalo se ad altri programmi manca la RAM."
+    "tooltip": "GB di RAM che tengono i pesi, per leggere meno dall'SSD. Più è alto, più è veloce. 0: scelto per il clip, entro max_ram_gb. Per limitare la RAM usa max_ram_gb: conta tutto."
    },
    "read_ahead": {
     "tooltip": "Inizia a leggere i pesi mentre il prompt viene codificato, così il primo passo parte prima. auto: solo se la RAM basta per entrambi. on con poca RAM rallenta l'avvio."
@@ -1498,7 +1507,7 @@
     "tooltip": "Il 4% del modello che ogni passo usa per intero. auto lo trova. Scegli un file solo per pesi che arrivano senza questa parte."
    },
    "trunk_from_ssd": {
-    "tooltip": "Per PC con poca RAM. auto: gli strati che non stanno né sulla scheda né in RAM vengono letti dall'SSD a ogni passo, il che è più lento; il clip resta lo stesso. off: vanno in RAM, e se si riempie, ComfyUI può chiudersi."
+    "tooltip": "Per PC con poca RAM. auto: gli strati che non stanno né sulla scheda né in RAM vengono letti dall'SSD a ogni passo, il che è più lento; il clip resta lo stesso. off: vanno in RAM, e se si riempie, ComfyUI può chiudersi. more: sperimentale, per PC con 16 GB di RAM. Serve meno RAM e funziona anche con QTIP Mix, 4-bit ed EntroPack: per questi, circa 19 GB vengono scritti una volta nella cartella utente di ComfyUI."
    },
    "trunk_layers": {
     "tooltip": "Quanti dei 40 livelli del trunk restano sulla scheda video; gli altri aspettano in RAM. Meno: spazio per clip più grandi, passi più lenti. -1: quanti ce ne stanno."
@@ -1513,6 +1522,37 @@
   "outputs": {
    "0": {
     "tooltip": "Per un sampler, o un nodo intermedio, come 'MAGI-2 Home Load LoRA'."
+   }
+  }
+ },
+ "MAGI2HomeMatchLook": {
+  "description": "Dà a un clip i colori e la grana di un altro, per esempio prima di 'MAGI-2 Home Join Clips'. Sperimentale.",
+  "inputs": {
+   "clip": {
+    "tooltip": "Il clip da cambiare."
+   },
+   "colors": {
+    "tooltip": "Quanto i suoi colori e la sua luce si avvicinano all'altro clip. 0: per niente."
+   },
+   "contrast": {
+    "tooltip": "Quanto chiari, scuri e colori si distribuiscono come nell'altro clip. Abbassalo se i due clip mostrano luoghi molto diversi. 0: cambiano solo il colore e la luce medi."
+   },
+   "fps": {
+    "tooltip": "Solo per clip che arrivano come immagini. Collega 'fps' di 'MAGI-2 Home Decode'."
+   },
+   "grain": {
+    "tooltip": "1: tanta grana quanta l'altro clip. 0: non se ne aggiunge. La grana già presente non viene mai tolta."
+   },
+   "grain_seed": {
+    "tooltip": "Un altro numero dà un'altra grana."
+   },
+   "like": {
+    "tooltip": "Il clip, o un'immagine, di cui prende l'aspetto."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Con il suono del clip. Per 'MAGI-2 Home Join Clips' o 'Save Video'."
    }
   }
  },
@@ -2792,6 +2832,12 @@
    },
    "keep": {
     "tooltip": "Conserva il prompt codificato, e le immagini, i video e i suoni codificati del workflow, in magi2_home nella cartella utente di ComfyUI: dopo un riavvio sono subito lì. Al massimo 1.3 GB in tutto. Le tue parole non vengono salvate, ma un'immagine può essere ricostruita dal suo file: perciò immagini, video e suoni vengono eliminati dopo 7 giorni senza uso. off: di questo workflow non si conserva nulla."
+   },
+   "negative": {
+    "tooltip": "Sperimentale. Ciò che l'immagine non deve mostrare, per esempio: text, logo, subtitles. Funziona con cfg 1 e con una LoRA per 8 passi. Vuoto: disattivato."
+   },
+   "negative_strength": {
+    "tooltip": "Con quanta forza l'immagine viene allontanata da negative. Più alto: la cosa appare meno. Abbassalo se ne soffrono colori o forme. 0: disattivato."
    },
    "prompt": {
     "tooltip": "Che cosa succede, una cosa dopo l'altra, che cosa fa la camera e che cosa si sente. Metti il parlato tra virgolette. I riferimenti si chiamano ref_1, ref_2, oppure @Image1, @Video1, @Audio1. 'MAGI-2 Home Prompt' ti aiuta a scriverlo."

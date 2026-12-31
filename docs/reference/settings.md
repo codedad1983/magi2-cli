@@ -13,7 +13,7 @@ The defaults work as they are. ComfyUI shows the same texts beside each node: se
 | References | [References](#magi-2-home-references) · [Reference](#magi-2-home-reference) · [Encode References](#magi-2-home-encode-references) |
 | A finished clip | [Continue Clip](#magi-2-home-continue-clip) · [Change Seconds](#magi-2-home-change-seconds) · [Improve Clip](#magi-2-home-improve-clip) · [Change Shape](#magi-2-home-change-shape) · [Bridge](#magi-2-home-bridge) · [New Sound](#magi-2-home-new-sound) · [Mix Sound](#magi-2-home-mix-sound) · [Cut Clip](#magi-2-home-cut-clip) · [Encode Clip](#magi-2-home-encode-clip) · [Refiner](#magi-2-home-refiner) |
 | Pictures first, scenes | [Choose Picture](#magi-2-home-choose-picture) · [Scenes](#magi-2-home-scenes) · [Save Scene](#magi-2-home-save-scene) |
-| Decode, save, join, compare | [Decode](#magi-2-home-decode) · [Save Clip](#magi-2-home-save-clip) · [Join Clips](#magi-2-home-join-clips) · [Compare Clips](#magi-2-home-compare-clips) · [Try Values](#magi-2-home-try-values) · [Save Latent](#magi-2-home-save-latent) · [Load Latent](#magi-2-home-load-latent) |
+| Decode, save, join, compare | [Decode](#magi-2-home-decode) · [Save Clip](#magi-2-home-save-clip) · [Join Clips](#magi-2-home-join-clips) · [Match Look](#magi-2-home-match-look) · [Compare Clips](#magi-2-home-compare-clips) · [Try Values](#magi-2-home-try-values) · [Save Latent](#magi-2-home-save-latent) · [Load Latent](#magi-2-home-load-latent) |
 | Many clips, different settings | [Night List](#magi-2-home-night-list) · [Run Together](#magi-2-home-run-together) · [Generation](#magi-2-home-generation) · [Generation (Advanced)](#magi-2-home-generation-advanced) · [Generation (Custom)](#magi-2-home-generation-custom) |
 | ComfyUI's samplers | [for KSampler](#magi-2-home-for-ksampler) · [Load LoRA (KSampler)](#magi-2-home-load-lora-ksampler) |
 | Old workflows | [Sampler (old)](#magi-2-home-sampler-old) |
@@ -24,7 +24,7 @@ The defaults work as they are. ComfyUI shows the same texts beside each node: se
 |---|---|---|
 | more precise experts | `quality` at *best*, or `bits` | more GB read per step |
 | faster steps | `ram_gb` higher | RAM |
-| less RAM used | `ram_gb` lower | slower steps with a slow SSD |
+| less RAM used | `max_ram_gb` in *Load Model* | slower steps with a slow SSD |
 | the RAM back after a clip | ComfyUI's *Unload Models*, or `keep_ram` off | the next clip starts later |
 | less card memory used | `keep_free_gb` higher, smaller `width`, `height` or `seconds` | fewer experts or layers on the card |
 | a longer or larger clip | nothing: [the nodes plan the memory](../your-pc.md#how-the-nodes-use-your-memory) | time |
@@ -54,9 +54,10 @@ Chooses the MAGI-2 weights, and how much RAM and card memory they may use. The a
 | `keep_free_gb` ᴬ | 1 | 0 to 10000, steps of 0.25 | GB of the card that stay free for the screen and other programs. If they take more during a clip, raise it |
 | `piece_tokens` ᴬ | 0 | -1 to 10,000,000 | How many tokens of a clip the card computes at once. 0: the whole clip if it fits, otherwise pieces. -1: always the whole clip. Smaller pieces need less card memory and take longer; the clip stays the same. 5 s at 896×512 has about 30,000 tokens |
 | `waiting_tokens` ᴬ | -1 | -1 to 10,000,000 | How many tokens wait in RAM meanwhile, 49 KB each. More frees more of the card and takes longer. -1: as many as needed. Only with `piece_tokens` above 0 |
-| `trunk_from_ssd` ᴬ | auto | auto, off | auto: layers of the trunk that fit neither on the card nor in RAM are read from the SSD in every step. Slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close |
+| `trunk_from_ssd` ᴬ | auto | auto, off, more | auto: layers of the trunk that fit neither on the card nor in RAM are read from the SSD in every step. Slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close. more (Experimental): [with less RAM](../your-pc.md#less-than-32-gb-of-ram), also for QTIP Mix, 4-bit and EntroPack |
 | `keep_ram` ᴬ | on | on, off | Keeps the RAM for the next clip, which then starts sooner. Off: other programs get it back after every clip. It also goes back with ComfyUI's *Unload Models*, and when a workflow without MAGI-2 needs it for its models |
 | `resume` ᴬ | on | on, off | After a cancel, a crash or a restart, the next *Run* with the same settings and seed goes on after the last finished step. The step is kept in `user/magi2_home/resume` until the clip is done, at most a week |
+| `max_ram_gb` ᴬ | 0 | 0 to 10000 | GB of RAM that ComfyUI may use in all: weights, clip, finished pictures and ComfyUI itself. The nodes divide it by themselves. 0: all that is free. It is a plan, not a wall: other nodes can take more |
 | `min_bits` ᴬ | auto | auto, 1, 2, 4 | The fewest bits an expert may get: 1, 2 or 4. auto: 2 in steps with a LoRA if the clip has fewer than 10, otherwise 1. If you type `bits` in the sampler, such as `1.58*8`, auto leaves them as they are. 2 or 4 also raises typed bits |
 
 Only *MAGI-2 Home* samplers and *for KSampler* accept this `model`.
@@ -130,6 +131,8 @@ Describe what happens, one thing after the other, what the camera does and what 
 | `text_encoder` | — | installed files | Qwen3.5-27B, as one file or as the folder with its parts. [All forms](../weights.md#a-text-encoder-you-already-have) |
 | `prompt` | — | text | What happens in the clip. `{a\|b}` picks one at random |
 | `keep` ᴬ | on | on, off | Keeps the encoded prompt, and the encoded pictures, videos and sounds of the workflow, in `magi2_home` in ComfyUI's user folder, at most 1.3 GB in all: after a restart they are there at once. Your words are not stored, but a picture can be made again from its file, so pictures, videos and sounds go after 7 days unused. off: nothing of this workflow is kept |
+| `negative` | empty | text | Experimental. What the picture should not show, such as `text, logo, subtitles`. [How it works](../workflows/negative.md) |
+| `negative_strength` ᴬ | 2.5 | 0 to 20, steps of 0.1 | How strongly the picture is pushed away from `negative`. 0: off |
 | `references` | — | wire | The pictures, videos and sounds that the prompt calls `ref_1`, `ref_2` or `@Image1`, `@Video1`, `@Audio1` |
 | `convert` ᴬ | auto | auto, off | auto: names such as `<image_1>`, `[Image 1]` or `@图片1` become those that MAGI-2 knows, and the JSON of Sand.ai's prompt helper becomes headings. off: as before 2.9.0 |
 | `clip` | — | wire | A Qwen3.5-27B from ComfyUI's *Load CLIP*, instead of `text_encoder`. ComfyUI keeps up to 18 GB of it in RAM |
@@ -257,6 +260,7 @@ For reference videos, set `video_scale` to 0.5, as in the workflow: a quarter of
 | `loudest` ᴬ | -31 | -200 to 0 | Louder reference sounds are turned down to this mean, in dB. 0: never. -31 is Sand.ai's value |
 | `detail` | all | all, leave out what looks alike | *leave out what looks alike*: smooth areas, black borders and what a video repeats are not computed, so steps are shorter. The clip and all sounds keep every token |
 | `leave_out` ᴬ | 0.5 | 0 to 0.95, steps of 0.05 | The most that `detail` leaves out, as a share of each picture and video. Where less looks alike, less goes |
+| `pictures_after` ᴬ | 0.1 | 0 to 1, steps of 0.05 | The part of the steps before the model sees the reference pictures. 0.1: it sees them in every step of 8 but the first, so that the clip doesn't begin with one of them for a moment. 0: from the first step on, as in workflows from before 2.9.1 |
 | `references`, `vae` | — | wire | From *References*, or from the last *Reference*; the Wan 2.2 VAE |
 
 ## MAGI-2 Home Empty Latent
@@ -583,6 +587,20 @@ More clips like the one you like. Connect it to `noise` of *Sampler (Advanced)* 
 | `variation_seed` | 1 | 0 to 2⁶⁴ − 1 | Each number gives another variation. With `batch_size` 4 in *Empty Latent*, one run makes four |
 | `sound_variation` ᴬ | -1 | -1 to 1 | The same for the sound. -1: as `variation` |
 
+## MAGI-2 Home Match Look
+
+Gives a clip the colors and the grain of another one, so that both fit into one film. Experimental. Connect `video` to *Join Clips* or *Save Video*. [How to use it](../workflows/match-look.md)
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `clip` | — | wire | The clip to change, as a video or as pictures |
+| `like` | — | wire | The clip, or a picture, whose look it gets |
+| `colors` | 1 | 0 to 1 | How far its colors and its light move towards the other clip |
+| `grain` | 1 | 0 to 2 | 1: as much grain as the other clip. Grain that is there is never taken away |
+| `contrast` ᴬ | 1 | 0 to 1 | Lower it if the clips show very different places. 0: only the average color and light move |
+| `grain_seed` ᴬ | 0 | 0 to 2³² − 1 | Another number gives other grain |
+| `fps` ᴬ | 12.5 | 0.1 to 1000 | Only for a clip that comes as pictures |
+
 ## MAGI-2 Home Generation
 
 One clip for *MAGI-2 Home Run Together*. It has the inputs of [MAGI-2 Home Sampler](#magi-2-home-sampler) and computes nothing by itself.
@@ -639,7 +657,7 @@ ComfyUI makes the noise, so a seed gives another clip than in *MAGI-2 Home Sampl
 
 ## MAGI-2 Home Attention
 
-Makes long or large clips faster. Experimental. MAGI-2 compares every part of a clip (token) with every other, which is called attention; this node leaves out the comparisons that matter least. It changes the picture a little, and can change what happens. Without this node, and with `method` on full, nothing is left out. Connect it between *Load Model* or *Load LoRA* and the sampler.
+Makes long or large clips faster. Experimental. MAGI-2 compares every part of a clip (token) with every other, which is called attention; this node leaves out the comparisons that matter least. It changes the picture a little, and can change what happens. Without this node, and with `method` on full and `nearby_seconds` at 0, nothing is left out. Connect it between *Load Model* or *Load LoRA* and the sampler.
 
 Choose `method`; the node sets the rest, and the report shows what it used. The node shows only the inputs that the method uses. Values that you set stay, also hidden ones and those in saved workflows. If something runs differently from what you chose, the first lines of the report say CHANGED and why.
 
@@ -660,6 +678,7 @@ It is faster only when the card, not the SSD, sets the pace: long or large clips
 | `first_step` ᴬ | 0 | 0 to 10000 | The steps before it use full attention. 0: automatic, step 7 of 16, 4 of 8 or 3 of 6; step 1 with the four that leave nothing out. The first steps decide what happens in the clip. 1: more speed, but the clip will differ from the one with full attention |
 | `last_step` ᴬ | 10000 | 1 to 10000 | The steps after it use full attention. 10000: none |
 | `full_layers` ᴬ | auto | text | Layers from 0 to 39 that always use full attention. Ranges work: `0-3, 36-39`. Empty: none, except with mamad, where 0, 1, 38 and 39 always do. auto: the method chooses, and the report shows which |
+| `nearby_seconds` | 0 | -1 to 60, steps of 0.5 | For clips longer than 30 seconds, also with `method` on full. In the second half of the steps, each moment of the picture sees only so many seconds before and after it, and all sound, text and references. There it takes the place of `method`. Lower: faster. 0: off. -1: automatic, 4 in clips longer than 30 seconds, off in shorter ones. [Long stories](../workflows/long-stories.md) |
 | `model` | — | wire | From *Load Model* or *Load LoRA*. The output goes to the sampler |
 
 ## MAGI-2 Home Small Steps
@@ -675,7 +694,7 @@ For two smaller sizes, connect the node twice.
 | `vae` | — | wire | `wan2.2_vae.safetensors`, from *Load VAE*. It enlarges the clip |
 | `upscaler` | wan2.2_latent_upscaler_v1_mamad8.safetensors | files in `models/latent_upscale_models`, picture upscaler (mamad8), pixels | What enlarges the clip. The files need no decoding: [wan2.2_latent_upscaler_v1_mamad8.safetensors](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) (60 MB, 0.2 s) gives the crisper picture. v2 (224 MB, 1.2 s) keeps straight lines straight, such as window bars, in a slightly softer picture. It is meant for the last enlargement and needs ComfyUI's own *Load VAE* with `wan2.2_vae.safetensors`. Both are ours, [wan2.2_latent_resizer_fp16.safetensors](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB) is LBH's. Choose one, then press *Download*. pixels and *picture upscaler (mamad8)* decode the clip, enlarge it and encode it again: 5.4 s. All times are for 5 s of video at 1280×720 on an RTX 5090 |
 | `detail` | 0 | 0 to 1, steps of 0.05 | How crisp the enlarged clip is, with v2. 0: as v2 makes it. 1: as crisp as v1. 0.3 looks closest to a clip made at full size. Needs the file of v1 too, 0.4 s more |
-| `light` ᴬ | 0 | 0 to 3, steps of 0.1 | How far light and colour go to what MAGI-2 has at this size. 0: as the upscaler makes them. 1: all the way. Higher: further. Best: 1 after the first step, 0.3 later with v2. With a first or last picture, a clip before or a kept area it does nothing. |
+| `light` ᴬ | 0 | 0 to 3, steps of 0.1 | How far light and color go to what MAGI-2 has at this size. 0: as the upscaler makes them. 1: all the way. Higher: further. Best: 1 after the first step, 0.3 later with v2. With a first or last picture, a clip before or a kept area it does nothing. |
 | `model` | — | wire | From *Load Model*, *Load LoRA*, *Attention* or another *Small Steps* |
 
 ## MAGI-2 Home Encode Clip

@@ -203,7 +203,10 @@
       "vae": [
         "4",
         0
-      ]
+      ],
+      "detail": "all",
+      "leave_out": 0.5,
+      "pictures_after": 0.1
     },
     "_meta": {
       "title": "MAGI-2 Home Encode References"

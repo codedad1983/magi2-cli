@@ -201,6 +201,7 @@ assert K.found(None, video) is None                               # without a me
 
 # a file is read in pieces, exactly as ComfyUI reads it
 import tempfile
+from dataclasses import replace
 from fractions import Fraction
 from comfy_api.latest import InputImpl, Types
 with tempfile.TemporaryDirectory() as folder:
@@ -284,6 +285,19 @@ for k in (1, 2):
     n = k * 14 + 1
     images, _, fps = K.join(own, (torch.arange(n) / 100).view(-1, 1, 1, 1).expand(n, 4, 4, 3).clone(), {"waveform": torch.ones(1, 2, 24000), "sample_rate": 16000}, 12.5 * k)
     assert len(images) == 30 and fps == 12.5 and images[20, 0, 0, 0] * 100 > 4 * k and images[-1, 0, 0, 0] * 100 > 14 * k - k
+# the new part begins with another shot, and its first latent frame holds pieces of the old one: they go, nothing of the old shot is mixed into the new one, and the node says so
+still = lambda seed: torch.nn.functional.interpolate(torch.rand(1, 3, 6, 9, generator=torch.Generator().manual_seed(seed)), size=(128, 192), mode="bicubic")[0].clamp(0, 1).movedim(0, -1)
+a, b, said = still(1), still(2), []
+own = K.Before(None, 0, 0., None, a.expand(20, -1, -1, -1).clone(), 20, 12.5, 1, 24, 12.5, None, "crop", True, 1.)
+torn, light = b.expand(25, -1, -1, -1).clone(), torch.linspace(0, .05, 25).view(-1, 1, 1, 1)
+torn = torn * (1 - light)                                            # it moves on a little, so that every picture is another one
+torn[0], torn[1:5, 40:90, 30:80] = a, a[40:90, 30:80]
+quiet = K.join(own, torn.clone(), {"waveform": torch.ones(1, 2, 32000), "sample_rate": 16000}, 12.5)[0]
+images = K.join(replace(own, match=False), torn.clone(), {"waveform": torch.ones(1, 2, 32000), "sample_rate": 16000}, 12.5, said.append)[0]
+assert len(images) == 44 and torch.equal(images[20:44], torch.cat([torn[5:6]] * 4 + [torn[5:]])) and len(said) == 1 and "another shot" in said[0], said
+assert not torch.equal(quiet[20], quiet[24])                          # without clean_cuts, all stays
+same = K.join(own, a.expand(25, -1, -1, -1).clone(), {"waveform": torch.ones(1, 2, 32000), "sample_rate": 16000}, 12.5, said.append)[0]
+assert len(said) == 1 and torch.allclose(same, a.expand(44, -1, -1, -1), atol=.02)
 large = I.R.Latents(videos=[torch.zeros(48, 16, 8, 12)])
 large.before = 4.8
 one, two = L.rope((15 + new, 8, 12), 1, 5, "cpu"), L.rope((new, 8, 12), 1, 5, "cpu", refs=large)

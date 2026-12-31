@@ -38,6 +38,7 @@ class MAGI2HomeTalk:
         say, references, latents, guide = _say(node_id), None, None, None
         height, width = picture.shape[1:3]
         width, height = T.size(width, height, SIZES[size])
+        own, more = T.sees(more)
         parts = T.typed(words)
         if audio is not None and not audio["waveform"].shape[-1]:
             raise SetupError("The recording is empty. Choose another one in 'Load Audio'.")
@@ -67,7 +68,7 @@ class MAGI2HomeTalk:
                 references = R.add(None, audio=audio, cut=True, say=say)
                 latents, = MAGI2HomeEncodeReferences().encode(references, None)
                 line += ", with the voice of your recording"
-        text = T.scenes([(s, T.prompt(w, manner, person, more, i == 0, latents is not None)) for i, (s, w) in enumerate(made)])
+        text = T.scenes([(s, T.prompt(w, manner, person, more, i == 0, latents is not None)) for i, (s, w) in enumerate(made)], own, audio is not None, guide is None)
         say(f"{line}. {width} x {height}")
         return {"ui": {"magi2_talk": [{"scenes": text, "width": width, "height": height}]}, "result": (text, guide, width, height, references, latents)}
 

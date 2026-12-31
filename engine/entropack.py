@@ -232,34 +232,33 @@ class Loader(fixed.OneSizeLoader):
         self._file_tails()
 
     def _share_for(self):
-        if self.shared_for == self.card_bytes or self.shared_for is not None and self._same_rooms():
-            self.shared_for = self.card_bytes
+        key = self.card_start, self.card_bytes
+        if self.shared_for == key or self.shared_for is not None and self._same_rooms():
+            self.shared_for = key
             return
         for region in self.regions.values():
             region.idle.wait()
         self.regions = {}
         slots = self.index["slots"][:self.N]
-        # Spread full heads on the card and the same fraction of each remaining head in RAM.
+        # Spread full heads on the card and equalize SSD reads across the remaining heads in RAM.
         start, seen, left = self.card_start, 0, []
-        budget, total = min(self.card_bytes, sum(slots)), sum(slots)
-        for k, size in enumerate(slots):
-            seen += size
-            if start + size - self.card_start <= budget * seen // total:
-                self.regions[k] = fixed.Region(start, size, True)
-                start += size
-            else:
-                left.append(k)
+        total = sum(slots)
+        budget = min(self.card_bytes, total)
+        if budget > 0 and total > 0:
+            for k, size in enumerate(slots):
+                seen += size
+                if start + size - self.card_start <= budget * seen // total:
+                    self.regions[k] = fixed.Region(start, size, True)
+                    start += size
+                else:
+                    left.append(k)
+        else:
+            left = list(range(self.N))
         if self.arena is not None and left:
-            total = sum(slots[k] for k in left)
-            pages = min(total, len(self.arena)) // PAGE
-            start = seen = 0
-            for k in left:
-                seen += slots[k]
-                end = pages * seen // total * PAGE
-                if end > start:
-                    self.regions[k] = fixed.Region(start, end - start, False)
-                start = end
-        self.shared_for = self.card_bytes
+            ram_sizes = {k: self._ram_size(k) for k in left}
+            for k, (pos, size) in fixed._waterfill_ram(left, ram_sizes, len(self.arena)).items():
+                self.regions[k] = fixed.Region(pos, size, False)
+        self.shared_for = key
 
     def get(self, key, check=lambda: None):
         bank = fixed.Loader.get(self, key, check)

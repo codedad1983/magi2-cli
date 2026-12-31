@@ -288,6 +288,7 @@ class Sparse:
         self.name, self.roomless, self.told = name, 0, None                  # how the report calls the clip; layers without room in all steps, and the line about them
         self.long = False                                                    # whether the report already names the table for long clips, see mamad.table()
         self.error, self.notes = None, []                                    # what mamad_check.py found on this card; the notes of the clip's report
+        self.near = False
         self.kept, self.full, self.failed, self.plain, self.broken = {}, 0, 0, False, False   # for Mamad-Attn: what a clip keeps from step to step; this step's layers without room and after an error; without our kernels; an error ended it
         V = len(rope) - tail
         self.tail, self.rope = tail, torch.cat([rope[V:], rope.new_zeros(1, rope.shape[1]), rope[:V]])                 # sound, text, sink, video
@@ -297,15 +298,20 @@ class Sparse:
         c = self.choice
         return i in c.full_layers or c.method == "mamad" and i in SEPARATE and (pieces or not OUTER or c.version != "0.7")
 
-    def begin(self, level):
-        """level: noise level of the video in this pass, one number or one per token. The step follows from it, because some samplers run the model twice per step."""
+    def on(self):
+        """Whether the method works in this step. Where the clip sees only nearby seconds, that takes its place."""
+        return self.first <= self.step <= self.choice.last and not self.near
+
+    def begin(self, level, near=False):
+        """level: noise level of the video in this pass, one number or one per token. The step follows from it, because some samplers run the model twice per step. near: see nearby.py."""
+        self.near = near
         self.level = float(level.max()) if isinstance(level, torch.Tensor) else float(level)
         self.step, self.shares, self.full = max(1, sum(v >= self.level - 2e-6 for v in self.levels[:-1])), [], 0
         self.failed = 0
 
     def __call__(self, layer, x, clip, full):
         c = self.choice
-        on = self.first <= self.step <= c.last
+        on = self.on()
         if on and not self.whole(layer.i):
             x = self.mamad(layer, x, clip, full) if c.method == "mamad" else attention(layer, x, clip)
         else:
@@ -382,6 +388,9 @@ class Sparse:
 
     def report(self, on):
         c = self.choice
+        if self.near:
+            log.info("Attention, step %d: nearby seconds, in all layers", self.step)
+            return
         if not on:
             log.info("Attention, step %d: all pairs in all layers (%s is set for steps %d to %d)", self.step, c.method, self.first, min(c.last, len(self.levels) - 1))
             return

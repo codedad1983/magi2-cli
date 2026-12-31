@@ -61,7 +61,7 @@ assert seen[5][0] == [helper.replace("@Ref12", "@Ref3")] and seen[6][0] == [seen
 KT = importlib.import_module(R.__name__.replace("references", "kept_texts")); KT_encoder = os.path.join(ROOT, "pyproject.toml")
 assert len(set(KT.paths(KT_encoder, [seen[3][0][0], seen[5][0][0]], gap.groups, "cpu", "x"))) == 2
 for C_ in (One.INPUT_TYPES()["optional"], Several.INPUT_TYPES()["optional"]):
-    assert list(C_)[-1] == "convert" and C_["convert"][1]["default"] == "auto" and C_["convert"][1]["advanced"]
+    assert "convert" in C_ and C_["convert"][1]["default"] == "auto" and C_["convert"][1]["advanced"]
 
 # as many as MAGI-2 takes: 50 pictures, 10 videos, 10 sounds. The order is that of the inputs, and every kind counts for itself. One more: a line, no stop
 short, tone = picture(n=25), sound(2)
@@ -162,4 +162,20 @@ try:
 except AssertionError:
     pass                                                             # enough RAM: all of it, as before
 S.free_ram_gb = real; told()
+def moving(times):
+    """A file whose pictures get brighter with their time. times: of the pictures, in ms."""
+    import av, io, numpy as np
+    out, ms = io.BytesIO(), Fraction(1, 1000)
+    with av.open(out, "w", format="mp4") as f:
+        s = f.add_stream("libx264"); s.width, s.height, s.pix_fmt, s.time_base, s.codec_context.time_base = 64, 64, "yuv420p", ms, ms
+        for t in times:
+            x = av.VideoFrame.from_ndarray(np.full((64, 64, 3), 20 + t // 15, np.uint8), format="rgb24"); x.pts, x.time_base = t, ms; f.mux(s.encode(x))
+        f.mux(s.encode())
+    return InputImpl.VideoFromFile(out)
+def seen_at(times):
+    g = R.add(None, video=moving(times), own=False).groups[0]
+    return [(float(x.mean()) - 20) * .015 for x in R.fit_video(g.video_frames, g.video_fps)[:33]]
+for times, most in ((range(0, 3000, 40), .06), ([*range(0, 1500, 20), *range(1500, 3000, 100)], .14)):             # 25 fps; 50 and then 10: every movement at its real time
+    at = seen_at(times); assert max(abs(a - i / 12.5) for i, a in enumerate(at)) < most, at
+assert R._at_their_times(moving(range(0, 3000, 40)), 75, 25.) is None                       # an even rate: as before
 print("one node for all references: the same as the old ones in a row, and the names on its inputs hold")

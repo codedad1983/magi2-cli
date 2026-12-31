@@ -4,7 +4,7 @@ import os
 import re
 import time
 
-VERSION = "2.9.0"                                # as in pyproject.toml
+VERSION = "2.9.1"                                # as in pyproject.toml
 parts = dict(text_seconds=None, file=None)       # what the text encoder took since the last clip; where the last clip's timings went, None if keep_timings is off
 
 
@@ -89,7 +89,7 @@ def text(r):
         ram.append(f"{r['away_gb']:.1f} GB for {r['layers_in_ram']} layers of the trunk" + (f" and for bringing {more} more from the SSD in every step" if more else ""))
     lines += ["", *([f"Plan: {r['plan']}"] if r.get("plan") else []), f"Loading: {r['load_seconds']:.1f} s. Steps: {sum(row[2] for row in r['rows']):.1f} s.", "",
               f"Bits per weight: {r['chosen']} ({ {None: 'from quality', 'file': 'fixed by the model file', 'rise': 'from the speed of the SSD'}.get(r['asked_bits'], 'set by you')}{'' if r['asked_bits'] == 'file' else '; settings: quality, bits'})",
-              f"RAM: {r['ram_whole'][0]:.1f} GB, {'limit of this container' if r['ram_whole'][1] else 'all of this PC'}. For this clip: {', '.join(ram)} ({auto(r['auto_ram'])}; setting: ram_gb)",
+              f"RAM: {r['ram_whole'][0]:.1f} GB, {'set by max_ram_gb' if r.get('max_ram') else 'limit of this container' if r['ram_whole'][1] else 'all of this PC'}. For this clip: {', '.join(ram)} ({auto(r['auto_ram'])}; setting: ram_gb)",
               f"Card: {r['layers'] - r['layers_in_ram'] - r.get('layers_from_ssd', 0)} of {r['layers']} trunk layers ({auto(r['auto_layers'])}; setting: trunk_layers) and {r['card_gb']:g} GB of experts "
               f"({auto(r['auto_card'])}; setting: card_gb)",
               f"Card memory: PyTorch took {r['card_taken_gb']:.1f} GB, at least {r['card_least_free_gb']:.2f} GB stayed free (goal: {r['keep_free_gb']:g} GB; setting: keep_free_gb). "

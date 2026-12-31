@@ -258,8 +258,14 @@ def why_not(kind, name, path):
     return _fault(name, Path(path)) if kind == "experts" else ""
 
 
+def _lacks_third(name, path):
+    """True if these are our weights in separate files and the third, from 2 to 4 bits, is nowhere."""
+    return path.is_file() and isinstance(files := _sources(name, path), list) and files[2] is None
+
+
 def _best(found):
-    """(the name that auto takes, the names it skipped). This pack's models come first, followed by fixed-weight models in size order. Those that run since 2.9.0 come last: an old workflow keeps its model."""
+    """(the name that auto takes, what 'Load Model' says about those it left out, or ""). This pack's models come first, followed by fixed-weight models in size order. Those that run since 2.9.0 come last: an old workflow keeps its model.
+    Ours without the third file come after every complete model."""
     from .engine.one_size import is_since_290
     def size(name):
         path = found[name]
@@ -277,16 +283,28 @@ def _best(found):
             _since[path] = big, is_since_290(path)
         return _since[path][1], big
 
+    def told():
+        return (f"; unfinished or not readable: {', '.join(left)}" if left else "") + (f"; left out: {two}, because {Path(partners(found[two])[2]).name} is not there" if two else "")
+
+    from .engine.pieces import partners
     if len(found) < 2:
-        return next(iter(found), None), []
-    left = []
+        return next(iter(found), None), ""
+    left, two = [], None                                             # two: our weights without the third file, so at most 2 bits
     for fixed in (False, True):
         some = [name for name in found if _fixed_weights(found[name]) == fixed]
         for name in sorted(some, key=order) if fixed else some:
-            if not _fault(name, found[name]):
-                return name, left
-            left.append(name)
-    return left[0], []                                               # all are unfinished: the first one says what is wrong with it
+            if two and size(name) == float("inf"):
+                break
+            if _fault(name, found[name]):
+                left.append(name)
+            elif fixed or not _lacks_third(name, found[name]):
+                return name, told()
+            else:
+                two = two or name
+    if two:                                                          # nothing complete is there
+        two, name = None, two
+        return name, told()
+    return left[0], ""                                               # all are unfinished: the first one says what is wrong with it
 
 
 def _files(experts, trunk):
@@ -635,7 +653,7 @@ class MAGI2HomeLoadModel:
         return {"required": {
             "experts": (*_names("experts"), {"default": AUTO, "display_name": "model", "tooltip": f"The weights of MAGI-2. auto: the file made for these nodes, otherwise the smallest one installed. Smaller files are read faster, larger ones are more precise. Weights in several files: choose the 1-bit file, or the folder of {CONVROT_NAME} or lf_progressive."}),
             "trunk": (*_names("trunk"), {"default": AUTO, "advanced": True, "tooltip": "The 4% of the model that every step uses in full. auto finds it. Only choose a file for weights that come without it."}),
-            "ram_gb": ("INT", {"display_name": "ram_gb (0: auto)", "default": 0, "min": 0, "max": 10000, "tooltip": "GB of RAM that hold weights, so that less is read from the SSD. More is faster. 0: all that is free, minus room for the rest of the PC. Lower it if other programs run out of RAM."}),
+            "ram_gb": ("INT", {"display_name": "ram_gb (0: auto)", "default": 0, "min": 0, "max": 10000, "tooltip": "GB of RAM that hold weights, so that less is read from the SSD. More is faster. 0: chosen for the clip, within max_ram_gb. To limit the RAM, use max_ram_gb: it counts everything."}),
             "trunk_layers": ("INT", {"display_name": "trunk_layers (-1: auto)", "default": -1, "min": -1, "max": 40, "advanced": True, "tooltip": "How many of the trunk's 40 layers stay on the card; the others wait in RAM. Fewer: room for larger clips, slower steps. -1: as many as fit."}),
         }, "optional": {
             "card_gb": ("FLOAT", {"display_name": "card_gb (-1: auto)", "default": -1.0, "min": -1.0, "max": 10000.0, "step": 0.5, "advanced": True, "tooltip": "GB of the card for weights that stay there. More is faster, too much can stop the clip with an error. -1: what is left beside everything else."}),
@@ -650,9 +668,10 @@ class MAGI2HomeLoadModel:
                                                                                      "Only for weights with 1, 2 and 4 bits."}),
             "piece_tokens": ("INT", {"display_name": "piece_tokens (0: auto)", "default": 0, "min": -1, "max": 10000000, "advanced": True, "tooltip": "How much of the clip the card computes at once, in tokens: 5 s at 896 x 512 has about 30,000. Smaller needs less of the card and takes longer; the clip stays the same. 0: the whole clip if it fits, otherwise pieces. -1: always the whole clip."}),
             "waiting_tokens": ("INT", {"display_name": "waiting_tokens (-1: auto)", "default": -1, "min": -1, "max": 10000000, "advanced": True, "tooltip": "Only used with piece_tokens above 0. While the card computes one piece of the clip, the others can wait in RAM: this is how many tokens may do so, 49 KB each. More frees more of the card and takes longer. -1: as many as needed."}),
-            "trunk_from_ssd": (["auto", "off"], {"default": "auto", "advanced": True, "tooltip": "For PCs with little RAM. auto: layers that fit neither on the card nor in RAM are read from the SSD in every step, which is slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close."}),
+            "trunk_from_ssd": (["auto", "off", "more"], {"default": "auto", "advanced": True, "tooltip": "For PCs with little RAM. auto: layers that fit neither on the card nor in RAM are read from the SSD in every step, which is slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close. more: Experimental, for PCs with 16 GB of RAM. It needs less RAM, and works with QTIP Mix, 4-bit and EntroPack too: for them, about 19 GB are written to ComfyUI's user folder once."}),
             "keep_ram": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Keeps the weights in RAM, so the next clip starts sooner. Off: other programs get the RAM back after every clip. ComfyUI's 'Unload Models' does that too."}),
             "resume": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "After a cancel, a crash or a restart, the next Run with the same settings and seed goes on after the last finished step. The step is kept in magi2_home/resume in ComfyUI's user folder until the clip is done, at most a week."}),
+            "max_ram_gb": ("INT", {"display_name": "max_ram_gb (0: all)", "default": 0, "min": 0, "max": 10000, "advanced": True, "tooltip": "GB of RAM that ComfyUI may use in all: weights, clip and finished pictures. The nodes divide it by themselves. 0: all that is free, which is right for most PCs. Set it to keep RAM for other programs."}),
         }}
 
     @classmethod
@@ -679,14 +698,14 @@ class MAGI2HomeLoadModel:
             return ""
 
     def load(self, experts, trunk, ram_gb, trunk_layers, card_gb=-1., ssd_gb_s=0., read_ahead="auto", retries=3, unload_models=True, self_test=True, keep_timings=True, keep_free_gb=1., min_bits="auto",
-             piece_tokens=0, waiting_tokens=-1, trunk_from_ssd="auto", keep_ram=True, resume=True):
+             piece_tokens=0, waiting_tokens=-1, trunk_from_ssd="auto", keep_ram=True, resume=True, max_ram_gb=0):
         from .engine.settings import by_hand
-        name, left = _best(_found("experts")) if experts == AUTO else (experts, [])
-        weights = f"Model file: {name}" + (f" (chosen by auto{'; unfinished or not readable: ' + ', '.join(left) if left else ''})" if experts == AUTO else "")
+        name, others = _best(_found("experts")) if experts == AUTO else (experts, "")
+        weights = f"Model file: {name}" + (f" (chosen by auto{others})" if experts == AUTO else "")
         experts, trunk = _files(name or AUTO, trunk)
         return (dict(experts=experts, trunk=trunk, weights=weights, ram_gb=ram_gb or None, trunk_layers=None if trunk_layers < 0 else trunk_layers, card_gb=None if card_gb < 0 else card_gb,
                      ssd_gb_s=ssd_gb_s or None, options=dict(read_ahead=read_ahead, retries=retries, keep_free_gb=keep_free_gb, resume=resume, **by_hand(piece_tokens, waiting_tokens, trunk_from_ssd)), unload_models=unload_models, self_test=self_test, keep_timings=keep_timings, keep_ram=keep_ram,
-                     min_bits=None if min_bits == "auto" else int(min_bits)),)
+                     min_bits=None if min_bits == "auto" else int(min_bits), **({"max_ram_gb": max_ram_gb} if max_ram_gb else {})),)
 
 
 NO_LORA = "The LoRA {} was not found. Put it in models/loras or models/magi2/loras and refresh the page, or choose another one."
@@ -799,6 +818,8 @@ class MAGI2HomeTextEncode:
             "keep": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Keep the encoded prompt, and the encoded pictures, videos and sounds of the workflow, in magi2_home in ComfyUI's user folder: after a restart they are there at once. At most 1.3 GB in all. Your words are not stored, but a picture can be made again from its file, so pictures, videos and sounds go after 7 days unused. off: nothing of this workflow is kept."}),
             "clip": ("CLIP", {"tooltip": CLIP_WIRE}),
             "convert": (list(CONVERT), {"default": "auto", "advanced": True, "tooltip": CONVERT_TOOLTIP}),
+            "negative": ("STRING", {"default": "", "tooltip": "Experimental. What the picture should not show, such as: text, logo, subtitles. Works with cfg 1 and with a LoRA for 8 steps. Empty: off."}),
+            "negative_strength": ("FLOAT", {"default": 2.5, "min": 0.0, "max": 20.0, "step": 0.1, "round": 0.01, "advanced": True, "tooltip": "How strongly the picture is pushed away from negative. Higher: the thing appears less. Lower it if colors or shapes suffer. 0: off."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
 
     @classmethod
@@ -808,9 +829,13 @@ class MAGI2HomeTextEncode:
             return f"{text_encoder} was not found. {PRESS}download it{SIZES.get(text_encoder, '')} from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI and put it in {folder_paths.get_folder_paths('text_encoders')[0]}, then refresh the page."
         return True
 
-    def encode(self, text_encoder, prompt, references=None, node_id=None, keep=True, convert="off", clip=None):       # off: a workflow from before 2.9.0
+    def encode(self, text_encoder, prompt, references=None, node_id=None, keep=True, convert="off", clip=None, negative="", negative_strength=2.5):       # convert off: a workflow from before 2.9.0
         prompts = getattr(prompt, "several", None) or [prompt]       # 'Scenes' sends one for each still
         prompts = [rendered(p) for p in prompts] if convert == "auto" else prompts
+        if negative.strip() and negative_strength:
+            from .engine.against import KEY, Choice
+            *texts, away = encode_prompts(text_encoder, [*prompts, negative], node_id, references, keep, convert, clip)
+            return (Text.of(conditioning(texts, **{KEY: tuple(Choice(away, text, negative_strength) for text in texts)}), prompts),)
         return (Text.of(conditioning(encode_prompts(text_encoder, prompts, node_id, references, keep, convert, clip)), prompts),)
 
 
@@ -878,6 +903,7 @@ class MAGI2HomeSampler:
         model = dict(model)
         self.keep_timings, _ = model.pop("keep_timings", True), model.pop("small", None)          # small: the caller makes it, see engine/small.py
         self.keep_ram &= model.pop("keep_ram", True)                 # several generations share the RAM: one that is off is enough
+        S.max_ram = model.pop("max_ram_gb", None)                    # until the next clip begins: also for decoding
         weights = model.pop("weights", None)                         # for the log and the report, once per run
         if weights and S.note(weights, lambda *a: None):
             log.info(weights)
@@ -964,6 +990,8 @@ class MAGI2HomeSampler:
         from comfy.latent_formats import Wan22
         from comfy.utils import ProgressBar
 
+        from .engine.against import into
+        settings["model"] = into(settings["model"], text)
         text, settings = _embedding(text), _whole_size(settings)
         from .engine.inputs import latent_frame
         notes = []

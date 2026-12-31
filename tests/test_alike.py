@@ -2,6 +2,7 @@
 python tests/test_alike.py COMFYUI, without a card and without weights"""
 import asyncio
 import importlib
+import inspect
 import os
 import sys
 
@@ -157,6 +158,31 @@ assert torch.equal(short.refs[1], full.refs[1])
 assert torch.equal(short.video, full.video) and torch.equal(short.audio, full.audio)
 assert short.T == sum(short.sizes) == len(short.rope) == L.token_count(64, 64, 1., 17, refs=less)
 assert short.sizes[1:] == full.sizes[1:]
+
+# pictures_after: the first step sees noise in the place of the pictures, the later ones the pictures. Videos, sounds, sizes and positions stay
+W = importlib.import_module(f"{PACK}.engine.when")
+levels = [L.SHIFT * s / (1 + (L.SHIFT - 1) * s) for s in (1 - i / 8 for i in range(8))]
+for after, hidden in ((0., 0), (.1, 1), (.125, 1), (.2, 2), (1., 8)):
+    late = encode(MANY.gather(given), leave_out=.4)
+    late.pictures_after = after
+    dark = clip(late)
+    assert [W.hides(dark, level) for level in levels] == [True] * hidden + [False] * (8 - hidden), after
+    assert dark.T == short.T and torch.equal(dark.rope, short.rope)
+    times = torch.zeros(dark.T)
+    assert torch.equal(W.looks(dark, times), short.refs[0]) and not times.any()
+    if not after:
+        assert not dark.pictures
+        continue
+    dark.hidden = True
+    rows, number = W.looks(dark, times), sum(len(stay) for stay in late.keep[:2])
+    assert dark.pictures == number and torch.equal(rows[number:], short.refs[0][number:]) and not torch.equal(rows[:number], short.refs[0][:number])
+    assert .9 < rows[:number].std() < 1.1
+    assert times.nonzero().flatten().tolist() == list(range(dark.V, dark.V + number)) and times.max() == 1
+only_film = encode(MANY.gather({"ref_1": film}))
+only_film.pictures_after = .1
+assert not W.hides(clip(only_film), 1.)                    # a video is there from the first step on
+default = Encode.INPUT_TYPES()["optional"]["pictures_after"][1]["default"]
+assert default == .1 and inspect.signature(Encode.encode).parameters["pictures_after"].default == 0      # an old workflow gives the same clip
 
 # off: the tokens and positions of before
 rope = L.rope(full.grid, full.A, 17, Card.device, L.FPS, R.ready(whole, None, "cpu"))

@@ -20,6 +20,9 @@
    "method": {
     "tooltip": "选择方法，其余由节点设置。报告会显示用了什么。\nfull：什么都不跳过，与不用此节点相同。\nmamad 0.7：实验性，我们最新的 Mamad-Attn，专为此模型制作。目前用于 RTX 50；超过 5 秒或分块计算的片段会自动使用 0.5，其他显卡使用 0.6。出现斑点或暗点时：用 full。\nmamad：0.5 版，用于必须与以前保持一致的片段。\nsol：保留最重要的比较。\nspark：保留固定比例的比较，用 keep 设置。\nspark adaptive：与 spark 类似，比例由片段决定。\n下面四种为实验性，与 full 一样什么都不跳过。如果缺少其中一种所需的软件包，报告会给出安装命令。\nflash (exact)：PyTorch 自带的，16 位。\nsageattention 2 (8-bit)、sageattention 3 (4-bit, RTX 50)：来自软件包 SageAttention。\nkitchen (8-bit)：来自 ComfyUI 自己的软件包。"
    },
+   "nearby_seconds": {
+    "tooltip": "实验性，用于超过 30 s 的片段。在后一半的步中，画面的每一刻只看到它前后这么多秒。声音、提示词和参考始终完整可见。越小越快。-1：超过 30 s 的片段用 4 s，更短的片段关闭。"
+   },
    "tau": {
     "tooltip": "跳过多少比较。越大：越快，与不用此节点的片段差别越大。0：自动。"
    },
@@ -584,6 +587,9 @@
    },
    "loudest": {
     "tooltip": "参考声音的平均音量上限，单位 dB。更响的会降到这个值。-31 是 Sand.ai 自己的值。0：都不降低。"
+   },
+   "pictures_after": {
+    "tooltip": "模型看到参考图片之前的步所占的比例。0.1：在 8 步中，除第一步外每一步都看到，这样片段开头不会闪现其中一张。0：从第一步开始。参考视频和声音在每一步都有。"
    },
    "references": {
     "tooltip": "来自 'MAGI-2 Home References'，或最后一个 'MAGI-2 Home Reference'。"
@@ -1470,6 +1476,9 @@
    "keep_timings": {
     "tooltip": "记住每个片段的尺寸、设置和用时，让时间估计更准确。不记录提示词和文件名；只保存在这台电脑上，位于 user/magi2_home/runs.jsonl。"
    },
+   "max_ram_gb": {
+    "tooltip": "ComfyUI 总共可以使用的内存（GB）：权重、片段和完成的画面。节点会自行分配。0：所有空闲内存，适合大多数电脑。想给其他程序留内存时再设置。"
+   },
    "min_bits": {
     "tooltip": "模型任何部分至少使用的每权重位数。越高：细节越干净，越慢。auto：1；使用 LoRA 且少于 10 步时为 2。仅用于 1、2 和 4 位的权重。"
    },
@@ -1477,7 +1486,7 @@
     "tooltip": "显卡一次计算片段的多少，以 token 计：896 x 512 的 5 秒约有 30,000 个。越小占用显存越少，用时越长；片段不变。0：放得下就计算整个片段，否则分块。-1：始终计算整个片段。"
    },
    "ram_gb": {
-    "tooltip": "用多少 GB 内存存放权重，以减少从 SSD 读取。越多越快。0：全部空闲内存，减去留给电脑其他部分的空间。其他程序内存不足时请调低。"
+    "tooltip": "存放权重的内存（GB），这样从 SSD 读取更少。越多越快。0：在 max_ram_gb 以内按片段选择。要限制内存，请用 max_ram_gb：它计算全部。"
    },
    "read_ahead": {
     "tooltip": "在编码提示词时就开始读取权重，让第一步更早开始。auto：仅在内存足够两者使用时。内存少时选 on 会让开始变慢。"
@@ -1498,7 +1507,7 @@
     "tooltip": "每一步都完整使用的那 4% 模型。auto 会自动找到。只有权重不带它时才需要选择文件。"
    },
    "trunk_from_ssd": {
-    "tooltip": "用于内存较少的电脑。auto：显卡和内存都放不下的层，每一步都从 SSD 读取，这样较慢；片段保持不变。off：它们放进内存，如果内存满了，ComfyUI 可能会关闭。"
+    "tooltip": "用于内存较少的电脑。auto：显卡和内存都放不下的层，每一步都从 SSD 读取，这样较慢；片段保持不变。off：它们放进内存，如果内存满了，ComfyUI 可能会关闭。more：实验性，用于 16 GB 内存的电脑。需要的内存更少，也适用于 QTIP Mix、4-bit 和 EntroPack：这时会在 ComfyUI 的用户文件夹中写入一次约 19 GB。"
    },
    "trunk_layers": {
     "tooltip": "主干的 40 层中有多少留在显卡上；其余在内存中等待。越少：越有空间做大尺寸片段，每步越慢。-1：放得下多少就放多少。"
@@ -1513,6 +1522,37 @@
   "outputs": {
    "0": {
     "tooltip": "接到采样器，或中间的节点，例如 'MAGI-2 Home Load LoRA'。"
+   }
+  }
+ },
+ "MAGI2HomeMatchLook": {
+  "description": "让一个片段具有另一个片段的颜色和颗粒，例如用在 'MAGI-2 Home Join Clips' 之前。实验性。",
+  "inputs": {
+   "clip": {
+    "tooltip": "要改变的片段。"
+   },
+   "colors": {
+    "tooltip": "它的颜色和光线向另一个片段靠近多少。0：完全不变。"
+   },
+   "contrast": {
+    "tooltip": "明暗和颜色的分布有多接近另一个片段。如果两个片段的地点差别很大，就调低。0：只改变平均颜色和光线。"
+   },
+   "fps": {
+    "tooltip": "仅用于以图片输入的片段。接上 'MAGI-2 Home Decode' 的 'fps'。"
+   },
+   "grain": {
+    "tooltip": "1：颗粒与另一个片段一样多。0：不添加。已有的颗粒不会去掉。"
+   },
+   "grain_seed": {
+    "tooltip": "换一个数字，颗粒也不同。"
+   },
+   "like": {
+    "tooltip": "提供外观的片段或图片。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "带有片段自己的声音。用于 'MAGI-2 Home Join Clips' 或 'Save Video'。"
    }
   }
  },
@@ -2792,6 +2832,12 @@
    },
    "keep": {
     "tooltip": "把编码后的提示词，以及此工作流中编码后的图片、视频和声音，保存在 ComfyUI 用户文件夹的 magi2_home 中：重启后立即可用。总共最多 1.3 GB。你写的文字不会被保存，但图片可以从文件中还原，因此图片、视频和声音在 7 天未使用后会删除。off：此工作流的内容一概不保存。"
+   },
+   "negative": {
+    "tooltip": "实验性。画面中不应出现的东西，例如：text, logo, subtitles。cfg 1 时可用，也可与 8 步的 LoRA 一起用。留空：关闭。"
+   },
+   "negative_strength": {
+    "tooltip": "把画面推离 negative 的力度。越高，该内容出现得越少。如果颜色或形状变差，就调低。0：关闭。"
    },
    "prompt": {
     "tooltip": "依次发生什么，镜头怎么动，能听到什么。说的话请放在引号里。参考内容叫作 ref_1、ref_2，或 @Image1、@Video1、@Audio1。'MAGI-2 Home Prompt' 可以帮您写。"

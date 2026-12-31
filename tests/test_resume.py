@@ -106,6 +106,14 @@ for k in range(2, 7):                                                # stopped w
     assert count[0] == 7 - k and same(v, whole) and not files() and steps_seen == bits[k - 1:], (k, count, steps_seen, bits, files())
     assert f"Going on after step {k - 1} of 6." in lines and stopped[0] == (2 * (k - 1), 12) and len(a.report["rows"]) == 6 and a.report["load_seconds"] >= 0, (lines, stopped, a.report)
 print("stopped in steps 2 to 6 and started again in a new session: the same clip, with the same bits for every expert")
+learning, session.make_plan = session.make_plan, lambda index, budget, least=None: L.Plan([1.5], torch.tensor([[.2] * 32]), torch.ones(2, 3), budget, least=least)
+one_size = go(a, seed=4); assert count[0] == 6 and not files()
+for k in (2, 3, 6):
+    assert go(a, k, seed=4) is None and len(files()) == 1, files()
+    a.close(); a = session.Session()
+    assert same(go(a, seed=4), one_size) and count[0] == 7 - k and not files(), (k, count, files())
+session.make_plan = learning
+print("the same with weights of one size, where nothing is learned from step to step")
 assert go(a, 1) is None and not files() and same(go(a), whole)
 assert go(a, 3) is None and go(a, 3) is None and count[0] == 3 and same(go(a), whole) and count[0] == 2
 print("stopped twice")

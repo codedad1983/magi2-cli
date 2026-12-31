@@ -277,10 +277,77 @@ def pages(size, huge=True):
     return area
 
 
-def lockable_gb(share=.4):
-    """How much RAM the card may read directly for us. Windows stops at about half of all RAM, with what ComfyUI holds for its other models."""
+def _parse_cpulist(text):
+    """'0-3,8-9' -> {0, 1, 2, 3, 8, 9}."""
+    cpus = set()
+    for part in text.strip().split(","):
+        if not part:
+            continue
+        if "-" in part:
+            a, b = part.split("-", 1)
+            cpus.update(range(int(a), int(b) + 1))
+        else:
+            cpus.add(int(part))
+    return cpus
+
+
+@functools.lru_cache(16)
+def numa_node_for_pci(bus_id):
+    """Linux NUMA node owning this PCI device (e.g. '0000:81:00.0'), or None if single-node / unavailable."""
+    if sys.platform != "linux" or not bus_id:
+        return None
+    try:
+        with open(f"/sys/bus/pci/devices/{bus_id.strip().lower()}/numa_node") as f:
+            node = int(f.read().strip())
+        return node if node >= 0 else None
+    except (OSError, ValueError):
+        return None
+
+
+@functools.lru_cache(16)
+def numa_cpus(node):
+    """CPUs on this Linux NUMA node allowed by our current affinity mask, or None."""
+    if sys.platform != "linux" or node is None or not hasattr(os, "sched_getaffinity"):
+        return None
+    try:
+        with open(f"/sys/devices/system/node/node{int(node)}/cpulist") as f:
+            cpus = _parse_cpulist(f.read()) & os.sched_getaffinity(0)
+        return tuple(sorted(cpus)) or None
+    except (OSError, ValueError):
+        return None
+
+
+def prefer_numa(address, size, node):
+    """Best-effort Linux mbind(MPOL_PREFERRED) for a freshly mmap'd buffer: prefers the GPU's local NUMA socket and spills safely on overflow."""
+    if sys.platform != "linux" or node is None or not 0 <= node < 64 or size <= 0:
+        return False
+    sys_mbind = {"x86_64": 237, "amd64": 237, "aarch64": 235, "arm64": 235}.get(os.uname().machine.lower())
+    if sys_mbind is None:
+        return False
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        mask = ctypes.c_ulong(1 << int(node))
+        # MPOL_PREFERRED = 1, maxnode = 64, flags = 0 (applies before first-touch page faults)
+        rc = libc.syscall(
+            ctypes.c_long(sys_mbind),
+            ctypes.c_void_p(address),
+            ctypes.c_size_t(size),
+            ctypes.c_int(1),
+            ctypes.byref(mask),
+            ctypes.c_ulong(64),
+            ctypes.c_uint(0),
+        )
+        return rc == 0
+    except OSError:
+        return False
+
+
+def lockable_gb(share=.4, ram=None):
+    """ram: GB of another PC. How much RAM the card may read directly for us. Windows stops at about half of all RAM, with what ComfyUI holds for its other models."""
     if not WINDOWS:
         return float("inf")
+    if ram:
+        return ram * share
     import psutil
     others = getattr(sys.modules.get("comfy.model_management"), "TOTAL_PINNED_MEMORY", 0)
     return max(0., min(psutil.virtual_memory().total * share, psutil.virtual_memory().total * .5 - others) / 1e9)

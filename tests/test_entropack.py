@@ -121,16 +121,14 @@ class EntroPackTests(TestCase):
                 with self.assertRaisesRegex(ValueError, "W_gate_up"):
                     _read(files)
 
-    def test_shares_full_heads_on_card_and_proportional_pages_in_ram(self):
+    def test_shares_full_heads_on_card_and_level_reads_in_ram(self):
         slots = [UNIT, 2 * UNIT, UNIT, 3 * UNIT, 2 * UNIT, 7 * UNIT]
         start = 5 * UNIT
         loader = SimpleNamespace(index={"slots": slots}, N=5, card_start=start, card_bytes=3 * UNIT,
-                                 arena=range(13 * PAGE - 1), regions={}, shared_for=None, _same_rooms=lambda: False)
+                                 arena=range(13 * PAGE - 1), regions={}, shared_for=None, _same_rooms=lambda: False, _ram_size=slots.__getitem__)
         self.assertEqual(_shares(loader), {
-            0: (0, 2 * PAGE, False),
-            1: (2 * PAGE, 4 * PAGE, False),
             2: (start, UNIT, True),
-            3: (6 * PAGE, 6 * PAGE, False),
+            3: (0, 12 * PAGE, False),
             4: (start + UNIT, 2 * UNIT, True),
         })
         regions = loader.regions
@@ -152,7 +150,7 @@ class EntroPackTests(TestCase):
         ):
             with self.subTest(capacity=capacity):
                 loader = SimpleNamespace(index={"slots": [UNIT, 2 * UNIT]}, N=2, card_start=0, card_bytes=0,
-                                         arena=range(capacity), regions={}, shared_for=None)
+                                         arena=range(capacity), regions={}, shared_for=None, _ram_size=[UNIT, 2 * UNIT].__getitem__)
                 self.assertEqual(_shares(loader), expected)
 
     def test_store_codes_round_trips_through_experts_plain(self):

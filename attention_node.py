@@ -32,13 +32,19 @@ class MAGI2HomeAttention:
             "first_step": ("INT", {"display_name": "first_step (0: auto)", "default": 0, "min": 0, "max": 10000, "advanced": True, "tooltip": "The method starts at this step; the steps before leave nothing out. Lower: faster, but actions can change. 0: automatic." + lora_start()}),
             "last_step": ("INT", {"display_name": "last_step (10000: end)", "default": 10000, "min": 1, "max": 10000, "advanced": True, "tooltip": "The last step with the method; the steps after leave nothing out. Lower: closer to the clip without this node, slower. 10000: to the end."}),
             "full_layers": ("STRING", {"default": "auto", "advanced": True, "tooltip": f"Layers, 0 to {LAYERS - 1}, that never leave anything out, such as 0-3,36-39. More: closer to the clip without this node, slower. Empty: none."}),
+        }, "optional": {                                             # added later: workflows and API files without it stay as they are
+            "nearby_seconds": ("FLOAT", {"display_name": "nearby_seconds (0: off, -1: auto)", "default": 0.0, "min": -1.0, "max": 60.0, "step": 0.5, "round": 0.1, "tooltip": "Experimental, for clips longer than 30 s. In the second half of the steps, each moment of the picture sees only so many seconds before and after it. "
+                "Sound, prompt and references are always seen in full. Lower: faster. -1: 4 s in clips longer than 30 s, off in shorter ones."}),
         }}
 
-    def set(self, model, method, tau, tau_noise, keep, extra_tokens, first_step, last_step, full_layers):
+    def set(self, model, method, tau, tau_noise, keep, extra_tokens, first_step, last_step, full_layers, nearby_seconds=0.):
         from dataclasses import replace
         from comfy import model_management as mm
-        from .engine import sparse
+        from .engine import nearby, sparse
         from .engine.settings import SetupError
+        near = nearby.choose(nearby_seconds)
+        if near or model.get("options", {}).get("nearby"):           # this node decides, also over one before it
+            model = {**model, "options": {**model.get("options", {}), "nearby": near}}
         if method == "full":
             return ({**model, "options": {**model.get("options", {}), "attention": None}},)
         try:

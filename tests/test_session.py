@@ -223,6 +223,15 @@ assert a.report["piece"] == 0 and given[-1] is choice
 run(a, options=dict(attention=choice, piece=8192)); clean()
 assert a.report["piece"] == 8192 and given[-1] is None and any("full attention" in n for n in a.report["notes"])
 session.give = give
+near, own, seen_near = session.nearby.Choice(-1.), session.nearby.give, []
+session.nearby.give = lambda clip, choice, fps: seen_near.append(choice) or own(clip, choice, fps)
+run(a, options=dict(nearby=near)); clean()
+assert seen_near == [near] and not any("Nearby" in n for n in a.report["notes"])                          # auto leaves a clip of 5 s as it is
+run(a, options=dict(nearby=session.nearby.Choice(9.))); clean()
+assert any("too short for nearby_seconds 9" in n for n in a.report["notes"])
+run(a); clean()
+assert seen_near[-1] is None and not any("Nearby" in n for n in a.report["notes"])
+session.nearby.give = own
 print("pieces set by hand; with cheaper attention the report says that pieces have full attention")
 run(a, ram_gb=.04); clean()
 assert a.loader is not kept and not kept.memory

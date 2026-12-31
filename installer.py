@@ -190,7 +190,8 @@ def named(folder):
     app = desktop()
     if app and (same(folder, app.base) or same(folder, app.home)):
         return app
-    for p in (folder, folder / "ComfyUI"):
+    beside = [folder.parent / "ComfyUI"] if folder.name.lower().startswith("python_embed") else []       # the Python of ComfyUI portable was named
+    for p in (folder, folder / "ComfyUI", *beside):
         if is_comfy(p):
             return Comfy(p)
     raise Problem(f"There is no ComfyUI in {folder}.")

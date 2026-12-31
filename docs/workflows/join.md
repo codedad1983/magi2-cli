@@ -10,6 +10,8 @@ Two or many clips, from any program, become one film. It needs no card.
 2. Choose the `transition` and its `seconds`.
 3. Press Run.
 
+**Clips that don't look alike:** give one the colors and the grain of the other with [*Match Look*](match-look.md).
+
 **Many clips:** write their folder into `folder` and bypass the *Load Video* nodes (Ctrl+B). They come in the order of their names. Save the film into another folder, or it is part of the next one.
 
 ## Settings that matter

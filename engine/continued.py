@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import torch
 
-from . import kept_inputs, references as R, seam
+from . import cuts, kept_inputs, references as R, seam
 from .alisson import OWN, Own, Samples
 from .inputs import FADE, INPUTS, NOTES, RATES, STATS, _resample, fitted, wan
 from .report import Changed
@@ -83,9 +83,55 @@ def pieces(video, sound=None, n=16):
             sound[:] = torch.from_numpy(wave[:, :int(length * track.sample_rate)] if length else wave), int(track.sample_rate)
 
 
+class Steady:
+    """A file whose frames don't come evenly, as a clip with an even rate: each frame stays as long as in the file. For pieces()."""
+    def __init__(self, video, shown):
+        self.video, self.shown = video, shown                        # shown: which frame of the file stands at each frame of this one
+
+    def get_frame_rate(self):
+        return R.EVEN
+
+    def pieces(self, sound=None, n=16):
+        seen = done = 0
+        last = None
+        for x in pieces(self.video, sound, n):
+            end = done
+            while end < len(self.shown) and self.shown[end] < seen + len(x):
+                end += 1
+            take = [i - seen for i in self.shown[done:end]]
+            for k in range(0, len(take), n):
+                yield x[take[k:k + n]]
+            seen, done, last = seen + len(x), end, x[-1:].clone()
+        while last is not None and done < len(self.shown):           # the file ends before its times do
+            some = min(n, len(self.shown) - done)
+            yield last.expand(some, -1, -1, -1)
+            done += some
+
+    def get_dimensions(self):
+        return self.video.get_dimensions()
+
+    def get_components(self):
+        from fractions import Fraction
+        from types import SimpleNamespace
+        heard = []
+        images = torch.cat(list(self.pieces(heard)))
+        return SimpleNamespace(images=images, frame_rate=Fraction(int(R.EVEN)), metadata=None, audio={"waveform": heard[0][None], "sample_rate": heard[1]} if heard else None)
+
+
+def steady(video):
+    """The clip as it is, or as Steady if the frame rate of its file changes or is wrong: phones, browsers and screen recorders write such files, and their sound would leave the picture behind."""
+    if isinstance(video, torch.Tensor) or hasattr(video, "pieces") or not hasattr(video, "get_stream_source") or not hasattr(video, "get_frame_rate"):
+        return video
+    shown = R._at_their_times(video, None, float(video.get_frame_rate()))
+    if shown is None:
+        return video
+    log.info("The frame rate of the video changes, or its file gives a wrong one. Its frames are used at their real times: %.1f s.", len(shown) / R.EVEN)
+    return Steady(video, shown)
+
+
 def read(video, audio, fps, seconds):
     """(the End of the clip with its last seconds, its fps, R.Sound or None). video: ComfyUI's VIDEO or frames."""
-    whole_sound, kept, count = [], [], 0
+    video, whole_sound, kept, count = steady(video), [], [], 0
     fps = float(fps if isinstance(video, torch.Tensor) else video.get_frame_rate() if hasattr(video, "get_frame_rate") else video.get_components().frame_rate)
     for x in pieces(video, whole_sound if audio is None else None):
         kept.append(x)
@@ -183,6 +229,7 @@ def with_past(refs, latent):
                     [*old.keep, *(None for _ in past.videos)] if getattr(old, "keep", None) else None)
     out.audio_normalized, out.before, out.soft = getattr(old, "audio_normalized", True), past.before, past.soft
     out.until, out.later = past.until, past.later
+    out.pictures_after = getattr(old, "pictures_after", 0.)
     return out
 
 
@@ -232,8 +279,9 @@ def bent(images, curve):
         x.copy_(curve.gather(0, low.view(-1, 3)).view_as(x).lerp_(curve.gather(0, low.view(-1, 3) + 1).view_as(x), at - low))
 
 
-def join(own, images, audio, fps):
-    """The old clip and what Decode made: its first own.given frames are the old ones again, then comes the new part. The result has the old clip's frame rate."""
+def join(own, images, audio, fps, say=None):
+    """The old clip and what Decode made: its first own.given frames are the old ones again, then comes the new part. The result has the old clip's frame rate.
+    say: tells the user when the new part begins with another shot. Its first pictures, if they still hold pieces of the old one, then become the first clean one. None: nothing is looked for."""
     n, H, W = own.count, *images.shape[1:3]
     k = max(1, round(fps / own.model_fps))                           # the Refiner of MAGI-2-ComfyUI puts a frame between every two
     given = k * (own.given - 1) + 1
@@ -243,12 +291,16 @@ def join(own, images, audio, fps):
     for x in pieces(own.clip):
         out[i:i + len(x)] = fitted(x, W, H, own.fit)
         i += len(x)
+    unclean = cuts.another_shot(out[max(0, n - 2):n], new, GROUP * k) if say else None
+    if unclean is not None:
+        new[:unclean] = new[unclean]
+        say("The new part begins with another shot. Another seed may keep the old one.")
     if own.match and len(new):
         for i in range(min(GROUP * k + 1, len(new))):                    # the contrast rises within the first group and once more after it: a curve for each of these frames, the last one for all that follow
             curve = match(out[n - 1] if i < GROUP * k else new[i - 1], new[i])
             bent(new[i:i + 1] if i < GROUP * k else new[i:], curve)
         log.info("Decode: the new part gets the tones of the old one. Black, grey and white change by %s of 255.", ", ".join(f"{255 * (curve[k].mean().item() - k / (LEVELS - 1)):+.0f}" for k in (0, LEVELS // 2, LEVELS - 1)))
-    if own.detail and len(new):
+    if own.detail and len(new) and unclean is None:                  # nothing of the old shot belongs into another one
         seam.blend(out[max(0, n - 2):n], new, fps, strength=own.detail)
         seam.even(out[max(0, n - GROUP * k):n], new, fps, GROUP * k, strength=own.detail, device=seam.place(H, W, GROUP * k))
     for i, j in enumerate(at):
@@ -282,7 +334,7 @@ class MAGI2HomeDecode(nodes.MAGI2HomeDecode):
             return super()._decode_one(samples, vae, drop_last_frames, later)
         video, sound, fps, stats = samples
         made = super()._decode_one(Samples.of(video, sound, fps, stats, still=samples.still, lead=samples.lead if finish else 0, own=own if own.latent is not None and len(own.latent) else None), vae, drop_last_frames)
-        return made if not drop_last_frames else finish(*made) if finish else join(own, *made)
+        return made if not drop_last_frames else finish(*made) if finish else join(own, *made, self._cuts)
 
 
 class MAGI2HomeContinue:

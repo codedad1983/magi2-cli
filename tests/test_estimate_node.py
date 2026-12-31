@@ -46,7 +46,7 @@ def values(found):
 def test_our_sampler():
     f = N.find(graph())
     assert values(f) == [1280, 720, 3, 25, 12, 2.25, 2] and f["sampler"] == "4" and f["prompts"] == ["A fox jumps over a stream."]
-    assert f["pc"] == {"ram_gb": None, "ssd_gb_s": 3.5} and f["request"]["read_ahead"] == "auto" and f["request"]["trunk_layers"] is None
+    assert f["pc"] == {"ram_gb": None, "ssd_gb_s": 3.5, "max_ram_gb": None} and f["request"]["read_ahead"] == "auto" and f["request"]["trunk_layers"] is None
 
 
 def test_the_older_sampler():

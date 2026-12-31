@@ -16,7 +16,7 @@ from fractions import Fraction
 
 import torch
 
-from . import early, system
+from . import cuts, early, system
 from .alisson import OWN
 from .inputs import INPUTS, NOTES, _resample, guide
 from .settings import SetupError
@@ -27,12 +27,14 @@ from .settings import changed
 log = logging.getLogger("MAGI-2 Home")
 FOLDER = "magi2_scenes"
 NEXT, AGAIN, ALL, STILL = RUNS = "next scene", "scene again", "all scenes", "still again"
-HEADER = re.compile(r"\s*(seconds|seed|take|cut|memory(?:_seconds)?|overlap|seen_seconds|still)\s*[:=]\s*([^\s,;]+)\s*[,;]?\s*", re.I)
+HEADER = re.compile(r"\s*(seconds|seed|take|cut|memory(?:_seconds)?|overlap|seen_seconds|still|ending)\s*[:=]\s*([^\s,;]+)\s*[,;]?\s*", re.I)
 YES, NO = ("yes", "true", "on", "1"), ("no", "false", "off", "0")
+FLAGS = "cut", "ending"
 NAMES = {"memory_seconds": "memory", "seen_seconds": "overlap"}
+SOUND, UNSEEN = "sound", .05                                         # 'memory: sound': the scene hears the seconds before it, but sees only their last picture. The pictures of that sound then have 32 x 32 points, too few for a second view
 RETAKE = 1000                                                        # how much the seed grows from take to take: the scenes themselves are 1 apart
 SPARE = 1.                                                           # seconds more than asked for that lie ready for the next scene
-TAIL = .24                                                           # seconds made in addition and cut off: at the end of a clip, the model lets the sound die away and the movement stop
+TAIL = .24                                                           # seconds made in addition and cut off: at the end of a clip, the model lets the sound die away and the movement stop. 'ending: yes' keeps them: else the last word of a film can lose its last sound
 TOGETHER = 10.                                                       # with this value of together, as many scenes are made in one pass as fit this PC. Any other is used as typed
 SOFT = .004                                                          # seconds over which a step in the sound at a join fades
 
@@ -46,10 +48,15 @@ class Scene:
     memory: object = None
     overlap: object = None
     cut: bool = False
+    ending: bool = False                                             # the film ends with this scene
     still: object = None                                             # typed above the scene: False: none, a number, or the name of a picture. See stills.py
     picture: str = field(default="", compare=False)                  # what tells the picture it begins with from another
     first: int = field(default=1, compare=False)                     # its number in the text field, and that of the last one if several are made together
     last: int = field(default=1, compare=False)
+
+    def remembers(self, seconds):
+        """How many seconds of the clip before it the model gets as its memory. seconds: from the node"""
+        return seconds or 5. if self.memory == SOUND else seconds if self.memory is None else self.memory
 
     @property
     def name(self):
@@ -98,7 +105,7 @@ def one_by_one(text, seconds=5.):
             while line.strip() and (hit := HEADER.match(line)):
                 found.append((hit[1].lower(), hit[2]))
                 line = line[hit.end():]
-            if line.strip() or not found and lines[0].strip() or any(name == "cut" and value.lower() not in YES + NO or name == "still" and stills.value(value, YES, NO) == "wrong" for name, value in found):       # a sentence: here the prompt begins
+            if line.strip() or not found and lines[0].strip() or any(name in FLAGS and value.lower() not in YES + NO or name == "still" and stills.value(value, YES, NO) == "wrong" for name, value in found):       # a sentence: here the prompt begins
                 break
             for name, value in found:
                 name = NAMES.get(name, name)
@@ -106,10 +113,10 @@ def one_by_one(text, seconds=5.):
                     known[name] = stills.value(value, YES, NO)
                     continue
                 try:
-                    known[name] = value.lower() in YES if name == "cut" else int(value) if name in ("seed", "take") else float(value.rstrip("s"))
+                    known[name] = value.lower() in YES if name in FLAGS else int(value) if name in ("seed", "take") else SOUND if name == "memory" and value.lower() == SOUND else float(value.rstrip("s"))
                 except ValueError:
                     raise SetupError(f"Scene {number}: '{name}: {value}' is not a number. Write it like '{name}: 5'.") from None
-                if name != "cut" and not known[name] >= 0 or name == "seconds" and not known[name]:
+                if name not in FLAGS and known[name] != SOUND and not known[name] >= 0 or name == "seconds" and not known[name]:
                     raise SetupError(f"Scene {number}: '{name}: {value}' is too small. {'Write more than 0' if name == 'seconds' else 'Write 0 or more'}.")
             del lines[0]
         prompt = "\n".join(lines).strip()
@@ -127,7 +134,7 @@ def grouped(scenes, always, together, takes, start, room=None):
     for i, one in enumerate(scenes):                                 # every scene alone, and with those after it
         n = next((j for j in range(i + 1, len(scenes)) if scenes[j].seed is not None or scenes[j].take is not None or scenes[j].picture), len(scenes))
         ends = {t.get("last", t["scene"]) for t in takes if t["scene"] == one.first}
-        ways[i] = [replace(one, text=together_as(scenes[i:j], always), seconds=sum(x.seconds for x in scenes[i:j]), last=scenes[j - 1].last) for j in range(i + 1, n + 1) if j in ends]
+        ways[i] = [replace(one, text=together_as(scenes[i:j], always), seconds=sum(x.seconds for x in scenes[i:j]), last=scenes[j - 1].last, ending=scenes[j - 1].ending) for j in range(i + 1, n + 1) if j in ends]
 
     def there(i, before):
         """(how the scene was made, its take), as chosen() takes it"""
@@ -147,7 +154,7 @@ def grouped(scenes, always, together, takes, start, room=None):
             while j < len(scenes) and scenes[j].seed is None and scenes[j].take is None and not scenes[j].picture and long + scenes[j].seconds <= together + 1e-6 and not (scenes[j].cut and there(j, "")) \
                     and (room is None or room(long + scenes[j].seconds, i > 0 and not scenes[i].cut)):
                 long, j = long + scenes[j].seconds, j + 1
-            out.append(replace(scenes[i], text=together_as(scenes[i:j], always), seconds=sum(x.seconds for x in scenes[i:j]), last=scenes[j - 1].last))
+            out.append(replace(scenes[i], text=together_as(scenes[i:j], always), seconds=sum(x.seconds for x in scenes[i:j]), last=scenes[j - 1].last, ending=scenes[j - 1].ending))
         i = out[-1].last
     return out
 
@@ -182,7 +189,7 @@ def begins(scene, first, start):
 
 def fits(take, scene, before, start):
     """Was this take made for this scene, after the take named before? start: size, frames per second and first picture, which count where nothing comes before."""
-    return take["after"] == before and take["seconds"] == scene.seconds and take["asked"] == scene.seed and (before != "" or take["start"] == start) and " ".join(take["text"].split()) == " ".join(scene.text.split())     # the texts last: grouped() asks this very often
+    return take["after"] == before and take["seconds"] == scene.seconds and take.get("ending", False) == scene.ending and take["asked"] == scene.seed and (before != "" or take["start"] == start) and " ".join(take["text"].split()) == " ".join(scene.text.split())     # the texts last: grouped() asks this very often
 
 
 def chosen(scenes, takes, start, tell=None):
@@ -573,7 +580,8 @@ class MAGI2HomeScenes:
         one, last = scenes[n - 1], before[-1] if before and not scenes[n - 1].cut else None
         seed = seed_of(one, project.takes, first_seed, last["id"] if last else "")
         W, H, rate = before[0]["made"] if before else start[:3]                      # all scenes of a clip have one size
-        memory, overlap = memory_seconds if one.memory is None else one.memory, seen_seconds if one.overlap is None else one.overlap
+        memory, overlap = one.remembers(memory_seconds), seen_seconds if one.overlap is None else one.overlap
+        memory_scale = UNSEEN if one.memory == SOUND else memory_scale
         if one.last > one.first and together != TOGETHER and graph:
             room_for(graph, node_id, W, H, rate, memory * memory_scale ** 2, remark, "Trying anyway.")(one.seconds, bool(last))
         late = [i for i in outdated(scenes, project.takes, before) if i > one.last]
@@ -592,7 +600,7 @@ class MAGI2HomeScenes:
             latent = with_sound(latent, guide_audio, sum(t["frames"] / t["fps"] for t in before), rate, remark)
         latent = {**latent, NOTES: [*notes, *latent.get(NOTES, ())]}
         job = dict(project=project.name, scenes=scenes, start=start, number=n, seed=seed, after=last["id"] if last else "", before=[t["id"] for t in before], old=last["end"] if last else 0,
-                   made=[W, H, rate], fps=last["fps"] if last else rate, film=before[0]["fps"] if before else None, keep=max([memory_seconds + seen_seconds, *((s.memory if s.memory is not None else memory_seconds) + (s.overlap if s.overlap is not None else seen_seconds) for s in scenes)]) + SPARE, all=run == ALL, again=scene if run == AGAIN else None)
+                   made=[W, H, rate], fps=last["fps"] if last else rate, film=before[0]["fps"] if before else None, keep=max([memory_seconds + seen_seconds, *(s.remembers(memory_seconds) + (s.overlap if s.overlap is not None else seen_seconds) for s in scenes)]) + SPARE, all=run == ALL, again=scene if run == AGAIN else None)
         return one.text, latent, seed, job
 
 
@@ -673,7 +681,7 @@ class MAGI2HomeSaveScene:
             images = images[at_rate(len(images), real, fps)]
         if len(images) <= job["old"]:
             raise SetupError("The new scene is missing in these pictures. Use 'MAGI-2 Home Decode' with drop_last_frames on.")
-        images = images[:job["old"] + max(1, math.ceil(one.seconds * fps - 1e-6))]                   # without the TAIL
+        images = images[:job["old"] + max(1, math.ceil((one.seconds + TAIL * one.ending) * fps - 1e-6))]                   # without the TAIL
         new = images[job["old"]:]
         heard = torch.nn.functional.pad(heard, (0, max(0, round(len(images) / fps * rate) - heard.shape[-1])))
         number = 1 + max((t["take"] for t in project.takes if t["scene"] == one.first), default=0)
@@ -684,7 +692,7 @@ class MAGI2HomeSaveScene:
             number += 1
         end = min(len(images), round(job["keep"] * fps) + 1)
         take = dict(id=uuid.uuid4().hex[:12], scene=one.first, last=one.last, take=number, file=file(), text=one.text, seconds=one.seconds, seed=job["seed"], asked=one.seed, after=job["after"],
-                    start=begins(one, n == 1, job["start"]), frames=len(new), fps=fps, made=job["made"], width=images.shape[2], height=images.shape[1], end=end, **({"early": ended[0]} if ended else {}))
+                    start=begins(one, n == 1, job["start"]), frames=len(new), fps=fps, made=job["made"], width=images.shape[2], height=images.shape[1], end=end, **({"early": ended[0]} if ended else {}), **({"ending": True} if one.ending else {}))
         write_wave(project.path(take, ".wav"), heard[:, round(job["old"] / fps * rate):round(len(images) / fps * rate)], rate)
         write_end(project.path(take, ".end.mkv"), images[-end:], heard[:, round((len(images) - end) / fps * rate):round(len(images) / fps * rate)], rate, fps)
         if samples is not None:
@@ -699,8 +707,9 @@ class MAGI2HomeSaveScene:
         else:                                                        # somebody deleted a scene during the run
             film = project.movie([take], _metadata(graph, extra))
         left = len(job["scenes"]) - len(chosen(job["scenes"], project.takes, job["start"]))
+        jump = f" Scene {one.first} begins with another shot: '{AGAIN}' makes it with another seed." if cuts.another_shot(images[max(0, job["old"] - 2):job["old"]], new) is not None else ""
         going = left and job["all"] and go_on()
-        say(f"{one.name}, take {number}: {len(new) / fps:.2f} s, seed {job['seed']}. " + (f"The next one follows, {left} to go." if going else f"{left} to go: press Run, or set 'run' to '{AGAIN}' for another take." if left else "All scenes are there.") + f" {project.sub}/{film}")
+        say(f"{one.name}, take {number}: {len(new) / fps:.2f} s, seed {job['seed']}. " + (f"The next one follows, {left} to go." if going else f"{left} to go: press Run, or set 'run' to '{AGAIN}' for another take." if left else "All scenes are there.") + jump + f" {project.sub}/{film}")
         seen = shown(project, film) if job["again"] is None else {**shown(project, film), "scene_again": [job["again"]]}     # the page then goes back to 'next scene'
         return {"ui": seen, "result": (InputImpl.VideoFromFile(os.path.join(project.folder, film)),)}
 

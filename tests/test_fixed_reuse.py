@@ -133,8 +133,7 @@ def check_reuse(loader_type, index, expected):
 
 def check_other_share(loader_type, index, expected):
     """Another LoRA or length changes the card's share. What lies in RAM must stay there, and every byte must still be right."""
-    slot = max(index.get("slots", [L.slot_size(index)]))
-    whole = sum(index.get("slots", [slot] * HEADS))
+    slot, whole = max(index["slots"]), sum(index["slots"])
     loader = loader_type(index, whole * .5 / 1e9, device="cpu", threads=2, heads=HEADS)
     try:
         clip(loader, 6.1 * slot / 1e9, expected)
@@ -164,7 +163,8 @@ def check_other_share(loader_type, index, expected):
 
 def test_fixed_reuse():
     with (tempfile.TemporaryDirectory() as root, patch.object(one_size, "LAYERS_WITH", [2]),
-          patch.object(one_size, "MATRICES", MATRICES), patch.object(L, "unused_ram", return_value=0)):
+          patch.object(one_size, "MATRICES", MATRICES), patch.object(L, "unused_ram", return_value=0),
+          patch.object(L, "UNIT", 4096), patch.object(one_size, "UNIT", 4096), patch.object(entropack, "UNIT", 4096)):          # the made-up heads are small
         path = Path(root) / "qtip.safetensors"
         expected = qtip_fixture(path)
         with patch.object(qtip, "decode_qtip", qtip_bytes):

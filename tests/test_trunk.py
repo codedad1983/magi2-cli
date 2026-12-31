@@ -39,6 +39,9 @@ class Stream:
     def wait_event(self, e):
         self.jobs.append(("wait", e))
 
+    def wait_stream(self, other):
+        self.wait_event(other.record_event())
+
     def record_event(self):
         e = Event()
         self.jobs.append(("record", e))
@@ -111,8 +114,9 @@ for away in ([*range(40)], [5], [0], [0, 39], [*range(2, 38)], [*range(0, 40, 3)
     if len(s.room) == 0 or len(away) < 2:
         continue
     for disk in (away, away[:1], sorted(random.sample(away, 2)), sorted(random.sample(away, len(away) // 2 + 1))):
-        t = T.Trunk(file, away, device, disk=disk)
-        assert t.size == sum(sizes[i] for i in away if i not in disk) + 2 * t.feed.each and t.feed.each >= max(sizes[i] for i in disk) - 256 * 3
+        places = random.choice((1, 2))
+        t = T.Trunk(file, away, device, disk=disk, places=places)
+        assert t.size == sum(sizes[i] for i in away if i not in disk) + places * t.feed.each and len(t.feed.slots) == places and t.feed.each >= max(sizes[i] for i in disk) - 256 * 3
         for clip in range(6):
             s = T.Shuttle(t, sizes, device)
             for step in range(3):

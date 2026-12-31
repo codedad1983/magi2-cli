@@ -127,6 +127,7 @@ function offer(node, [text, ...buttons]) {
   if (node.flags?.collapsed) node.collapse?.();                      // a folded node shows no lines
   if (!rows.has(node)) rows.set(node, new Row(node, "magi2_what_now"));
   const row = rows.get(node);
+  if (node.graph === app.canvas?.graph) app.canvas?.bringToFront?.(node);                         // the line grows over the node below
   const next = buttons.map(([name, act, title]) => title !== UNDO ? [name, () => act(node), title] : [name, () => { act(node); row.say(say("Done."), [say("Run"), run]); }, title]);
   row.say(text, ...next, [say("Help"), () => window.open(HELP, "_blank", "noopener"), say("All messages and what to do")]);
 }

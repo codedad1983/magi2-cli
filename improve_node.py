@@ -43,6 +43,7 @@ class MAGI2HomeImprove:
         from comfy.latent_formats import Wan22
         from comfy.nested_tensor import NestedTensor
         say, notes, heard, some, old = _say(node_id), [], [], [], None
+        video = continued.steady(video)
         for x in continued.pieces(video, heard if audio is None else None):
             if old is None:
                 old = x.shape[2], x.shape[1]

@@ -17,8 +17,9 @@ If files are missing, press *Download*: it proposes the best weights that fit yo
 - **`min_bits`** (advanced, default auto): the fewest bits an expert may get: 1, 2 or 4. auto: 2 with a LoRA and fewer than 10 steps, otherwise 1; it leaves `bits` that you typed in the sampler as they are. 2 or 4 also raises typed bits
 - **`piece_tokens`** (advanced, default 0): how many tokens of a clip the card computes at once. 0: the whole clip if it fits, otherwise pieces. -1: always the whole clip. Smaller pieces need less card memory and take longer; the clip stays the same. 5 s at 896×512 has about 30,000 tokens
 - **`waiting_tokens`** (advanced, default -1): how many tokens wait in RAM meanwhile, 49 KB each. More frees more of the card and takes longer. -1: as many as needed. Only with `piece_tokens` above 0
-- **`trunk_from_ssd`** (advanced, default auto): auto: layers of the trunk that fit neither on the card nor in RAM are read from the SSD in every step. Slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close
+- **`trunk_from_ssd`** (advanced, default auto): auto: layers of the trunk that fit neither on the card nor in RAM are read from the SSD in every step. Slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close. more (Experimental): needs less RAM, also for QTIP Mix, 4-bit and EntroPack
 - **`keep_ram`** (advanced, default on): keeps the RAM for the next clip, which then starts sooner. Off: other programs get it back after every clip. It also goes back with ComfyUI's *Unload Models*, and when a workflow without MAGI-2 needs it for its models
 - **`resume`** (advanced, default on): after a cancel, a crash or a restart, the next *Run* with the same settings and seed goes on after the last finished step. The step is kept in `magi2_home/resume` in ComfyUI's user folder, at most a week
+- **`max_ram_gb`** (advanced, default 0): GB of RAM that ComfyUI may use in all. The nodes divide it by themselves. 0: all that is free
 
 Only *MAGI-2 Home* samplers and *for KSampler* accept this `model`. The nodes of MAGI-2-ComfyUI cannot read our file.

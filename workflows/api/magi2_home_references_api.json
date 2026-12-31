@@ -87,7 +87,10 @@
       "longest_side": 0,
       "video_fps": 12.5,
       "image_fit": "pad",
-      "loudest": -31.0
+      "loudest": -31.0,
+      "detail": "all",
+      "leave_out": 0.5,
+      "pictures_after": 0.1
     },
     "_meta": {
       "title": "MAGI-2 Home Encode References"

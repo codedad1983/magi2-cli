@@ -30,6 +30,8 @@ a, b, c = S.parse("seconds: 3\nseed: 7\n\nA fox wakes.\nIt yawns.\n---\nIt runs.
 assert (a.text, a.seconds, a.seed, a.cut) == ("A fox wakes.\nIt yawns.", 3., 7, False) and b == S.Scene("It runs.", 5.) and (c.text, c.seconds, c.cut) == ("Night: a train.", 2.5, True)
 one, = S.parse("memory: 4 overlap: 1 take: 2\nHello -- there --- friend", 5, "Anna wears red.")
 assert (one.text, one.memory, one.overlap, one.take) == ("Anna wears red.\n\nHello -- there --- friend", 4., 1., 2)
+one, = S.parse("memory: Sound\nHello"); assert (one.memory, one.remembers(5.), one.remembers(0.), one.remembers(8.)) == (S.SOUND, 5., 5., 8.)      # it hears the seconds before it, but doesn't see them
+assert S.parse("ending: yes\nBye.")[0] == S.Scene("Bye.", 5., ending=True) and S.parse("Ending: happy")[0].text == "Ending: happy" and [x.ending for x in S.parse("A.\n---\nB.\n---\nending: yes\nC.", 2, "", 4)] == [False, True]
 assert S.parse("Cut: the camera falls.")[0].text == "Cut: the camera falls." and S.parse("cut: black")[0].text == "cut: black" and S.parse("Take: one apple a day.")[0].text == "Take: one apple a day."
 refused(lambda: S.parse(" \n---\n"), "at least one scene"), refused(lambda: S.parse("A.\n---\nseconds: x\nB."), "Scene 2", "seconds"), refused(lambda: S.parse("seconds: 0\nA."), "too small"), refused(lambda: S.parse("A.\n---\nseed: 3"), "Scene 2", "no prompt")
 
@@ -209,6 +211,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert kept["ui"]["images"] == third[3]["ui"]["images"]          # the first clip is back
     assert Scenes.make("Else.", "../../x/y", S.NEXT, 0, 192, 128, 1., Vae)[3]["project"] == "_.._x_y"
     assert run("seconds: 2\nOne.\n---\ncut: yes\nseconds: 1\nNight.")[:3] == (2, 43, 0)
+    # the last scene of a film can keep the end that is cut off otherwise. A take without it is made again
+    night, ending = (run(f"seconds: 2\nOne.\n---\n{x}cut: yes\nseconds: 1\nNight.") for x in ("", "ending: yes, "))
+    assert set(night) == {"ui", "result"} and ending[0] == 2 and len(film(ending[3]).images) == len(film(night).images) + 3 == 25 + 13 + 3 and S.Project("My film").takes[-1]["ending"], ending[:3]
 
     both = run("seconds: 1\nOne.\n---\nseconds: 1\nTwo.\n---\nseconds: 1\nThree.", together=2.)
     assert both[:3] == (1, 42, 0) and any(f.startswith("scene_01_to_02_take_") for f in os.listdir(base)) and run("seconds: 1\nOne.\n---\nseconds: 1\nTwo.\n---\nseconds: 1\nThree.", together=2.)[:3] == (2, 44, 25)
@@ -225,6 +230,8 @@ with tempfile.TemporaryDirectory() as folder:
     # and the values of every scene, so that nobody has to look them up in the workflow
     joined = Scenes.make("seconds: 1\nOne.\n---\nseconds: 1\nTwo.\n---\nseconds: 1\nThree.", "My film", S.AGAIN, 3, 192, 128, 3., Vae, together=2., memory_until=.5, match_detail=1.)[1][I.NOTES]
     assert "together 2" in again[1][I.NOTES][0] and joined[0].startswith("Scene 3 of 3") and any("memory_until 0.5" in x and "match_detail 1" in x for x in joined), joined
+    heard = [Scenes.make(f"seconds: 1\nOne.\n---\nseconds: 1\nTwo.\n---\nseconds: 1\nmemory: {m}\nThree.", "My film", S.AGAIN, 3, 192, 128, 3., Vae, together=2.)[1][I.NOTES] for m in ("sound", 5)]
+    assert [any(f"memory_seconds 5, memory_scale {x}," in n for n in notes) for notes, x in zip(heard, ("0.05", "0.5"))] == [True, True], heard            # hears the seconds before it, their pictures are too small to be seen
 
     # twice the frames per second, as the Refiner makes them: also the next scenes, in the size and at the rate of the first
     def twice(text, number):

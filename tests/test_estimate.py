@@ -114,6 +114,13 @@ E.whole_plan.BUILT["disk"] = disk
 c = E.read_clip({})
 share, away = S.choose_card(None, c.tokens + 1000, E.TRUNK, E.INDEX, None, card=(23.7, 25.77))
 assert len(away) == a["plan"]["layers_in_ram"] and share == a["plan"]["kept_on_card_gb"]
+# as many layers typed as auto keeps: the same ones, not larger ones out of the reserve
+for free in range(12, 31):
+    try:
+        away = S.choose_card(None, 61200, E.TRUNK, E.INDEX, None, card=(free, 99.))[1]
+    except S.CardFull:
+        continue
+    assert S.choose_card(None, 61200, E.TRUNK, E.INDEX, None, layers=S.LAYERS - len(away), card=(free, 99.))[1] == away, free
 
 assert ask({"width": 900})["total_s"] == ask({"width": 896})["total_s"] and ask({"steps": 8, "bits": "1*1+2*15"})["total_s"] == ask({"steps": 8, "bits": "1*1+2*7"})["total_s"] and not S.told()          # as the run, which says it
 for bad in ({"seconds": -1}, {"steps": "x"}, {"quality": "ultra"}, {"bits": "lots"}, {"sampler": "dpm_adaptive"}):
