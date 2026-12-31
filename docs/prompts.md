@@ -37,6 +37,8 @@ Use the name on the input: `ref_1`, `ref_2`. `@Image1`, `@Video1` and `@Audio1` 
 
 Say how many shots there are, then describe each in a paragraph of its own: `Shot 1.`, `Shot 2.` Put the speech into the shot in which it is said. Look and sound of the whole clip come last. For a prompt of its own for each scene, use [*Scenes*](workflows/scenes.md). [Example](#four-shots-in-30-seconds)
 
+**One view per shot:** give every camera view a shot of its own, also a close-up after a wide view. Several views in one shot can end up lying over each other.
+
 **Several people:** in every shot, say how many there are and where each one stands: "Exactly four people, from left to right: Bruno in red, Olga in purple, Kofi in yellow, Mei in green." Otherwise the same person can appear twice.
 
 **Second by second (experimental):** open *Timeline* in *Prompt*. Drag the blocks in its three rows, action, speech and camera, to the second where they belong. *+ Cut* begins another shot, *Show prompt* shows the result.

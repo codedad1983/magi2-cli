@@ -189,6 +189,12 @@ try:
     begun("mix_50", 3); _, got = D.survey(pc()); assert got["weights"] == "mix_50" and got["why"].endswith("are there already."), (got["weights"], got["why"])                     # after ComfyUI started again: not the 75% that need it too
     two = {"diffusion_models": [f"{root}/first", f"{root}/diffusion_models"]}; assert [(f.name, at) for f, at, _ in D._place(["mix_50", "mix_75"], two, set(), 0)] == [(REAL[k].name, f"{root}/diffusion_models") for k in ("mix_50", "mix_75")]        # the parts of one model lie together, also where the first is unfinished
     for name in (".part", ".part.json"): os.unlink(f"{root}/diffusion_models/{REAL['mix_50'].name}{name}"); os.rename(f"{root}/{name}", f"{root}/diffusion_models/{REAL['mix'].name}{name}")
+    offered = lambda: {c["key"]: c["size"] for c in D.survey(pc("weights"))[1]["choices"] if c["key"] in D.ADDED}
+    assert not offered()
+    for key, extra in (("old_50", {"mix_old": 50885451776}), ("mix_50", {"mix_old": 50885451776, "mix_100": 50885451776}), ("old_75", {"mix_old": 25442725888, "mix_100": 50885451776}), ("old_100", {"mix_100": 50885451776})):       # who has a part can add the others, of its own kind
+        with open(f"{root}/diffusion_models/{REAL[key].name}", "wb") as part_: part_.truncate(REAL[key].size)
+        assert offered() == extra, (key, offered())
+    for key in ("old_50", "mix_50", "old_75", "old_100"): os.unlink(f"{root}/diffusion_models/{REAL[key].name}")
     for wrong in (dict(weights="../x"), dict(weights="https://example.com/x"), dict(where=7), dict(where=-1), dict(where="/etc")): fails(lambda: D.survey(pc(), **wrong), "not on the list")
     print("the smallest weights first, others on request; only keys of the list")
 

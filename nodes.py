@@ -711,7 +711,7 @@ class MAGI2HomeLoadModel:
             "keep_ram": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Keeps the weights in RAM and on the card, so the next clip starts sooner. Off: other programs get both back after every clip. ComfyUI's 'Unload Models' does that too."}),
             "resume": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "After a cancel, a crash or a restart, the next Run with the same settings and seed goes on after the last finished step. The step is kept in magi2_home/resume in ComfyUI's user folder until the clip is done, at most a week."}),
             "max_ram_gb": ("INT", {"display_name": "max_ram_gb (0: all)", "default": 0, "min": 0, "max": 10000, "advanced": True, "tooltip": "GB of RAM that ComfyUI may use in all: weights, clip and finished pictures. The nodes divide it by themselves. 0: all that is free, which is right for most PCs. Set it if the mouse jumps or other programs get slow."}),
-            "keep_experts": (["all", "auto", "75%", "50%"], {"default": "all", "display_name": "experts", "advanced": True, "tooltip": "Experimental. Fewer experts are faster on a PC that waits for its SSD, but details can suffer. For single shots. In stories with several shots, cuts can blur. Clips that go on from another one can get light dots with 75% or 50%: use all or auto there. auto: each step reads the half that it needs most. 75%, 50%: also with the smaller download."}),
+            "keep_experts": (["all", "auto", "75%", "50%"], {"default": "all", "display_name": "experts", "advanced": True, "tooltip": "Experimental. Fewer experts are faster on a PC that waits for its SSD, but details can suffer. For single shots. In stories with several shots, cuts can blur. Clips that go on from another one can get light dots with 50%: take 75% or more there. auto: each step reads the half that it needs most. 75%, 50%: also with the smaller download."}),
             "top_k": (["8", "7", "6"], {"default": "8", "display_name": "experts_per_token", "advanced": True, "tooltip": "Experimental. How many experts compute each part of the clip. 8: as the model was trained. With 7 or 6, the card has less to do in every step, but the clip changes and details can suffer."}),
         }}
 
@@ -804,6 +804,9 @@ def _with_lora(loras, lora_name, strength_model, skip_layers="", first_step=1, l
     return [*loras, *specs_of(path, strength_model, sound_strength, skip_layers, float(start_percent), float(end_percent), **steps)]
 
 
+SOUND_WHEN = ["with the picture", "after the picture"]
+
+
 class MAGI2HomeLoadLoRA:
     CATEGORY = "MAGI-2 Home"
     RETURN_TYPES = ("MAGI2_HOME_MODEL",)
@@ -828,6 +831,7 @@ class MAGI2HomeLoadLoRA:
                                           "Or a number of its own: to soften only the picture, lower strength_model and write here the number it had before."}),
             "start_percent": ("FLOAT", {"advanced": True, "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.001, "tooltip": "Where in the steps the LoRA begins, for any number of steps. 0: at the first step. 0.75: at step 4 of 4, or 7 of 8. The steps keep their length, unlike with first_step."}),
             "end_percent": ("FLOAT", {"advanced": True, "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.001, "tooltip": "Where in the steps the LoRA ends. 1: after the last one. 0.75: after step 3 of 4, or 6 of 8. For two LoRAs in turn, give the second one this number as start_percent."}),
+            "sound_when": (SOUND_WHEN, {"advanced": True, "default": SOUND_WHEN[0], "tooltip": "after the picture: four more steps make only the sound anew with this LoRA, for clearer speech. The picture stays exactly the same, no second file is needed, and 5 s at 896 x 512 took 30 s longer (RTX 5090). Experimental."}),
         }}
 
     @classmethod
@@ -840,7 +844,15 @@ class MAGI2HomeLoadLoRA:
             return str(e)
         return lora_name is None or lora_name in _loras() or NO_LORA.format(lora_name)
 
-    def load(self, model, lora_name, strength_model, skip_layers="", first_step=1, last_step=10000, sound_strength="same", start_percent=0., end_percent=1.):
+    def load(self, model, lora_name, strength_model, skip_layers="", first_step=1, last_step=10000, sound_strength="same", start_percent=0., end_percent=1., sound_when=SOUND_WHEN[0]):
+        if sound_when == SOUND_WHEN[1]:
+            from .engine.lora import sound_number
+            at_end = sound_number(sound_strength)
+            at_end, sound_strength = strength_model if at_end is None else at_end, "0"
+            if at_end:                                               # the sound's own steps, see engine/sound_steps.py. Several such LoRAs share them
+                options = model.get("options") or {}
+                wish = options.get("sound_again") or {}
+                model = dict(model, options={**options, "sound_again": {**wish, "loras": _with_lora(wish.get("loras", ()), lora_name, 0., skip_layers, sound_strength=str(at_end))}})
         return (dict(model, loras=_with_lora(model.get("loras", ()), lora_name, strength_model, skip_layers, first_step, last_step, sound_strength, start_percent, end_percent)),)
 
 

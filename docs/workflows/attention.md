@@ -28,7 +28,7 @@ The node sets everything but `method` by itself. *More settings* shows what the 
 
 | Setting | What it does |
 |---|---|
-| `method` | `mamad 0.7` is our own, for RTX 50. `mamad` is its version 0.5, so saved workflows give the same clip. `spark` and `sol` need a current ComfyUI |
+| `method` | `mamad 0.7` is our own, for RTX 50. `mamad 0.5` is the older version, so saved workflows give the same clip (in API files it is written `mamad`). `spark` and `sol` need a current ComfyUI |
 | `first_step` | The steps before it have full attention. Automatic: 7 of 16, or 4 of 8. 1 saves more time, but the first steps decide what happens, so the clip will differ more |
 | `keep` | For `spark`, automatic 0.3. Lower: faster, further from full attention |
 | `nearby_seconds` | Faster, for clips of 10 to 30 seconds: in the second half of the steps, each moment sees only the seconds around it. Try 4. 0: off. Experimental |
@@ -40,7 +40,7 @@ The node sets everything but `method` by itself. *More settings* shows what the 
 
 Our own method, `mamad 0.7`: tokens are grouped, and in every step each group picks the single tokens that matter most to it and compares them exactly, about 1 in 5 pairs. The rest counts through averages. Sound, text and references always see everything, and the first frame gets more pairs than the rest.
 
-- **Speed:** on an RTX 5090, for 5 seconds of video at 1280×720, attention takes 4.5 s per step, full attention 9.3 s, and `mamad` (0.5) 5.2 s. Attention is only a part of each step, so the whole clip gains less.
+- **Speed:** on an RTX 5090, for 5 seconds of video at 1280×720, attention takes 4.5 s per step, full attention 9.3 s, and `mamad 0.5` 5.2 s. Attention is only a part of each step, so the whole clip gains less.
 - **Cards:** RTX 50 for now. RTX 30 and 40 use version 0.6 by themselves. The report names the version. On older cards it is much slower than full attention.
 - **Long clips:** 0.7 computes clips of up to 5 seconds at 12.5 fps and up to 1280×720. Longer or larger ones, those with many references, and those computed in [pieces](../your-pc.md#how-the-nodes-use-your-memory), use version 0.5 by themselves.
 - **Check:** in every clip, the first result is compared with full attention. If the error is above 30%, the clip gets full attention, and the report says so.
@@ -80,7 +80,7 @@ One layer of a large clip (61,700 tokens) on an RTX 5090: `full` 0.205 s, `kitch
 
 ## Problems
 
-- **Specks or spots with `mamad 0.7` or `mamad`.** Set `method` to `full`.
+- **Specks or spots with `mamad 0.7` or `mamad 0.5`.** Set `method` to `full`.
 - **Something small is missing or different.** Raise `keep`, or set `method` to `full`.
 - **No time is saved.** The SSD sets the pace, or the clip is small.
 - **The clip stops because the card is full.** Set `method` to `full`: the clip can then go on in pieces.

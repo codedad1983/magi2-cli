@@ -423,6 +423,11 @@ def drop(ctl, clips, states, active, step):
     if len(keep) == len(active):
         return clips, states, active
 
+    for k, clip in enumerate(clips):
+        if k not in keep:
+            for x in (clip, getattr(clip, "against", None)):
+                if getattr(x, "kept", None) is not None:
+                    x.kept.clear()
     clips = [clips[k] for k in keep]
     states = [states[k] for k in keep]
     active = [active[k] for k in keep]

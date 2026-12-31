@@ -104,7 +104,7 @@ Not sure? [Just tell me what to use](docs/workflows.md#just-tell-me-what-to-use)
 - **[1, 2 or 4 bits per expert](docs/reference/how-it-works.md#one-step),** chosen in every step. The experts that matter most for your clip get more.
 - **[Memory planned for you](docs/your-pc.md#how-the-nodes-use-your-memory).** The nodes choose the fastest way for your card, RAM, size and length. A clip too large for the card is computed in pieces.
 - **[Shared reading](docs/workflows/several-clips.md).** With a slow SSD, four clips in one run took 2 min 11 s each instead of 6 min 56 s.
-- **[Kernels for RTX 30, 40 and 50 and the A100](docs/reference/how-it-works.md#the-kernels),** ready compiled.
+- **[Kernels for RTX 30, 40 and 50, A100, H100 and H200](docs/reference/how-it-works.md#the-kernels),** ready compiled.
 
 ## Limits
 

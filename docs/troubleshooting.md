@@ -26,6 +26,7 @@ Messages about: [Files](#files) · [The card](#the-card) · [RAM and SSD](#ram-a
 
 | What you see | What to do |
 |---|---|
+| Skin looks like plastic | Press Ctrl+B on *Load LoRA* and set `steps` to 16. It takes longer. [More](workflows/lora-8-steps.md#problems) |
 | Small faces break | Use 896×512 instead of 640×368, and bring people closer to the camera. In a crowd at 1280×720: [Problems](workflows/720p.md#problems) |
 | A fast turn or movement breaks | Try another seed, or 16 steps without the LoRA |
 | People appear twice, or have an extra arm or leg | [The LoRA's settings](faq.md#why-do-people-appear-twice-or-look-wrong-with-alissonerdxs-lora) |
@@ -85,6 +86,10 @@ The workflow names a VAE that is not on your PC. Choose `wan2.2_vae.safetensors`
 
 The download stopped early. Press *Download* in *Load Model*, or run the same command again: it goes on where it stopped.
 
+### This EntroPack gives every expert its own precision, and these nodes can't read that kind yet. Choose another model in 'Load Model', ….
+
+Your download is fine. Take an EntroPack without `perexpert` in its name for now. [Which weights?](weights.md)
+
 ### … cannot be read as a safetensors file: …. Delete it and download it again.
 
 The file is damaged, or it is a web page saved under this name.
@@ -123,17 +128,21 @@ If it closed by itself while a clip was made, the RAM was probably full: see [RA
 
 ComfyUI was started with `--cpu`, or PyTorch does not see the card. `nvidia-smi` in a terminal shows whether the driver does.
 
-### The kernels are made for RTX 30, 40 and 50 cards and for the A100, and … is not one. Trying anyway.
+### The kernels are made for RTX 30, 40 and 50 cards and for the A100, H100 and H200, and … is not one. Trying anyway.
 
 They are compiled for these cards. On another one they most likely do not load, and the next message follows.
 
-### The kernels of this version did not load on …. They are made for RTX 30, 40 and 50 cards and for the A100.
+### The kernels of this version did not load on …. They are made for RTX 30, 40 and 50 cards and for the A100, H100 and H200.
 
 This version does not run on your card. [Tell us which card you have](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues).
 
 ### This PyTorch does not know RTX 50 cards. Trying anyway. If it fails, install PyTorch for CUDA 12.8 or newer in ComfyUI's Python.
 
 Install it in the same Python environment that starts ComfyUI.
+
+### The kernels for H100 and H200 did not load with this NVIDIA driver. Install version 595 or newer and restart.
+
+On a rented machine you can't change the driver: take another one, and look at the driver's version before you rent.
 
 ### NVIDIA driver 580 or newer is needed. Install the newest one and restart the PC.
 
@@ -260,7 +269,7 @@ The file for *Load Latent* was moved or deleted.
 
 ### CHANGED: Attention: full instead of …, because this clip is computed in pieces.
 
-The clip does not fit on the card at once. In pieces, only full attention and Mamad-Attn work, and Mamad-Attn needs an RTX 30, 40 or 50 card or an A100. A smaller or shorter clip may fit without pieces.
+The clip does not fit on the card at once. In pieces, only full attention and Mamad-Attn work, and Mamad-Attn needs an RTX 30, 40 or 50 card or an A100, H100 or H200. A smaller or shorter clip may fit without pieces.
 
 ### CHANGED: Attention: full in the whole clip. … was to start in step …, and the clip has …. Lower first_step.
 
@@ -288,7 +297,7 @@ Mamad-Attn does not work on your card yet. [Open an issue](https://github.com/ma
 
 ### CHANGED: Attention: full instead of …. This version of comfy_kitchen has no Sol-Attn and Spark-Attn for this card. Update ComfyUI.
 
-The clip is made, but takes longer. If the message stays after the update, choose `mamad` or `full` in *Attention*.
+The clip is made, but takes longer. If the message stays after the update, choose `mamad 0.5` or `full` in *Attention*.
 
 ### CHANGED: Attention: full instead of …, which does not work on this PC. Reason: …
 

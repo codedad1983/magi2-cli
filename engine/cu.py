@@ -1,5 +1,6 @@
 """Minimal launcher: machine code, or PTX text that the driver compiles, on torch's current stream. No compiler and no extra library."""
 import ctypes, sys, torch
+from types import SimpleNamespace
 _drv = None
 def _d():
     global _drv
@@ -11,14 +12,15 @@ def failed(r, what):
     return RuntimeError(f"The NVIDIA driver stopped {what} (code {r}). Restart ComfyUI. If it happens again, install the newest NVIDIA driver.")
 def _ck(r, what):
     if r: raise failed(r, what)
-CARDS = "RTX 30, 40 and 50 cards and for the A100"
+CARDS = "RTX 30, 40 and 50 cards and for the A100, H100 and H200"
 def made_for(device=None):
-    """Whether this pack has kernels for this card: chips 8.0 (A100), 8.6 and 8.9 (RTX 30 and 40), 12 (RTX 50)."""
+    """Whether this pack has kernels for this card: chips 8.0 (A100), 8.6 and 8.9 (RTX 30 and 40), 9.0 (H100 and H200), 12 (RTX 50)."""
     chip = tuple(torch.cuda.get_device_capability(device))
-    return chip in ((8, 0), (8, 6), (8, 9)) or chip[0] == 12
+    return chip in ((8, 0), (8, 6), (8, 9), (9, 0)) or chip[0] == 12
 def file_for(name, device=None):
-    """The file of this card in place of NAME.sm86: an A100 needs its own, compiled from the same source."""
-    return name.replace(".sm86", ".sm80") if tuple(torch.cuda.get_device_capability(device)) == (8, 0) else name
+    """The file of this card in place of NAME.sm86 or NAME.sm89: an A100, H100 or H200 needs its own, compiled from the same source."""
+    chip = tuple(torch.cuda.get_device_capability(device))
+    return name.replace(".sm86", ".sm80") if chip == (8, 0) else name.replace(".sm86", ".sm90").replace(".sm89", ".sm90") if chip == (9, 0) else name
 def driver_version():
     """CUDA version of the driver, such as 13020 for 13.2."""
     v = ctypes.c_int()
@@ -27,6 +29,7 @@ def driver_version():
 def not_loaded(r, what, log):
     """Why the driver refused the kernels."""
     chip = tuple(torch.cuda.get_device_capability())
+    if chip == (9, 0): return f"The kernels for H100 and H200 did not load with this NVIDIA driver. Install version 595 or newer and restart. (Code {r} while loading {what}. {log.decode()})"
     if made_for(): return f"NVIDIA driver 580 or newer is needed. Install the newest one and restart the PC. (Code {r} while loading {what}. {log.decode()})"
     return f"The kernels of this version did not load on {torch.cuda.get_device_name()} (chip {chip[0]}.{chip[1]}, code {r}). They are made for {CARDS}."
 class Module:
@@ -64,3 +67,7 @@ class Module:
         ptrs = (ctypes.c_void_p * len(vals))(*[ctypes.addressof(v) for v in vals])
         grid = (*grid, 1, 1)[:3] if isinstance(grid, tuple) else (grid, 1, 1)
         _ck(_d().cuLaunchKernel(self.fn(name), *grid, threads, 1, 1, smem, ctypes.c_void_p(torch.cuda.current_stream().cuda_stream), ptrs, None), name)
+def moved(kept, device):
+    """A copy of what an attention layer keeps for its next step, with its tensors there. Between the steps they wait in RAM: 144 small tensors between the large ones on the card, and ComfyUI's pool (cudaMallocAsync) finds no room for a large one any more."""
+    there = lambda x: x.to(device) if torch.is_tensor(x) else type(x)(map(there, x)) if isinstance(x, (tuple, list)) else x
+    return SimpleNamespace(**{name: there(x) for name, x in vars(kept).items()})

@@ -116,6 +116,16 @@ with torch.inference_mode():
         b = ask(later, 18, 24)
         assert a.shape == (48, 4, 18, 24) and a.isfinite().all() and torch.equal(a[:, :2], b[:, :2]) and not torch.allclose(a[:, 2:], b[:, 2:]), a.shape
         assert ask(clean, 15, 20).shape == (48, 4, 15, 20)
+        # each shot by itself: nothing of one shows through the next one, and a clip of one shot keeps its bits
+        shot = lambda n: torch.randn(48, 1, 12, 16) + .5 * torch.randn(48, n, 12, 16)
+        one, two, other = shot(5), shot(5), shot(5); three = torch.cat([one, two, shot(4)], 1); mixed = torch.cat([one, (one[:, -1:] + two[:, :1]) / 2, two], 1)
+        slow = torch.cat([one[:, -1:] * (1 - q) + two[:, :1] * q for q in torch.linspace(0, 1, 9)], 1)
+        assert U.shots(three) == [0, 5, 10] and U.shots(mixed) == [0, 5, 6], "a latent frame that holds both shots stays alone"
+        assert all(U.shots(q) == [0] for q in (one, slow, torch.cat([one, shot(1), one], 1)[:, :6], three[:, 4:8], one[:, :1], one[:, :2], one[:, :3], one[:, :, :1, :1], torch.zeros(48, 9, 4, 4))), "a dissolve, short clips, nothing at all"
+        both, changed, alone = (ask(torch.cat(q, 1), 18, 24) for q in ((one, two), (other, two), (one,)))
+        assert torch.equal(both[:, 5:], changed[:, 5:]) and torch.equal(both[:, :5], alone) and not torch.allclose(both[:, :5], changed[:, :5]), "a shot depends on itself alone"
+        os.environ["MAGI2_UPSCALE_CUT_RESET"] = "0"; before, still = ask(torch.cat((one, two), 1), 18, 24), ask(one, 18, 24); del os.environ["MAGI2_UPSCALE_CUT_RESET"]
+        assert torch.equal(still, alone) and torch.equal(before[:, :5], both[:, :5]) and not torch.allclose(before[:, 5:], both[:, 5:])
         save_file({**{k: v.contiguous() for k, v in net.state_dict().items()}, "deep": torch.tensor(2)}, path); deeper = ask(clean, 18, 24)
         assert deeper.shape == a.shape and deeper.isfinite().all() and not torch.allclose(deeper, a), "two more blocks of the decoder"
         grown = U.Between(64, 32, 2, 2, 24, 2, 32, (12, 16, 2), (8, 12, 1))

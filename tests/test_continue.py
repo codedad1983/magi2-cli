@@ -313,6 +313,12 @@ assert len(images) == 44 and torch.equal(images[20:44], torch.cat([torn[5:6]] * 
 assert not torch.equal(quiet[20], quiet[24])                          # without clean_cuts, all stays
 same = K.join(own, a.expand(25, -1, -1, -1).clone(), {"waveform": torch.ones(1, 2, 32000), "sample_rate": 16000}, 12.5, said.append)[0]
 assert len(said) == 1 and torch.allclose(same, a.expand(44, -1, -1, -1), atol=.02)
+# the new part goes on for a picture or more and then cuts to a shot with far more detail: that shot stays as the model made it
+sharp = (b + .25 * (torch.rand(128, 192, 1, generator=torch.Generator().manual_seed(3)) - .5)).clamp(0, 1).expand(23, -1, -1, -1) * (1 - light[2:])
+for first in (1, 3, 9):
+    made = torch.cat([a.expand(1 + first, -1, -1, -1), sharp[:24 - first]])
+    images = K.join(own, made.clone(), {"waveform": torch.ones(1, 2, 32000), "sample_rate": 16000}, 12.5, said.append)[0]
+    assert len(said) == 1 and torch.equal(images[20 + first:44], made[1 + first:]), (first, said, (images[20 + first:44] - made[1 + first:]).abs().max())
 large = I.R.Latents(videos=[torch.zeros(48, 16, 8, 12)])
 large.before = 4.8
 one, two = L.rope((15 + new, 8, 12), 1, 5, "cpu"), L.rope((new, 8, 12), 1, 5, "cpu", refs=large)

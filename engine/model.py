@@ -111,8 +111,8 @@ def gated_up(xq, sx, w, sw, part=None, kind=0, x=None, norm=None, keep=None):
     return k.gated_up_lora(xq, sx, w, sw, part and (k.lora_in(x, a, norm[kind if len(norm) > 1 else 0]), b), keep and keep.part(kind)[0])
 
 
-def feed_forward(layer, x, sizes):
-    """x [T, 6144] -> the feed-forward result [T, 6144] and, in layers with experts, their input [T, 8192]."""
+def feed_forward(layer, x, sizes, split=True):
+    """x [T, 6144] -> the feed-forward result [T, 6144] and, in layers with experts, their input [T, 8192], unless split is False."""
     xq, sx = k.quant_in(x, layer.mlp_norm, sizes)
     ff, start = torch.empty_like(x), 0
     (up, down), extra = layer.ffn[0], layer.ffn[1] if layer.moe else None
@@ -132,7 +132,7 @@ def feed_forward(layer, x, sizes):
             if lora[1]:
                 lora[1].up(after, ff[sl], only)
         start += n
-    if not layer.moe:
+    if not layer.moe or not split:
         return ff, None
     src, lora = k.mm8(xq, sx, *layer.split(), bm=256), layer.lora.get("mlp.split_linear")
     return ff, lora.up(lora.down(x, sizes, layer.mlp_norm), src, sizes) if lora else src
@@ -156,18 +156,19 @@ class Clip:
     near, close = None, False                                        # which keys the queries of a long clip see, and whether they do in this step: nearby.py
     against = None                                                   # its negative prompt, against.Against
     forgot = False                                                   # whether this step sees only noise in the place of the memory: when.forgets()
+    look = None                                                      # what the sound's own steps need of a step, sound_steps.Look
     new = None                                                       # [T, H, W] cells that begin from pure noise, where the others begin from a given clip: steps.sample()
 
     def __init__(self, model, text, width, height, seconds, seed, fps=FPS, start=None, refs=None, frames=None, sound=None, new=None):
         """frames: given latent frames, {number: [48, 1, h, w]}. sound: the given one, [up to A, 64], NaN where there is none."""
-        self.new = new
+        self.new, self.about = new, (text, seconds, seed, fps, refs, sound)
         t, a = lengths(seconds, fps)
         self.grid = t, height // 16, width // 16
         self.V, self.A = t * self.grid[1] * self.grid[2], a
         self.refs = [torch.cat(rows) if rows else None for rows in ((alike.rows(refs, tokens), refs.audios) if refs else ([], []))]
         more = [0 if rows is None else len(rows) for rows in self.refs]
         self.S = self.V + more[0]                                  # where the sound begins
-        self.sizes = [self.S, a + more[1], len(text)]
+        self.sizes, self.stretches = [self.S, a + more[1], len(text)], fewer.stretches(seconds)
         self.T = sum(self.sizes)
         self.rope = alike.positions(rope(self.grid, a, len(text), model.device, fps, refs), refs, self.V)
         self.words, self.text = text, model.project(text)
@@ -214,6 +215,11 @@ class Model:
 
     def rest(self):
         """Between two clips: only the trunk stays on the card."""
+        if self.short is not None:
+            for c in getattr(self.short, "crew", ()):
+                if getattr(c, "kept", None) is not None:
+                    c.kept.clear()
+            self.short = None
         self.text, self.energy, self.loras, self.stages, self.parts, self.known = {}, {}, {}, None, None, ()
         self.embed.pop("text", None)
         for name in ("look", "sets"):
@@ -262,6 +268,7 @@ class Model:
         return self.text[id(texts[0])]
 
     parts = None                                                    # parts.Parts for clips that are computed in pieces
+    short = None                                                    # shortcuts.Shortcuts: steps that take results of an earlier one
     active = None                                                   # the experts that all clips use, see fewer.py. None: all
     top_k = 8                                                       # experts per token per head (8, 7 or 6)
 
@@ -304,6 +311,8 @@ class Model:
             turn(c, level)
             c.forgot, c.hidden = forgets(c, level), hides(c, level)
             nearby.begin(c, level)
+            if getattr(c, "look", None):
+                c.look.begin(level)
             if c.sparse:
                 c.sparse.begin(level, getattr(c, "close", False))
         if self.parts:
@@ -311,22 +320,36 @@ class Model:
         streams = [self.embed_state(c, *state, *t) for c, state, *t in zip(clips, states, each(tv), each(ta))]
         crew = [*clips, *(c.against for c, t in zip(clips, each(tv)) if getattr(c, "against", None) and c.against.on(t))]      # negative prompts go through the layers behind the clips
         streams += [c.streams() for c in crew[len(clips):]]
+        short = self.short and self.short.begin(clips, level, crew)  # all clips of one call are at the same step
         split, note, bias = getattr(plan, "split", None), getattr(plan, "note", None), getattr(plan, "bias", None)
         want = plan.want if getattr(plan, "own", None) else None     # auto of 'experts': see fewer.py
         done = [None] * len(crew)                                   # per clip, results of the last two branches with their mixing weights, not
         #                                                             yet in its streams: both are added together, so those are written once a layer
         for i in range(LAYERS):
             layer = self.layer(i)
+            if short and layer.moe and (short.skip or i == short.layers[0] and short.look(streams)):
+                del layer
+                self.layer_done(i)
+                tick()
+                continue
+            again = short and layer.moe and short.reuse              # the experts' results of an earlier step
             shared, waiting, asked = layer.lora, [], []
             own = [shared if getattr(c, "loras", None) is None else c.loras.get(i, {}) for c in crew]
 
             def mixed(j):
                 last, done[j] = done[j] or (None, None), None
-                return k.mix(streams[j], last[1], layer.mixers[0], crew[j].sizes, last[0])
+                if short and last[1]:
+                    short.passed(j, last)
+                x = k.mix(streams[j], last[1], layer.mixers[0], crew[j].sizes, last[0])
+                if short and not layer.moe:
+                    short.after(j, streams[j])
+                return x
             for j, c in enumerate(crew):
                 layer.lora, s = own[j], streams[j]
                 if j < len(clips):
                     x, post, res = mixed(j)
+                    if getattr(c, "look", None) and c.look.on:
+                        c.look.see(layer, x)
                     usual = lambda: c.sparse(layer, x, c, attention) if c.sparse else attention(layer, x, c)
                     beside = crew.index(c.against) if getattr(c, "against", None) in crew[len(clips):] else None
                     usual() if beside is None else c.against.attention(layer, x, c, mixed(beside), usual)
@@ -334,13 +357,15 @@ class Model:
                     (x, post, res), c.first = c.first, None
                 first = x, post, res
                 x, post, res = k.mix(s, None, layer.mixers[1], c.sizes, first)
-                ff, src = feed_forward(layer, x, c.sizes)
+                ff, src = feed_forward(layer, x, c.sizes, False) if again else feed_forward(layer, x, c.sizes)
                 del x
-                if layer.moe:
+                if again:
+                    done[j] = first, (ff, post, res)
+                elif layer.moe:
                     src = src.view(-1, HEADS, 512).contiguous()      # every head's rows are replaced by its result
                     waiting.append((src, *k.route_all(src, layer.router, bias(layer.i - 2, layer.bias) if bias else layer.bias, ROUTE_SCALE, *(() if self.top_k == 8 else (self.top_k,)))))
                     if want and j < len(clips):
-                        asked.append(fewer.wanted(src, layer.router, layer.bias, ROUTE_SCALE, c.sizes, *(() if self.top_k == 8 else (0, self.top_k))))
+                        asked.append(fewer.wanted(src, layer.router, layer.bias, ROUTE_SCALE, c.sizes, 0, self.top_k, c.stretches))
                     done[j] = first, (ff, post, res)
                 else:
                     k.mix(s, (ff, post, res), first=first)
@@ -348,7 +373,15 @@ class Model:
                 self.look(i)
             if asked:
                 want(layer.i - 2, torch.stack(asked))
-            if layer.moe:
+            if again:
+                for j, c in enumerate(crew):
+                    q, scale, low = short.again(c, i)
+                    if low is not None:
+                        own[j]["mlp.merge_linear"].up(low, done[j][1][0], c.sizes)
+                    k.mm8(q, scale, *layer.merge(), out=done[j][1][0], bm=256)
+                    del q, scale, low
+                    self.look(i)
+            elif layer.moe:
                 for h in range(HEADS):
                     bank = loader.get((layer.i, h))
                     changed, found = [o["experts"] if "experts" in o and h in o["experts"].heads else None for o in own], [None] * len(crew)
@@ -368,17 +401,22 @@ class Model:
                     del bank
                 for j, c in enumerate(crew):
                     lora = own[j].get("mlp.merge_linear")
+                    low = lora and lora.down(waiting[j][0].flatten(1), c.sizes)
                     if lora:
-                        lora.up(lora.down(waiting[j][0].flatten(1), c.sizes), done[j][1][0], c.sizes)
+                        lora.up(low, done[j][1][0], c.sizes)
                     q, scale = k.quant_blocks(waiting[j][0].flatten(1))
                     waiting[j] = None
+                    if short and short.keeping and short.choice.way == "balanced":
+                        short.keep(c, i, q, scale, low)
                     k.mm8(q, scale, *layer.merge(), out=done[j][1][0], bm=256)
-                    del q, scale
+                    del q, scale, low
                     self.look(i)
             layer.lora = shared
             del layer
             self.layer_done(i)
             tick()
+        if short:
+            short.end()
         return [self.velocities(c, s) for c, s in zip(clips, streams)]
 
     def velocities(self, c, s):

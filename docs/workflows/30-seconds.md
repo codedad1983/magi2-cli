@@ -30,7 +30,7 @@ The first steps decide what happens in the clip, the last ones add the detail.
 |---|---|---|
 | `seconds` | *Empty Latent* | 30. Shorter is faster |
 | `small_steps`, `scale` | the two *Small Steps* | 1 and 0.5, then 6 and 0.75. `small_steps` counts from the start of the clip, so the node with 6 makes steps 2 to 6. [More on this node](small-steps.md) |
-| `method`, `first_step` | *Attention* | `mamad`, 2. `first_step` counts all steps, also the small ones |
+| `method`, `first_step` | *Attention* | `mamad 0.5`, 2. `first_step` counts all steps, also the small ones |
 | `strength_model`, `skip_layers` | *Load LoRA* | 0.8 and `0,1` |
 | `steps` | *Sampler (Advanced)* | 8, with *euler* |
 | `bits` | *Sampler (Advanced)* | `1.58*8`. `auto` takes 2 bits with a LoRA and reads more from the SSD. If you see colored streaks, use `auto` |

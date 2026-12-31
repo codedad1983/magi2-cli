@@ -51,7 +51,7 @@ at = lambda **more: estimate.card_seconds(None, 0, 30814, 30464, None, **more)[0
 assert at() == at(top_k=8) > at(top_k=7) > at(top_k=6) > .5 * at()
 print("seconds of the card per step with 8, 7 and 6:", *(round(at(top_k=n), 2) for n in (8, 7, 6)))
 
-for name in ("triton.zip", "triton.sm86.zip", "triton.sm80.zip"):                  # the kernels are there for every card
+for name in ("triton.zip", "triton.sm86.zip", "triton.sm80.zip", "triton.sm90.zip"):                  # the kernels are there for every card
     with zipfile.ZipFile(os.path.join(ROOT, "engine", name)) as z:
         index = json.loads(z.read("index.json"))
         for kernel in ("_route_tk_k", "_hist_tk_k", "_scatter_tk_k"):

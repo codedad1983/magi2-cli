@@ -187,7 +187,7 @@ def check_card(device):
 
 
 def name_card(device):
-    """Says so if the kernels are not made for this card: they are compiled for the RTX 30, 40 and 50 generations and the A100."""
+    """Says so if the kernels are not made for this card: they are compiled for the RTX 30, 40 and 50 generations, the A100, H100 and H200."""
     chip = tuple(torch.cuda.get_device_capability(device))
     if not cu.made_for(device):
         not_tested(f"The kernels are made for {cu.CARDS}, and {torch.cuda.get_device_name(device)} (chip {chip[0]}.{chip[1]}) is not one. Trying anyway.")
@@ -446,9 +446,8 @@ def together_tokens(tokens, clips):
 
 
 def fragments_gb(tokens):
-    """What PyTorch's pool holds beside the memory in use, right after it was emptied. Measured: 0.6 GB at 30,800 tokens; the rest is a margin.
-    More of it above 100,000 tokens: with 138,000 (30 s at 720x512) the card ran full in the last step."""
-    return max(1.5, .5 + 20e3 * tokens / 1e9) + 40e3 * max(0, tokens - 100_000) / 1e9
+    """What PyTorch's pool holds beside the memory in use, right after it was emptied. Measured: 0.6 GB at 30,800 tokens; the rest is a margin."""
+    return max(1.5, .5 + 20e3 * tokens / 1e9)
 
 
 class Spare:
@@ -580,17 +579,23 @@ def forget_speed(index):
         _remember(known)
 
 
-def doubt_speed(index, seconds, waited, read, asked):
-    """After the first step: was a remembered speed wrong by more than 15%? Then the next clip measures it again, and this returns a line that says so. The step took `seconds` and read
-    `read` bytes; `asked`: with those of the next step that were already on their way. If the card did not wait, the SSD may be quicker than it had to be."""
-    day = speed_day(index)
-    if day is None or seconds <= 0:
+def doubt_speed(index, used, seconds, waited, read, asked):
+    """After the first step: was the measured speed wrong by more than 15%? -> a line that says so, or None. The step took `seconds`, of them `waited` for the SSD, and read `read` bytes; `asked`: with those of the
+    next step that were already on their way. used: the speed that the clip was planned with; one that the user typed stays. An SSD that was busy, or a cloud disk that wakes up slowly, can be measured far too low.
+    If it read faster than that, the next clip is planned with what it gave. If it was slower, and measured in an earlier session, the next clip measures again. A card that did not wait says nothing about that."""
+    if seconds <= 0 or used not in _speeds.values():
         return None
-    speed, least, most = _speeds[_experts_file(index)[0]], read / seconds / 1e9, asked / seconds / 1e9
-    if least <= 1.15 * speed and (most >= .85 * speed or waited < .25 * seconds):
+    path, name = _experts_file(index)
+    least, most, day = read / seconds / 1e9, asked / seconds / 1e9, speed_day(index)
+    if least > 1.15 * used:
+        _speeds[path] = least
+        _days.pop(path, None)
+        _remember({**_remembered(), name: {"gb_s": round(least, 3), "day": time.strftime("%Y-%m-%d")}})
+        return f"The SSD is faster than measured: it gave {least:.1f} GB/s in the first step, not {used:.1f}. So the time announced for this clip is too long. The next clip is planned with the new speed."
+    if day is None or most >= .85 * used or waited < .25 * seconds:
         return None
     forget_speed(index)
-    return f"In the first step the SSD gave about {(least if least > speed else most):.1f} GB/s, not the {speed:.1f} GB/s measured on {day}. The next clip measures it again."
+    return f"In the first step the SSD gave about {most:.1f} GB/s, not the {used:.1f} GB/s measured on {day}. The next clip measures it again."
 
 
 def half_slot(speed):

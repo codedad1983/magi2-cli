@@ -14,9 +14,13 @@ Experimental: fine textures come out a little sharper from scene to scene.
 4. Good: press Run for the next scene. Bad: set `run` to *scene again* and press Run. It gets another seed, and `run` goes back to *next scene*. Scenes made in one Run are made again together. A take that you ended with *Take it now* is made in full by *scene again*, with the same seed.
 5. To make the rest without stopping, set `run` to *all scenes*.
 
-Beside each scene stands how far it is: finished, running, next, or will be made again.
+Above the scenes stands what the next Run makes. Beside each scene stands how far it is, finished, running, next or will be made again, and whose look it gets from `people`.
 
 After a restart it goes on where it was. If you change the text of a scene, that scene, those made in one Run with it and the ones after it are made again.
+
+## In your own workflow
+
+Add *Scenes* and press *Connect* in the node. It connects the prompt, the sampler and *Save Scene*, and your prompt so far becomes the first scene.
 
 ## Settings that matter
 
@@ -28,22 +32,22 @@ All in *Scenes*.
 | `width`, `height` | The size of all scenes |
 | `seconds` | The length of a scene that has none of its own |
 | `every_scene` | Stands before every scene: the place, the light, the style |
-| `people` | Who and what comes back, one line each: `woman: about sixty, short grey hair`. Each scene gets only the lines of those that it names, so that nobody appears where they don't belong. So write *the woman*, not *she*. Two names for one: `woman, nurse: about sixty` |
+| `people` | Who and what comes back, one line each: `woman: about sixty, short grey hair`. Each scene gets only the lines of those that it names, so that nobody appears where they don't belong. So write *the woman*, not *she*. Two names for one: `woman, nurse: about sixty`. For your own pictures from [References](references.md): `ref_1 named [Anna]: her face and hair`, and the scenes say *Anna* |
 | `first_frame` | The first scene starts with this picture |
 | `guide_audio` | One sound for the whole clip, unchanged: every scene gets its part. For a speech, take [Talk](talk.md) |
 | `stills_first` | Makes stills of every scene, before the clips: [Storyboard](storyboard.md) |
-| `together` | 0: every scene by itself. 10: scenes of up to 10 seconds in all are made in one Run, without a join, as far as it fits your PC. Another number is used as you type it. Finished scenes stay as they are |
+| `together` | How many seconds of the film one Run makes. 0: one scene. 10: as many scenes as fit into 10 seconds, if your PC has room for that; the others come with the next Run. There is no join between them, and the weights are read only once for all, which helps with a slow SSD. Another number is used as you type it. Finished scenes stay as they are |
 
 ## For one scene
 
-Set its seconds above its box. The other settings go into the box, above the text, each on its own line. *As one text* shows all scenes in one box, with a line `---` between two, for example to paste them.
+Set its seconds above its box. Switch *New shot* on for every scene that begins with another view, place or time: it gets no pictures from the scene before, so its colours stay clean. People come from `people` or your reference pictures. The other settings go into the box, above the text, each on its own line. *As one text* shows all scenes in one box, with a line `---` between two, for example to paste them.
 
 | Line | What it does |
 |---|---|
 | `seconds: 8` | Its length |
 | `seed: 7` | Its seed |
 | `take: 1` | Uses this earlier take. Its number is in the file name |
-| `cut: yes` | A new place: nothing goes on from the scene before. With `together`: a new shot in the same clip |
+| `cut: yes` | The same as *New shot*: nothing goes on from the scene before. With `together`: a new shot in the same clip |
 | `still: beach.png` | Begins with this picture from ComfyUI's `input` folder, as a new shot |
 | `memory: 5` | How many seconds of the clip before the model also sees at half size. For things that come back after a while. Without this line, it only hears those 5 seconds, so that a voice changes less |
 | `overlap: 2` | How many it sees at full size, 1 without this line |
@@ -81,5 +85,7 @@ Send `workflows/api/magi2_home_scenes_api.json` to ComfyUI once for each scene, 
 ## Problems
 
 - **A new LoRA or other steps change nothing.** Finished scenes stay. Use *scene again*, or another `name`.
+- **Coloured specks or too strong colours in a scene.** It begins with another view than the one before ended with. Switch *New shot* on, then *scene again*.
+- **Two views lie over each other.** Give every camera view a scene or a `SHOT` line of its own.
 - **A scene begins with another shot.** *Save Scene* says so. *scene again* makes it with another seed.
 - **The person does the same thing again.** Write only what comes next.

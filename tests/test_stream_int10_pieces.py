@@ -401,11 +401,11 @@ def test_cubin_arch_dispatch() -> None:
     orig_here = S10.HERE
     try:
         with tempfile.TemporaryDirectory() as td:
-            for name in ("stream_int10.sm80.cubin", "stream_int10.sm86.cubin", "stream_int10.sm89.cubin", "stream_int10.cubin"):
+            for name in ("stream_int10.sm90.cubin", "stream_int10.sm80.cubin", "stream_int10.sm86.cubin", "stream_int10.sm89.cubin", "stream_int10.cubin"):
                 (Path(td) / name).write_bytes(b"stub")
             S10.HERE = td
             torch.cuda.is_available = lambda: True
-            for cap, exp in (((8, 0), "stream_int10.sm80.cubin"), ((8, 6), "stream_int10.sm86.cubin"),
+            for cap, exp in (((9, 0), "stream_int10.sm90.cubin"), ((8, 0), "stream_int10.sm80.cubin"), ((8, 6), "stream_int10.sm86.cubin"),
                              ((8, 9), "stream_int10.sm89.cubin"), ((12, 0), "stream_int10.cubin")):
                 torch.cuda.get_device_capability = lambda idx=0, c=cap: c
                 got = Path(S10.cubin_path(0)).name

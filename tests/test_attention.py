@@ -44,7 +44,7 @@ import json, zipfile                                                            
 sys.modules["comfy_kitchen"] = types.SimpleNamespace(sol_attn_is_available=lambda *a: True, sol_attn=None)
 old_ready, S.k.ready = S.k.ready, lambda: True
 chip = [None]; torch.cuda.get_device_capability = lambda *a: chip[0]
-for chip[0], name in (((12, 0), "triton.zip"), ((8, 9), "triton.sm86.zip"), ((8, 6), "triton.sm86.zip"), ((8, 0), "triton.sm80.zip")):
+for chip[0], name in (((12, 0), "triton.zip"), ((8, 9), "triton.sm86.zip"), ((8, 6), "triton.sm86.zip"), ((8, 0), "triton.sm80.zip"), ((9, 0), "triton.sm90.zip")):
     assert S.ready("cpu") is None, S.ready("cpu")
     keep, S.KERNELS = S.KERNELS, S.KERNELS + ("_none|1",)
     assert name in S.ready("cpu") and "_none|1" in S.ready("cpu"); S.KERNELS = keep

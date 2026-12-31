@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import torch
 
-from . import kernels as k, mamad as m
+from . import cu, kernels as k, mamad as m
 from .mamad import Lists, Tables, _directions, _go, _struct, _swap, _up
 from .mamad_check import exact_rows, judge, rows_of
 
@@ -222,30 +222,33 @@ def branch(layer, x, clip, gate, kinds):
     s, sizes, T = clip.sparse, clip.sizes, len(x)
     V = clip.V // 128 * 128
     q, sq, key, v = _inputs(layer, x, clip, kinds)
-    kept = s.kept.setdefault(layer.i, SimpleNamespace())
-    if not hasattr(kept, "size"):
-        kept.size = m.value_matrix(*layer.proj())
-    want = None
-    if s.error is None:                                              # once per clip, in the first layer that comes here: right on this card?
-        try:
-            some = rows_of(clip.V, x.device)
-            want = exact_rows(q, sq, key, v, layer.sinks, gate, some)
-        except torch.cuda.OutOfMemoryError as e:
-            traceback.clear_frames(e.__traceback__)
-            s.error = -1.
-            s.say("Mamad-Attn was not checked on this card: no room for it.")
-    first, (key, sk) = m.first_frame(clip), m.pack_keys(key, max(layer.k_norm, key=lambda w: float(w.float().square().mean())))
-    alone = first if FIRST is None else 0                            # so many picture tokens get all their pairs, beside sound, text and references
-    rows = m.exact_rows(q, sq, key, sk, v, layer.sinks, gate, T, V, alone)            # not on a second stream: with cudaMallocAsync its results could be freed there while this one still read them
-    packed = [q, sq, key, sk, *m.pack_values(v)]
-    del q, sq, key, sk, v
-    out, share = run(packed, layer.sinks, T, V, gate, kept.size, kept, s.level, first, False, SHARE.get(layer.i))
-    for a, part in rows:
-        out[a:a + len(part)] = part
-    if want is not None:
-        judge(layer, clip, want, out[some])
-    s.shares.append(m.pairs(share, V, T, alone))
-    return out
+    kept = cu.moved(s.kept.get(layer.i, SimpleNamespace()), x.device)
+    try:
+        if not hasattr(kept, "size"):
+            kept.size = m.value_matrix(*layer.proj())
+        want = None
+        if s.error is None:                                              # once per clip, in the first layer that comes here: right on this card?
+            try:
+                some = rows_of(clip.V, x.device)
+                want = exact_rows(q, sq, key, v, layer.sinks, gate, some)
+            except torch.cuda.OutOfMemoryError as e:
+                traceback.clear_frames(e.__traceback__)
+                s.error = -1.
+                s.say("Mamad-Attn was not checked on this card: no room for it.")
+        first, (key, sk) = m.first_frame(clip), m.pack_keys(key, max(layer.k_norm, key=lambda w: float(w.float().square().mean())))
+        alone = first if FIRST is None else 0                            # so many picture tokens get all their pairs, beside sound, text and references
+        rows = m.exact_rows(q, sq, key, sk, v, layer.sinks, gate, T, V, alone)            # not on a second stream: with cudaMallocAsync its results could be freed there while this one still read them
+        packed = [q, sq, key, sk, *m.pack_values(v)]
+        del q, sq, key, sk, v
+        out, share = run(packed, layer.sinks, T, V, gate, kept.size, kept, s.level, first, False, SHARE.get(layer.i))
+        for a, part in rows:
+            out[a:a + len(part)] = part
+        if want is not None:
+            judge(layer, clip, want, out[some])
+        s.shares.append(m.pairs(share, V, T, alone))
+        return out
+    finally:
+        s.kept[layer.i] = cu.moved(kept, "cpu")
 
 
 def __getattr__(name):

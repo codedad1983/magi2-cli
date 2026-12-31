@@ -69,15 +69,22 @@ class Scene:
         return f"Scene {self.first}" if self.first == self.last else f"Scenes {self.first} to {self.last}"
 
 
+REFERENCE = re.compile(r"@?\bref_?\d+\b", re.I)                         # a picture, video or sound of 'References'
+
+
 class Always(str):
-    """What stands before every scene, and `people`: [(names, line)], each only for the scenes that name one of them. A model that reads of somebody shows them, also where they don't belong."""
+    """What stands before every scene, and `people`: [(names, line)], each only for the scenes that name one of them. A model that reads of somebody shows them, also where they don't belong.
+    A line can also say whom a reference shows, as in 'ref_1 Named [Bruno]: real face and body'. The model gets the reference in every scene, so one that no scene names goes to all: see of()."""
     def __new__(cls, text="", people=""):
         found, text = [], (text or "").strip()
         for line in filter(None, map(str.strip, (people or "").splitlines())):
             names, look = (re.split(r"\s*[:\uff1a]\s*|\s+[=\u2013\u2014-]\s+", line, maxsplit=1) + [""])[:2]
+            shows = REFERENCE.findall(names)
+            if shows:                                                                             # whom it shows stands behind it, or in brackets in what follows
+                names = ",".join([re.sub(r"\b(?:named|called|is|and|shows?)\b|[\[\](){}\"]", ",", REFERENCE.sub(",", names), flags=re.I), *re.findall(r"\[([^\]]+)\]", look), *shows])
             names = [re.sub(r"^(?:the|an?)\s+", "", n.strip(), flags=re.I) for n in re.split(r"[,/\u3001\uff0c]", names) if n.strip()]
             if names and look:
-                found.append((names, f"{names[0][:1].upper()}{names[0][1:]}: {look}"))
+                found.append((names, line if shows else f"{names[0][:1].upper()}{names[0][1:]}: {look}"))
             elif found:                                                                           # goes on with the line before
                 found[-1] = found[-1][0], f"{found[-1][1]} {line}"
             else:                                                                                 # nobody's look: for every scene
@@ -87,9 +94,17 @@ class Always(str):
         return it
 
     def unnamed(self, scenes):
-        """The people that no scene names."""
+        """The people that no scene names, so that nobody gets their look. Not those of a reference: of() gives them to all."""
         said = "\n".join(one.text for one in scenes)
-        return [names[0] for names, _ in self.people if not any(named(n, said) for n in names)]
+        return [names[0] for names, line in self.people if not REFERENCE.search(line) and not any(named(n, said) for n in names)]
+
+    def of(self, scenes):
+        """For this film: what is said about a reference that none of its scenes names stands before every scene."""
+        said = "\n".join(one.text for one in scenes)
+        loose = [one for one in self.people if REFERENCE.search(one[1]) and not any(named(n, said) for n in one[0])]
+        it = Always("\n\n".join(filter(None, (str(self), "\n".join(line for _, line in loose)))))
+        it.people = [one for one in self.people if one not in loose]
+        return it
 
 
 def named(name, text):
@@ -99,10 +114,15 @@ def named(name, text):
     return re.search(rf"(?<!\w){re.escape(name)}s?(?!\w)", text, re.I) is not None
 
 
+def who(parts, always):
+    """[(names, line)]: the people that one of these scenes names."""
+    said = "\n".join(one.text for one in parts)
+    return [(names, line) for names, line in getattr(always, "people", ()) if any(named(n, said) for n in names)]
+
+
 def before(parts, always):
     """What stands before these scenes: the text for every scene, then those of its people that one of them names."""
-    said = "\n".join(one.text for one in parts)
-    some = [line for names, line in getattr(always, "people", ()) if any(named(n, said) for n in names)]
+    some = [line for _, line in who(parts, always)]
     return "\n\n".join(filter(None, (str(always), "\n".join(some))))
 
 
@@ -511,7 +531,7 @@ def running(name):
 
 
 def progress(values):
-    """What the page shows beside each scene of the text: [{state, take, still: stills.shown()}]. done, running, next, outdated: made for another text, length or scene before. "": not made yet"""
+    """What the page shows beside each scene of the text: [{state, take, still: stills.shown(), who: the people whose look it gets}]. done, running, next, outdated: made for another text, length or scene before. "": not made yet"""
     project = Project(values.get("name") or "scenes")
     start = [int(values["width"]) // 16 * 16, int(values["height"]) // 16 * 16, float(values["fps"]), ""]
     if values.get("picture"):                                        # the page doesn't know which one it was
@@ -519,6 +539,8 @@ def progress(values):
     if values.get("sound"):
         start += next((t["start"][4:] for t in reversed(project.takes) if t["start"][:3] == start[:3]), [])
     quiet, always, wanted, first = lambda text: None, Always(values.get("every_scene"), values.get("people")), values.get("stills_first") is True or values.get("run") == STILL, bool(values.get("picture"))
+    some = bool(always.people)
+    always = always.of(one_by_one(values["scenes"], 1.))
     pictures = lambda some: stills.given(some, project, always, *start[:2], wanted, first, quiet)
     scenes = parse(values["scenes"], float(values["seconds"]), always, float(values.get("together") or 0), project.takes, start, pictures=pictures)
     singles = pictures(one_by_one(values["scenes"], float(values["seconds"])))
@@ -532,6 +554,7 @@ def progress(values):
         state = "running" if kind == "clip" and any(one.first <= x <= one.last for x in now) else "next" if n == i + 1 else "done" if i < len(found) else "outdated" if one.first in late else ""
         out += [dict(state=state, take=found[i]["take"] if i < len(found) else 0)] * (one.last - one.first + 1)
     out = [{**x, "still": seen} if (seen := stills.shown(project, one, always, *start[:2], wanted, now if kind == "still" else ())) else x for x, one in zip(out, singles)]
+    out = [{**x, "who": [names[0] for names, _ in who([one], always)]} for x, one in zip(out, singles)] if some else out
     return [{**x, "make_still": todo.count(one.first)} if one.first in todo else x for x, one in zip(out, singles)]
 
 
@@ -581,13 +604,13 @@ class MAGI2HomeScenes:
         }, "optional": {
             "first_frame": INPUTS["first_frame"],
             **{k: MAGI2HomeContinue.INPUT_TYPES()["optional"][k] for k in ("memory_noise", "memory_until")},
-            "together": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3600.0, "step": 1.0, "round": 0.1, "tooltip": "0: every scene by itself, so you can look at each one. 10: scenes of up to 10 s in all are made in one Run, without a join, if your PC has room for that. 'scene again' then makes all of them again."}),
+            "together": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3600.0, "step": 1.0, "round": 0.1, "tooltip": "How many seconds of the film one Run makes. 0: one scene, so that you can look at each. 10: as many scenes as fit into 10 s, if your PC has room for that; the others come with the next Run. There is no join between them, and the weights are read only once for all, which helps with a slow SSD. They are one shot, except where a scene has 'New shot'. 'scene again' makes all of them again."}),
             "match_detail": MAGI2HomeContinue.INPUT_TYPES()["optional"]["match_detail"],
             "guide_audio": ("AUDIO", {"tooltip": "Experimental. The sound of the whole clip, for example a speech or a song: every scene gets its part of it, unchanged. After its end, the model makes the sound. 'MAGI-2 Home Talk' cuts a speech at its pauses."}),
             "stills_first": ("BOOLEAN", {"default": False, "tooltip": "Experimental. On: the first Run makes still pictures of every scene. Choose from them, then press Run for the clips. Every scene begins with its still, as a new shot."}),
             "stills_each": ("INT", {"default": 2, "min": 1, "max": 100, "advanced": True, "tooltip": "For stills_first: how many stills of each scene, to choose from. All stills of a Run share the reading from the SSD. 'still again' makes at least 4 for one scene."}),
             "still_words": ("STRING", {"default": stills.WORDS, "advanced": True, "tooltip": "For the stills: stands before the text of the scene. Empty: the text alone."}),
-            "people": ("STRING", {"multiline": True, "default": "", "placeholder": "People and things that come back, one line each:\nwoman: about sixty, short grey hair, yellow raincoat\ndog: small and brown, red collar", "tooltip": "Who and what comes back, one line each: the name, a colon, how they look. Each scene gets only the lines of those that it names, so that nobody appears where they don't belong. Two names for one: woman, nurse: about sixty."}),
+            "people": ("STRING", {"multiline": True, "default": "", "placeholder": "People and things that come back, one line each:\nwoman: about sixty, short grey hair, yellow raincoat\ndog: small and brown, red collar", "tooltip": "Who and what comes back, one line each: the name, a colon, how they look. Each scene gets only the lines of those that it names, so that nobody appears where they don't belong. Two names for one: woman, nurse: about sixty. For a picture from 'MAGI-2 Home References': ref_1 named [woman]: her face and hair."}),
         }, "hidden": {"node_id": "UNIQUE_ID", "graph": "PROMPT", "extra": "EXTRA_PNGINFO"}}
 
     @classmethod
@@ -604,9 +627,11 @@ class MAGI2HomeScenes:
         room = room_for(graph, node_id, *start[:3], memory_seconds * memory_scale ** 2, remark) if together == TOGETHER and graph else None     # another number is the user's own: it is used as typed
         wanted, first = stills_first or run == STILL, first_frame is not None
         pictures = lambda some, tell=lambda line: None: stills.given(some, project, always, *start[:2], wanted, first, tell)
-        singles = pictures(one_by_one(scenes, seconds), changed)
+        singles = one_by_one(scenes, seconds)
         if lost := always.unnamed(singles):
             remark(f"people: no scene names {', '.join(lost)}")
+        always = always.of(singles)
+        singles = pictures(singles, changed)
         todo = stills.to_make(singles, run == STILL, scene, first, remark) if wanted else []
         if todo:
             count, todo = len(todo), stills.each(todo, stills_each, run == STILL, scene)

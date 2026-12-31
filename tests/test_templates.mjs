@@ -27,10 +27,10 @@ assert.equal(api.apiURL("/queue"), "/api/queue");
 for (const file of files) {                                         // the prompt and what one chooses are in the first view, and it isn't too wide to read
   const w = JSON.parse(readFileSync(new URL(`workflows/${file}.json`, root), "utf-8")), graph = { nodes: w.nodes, groups: w.groups.map(g => ({ title: g.title, pos: g.bounding, size: g.bounding.slice(2) })) }, view = beginning(graph);
   const first = graph.groups.find(g => /^1/.test(g.title));
-  if (first) assert(view[0] <= first.pos[0] && view[2] >= Math.min(first.pos[0] + first.size[0], view[0] + 1600) && view[2] - view[0] <= 1700, `${file}: ${view}`);
+  if (first) assert(view[0] <= first.pos[0] && view[2] >= Math.min(first.pos[0] + first.size[0], view[0] + 1860) && view[2] - view[0] <= 1860, `${file}: ${view}`);
   if (file === "magi2_home_main") {                                 // prompt, Download, the time and the clip: all in the first view
-    const whole = beginning(graph), last = graph.groups.find(g => /^2/.test(g.title));
-    assert(whole[2] >= last.pos[0] + last.size[0] && whole[2] - whole[0] <= 1600);
+    const whole = beginning(graph), last = graph.groups.find(g => /^3/.test(g.title));
+    assert(whole[2] >= last.pos[0] + last.size[0] && whole[2] - whole[0] <= 1860);
     for (const type of ["MAGI2HomeTextEncode", "MAGI2HomeEmptyLatent", "MAGI2HomeLoadModel", "MAGI2HomeKSamplerAdvanced", "SaveVideo"]) {
       const { pos, size } = w.nodes.find(n => n.type === type);
       assert(pos[0] >= whole[0] && pos[0] + size[0] <= whole[2] && pos[1] + size[1] <= whole[3], type);

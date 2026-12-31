@@ -480,15 +480,15 @@ one, notes = torch.ones(48, 1, 3, 4), (S.note, T.make_plan)
 for n, frames in (("begins", {0: one}), ("goes on", {0: one, 1: one})):
     told = []
     S.note, T.make_plan = lambda text, how=None: told.append(text) or True, enough      # up to the plans: the stand-ins know no smaller choice of experts
-    jobs[n] = lambda home, frames=frames: euler(home, 0, B(1.6, 4), number=4, frames=frames, options=dict(keep_experts="75%"))
+    jobs[n] = lambda home, frames=frames: euler(home, 0, B(1.6, 4), number=4, frames=frames, options=dict(keep_experts="50%"))
     try:
         together([n])
         raise SystemExit("the plans were not asked for")
     except Enough:
-        assert any("light dots with 75%" in x for x in told) == (n == "goes on"), told
+        assert any("light dots with 50%" in x for x in told) == (n == "goes on"), told
     finally:
         S.note, T.make_plan = notes
-print("75% of the experts: a clip that goes on from another one gets a hint")
+print("50% of the experts: a clip that goes on from another one gets a hint")
 
 S.told()
 jobs["less RAM"], truth["less RAM"] = lambda home: euler(home, 0, B(1.8, 3), ram_gb=5., trunk_layers=3), truth["moose"]

@@ -139,7 +139,7 @@ def give(c, full_layers=(0, 1, 38, 39)):
 make, real = clip, mamad.run_ranges
 clip = lambda tokens: give(make(tokens))
 stub = lambda *shape, dtype=torch.int8: torch.empty(shape, dtype=dtype, device=META)
-P._moved = lambda kept, device: kept                                      # tensors without data cannot go to RAM and back
+P.moved = lambda kept, device: kept                                       # tensors without data cannot go to RAM and back
 mamad.value_matrix = lambda *a: stub(8, 128, 128)
 mamad.pack_keys = lambda key, norm: (stub(8, 8, 128), stub(8, dtype=torch.float32))
 mamad.pack_values = lambda v: (stub(8, 8, 128), stub(8, dtype=torch.float32))

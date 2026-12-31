@@ -18,7 +18,7 @@
     "tooltip": "Yöntemin kullanıldığı son adım; sonraki adımlar hiçbir şeyi atlamaz. Düşük: bu düğüm olmadan çıkan klibe daha yakın, daha yavaş. 10000: sona kadar."
    },
    "method": {
-    "tooltip": "Yöntemi seçin, gerisini düğüm ayarlar. Rapor ne kullandığını gösterir.\nfull: hiçbir şey atlanmaz, bu düğüm yokmuş gibi.\nmamad 0.7: deneysel, bu model için yapılmış en yeni Mamad-Attn'imiz. Şimdilik RTX 50 için; 5 saniyeden uzun ya da parça parça hesaplanan klipler kendiliğinden 0.5, diğer kartlar 0.6 kullanır. Benek ya da koyu leke çıkarsa full kullanın.\nmamad: sürüm 0.5, olduğu gibi kalması gereken klipler için.\nsol: en önemli karşılaştırmaları korur.\nspark: bunların sabit bir payını korur, pay keep ile ayarlanır.\nspark adaptive: spark gibi, ama paya klip karar verir.\nSonraki dördü deneyseldir ve full gibi hiçbir şeyi atlamaz. Birinin paketi eksikse rapor onu kuracak komutu verir.\nflash (exact): PyTorch'un kendisininki, 16 bit.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): SageAttention paketinden.\nkitchen (8-bit): ComfyUI'nin kendi paketinden."
+    "tooltip": "Yöntemi seçin, gerisini düğüm ayarlar. Rapor ne kullandığını gösterir.\nfull: hiçbir şey atlanmaz, bu düğüm yokmuş gibi.\nmamad 0.7: deneysel, bu model için yapılmış en yeni Mamad-Attn'imiz. Şimdilik RTX 50 için; 5 saniyeden uzun ya da parça parça hesaplanan klipler kendiliğinden 0.5, diğer kartlar 0.6 kullanır. Benek ya da koyu leke çıkarsa full kullanın.\nmamad 0.5: olduğu gibi kalması gereken klipler için.\nsol: en önemli karşılaştırmaları korur.\nspark: bunların sabit bir payını korur, pay keep ile ayarlanır.\nspark adaptive: spark gibi, ama paya klip karar verir.\nSonraki dördü deneyseldir ve full gibi hiçbir şeyi atlamaz. Birinin paketi eksikse rapor onu kuracak komutu verir.\nflash (exact): PyTorch'un kendisininki, 16 bit.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): SageAttention paketinden.\nkitchen (8-bit): ComfyUI'nin kendi paketinden."
    },
    "nearby_seconds": {
     "tooltip": "Deneysel, 10 ila 30 s'lik klipler için. Adımların ikinci yarısında görüntünün her anı yalnızca kendinden önceki ve sonraki bu kadar saniyeyi görür. Ses, prompt ve referanslar her zaman bütünüyle görülür. Daha az: daha hızlı. 4'ü deneyin. 0: kapalı."
@@ -1423,6 +1423,9 @@
    "sound_strength": {
     "tooltip": "LoRA'nın sesi ne kadar değiştirdiği: konuşmalar, gürültüler, müzik. same: strength_model gibi. Ya da ayrı bir sayı: yalnızca görüntüyü yumuşatmak için strength_model değerini düşürün ve önceki sayısını buraya yazın."
    },
+   "sound_when": {
+    "tooltip": "after the picture: dört adım daha, bu LoRA ile yalnızca sesi yeniden yapar; konuşmalar daha net olur. Görüntü tamamen aynı kalır, ikinci bir dosya gerekmez ve 896 x 512 boyutunda 5 s, 30 s daha uzun sürdü (RTX 5090). Deneysel."
+   },
    "start_percent": {
     "tooltip": "LoRA'nın adımların neresinde başladığı, adım sayısı ne olursa olsun. 0: ilk adımda. 0.75: 4 adımın 4.'sünde ya da 8 adımın 7.'sinde. first_step'ten farklı olarak adımlar uzunluklarını korur."
    },
@@ -1480,7 +1483,7 @@
     "tooltip": "MAGI-2'nin ağırlıkları. auto: bu düğümler için yapılmış dosya, yoksa kurulu en küçük dosya. Küçük dosyalar daha hızlı okunur, büyükler daha hassastır. Birden çok dosyadaki ağırlıklar: 1-bit dosyasını ya da MAGI-2-INT4-ConvRot veya lf_progressive klasörünü seçin."
    },
    "keep_experts": {
-    "tooltip": "Deneysel. Daha az uzman, SSD'sini bekleyen bir PC'de daha hızlıdır, ama ayrıntılar bozulabilir. Tek çekimler için. Birden çok çekimli hikâyelerde kesmeler bulanıklaşabilir. Başka bir klibin devamı olan kliplerde 75% veya 50% ile açık renkli noktalar oluşabilir: orada all ya da auto kullanın. auto: her adım en çok ihtiyaç duyduğu yarıyı okur. 75%, 50%: daha küçük indirmeyle de olur."
+    "tooltip": "Deneysel. Daha az uzman, SSD'sini bekleyen bir PC'de daha hızlıdır, ama ayrıntılar bozulabilir. Tek çekimler için. Birden çok çekimli hikâyelerde kesmeler bulanıklaşabilir. Başka bir klibin devamı olan kliplerde 50% ile açık renkli noktalar oluşabilir: orada en az 75% kullanın. auto: her adım en çok ihtiyaç duyduğu yarıyı okur. 75%, 50%: daha küçük indirmeyle de olur."
    },
    "keep_free_gb": {
     "tooltip": "Ekran kartında ekran ve diğer programlar için boş kalan GB. Kartın belleği bittiği için bir klip durursa artırın. Fazlası biraz daha yavaştır."
@@ -1621,7 +1624,7 @@
   }
  },
  "MAGI2HomeNewSound": {
-  "description": "Hazır bir video için yeni konuşma ve gürültüler yapar. Model görüntülerin küçük bir kopyasını görür; eski ses kullanılmaz.",
+  "description": "Bitmiş bir video için yeni konuşma ve sesler üretir. Model, görüntülerin küçük bir kopyasını görür. strength 1'in altındaysa eski sesten başlar.",
   "inputs": {
    "fps": {
     "tooltip": "Yalnızca kareler halinde gelen bir video için."
@@ -1631,6 +1634,9 @@
    },
    "model_fps": {
     "tooltip": "Modelin saniyede gördüğü kare sayısı. 25: hızlı hareketler için, daha uzun sürer."
+   },
+   "old_sound": {
+    "tooltip": "strength 1'in altındaysa: başlangıç sesi. Örnekleyicinin 'samples' çıkışı ya da bir ses. Videonun kendi sesi varsa gerekmez."
    },
    "positive": {
     "tooltip": "'MAGI-2 Home Text Encode' düğümünden. Ne olduğunu, gürültüleri ve söylenen sözleri anlatın."
@@ -1646,6 +1652,9 @@
    },
    "steps": {
     "tooltip": "Daha çok adım daha temiz ses verebilir ve daha uzun sürer."
+   },
+   "strength": {
+    "tooltip": "Sesin ne kadarının yeniden yapılacağı. 1: tamamı, eski ses olmadan. Sözleri ve zamanlarını korumak için 0,6 deneyin."
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
@@ -2713,7 +2722,7 @@
     "tooltip": "output/magi2_scenes içindeki klasör. Başka bir ad yeni bir film başlatır."
    },
    "people": {
-    "tooltip": "Yeniden görünen kişiler ve şeyler, her biri bir satır: ad, iki nokta, görünüş. Her sahne yalnızca adını andıklarının satırlarını alır, böylece kimse ait olmadığı yerde görünmez. Bir kişinin iki adı ya da ekli hâli: kadın, kadını, hemşire: altmış yaşlarında."
+    "tooltip": "Yeniden görünen kişiler ve şeyler, her biri bir satır: ad, iki nokta, görünüş. Her sahne yalnızca adını andıklarının satırlarını alır, böylece kimse ait olmadığı yerde görünmez. Bir kişinin iki adı ya da ekli hâli: kadın, kadını, hemşire: altmış yaşlarında. 'MAGI-2 Home References' düğümünden gelen bir resim için: ref_1 named [kadın]: yüzü ve saçı."
    },
    "run": {
     "tooltip": "Bir çalıştırmanın ne yaptığı. next scene: eksik olan ya da promptu, süresi veya seed'i değişen ilk sahne. scene again: bir sahne bir kez daha, başka bir seed ile; sonraki çalıştırmalar ondan sonrakileri de yeniden yapar. all scenes: eksik olanların hepsi, durmadan. still again: bir sahnenin daha çok sabit resmi."
@@ -2740,7 +2749,7 @@
     "tooltip": "Deneysel. Açık: ilk çalıştırma her sahnenin sabit resimlerini yapar. Aralarından seçin, sonra klipler için Çalıştır düğmesine basın. Her sahne yeni bir çekim olarak sabit resmiyle başlar."
    },
    "together": {
-    "tooltip": "0: her sahne tek başına, böylece her birine bakabilirsiniz. 10: toplamı 10 sn'ye kadar olan sahneler, bilgisayarınızda yer varsa, tek çalıştırmada ek yeri olmadan yapılır. 'scene again' o zaman hepsini yeniden yapar."
+    "tooltip": "Bir çalıştırmanın filmin kaç saniyesini yaptığı. 0: tek sahne, böylece her birine bakabilirsiniz. 10: bilgisayarınızda yer varsa 10 sn'ye sığan sahnelerin hepsi; ötekiler sonraki çalıştırmada gelir. Aralarında ek yeri olmaz ve ağırlıklar hepsi için yalnızca bir kez okunur, bu da SSD yavaşsa işe yarar. Bir sahnede “Yeni çekim” işaretli olmadıkça hepsi tek çekimdir. 'scene again' hepsini yeniden yapar."
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
@@ -2761,6 +2770,26 @@
    },
    "3": {
     "tooltip": "'MAGI-2 Home Save Scene' için."
+   }
+  }
+ },
+ "MAGI2HomeShortcuts": {
+  "description": "Deneysel. Kaliteden önce hız: bazı adımlar yeniden hesaplamak yerine önceki bir adımın sonuçlarını kullanır. İnce ayrıntılar ve küçük hareketler bozulur. Ne olacağına karar veren ilk adımlar her zaman hesaplanır.",
+  "inputs": {
+   "change": {
+    "tooltip": "fast ve turbo için: kısayol için klip en fazla ne kadar değişmiş olabilir. Yüksek: daha çok kısayol, daha az kesin. Günlük bunu her adımda gösterir. 0: fast ile 0,065, turbo ile 0,08."
+   },
+   "first_step": {
+    "tooltip": "Kısayol kullanabilecek ilk adım. Düşük: daha hızlı, ama hareketler değişebilir. 0: 5. adım, turbo ile 4. adım."
+   },
+   "in_a_row": {
+    "tooltip": "Bir adım hesaplanmadan önce art arda kaç adım kısayol kullanabilir. Daha çok: daha hızlı, daha az kesin. 0: 1, turbo ile 2."
+   },
+   "last_step": {
+    "tooltip": "Kısayol kullanabilecek son adım. Düşük: daha temiz ayrıntılar, daha yavaş. 0: balanced ile sonuncu dışında hepsi, fast ile son 3 dışında hepsi, turbo ile son 2 dışında hepsi."
+   },
+   "shortcut": {
+    "tooltip": "Hız için nelerden vazgeçtiğiniz.\noff: hiçbir şeyden, her adım hesaplanır.\nbalanced: 5. adımdan itibaren her ikinci adım, uzmanların önceki adımdaki sonuçlarını kullanır ve SSD'den hiçbir şey okumaz. 16 adımın 6'sı, 8 adımın 2'si. En çok RAM'i bu ister.\nfast: klip neredeyse hiç değişmediyse, adım ses dahil hemen her şeyi önceki adımdan alır. En fazla her ikinci adımda.\nturbo: fast gibi, ama 4. adımdan itibaren, art arda iki adıma kadar ve daha büyük değişimle. En hızlısı ve bu düğümsüz klipten en uzağı."
    }
   }
  },

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import torch
 
-from . import bridge as B, continued as C, references as R, seam
+from . import bridge as B, continued as C, cuts, references as R, seam
 from .alisson import OWN, Own
 from .inputs import FADE, NOTES, _resample, fitted, wan
 from .report import Changed
@@ -37,14 +37,15 @@ class Later(Own):
         n = len(at)
         out = torch.empty((n + clip.count, H, W, 3), dtype=images.dtype)
         B.put(out[n:], clip, range(clip.count), W, H, self.fit)
-        if self.match:
-            curve = C.match(out[n], new[0])
-            C.bent(new, curve)
+        same = new[:cuts.same_shot(out[n:n + 2].flip(0), new)]       # beyond a cut there is another shot, with its own tones and detail
+        if self.match and len(same):
+            curve = C.match(out[n], same[0])
+            C.bent(same, curve)
             log.info("Decode: the new part gets the tones of the clip. Black, grey and white change by %s of 255.", ", ".join(f"{255 * (curve[i].mean().item() - i / (C.LEVELS - 1)):+.0f}" for i in (0, C.LEVELS // 2, C.LEVELS - 1)))
-        if self.detail:
+        if self.detail and len(same):
             old = out[n:n + C.GROUP * k].flip(0)
-            seam.blend(old[-2:], new, fps, strength=self.detail)
-            seam.even(old, new, fps, C.GROUP * k, strength=self.detail, device=seam.place(H, W, C.GROUP * k))
+            seam.blend(old[-2:], same, fps, strength=self.detail)
+            seam.even(old, same, fps, C.GROUP * k, strength=self.detail, device=seam.place(H, W, C.GROUP * k))
         for i, j in enumerate(at):
             out[n - 1 - i] = new[j]
         rate, seconds = audio["sample_rate"], n / clip.fps

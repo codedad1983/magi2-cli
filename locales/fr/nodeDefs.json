@@ -18,7 +18,7 @@
     "tooltip": "La dernière étape avec la méthode ; les étapes suivantes ne laissent rien de côté. Plus bas : plus proche du clip sans ce nœud, plus lent. 10000 : jusqu'à la fin."
    },
    "method": {
-    "tooltip": "Choisissez la méthode, le nœud règle le reste. Le rapport montre ce qu'il a utilisé.\nfull : rien n'est laissé de côté, comme sans ce nœud.\nmamad 0.7 : expérimental, notre Mamad-Attn le plus récent, fait pour ce modèle. Pour RTX 50 pour l’instant ; les clips de plus de 5 secondes ou calculés par morceaux utilisent 0.5 d’eux-mêmes, les autres cartes 0.6. Points ou taches sombres : utilisez full.\nmamad : version 0.5, pour les clips qui doivent rester comme ils étaient.\nsol : garde les comparaisons qui comptent le plus.\nspark : en garde une part fixe, réglée avec keep.\nspark adaptive : comme spark, et le clip décide de la part.\nLes quatre suivantes sont expérimentales et ne laissent rien de côté, comme full. S'il manque le paquet de l'une d'elles, le rapport donne la commande pour l'installer.\nflash (exact) : celle de PyTorch, en 16 bits.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50) : du paquet SageAttention.\nkitchen (8-bit) : du paquet de ComfyUI lui-même."
+    "tooltip": "Choisissez la méthode, le nœud règle le reste. Le rapport montre ce qu'il a utilisé.\nfull : rien n'est laissé de côté, comme sans ce nœud.\nmamad 0.7 : expérimental, notre Mamad-Attn le plus récent, fait pour ce modèle. Pour RTX 50 pour l’instant ; les clips de plus de 5 secondes ou calculés par morceaux utilisent 0.5 d’eux-mêmes, les autres cartes 0.6. Points ou taches sombres : utilisez full.\nmamad 0.5 : pour les clips qui doivent rester comme ils étaient.\nsol : garde les comparaisons qui comptent le plus.\nspark : en garde une part fixe, réglée avec keep.\nspark adaptive : comme spark, et le clip décide de la part.\nLes quatre suivantes sont expérimentales et ne laissent rien de côté, comme full. S'il manque le paquet de l'une d'elles, le rapport donne la commande pour l'installer.\nflash (exact) : celle de PyTorch, en 16 bits.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50) : du paquet SageAttention.\nkitchen (8-bit) : du paquet de ComfyUI lui-même."
    },
    "nearby_seconds": {
     "tooltip": "Expérimental, pour les clips de 10 à 30 s. Dans la seconde moitié des étapes, chaque moment de l'image ne voit que ce nombre de secondes avant et après lui. Le son, le prompt et les références sont toujours vus en entier. Moins : plus rapide. Essayez 4. 0 : désactivé."
@@ -1423,6 +1423,9 @@
    "sound_strength": {
     "tooltip": "À quel point le LoRA change le son : voix, bruits, musique. same : comme strength_model. Ou un nombre à part : pour adoucir seulement l'image, baissez strength_model et écrivez ici le nombre qu'il avait avant."
    },
+   "sound_when": {
+    "tooltip": "after the picture : quatre étapes de plus refont seulement le son avec ce LoRA, pour des paroles plus claires. L'image reste exactement la même, aucun autre fichier n'est nécessaire, et 5 s en 896 x 512 ont pris 30 s de plus (RTX 5090). Expérimental."
+   },
    "start_percent": {
     "tooltip": "Où, dans les étapes, le LoRA commence, quel que soit leur nombre. 0 : à la première. 0.75 : à l'étape 4 sur 4, ou 7 sur 8. Les étapes gardent leur longueur, contrairement à first_step."
    },
@@ -1480,7 +1483,7 @@
     "tooltip": "Les poids de MAGI-2. auto : le fichier fait pour ces nœuds, sinon le plus petit installé. Les petits fichiers sont lus plus vite, les grands sont plus précis. Poids en plusieurs fichiers : choisissez le fichier 1-bit, ou le dossier de MAGI-2-INT4-ConvRot ou de lf_progressive."
    },
    "keep_experts": {
-    "tooltip": "Expérimental. Moins d'experts : plus rapide sur un PC qui attend son SSD, mais les détails peuvent en souffrir. Pour des plans uniques. Dans les histoires à plusieurs plans, les coupes peuvent devenir floues. Les clips qui en prolongent un autre peuvent montrer des points clairs avec 75% ou 50% : prenez-y all ou auto. auto : chaque étape lit la moitié dont elle a le plus besoin. 75%, 50% : aussi avec le téléchargement plus petit."
+    "tooltip": "Expérimental. Moins d'experts : plus rapide sur un PC qui attend son SSD, mais les détails peuvent en souffrir. Pour des plans uniques. Dans les histoires à plusieurs plans, les coupes peuvent devenir floues. Les clips qui en prolongent un autre peuvent montrer des points clairs avec 50% : prenez-y au moins 75%. auto : chaque étape lit la moitié dont elle a le plus besoin. 75%, 50% : aussi avec le téléchargement plus petit."
    },
    "keep_free_gb": {
     "tooltip": "Go de la carte graphique qui restent libres pour l'écran et les autres programmes. Augmentez si un clip s'arrête parce que la mémoire de la carte est pleine. Plus, c'est un peu plus lent."
@@ -1621,7 +1624,7 @@
   }
  },
  "MAGI2HomeNewSound": {
-  "description": "Crée de nouvelles paroles et de nouveaux bruits pour une vidéo terminée. Le modèle voit une petite copie des images ; l'ancien son n'est pas utilisé.",
+  "description": "Crée de nouvelles paroles et de nouveaux bruits pour une vidéo finie. Le modèle voit une petite copie des images. Avec strength en dessous de 1, il part de l'ancien son.",
   "inputs": {
    "fps": {
     "tooltip": "Seulement pour une vidéo qui arrive en images."
@@ -1631,6 +1634,9 @@
    },
    "model_fps": {
     "tooltip": "Images par seconde que le modèle voit. 25 : pour l'action rapide, prend plus de temps."
+   },
+   "old_sound": {
+    "tooltip": "Pour strength en dessous de 1 : le son de départ. 'samples' du sampler, ou un audio. Inutile si la vidéo contient son propre son."
    },
    "positive": {
     "tooltip": "De 'MAGI-2 Home Text Encode'. Décrivez ce qui se passe, les bruits et les paroles."
@@ -1646,6 +1652,9 @@
    },
    "steps": {
     "tooltip": "Plus d'étapes peuvent sonner plus propre et prennent plus de temps."
+   },
+   "strength": {
+    "tooltip": "La part du son qui est refaite. 1 : tout, sans l'ancien son. Pour garder les mots et leur moment, essayez 0,6."
    },
    "vae": {
     "tooltip": "Le VAE de Wan 2.2 : wan2.2_vae.safetensors."
@@ -2713,7 +2722,7 @@
     "tooltip": "Le dossier dans output/magi2_scenes. Un autre nom commence un nouveau film."
    },
    "people": {
-    "tooltip": "Qui et quoi revient, une ligne chacun : le nom, deux-points, l'apparence. Chaque scène ne reçoit que les lignes de ceux qu'elle nomme, pour que personne n'apparaisse là où il n'a rien à faire. Deux noms pour une personne : femme, infirmière: la soixantaine."
+    "tooltip": "Qui et quoi revient, une ligne chacun : le nom, deux-points, l'apparence. Chaque scène ne reçoit que les lignes de ceux qu'elle nomme, pour que personne n'apparaisse là où il n'a rien à faire. Deux noms pour une personne : femme, infirmière: la soixantaine. Pour une image de 'MAGI-2 Home References' : ref_1 named [femme]: son visage et ses cheveux."
    },
    "run": {
     "tooltip": "Ce que crée une exécution. next scene : la première qui manque, ou dont le prompt, la durée ou le seed a changé. scene again : une scène encore une fois, avec un autre seed ; les exécutions suivantes refont alors aussi celles d'après. all scenes : toutes celles qui manquent, sans s'arrêter. still again : plus d'images fixes d'une scène."
@@ -2740,7 +2749,7 @@
     "tooltip": "Expérimental. Activé : la première exécution crée des images fixes de chaque scène. Choisissez parmi elles, puis cliquez sur Exécuter pour les clips. Chaque scène commence par son image fixe, comme un nouveau plan."
    },
    "together": {
-    "tooltip": "0 : chaque scène à part, pour pouvoir regarder chacune. 10 : des scènes totalisant jusqu'à 10 s sont créées en une exécution, sans raccord, si votre PC a la place. 'scene again' les refait alors toutes."
+    "tooltip": "Combien de secondes du film une exécution crée. 0 : une seule scène, pour pouvoir regarder chacune. 10 : autant de scènes qu'il en tient dans 10 s, si votre PC a la place ; les autres viennent à l'exécution suivante. Il n'y a pas de raccord entre elles, et les poids ne sont lus qu'une fois pour toutes, ce qui aide si le SSD est lent. Elles forment un seul plan, sauf là où une scène a « Nouveau plan ». 'scene again' les refait toutes."
    },
    "vae": {
     "tooltip": "Le VAE de Wan 2.2 : wan2.2_vae.safetensors."
@@ -2761,6 +2770,26 @@
    },
    "3": {
     "tooltip": "Pour 'MAGI-2 Home Save Scene'."
+   }
+  }
+ },
+ "MAGI2HomeShortcuts": {
+  "description": "Expérimental. La vitesse avant la qualité : certaines étapes reprennent les résultats d'une étape précédente au lieu de les recalculer. Les détails fins et les petits mouvements en souffrent. Les premières étapes, qui décident de ce qui se passe, sont toujours calculées.",
+  "inputs": {
+   "change": {
+    "tooltip": "Pour fast et turbo : jusqu'à quel changement du clip un raccourci est permis. Plus haut : plus de raccourcis, moins exact. Le journal l'affiche à chaque étape. 0 : 0,065 avec fast, 0,08 avec turbo."
+   },
+   "first_step": {
+    "tooltip": "La première étape qui peut prendre un raccourci. Plus bas : plus rapide, mais les actions peuvent changer. 0 : étape 5, avec turbo étape 4."
+   },
+   "in_a_row": {
+    "tooltip": "Combien d'étapes de suite peuvent prendre un raccourci avant qu'une soit calculée. Plus : plus rapide, moins exact. 0 : 1, avec turbo 2."
+   },
+   "last_step": {
+    "tooltip": "La dernière étape qui peut prendre un raccourci. Plus bas : détails plus propres, plus lent. 0 : avec balanced toutes sauf la dernière, avec fast toutes sauf les 3 dernières, avec turbo toutes sauf les 2 dernières."
+   },
+   "shortcut": {
+    "tooltip": "Ce que vous cédez pour la vitesse.\noff : rien, chaque étape est calculée.\nbalanced : à partir de l'étape 5, une étape sur deux reprend les résultats des experts de l'étape d'avant et ne lit rien sur le SSD. 6 étapes sur 16, 2 sur 8. Demande le plus de RAM.\nfast : si le clip n'a presque pas changé, une étape reprend presque tout de l'étape d'avant, son compris. Au plus une étape sur deux.\nturbo : comme fast, mais dès l'étape 4, jusqu'à deux étapes de suite, et avec plus de changement. Le plus rapide, et le plus éloigné du clip sans ce nœud."
    }
   }
  },

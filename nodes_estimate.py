@@ -682,6 +682,10 @@ def _one(graph, at, wires, me):
             elif near:
                 more["nearby"] = float(near)
                 also.append("nearby seconds")
+        if kind == "magi2homeshortcuts" and "shortcuts" not in more:                              # the one next to the sampler counts, also if it is off
+            more["shortcuts"] = {k: of(here, k)[0] for k in given if k != "model" and of(here, k)[0] is not None}
+            if more["shortcuts"].get("shortcut", "off") != "off":
+                also.append(f"{more['shortcuts']['shortcut']} shortcuts")
         if "smallsteps" in kind:                                                                  # all of them count, see engine/small.py
             few, scale = (_number(of(here, n)[0]) for n in ("small_steps", "scale"))
             few = min(int(4 if few is None else few), steps - 1)

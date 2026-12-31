@@ -13,10 +13,16 @@ import torch
 from engine import download as D, fewer, one_size, partial
 from engine.files import SafeFile
 
-# ---- the order is that of 'experts'
-order = torch.tensor([list(r) for r in partial.order()]).view(36, 16, 256)
+# ---- the order is that of 'experts'. The downloads before 2.9.7 were cut by an earlier list: of those, the best of what is there
+listed = {name: torch.tensor([list(r) for r in partial.order(name)]).view(36, 16, 256) for name in ("order_2", partial.EARLIER)}
+first = lambda n, name="order_2": torch.zeros(36, 16, 256, dtype=torch.bool).scatter_(-1, listed[name][..., :n], True)
+assert partial.order() == partial.order("order_2") and all(torch.equal(x.sort(-1).values, torch.arange(256).expand_as(x)) for x in listed.values())
 for n, choice in ((128, "50%"), (192, "75%")):
-    assert torch.equal(torch.zeros(36, 16, 256, dtype=torch.bool).scatter_(-1, order[..., :n], True), fewer.active(choice))
+    assert torch.equal(first(n), fewer.active(choice))
+    for name in listed:
+        index = {"held": n / 256, "stock": [[[("", listed[name].view(576, 256)[k, :n].sort().values)]] for k in range(576)]}
+        assert torch.equal(fewer.active(choice, index), first(n, name)) and bool(fewer.earlier(index)) == (name == partial.EARLIER), (name, choice)
+assert not fewer.earlier({}) and not fewer.earlier({"held": 1.}) and "25 GB" in fewer.earlier({**index, "held": .75}) and "51 GB" in fewer.earlier({"held": .5, "stock": [[[("", listed[partial.EARLIER].view(576, 256)[k, :128])]] for k in range(576)]})
 assert partial.added("x/magi2_qtip_15_mix_50_to_75.safetensors") and not partial.added("magi2_qtip_15_mix_50.safetensors") and not partial.added("magi2_qtip_15_mix.safetensors")
 
 if len(sys.argv) > 2:                                                # ---- the real file
@@ -45,7 +51,8 @@ if len(sys.argv) > 2:                                                # ---- the 
             index, trunk, same = pieces.read_index(path), one_size.OneSizeTrunk(path), one_size.OneSizeTrunk(sys.argv[1])
             assert index["held"] == (.5, .75, 1.)[there - 1] and max(a - b for a, b in zip(index["slots"], full["slots"])) <= one_size.UNIT and abs(index["gb"] - full["gb"]) < 1e-6
             assert {k: v[:2] for k, v in trunk.at.items()} == {k: v[:2] for k, v in same.at.items()}
-            held = torch.ones(36, 16, 256, dtype=torch.bool) if there == 3 else fewer.active(("50%", "75%")[there - 1])
+            held = torch.ones(36, 16, 256, dtype=torch.bool) if there == 3 else first((128, 192)[there - 1])
+            assert torch.equal(fewer.active(("50%", "75%", "75%")[there - 1], index), held if there < 3 else fewer.active("75%"))
             assert fewer.fitting("auto", index)[0] == ("50%", "75%", "auto")[there - 1] and fewer.fitting("50%", index) == ("50%", "")
             for k in (0, 37, 300, 575):
                 want = bank(full, k, None)
@@ -60,7 +67,7 @@ if len(sys.argv) > 2:                                                # ---- the 
 # ---- cutting and downloading: two layers with two heads
 partial.HEADS, partial.LAYERS = 2, 2
 ranking = [bytes(torch.randperm(256, generator=torch.Generator().manual_seed(i)).tolist()) for i in range(4)]
-partial.order = lambda: ranking
+partial.order = lambda *_: ranking
 folder = tempfile.TemporaryDirectory()
 names, blobs, at = {}, [], 0
 EACH = {"W_down.weight": 70_000, "W_down.weight_s_rel": 640, "W_gate_up.weight": 90_000, "W_gate_up.weight_s_rel": 1280}

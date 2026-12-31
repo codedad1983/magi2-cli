@@ -1,4 +1,4 @@
-"""Compiles kernels/triton_src.py into engine/triton.zip, for RTX 30 and 40 into triton.sm86.zip, for the A100 into triton.sm80.zip: build_triton.py [trunk file or ""] [CHIP, 120, 86 or 80] [output].
+"""Compiles kernels/triton_src.py into engine/triton.zip, for RTX 30 and 40 into triton.sm86.zip, for the A100 into triton.sm80.zip, for H100 and H200 into triton.sm90.zip: build_triton.py [trunk file or ""] [CHIP, 120, 90, 86 or 80] [output].
 With the word list in place of the trunk file it only names what the ready zip lacks.
 Linux with PyTorch's Triton. It needs no card. Which variants are needed comes from a dry run of the model without data."""
 import importlib.util, inspect, json, os, re, sys, zipfile

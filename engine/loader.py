@@ -472,7 +472,7 @@ class Plan:
         self.weight, layers = weight.double(), len(weight)
         self.harm = error.double().square().T.reshape(layers, 16, 1, len(bits))                     # [layer, head, 1, level]
         self.active, self.part = active, 1. if active is None else round(active.double().mean().item(), 4)
-        self.own, self.step, self.lock = own, 0, threading.Lock()
+        self.own, self.step, self.past, self.lock = own, 0, 0, threading.Lock()                     # past: steps of the clip before this plan's first one
         if own:
             self._all()
         self.score = self.weight.sum(1)[:, None, None].expand(layers, 16, 256).clone() / 256
@@ -486,6 +486,8 @@ class Plan:
         self.learns = len(bits) > 1                                                                 # False: there is nothing to choose, so nobody asks what the experts added. See make_plan()
         self.known, self.follows, self.count, self.seen, self.scores = False, False, 0, {}, {}                         # follows, known: a step before this plan's first one is known. The rest is for again()
 
+    heard = None                                                     # {step: {layer: (energy, event)}} if someone asks for all steps
+
     def _all(self):
         """Before the first step of a clip that chooses its own experts.
         asked: what the last step's router wanted, for layers that have not chosen with it yet. turn: how often each has chosen. wants: the same of two steps, for again()."""
@@ -493,7 +495,7 @@ class Plan:
         self.worth, self.looks, self.before = {}, 0, {}
 
     def want(self, layer, weights):
-        """weights [clips, 16, 3, 256], see fewer.wanted(). Still on the GPU: copied without waiting."""
+        """weights [clips, 16, rows, 256], see fewer.wanted(). Still on the GPU: copied without waiting."""
         found = weights.to("cpu", non_blocking=True), torch.cuda.current_stream(weights.device if weights.is_cuda else None).record_event()
         step, self.looks = self.looks // len(self.weight), self.looks + 1
         self.wants.setdefault(step, {})[layer] = found
@@ -506,9 +508,11 @@ class Plan:
             if layer in self.asked:
                 weights, event = self.asked.pop(layer)
                 event.synchronize()
-                self.active[layer], self.worth[layer] = fewer.own(weights, self.own)
-                self.biases.pop(layer, None)
+                best, self.worth[layer] = fewer.own(weights, self.own)
                 self.turn[layer] += 1
+                if self.past - self.known + self.turn[layer] >= fewer.FULL:
+                    self.active[layer] = best
+                    self.biases.pop(layer, None)
             return self.turn[layer]
 
     def bias(self, layer, bias):
@@ -539,6 +543,7 @@ class Plan:
     def again(self, r):
         """The same plan from step r on, as it was before that step began. What it chooses then is the same, wherever the step was broken off."""
         new = copy.copy(self)
+        new.past = self.past + r
         if not r:                                                                                   # a plan that began with what another one had learned, see after()
             new.score, new.coming, new.seen, new.scores, new.means, new.count, new.cancelled = self.start.clone(), {}, {}, {}, [], 0, False
             if self.own:
@@ -556,7 +561,7 @@ class Plan:
         """Goes on with what a finished plan has learned."""
         for i in list(other.coming):
             other.learn(i)
-        self.start = other.score.clone()
+        self.start, self.past = other.score.clone(), other.past + len(other.budget)
         self.score = self.start.clone()
         if self.own:
             self._begin_with(other.wants[max(other.wants)] if other.wants else {}, True)
@@ -567,11 +572,13 @@ class Plan:
 
     def saw(self, layer, energy):
         """energy [16, 3, 256]: what each expert of this layer added in this step. Still on the GPU: copied without waiting."""
-        if not self.learns:
+        if not self.learns and self.heard is None:
             return
         cur = torch.cuda.current_stream(energy.device if energy.is_cuda else None)
         found = self.coming[layer] = energy.to("cpu", non_blocking=True), cur.record_event()       # the reader's thread may take it out again at once
         step, self.count = self.count // len(self.score), self.count + 1
+        if self.heard is not None:                                                                  # every step's, for sound_steps.py
+            self.heard.setdefault(step, {})[layer] = found
         self.seen.setdefault(step, {})[layer] = found
         self.seen.pop(step - 2, None)
 
@@ -611,7 +618,7 @@ class Plan:
         first, *others = [part.contiguous().numpy() for part in (self.score[..., None] * self.harm)[..., low:].unbind(-1)]
         cost, least, less = np.empty_like(first), np.empty_like(first), np.empty(first.shape, dtype=bool)           # one place for all 26 rounds
         used = self.active
-        if self.own and (self.step or self.known):                                                  # the last layers may choose at any moment. Their scores are those of the step before, in every run
+        if self.own and self.past + self.step >= fewer.FULL:                                        # the last layers may choose at any moment. Their scores are those of the step before, in every run
             used = used.clone()
             used[len(used) - self.late:] = fewer.keep(self.score[len(used) - self.late:], self.own)
         used = None if used is None else used.numpy()
@@ -1302,6 +1309,8 @@ class Loader:
                 break
             except queue.Empty:
                 check()                                                             # may raise: the user stopped the run
+                if self.finished and self.ready.empty():                            # nothing more will come: better an error than waiting for ever
+                    raise RuntimeError(f"the experts {key} were not planned for this step")
         if self.error:
             raise self.error
         k, slot_at, side, where, level, done = item

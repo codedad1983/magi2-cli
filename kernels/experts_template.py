@@ -20,6 +20,7 @@ import torch
 
 PTX120 = "@PTX120@"
 PTX80 = "@PTX80@"
+BIN90 = "@BIN90@"
 BIN80 = "@BIN80@"  # compute capability 8.0 (A100)
 BIN86 = "@BIN86@"  # compute capability 8.6 (RTX 30), which NVIDIA also supports on 8.9 (RTX 40)
 WG, WD = 256, 256  # threads of a block
@@ -29,7 +30,7 @@ GS, DS = 3, 3  # loads in flight + 1, as compiled into the kernels
 
 
 class _Module:
-    """PTX text -> driver compiler -> kernels on torch's current stream."""
+    """Machine code, or PTX text that the driver compiles -> kernels on torch's current stream."""
     def __init__(self, text, tma):
         torch.cuda.init()
         self.d, self.tma = ctypes.WinDLL("nvcuda.dll") if sys.platform == "win32" else ctypes.CDLL("libcuda.so.1"), tma
@@ -64,6 +65,12 @@ class _Module:
 _modules = {}
 
 
+def _hopper():
+    """For H100 and H200: PTX80, if the driver knows its version (CUDA 13.2, from driver 595 on), or the same kernels as machine code."""
+    from .cu import driver_version
+    return PTX80 if driver_version() >= 13020 else BIN90
+
+
 def _module(device):
     i = torch.device(device).index
     i = torch.cuda.current_device() if i is None else i
@@ -71,7 +78,7 @@ def _module(device):
         with torch.cuda.device(i):
             major, minor = torch.cuda.get_device_capability(i)
             new = major >= 10
-            _modules[i] = _Module(zlib.decompress(base64.b85decode(PTX120 if new else BIN80 if (major, minor) == (8, 0) else BIN86 if major == 8 else PTX80)), new)
+            _modules[i] = _Module(zlib.decompress(base64.b85decode(PTX120 if new else BIN80 if (major, minor) == (8, 0) else BIN86 if major == 8 else _hopper())), new)
     return _modules[i]
 
 

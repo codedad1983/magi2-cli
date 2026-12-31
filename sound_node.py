@@ -12,7 +12,7 @@ class MAGI2HomeNewSound:
     OUTPUT_IS_LIST = (True, False)
     OUTPUT_TOOLTIPS = ("The new sound. For 'Create Video', with the video's own images and fps, or 'Preview Audio'.", MAGI2HomeSampler.OUTPUT_TOOLTIPS[2])
     FUNCTION = "make"
-    DESCRIPTION = "Makes new speech and noises for a finished video. The model sees a small copy of the pictures; the old sound is not used."
+    DESCRIPTION = "Makes new speech and noises for a finished video. The model sees a small copy of the pictures. With strength below 1 it begins from the old sound."
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -30,15 +30,17 @@ class MAGI2HomeNewSound:
             "longest_side": ("INT", {"default": 448, "min": 16, "max": 16384, "step": 16, "advanced": True, "tooltip": "The longer side, in pixels, of the pictures that the model sees. Lower needs less memory."}),
             "model_fps": (["12.5", "25"], {"default": "12.5", "advanced": True, "tooltip": "Frames per second that the model sees. 25: for fast action, takes longer."}),
             "quality": (old["quality"][0], {**old["quality"][1], "advanced": True}),
+            "strength": ("FLOAT", {"default": 1., "min": .05, "max": 1., "step": .05, "round": .001, "tooltip": "How much of the sound is made again. 1: everything, without the old sound. To keep the words and their timing, try 0.6."}),
+            "old_sound": ("AUDIO,MAGI2_SAMPLES,LATENT", {"tooltip": "For strength below 1: the sound to begin from. 'samples' of the sampler, or an audio. Not needed if the video has its sound inside."}),
         }, "hidden": {"node_id": "UNIQUE_ID", "graph": "PROMPT"}}
 
     def __init__(self):
         self.home = MAGI2HomeSampler()
 
-    def make(self, model, positive, vae, video, seed=42, steps=16, fps=12.5, longest_side=448, model_fps="12.5", quality="balanced", ref_latents=None, node_id=None, graph=None):
+    def make(self, model, positive, vae, video, seed=42, steps=16, fps=12.5, longest_side=448, model_fps="12.5", quality="balanced", ref_latents=None, strength=1., old_sound=None, node_id=None, graph=None):
         try:
             references_wire(graph, node_id)
-            return generate(self.home, model, positive, vae, video, seed, steps, fps, longest_side, model_fps, quality, ref_latents, node_id)
+            return generate(self.home, model, positive, vae, video, seed, steps, fps, longest_side, model_fps, quality, ref_latents, node_id, strength, old_sound)
         finally:
             self.home.rest()
 

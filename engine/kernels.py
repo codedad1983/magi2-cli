@@ -1,8 +1,8 @@
 """The GPU kernels around the experts: routing, residual mixing, INT8 matrix products and attention.
 
-attn.cubin and mix.cubin are machine code for the RTX 50 cards, *.sm86.cubin for RTX 30 and 40, *.sm80.cubin for the A100, compiled from kernels/*.cu. The others are
+attn.cubin and mix.cubin are machine code for the RTX 50 cards, *.sm86.cubin for RTX 30 and 40, *.sm80.cubin for the A100, *.sm90.cubin for H100 and H200, compiled from kernels/*.cu. The others are
 written in Triton (kernels/triton_src.py) and come compiled in triton.zip, for RTX 30 and 40
-in triton.sm86.zip, for the A100 in triton.sm80.zip: PyTorch for Windows has no Triton, and nobody has to wait for a compiler."""
+in triton.sm86.zip, for the A100 in triton.sm80.zip, for H100 and H200 in triton.sm90.zip: PyTorch for Windows has no Triton, and nobody has to wait for a compiler."""
 import importlib.util
 import json
 import os
@@ -25,7 +25,7 @@ def cards():
 
 def named():
     """The same for the report."""
-    return "the A100" if tuple(torch.cuda.get_device_capability()) == (8, 0) else cards()
+    return {(8, 0): "the A100", (9, 0): "the H100 and H200"}.get(tuple(torch.cuda.get_device_capability()), cards())
 
 
 def zipped():

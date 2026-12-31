@@ -21,16 +21,26 @@ for wrong in ("1%", "150%", "half"):
     except ValueError:
         pass
 shares = fewer.shares()
-assert shares.shape == (3, 36, 16, 256) and (shares.sum(-1) - 1).abs().max() < .01
-for choice, n, least in (("75%", 192, (.87, .98, .96)), ("50%", 128, (.64, .95, .9))):
+assert shares.shape == (3, 36, 16, 256) and (shares[1:].sum(-1) - 1).abs().max() < .01 and shares[0].sum(-1).min() > .99
+shares = shares / shares.sum(-1, keepdim=True)
+for choice, n, least in (("75%", 192, (.88, .96, .92)), ("50%", 128, (.66, .9, .8))):
     active = fewer.active(choice)
     assert (active.sum(-1) == n).all()
     kept = (shares * active).sum(-1).mean((1, 2)).tolist()
     assert all(a > b for a, b in zip(kept, least)), kept
+stock = [[[(0, torch.arange(k % 7, 64 + k % 7)), (9, torch.arange(100, 228))], []] for k in range(576)]                 # a smaller download holds other experts: the best of those, and never one that isn't there
+there = torch.zeros(576, 256, dtype=torch.bool)
+for k in range(576):
+    there[k, k % 7:64 + k % 7] = there[k, 100:228] = True
+there = there.view(36, 16, 256)
+assert torch.equal(fewer.active("75%", {"held": .75, "stock": stock}), there) and fewer.active("all", {"held": .75, "stock": stock}) is None
+half = fewer.active("50%", {"held": .75, "stock": stock})
+assert (half.sum(-1) == 128).all() and not (half & ~there).any() and (fewer.usual().masked_fill(~half, 9).amin(-1) >= fewer.usual().masked_fill(~there | half, -1).amax(-1)).all()
+assert torch.equal(fewer.active("50%", {"held": 1., "stock": stock}), fewer.active("50%"))
 for index in ({"entropack": True}, {"latentflow": 1}):
     assert fewer.fitting("50%", index)[0] == "all" and "all are used" in fewer.fitting("50%", index)[1]
 memory = SimpleNamespace(before=5.)
-assert "with 75% of the experts" in fewer.goes_on("75%", True) and "with 50%" in fewer.goes_on("50%", True) and not any((fewer.goes_on("all", True), fewer.goes_on("auto", True), fewer.goes_on("75%", False)))
+assert "with 50% of the experts" in fewer.goes_on("50%", True) and not any((fewer.goes_on("75%", True), fewer.goes_on("all", True), fewer.goes_on("auto", True), fewer.goes_on("50%", False)))
 assert fewer.follows(memory, {}, 17) and fewer.follows(None, {0: 1, 1: 1, 2: 1}, 17) and fewer.follows(None, {15: 1, 16: 1}, 17)          # Continue Clip, also in front of a clip, and Scenes: the memory, or seconds of it
 assert not any(fewer.follows(*x, 17) for x in ((None, {0: 1}), (None, {0: 1, 16: 1}), (SimpleNamespace(videos=[1]), {}), (None, None), (None, dict.fromkeys(range(17)))))              # pictures, a reference, New Sound
 assert fewer.fitting("50%", {"bits": 1.58}) == ("50%", "") and fewer.fitting("all", {"entropack": True}) == ("all", "")
@@ -42,6 +52,26 @@ assert fewer.masked(bias, 2, None) is bias
 taken = (score + fewer.masked(bias, 20, active).view(16, 1, 256)).topk(8).indices
 right = (score + bias.view(16, 1, 256)).masked_fill(~active[18][:, None], -1e30).topk(8).indices
 assert torch.equal(taken, right)
+
+# ---- auto: a short shot counts as much as a long one
+assert [fewer.stretches(s) for s in (.5, 2., 5., 30.)] == [1, 1, 2, 15]
+src, rows, sizes = torch.randn(700, 16, 512), torch.randn(4096, 512), (600, 70, 30)
+for look in (fewer.LOOK, 64):                                                                      # 64: only some of the tokens are asked
+    with patch.multiple(fewer, LOOK=look, LEAST_LOOK=look // 4):
+        ask = lambda a=0, b=700, **k: fewer.wanted(src[a:b], rows, bias, 1., sizes, a, **k)
+        whole, split = ask(), ask(parts=6)
+        assert whole.shape == (16, 3, 256) and split.shape == (16, 8, 256) and torch.equal(split[:, 6:], whole[:, 1:])
+        assert look == 64 or torch.equal(split[:, :6].sum(1), whole[:, 0])
+        for n in (1, 6):
+            pieces = sum(ask(a, b, parts=n) for a, b in ((0, 130), (130, 455), (455, 650), (650, 700)))
+            assert (pieces - ask(parts=n)).abs().max() <= 1                                             # a clip in pieces. 1 of 1,048,576: some processors round a matrix product differently for another number of rows
+film = torch.ones(1, 16, 17, 256)                                                                   # 30 seconds: 15 stretches, sound, text
+film[..., :128] += 1
+film[:, :, 7, :128], film[:, :, 7, 200:220] = 1, 10                                                 # one shot of 2 seconds needs 20 other experts
+film /= film.sum(-1, keepdim=True)
+as_one = torch.cat((film[:, :, :15].sum(2, keepdim=True), film[:, :, 15:]), 2)
+assert fewer.own(film, 128)[0][:, 200:220].all() and not fewer.own(as_one, 128)[0][:, 200:220].any()
+assert (fewer.own(film, 128)[0].sum(-1) == 128).all()
 
 # ---- our own weights in 1, 2 and 4 bits
 index = {"folder": None, "levels": {"1": [0], "2": [1], "4": [1, 2]}, "error": {}}
@@ -84,14 +114,16 @@ with patch.object(L.torch.cuda, "current_stream", lambda *_: SimpleNamespace(rec
             for i in range(36):
                 plan.layer(i)                                                                       # the reader
                 b = plan.bias(i, router)                                                            # then the model
-                used = torch.ones(16, 256, dtype=torch.bool) if first + r == 0 else best[first + r - 1][i]
+                used = torch.ones(16, 256, dtype=torch.bool) if first + r < fewer.FULL else best[first + r - 1][i]
                 assert torch.equal(plan.active[i], used) and (b is router if first + r == 0 else torch.equal(b.view(16, 256) == 0, used)), (first, r, i)
                 plan.want(i, wants[first + r][i])
                 assert torch.equal(plan.active[i], used)                                            # the next choice waits for the next step
                 if plan.learns:
                     plan.saw(i, wants[first + r][i].sum(0) * used[:, None])
             plan.end()
-    for bits in ([1.58], [1., 2., 4.]):
+    kept, full = (list(wants), list(best)), fewer.FULL
+    for fewer.FULL, bits in ((n, b) for n in (1, 2) for b in ([1.58], [1., 2., 4.])):
+        wants[:], best[:] = kept
         new = lambda n: L.Plan(bits, error[:len(bits)], weight, [1.58] * n, own=128)
         with patch.object(L.Plan, "learn", lambda self, i: (self.chosen(i), self.coming.pop(i))):
             plan = new(4)
@@ -116,6 +148,8 @@ with patch.object(L.torch.cuda, "current_stream", lambda *_: SimpleNamespace(rec
         t = threading.Thread(target=waiting._wait_own, args=(3,), daemon=True)
         t.start(); t.join(.05); assert t.is_alive()
         waiting.want(3, wants[0][3]); t.join(5); assert not t.is_alive()
+    fewer.FULL = full
+assert fewer.per_step("auto", 4) == [1.] * fewer.FULL + [.5] * (4 - fewer.FULL) and fewer.per_step("auto", 1) == [1.]
 
 # ---- weights of one size: a file as those of Alisson, two layers with small pieces, read as the loader reads
 ROOM = tempfile.TemporaryDirectory()

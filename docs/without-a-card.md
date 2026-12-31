@@ -1,6 +1,6 @@
 # Without a card of your own
 
-Rent one for an evening. You need an RTX 30, 40 or 50, a workstation card of these generations or an A100, and 170 GB of free disk. H100 and T4 don't work: the nodes have no kernels for them.
+Rent one for an evening. You need an RTX 30, 40 or 50, a workstation card of these generations, an A100, H100 or H200, and 170 GB of free disk. A T4 doesn't work: the nodes have no kernels for it.
 
 ## Google Colab
 
@@ -8,7 +8,7 @@ Experimental. A notebook with three cells installs everything and opens ComfyUI:
 
 ## A rented machine
 
-On RunPod, vast.ai or another provider, take a template with PyTorch, 170 GB of disk (350 GB for our own file), a local NVMe SSD and driver 580 or newer. In its terminal, in the folder with the space (`df -h` shows it):
+On RunPod, vast.ai or another provider, take a template with PyTorch, 170 GB of disk (350 GB for our own file), a local NVMe SSD and driver 580 or newer, for an H100 or H200 better 595. In its terminal, in the folder with the space (`df -h` shows it):
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/installer.py && python3 installer.py --new --start

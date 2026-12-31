@@ -47,7 +47,7 @@ Keep the form of the example, change what it says:
 | SHOT 1, 2, 3 | start and end, what happens at which second, the camera |
 | NEGATIVE CONSTRAINTS | what must not appear |
 
-About 10 seconds per shot. If `seconds` and the shots differ, *Empty Latent* says so and offers to change one of them. [More on prompts](../prompts.md)
+If two views lie over each other in your clip, give every view a SHOT of its own. If `seconds` and the shots differ, *Empty Latent* says so and offers to change one of them. [More on prompts](../prompts.md)
 
 ## Your own people
 
@@ -87,6 +87,7 @@ Under the clip in *Save Video*, press *Continue it*, *Change some seconds* or *I
 | another clip from the same prompt | another `noise_seed` | *Sampler (Advanced)* |
 | more speed, less exact | `first_step` 2 | *Attention* |
 | more detail | [30 seconds at 1280×720](30-seconds.md), about twice the time | its own workflow |
+| more natural skin | `steps` 16, and *Load LoRA* switched off with Ctrl+B: about twice the time | *Sampler (Advanced)* |
 | smoother movement | `fps` 25, about twice the time | *Empty Latent* |
 | less RAM used | `ram_gb` | *Load Model* |
 
@@ -97,7 +98,7 @@ These nodes stand to the right of the video. *More settings* in a node shows the
 | Setting | Node | Value | Why |
 |---|---|---|---|
 | `strength_model`, `skip_layers` | *Load LoRA* | 0.8, `0,1,38,39` | with the LoRA, 8 steps are enough |
-| `method`, `first_step` | *Attention* | `mamad`, 5 | the early steps decide what happens and see everything, [Mamad-Attn](attention.md#mamad-attn) from step 5 saves time |
+| `method`, `first_step` | *Attention* | `mamad 0.5`, 5 | the early steps decide what happens and see everything, [Mamad-Attn](attention.md#mamad-attn) from step 5 saves time |
 | `small_steps`, `scale` | the two *Small Steps* | 1 and 0.5, then 6 and 0.75 | step 1 at half the size, steps 2 to 6 at three quarters: this saves time too |
 | `upscaler` | the two *Small Steps* | v4 | enlarges the clip in latent space, without decoding it. [Compared](small-steps.md#which-upscaler) |
 | `light` | the two *Small Steps* | 1, then 0.3 | gives the clip nearly the light of one made at full size |

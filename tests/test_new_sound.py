@@ -41,10 +41,11 @@ class Session:
     project = staticmethod(lambda t: t)
 
     def run(self, texts, width, height, seconds, seed, fps, frames, levels, refs, check, progress, **kwargs):
-        self.seeds = seed
+        self.seeds, self.levels, self.noise, self.loras = seed, levels, kwargs.get("noise"), kwargs.get("loras")
         self.refs = refs
         frames, _ = given_parts(frames, None, width, height, seconds, fps)
-        clips = [Clip(self, text, width, height, seconds, number, fps, frames=frames, refs=refs) for text, number in zip(texts, seed)]
+        clips = [Clip(self, text, width, height, seconds, number, fps, start, frames=frames, refs=refs) for text, number, start in zip(texts, seed, self.noise or [None] * len(texts))]
+        self.begun = [clip.audio.clone() for clip in clips]
         self.given = torch.cat(list(frames.values()), 1)
         self.calls = 0
         self.reports = []
@@ -153,6 +154,66 @@ class Sound(unittest.TestCase):
         self.assertNotIn("Track 2:", report)
         with patch.object(N.ear_vae, "decode", return_value=torch.full_like(loud, float("nan"))), self.assertRaises(FloatingPointError):
             self.node.make(self.model, self.texts, self.vae, torch.ones(10, 32, 32, 3))
+
+    def test_strength(self):
+        waves = []
+
+        def encode(file, stats, wave):                               # a token is the mean of its samples
+            waves.append(wave)
+            return wave[0].reshape(-1, 1024).mean(1)[:, None].expand(-1, 64)
+
+        level, images = 3 * .6 / 2.2, torch.ones(25, 32, 32, 3)      # 2 s
+        tone = torch.linspace(-.5, .5, 2 * 44100)
+        audio = dict(waveform=tone.expand(1, 1, -1), sample_rate=44100)
+        make = lambda video=images, strength=.6, **more: self.node.make(self.model, self.texts, self.vae, video, seed=7, steps=4, strength=strength, **more)
+        pure = lambda tokens, seed: N.noise((tokens, 64), seed, "base_audio", "cpu")
+        with patch.object(N.kept_inputs, "sound", encode):
+            _, plain = make(strength=1.)
+            self.assertIsNone(self.session.noise)
+            self.assertEqual(self.session.levels, S.schedule(4))
+            begun = self.session.begun
+            make(strength=1., old_sound=audio)                       # said in the report, and the same sound
+            self.assertTrue(all(torch.equal(a, b) for a, b in zip(begun, self.session.begun)) and not waves)
+
+            make(old_sound=audio)
+            tokens = len(begun[0])
+            self.assertEqual((self.session.calls, len(waves), waves[0].shape), (4, 1, (2, tokens * 1024)))
+            close(waves[0][:, :88200], tone.expand(2, -1))
+            close(waves[0][:, 88200:], tone.flip(0)[:tokens * 1024 - 88200].expand(2, -1))                     # no cut behind the end
+            close(torch.tensor([x[0] for x in self.session.levels]), torch.tensor([7 * .6 / 4.6, level]))
+            self.assertEqual([x[-1] for x in self.session.levels], [0, 0])
+            x = encode(None, None, waves[0])
+            for i, start in enumerate(self.session.begun):
+                close(start, level * pure(tokens, 7 + i) + (1 - level) * x)
+
+            film = SimpleNamespace(get_components=lambda: SimpleNamespace(images=images, frame_rate=12.5, audio=audio))         # its own sound, and one that counts more
+            make(film)
+            self.assertTrue(torch.equal(waves[2], waves[0]))
+            make(film, old_sound=dict(audio, waveform=audio["waveform"] / 2))
+            close(waves[3], waves[0] / 2)
+
+            count, latents = len(waves), torch.arange(90.)[:, None].expand(-1, 64) / 90                      # as the sampler made it: nothing is encoded
+            made = N.nodes.Samples.of(torch.zeros(48, 7, 2, 2), latents, 12.5, lead=2)
+            nested = SimpleNamespace(is_nested=True, unbind=lambda: [torch.zeros(1, 48, 7, 2, 2), latents.T[None]])
+            for source, first in ((made, 7), (dict(samples=nested), 0), (dict(samples=nested, magi2_lead=2), 7)):
+                make(old_sound=source)
+                x = torch.cat([latents[first:], latents[first:].flip(0)])[:tokens]
+                close(self.session.begun[0], level * pure(tokens, 7) + (1 - level) * x)
+            self.assertEqual(len(waves), count)
+
+            old = N.Before(torch.zeros(1, 4), 44100, 0., latents, count=3, fps=12.5)
+            for video, more, text in ((images, {}, "there is none"), (SimpleNamespace(get_components=lambda: SimpleNamespace(images=images, frame_rate=12.5, audio=None)), {}, "there is none"),
+                                      (images, dict(old_sound=N.nodes.Samples.of(*made[:3], own=old)), "'audio' of 'MAGI-2 Home Decode'")):
+                with self.assertRaisesRegex(N.settings.SetupError, text):
+                    make(video, **more)
+
+    def test_strength_with_loras(self):
+        every, first, last = dict(path="a", strength=1.), dict(path="b", strength=1., first=1, last=3), dict(path="c", strength=1., first=5)
+        model, (video, sound) = N.again(dict(loras=[every, first, last]), 4, .5)                              # the last 4 of 8 steps
+        self.assertEqual([(l["path"], l.get("first", 1)) for l in model["loras"]], [("a", 1), ("c", 1)])
+        self.assertEqual((len(video), len(sound), video[-1], sound[-1]), (5, 5, 0, 0))
+        close(torch.tensor(sound), torch.tensor(S.schedule(8)[1][4:]))
+        close(torch.tensor(video), torch.tensor(S.schedule(8)[0][4:]))
 
     def test_bad_input_and_cleanup(self):
         for images, fps in ((torch.zeros(0, 32, 32, 3), 25.), (torch.ones(1, 32, 32, 3), 0.)):

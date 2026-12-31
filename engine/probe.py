@@ -93,7 +93,7 @@ def run(device, sizes, cancelled=lambda: False, busy=lambda: False):
         S.check_card(device)
         with torch.cuda.device(device):
             if not cu.made_for(device):
-                raise _Stop("unsupported", "The test needs an RTX 30, 40 or 50 series card or an A100.")
+                raise _Stop("unsupported", "The test needs an RTX 30, 40 or 50 series card or an A100, H100 or H200.")
             seconds = S.gpu_seconds(tokens) * S.slower(device)
             needed = 4 + S.work_gb(tokens)  # layer templates, driver and headroom, as in measure.py
             free = torch.cuda.mem_get_info(device)[0] / 1e9

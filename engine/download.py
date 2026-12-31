@@ -41,7 +41,7 @@ class File(NamedTuple):
     path: str                                                        # its name there
     does: str
     sub: str = ""                                                    # a folder in ComfyUI's folder
-    cut: tuple = ()                                                  # (0, 1 or 2, bytes of the whole file) for a part of partial.py: only its bytes are fetched
+    cut: tuple = ()                                                  # (0, 1 or 2, bytes of the whole file[, partial.EARLIER]) for a part of partial.py: only its bytes are fetched
 
 
 def _file(name, kind, size, sha, source, does, path=None, sub=""):
@@ -68,11 +68,17 @@ FILES = {
 }
 MIX = FILES["mix"]
 FILES.update({                                                       # MIX in three parts, see partial.py
-    "mix_50": _file("magi2_qtip_15_mix_50.safetensors", "diffusion_models", 62225843424, "fc792aea6c932b8c80d4f6c3c237b50c0758dc6e81f3a70276f0481578c98b9a", ALISSON, "MAGI-2 with half of its experts", MIX.path)._replace(cut=(0, MIX.size)),
-    "mix_75": _file("magi2_qtip_15_mix_50_to_75.safetensors", "diffusion_models", 25442725888, "e7bc70907e413430b11da2cbda9b6428d8414088653b2ab414b01c81eac69742", ALISSON, "a quarter more of the experts", MIX.path)._replace(cut=(1, MIX.size)),
-    "mix_100": _file("magi2_qtip_15_mix_75_to_100.safetensors", "diffusion_models", 25442725888, "119d623284e3b12259a358a6c49ef6ecd615e1a9975d7ec33b70aa49cb02a003", ALISSON, "the other experts", MIX.path)._replace(cut=(2, MIX.size)),
+    "mix_50": _file("magi2_qtip_15_mix_v2_50.safetensors", "diffusion_models", 62225843424, "d4ca3c6977ee5dfc449388e0839031c90f1e0afc48fd76c9e3c1beab397e6d9f", ALISSON, "MAGI-2 with half of its experts", MIX.path)._replace(cut=(0, MIX.size)),
+    "mix_75": _file("magi2_qtip_15_mix_v2_50_to_75.safetensors", "diffusion_models", 25442725888, "6985da700318473a2060c0e28fef4822e6cc66a7b9d4929a12cef0c0fed24703", ALISSON, "a quarter more of the experts", MIX.path)._replace(cut=(1, MIX.size)),
+    "mix_100": _file("magi2_qtip_15_mix_v2_75_to_100.safetensors", "diffusion_models", 25442725888, "dce58b7d7e3761469dc5a6a77eb25034ddd318cbae45d505862baa1b9a9676ad", ALISSON, "the other experts", MIX.path)._replace(cut=(2, MIX.size)),
 })
 PARTS = "mix_50", "mix_75", "mix_100"
+FILES.update({                                                       # the same, as they were cut before 2.9.7
+    "old_50": _file("magi2_qtip_15_mix_50.safetensors", "diffusion_models", 62225843424, "fc792aea6c932b8c80d4f6c3c237b50c0758dc6e81f3a70276f0481578c98b9a", ALISSON, "MAGI-2 with half of its experts", MIX.path)._replace(cut=(0, MIX.size, partial.EARLIER)),
+    "old_75": _file("magi2_qtip_15_mix_50_to_75.safetensors", "diffusion_models", 25442725888, "e7bc70907e413430b11da2cbda9b6428d8414088653b2ab414b01c81eac69742", ALISSON, "a quarter more of the experts", MIX.path)._replace(cut=(1, MIX.size, partial.EARLIER)),
+    "old_100": _file("magi2_qtip_15_mix_75_to_100.safetensors", "diffusion_models", 25442725888, "119d623284e3b12259a358a6c49ef6ecd615e1a9975d7ec33b70aa49cb02a003", ALISSON, "the other experts", MIX.path)._replace(cut=(2, MIX.size, partial.EARLIER)),
+})
+EARLIER = "old_50", "old_75", "old_100"
 PREVIEW = "preview"                                                  # comes along when anything else is missing, but nobody is asked for it alone
 _REFINER = ALISSON[0], "4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07"
 REFINER = {                                                          # for 'MAGI-2 Home Refiner'. Never part of a download that nobody asked for
@@ -108,13 +114,15 @@ before = {}                                                          # name -> w
 WEIGHTS = {
     "mix": (("mix",), "Alissonerdx, 1.5 and 2 bits", True, "The smallest one with all experts. It makes the clip on our start page."),
     "mix_75": (PARTS[:2], "QTIP Mix with 75% of the experts", False, "Experimental. The clip comes out differently than with all. You can add the other experts later."),
-    "mix_50": (PARTS[:1], "QTIP Mix with 50% of the experts", False, "Experimental. Skin gets smoother, and eyes and hair lose detail. You can add the other experts later."),
+    "mix_50": (PARTS[:1], "QTIP Mix with 50% of the experts", False, "Experimental. Skin gets smoother, and eyes and hair lose detail. 75% is the smallest size that we recommend. You can add the other experts later."),
     "mix_100": (PARTS, "the other experts of QTIP Mix", False, ""),
+    "mix_old": (EARLIER, "the other experts for your earlier download", False, "The choice of experts for 75% and 50% is new. With the others, your files can use it too."),
     "ours": (("ours",), "ours, 1 to 4 bits", False, "1 to 4 bits: quality in the sampler sets how many. More: cleaner details, slower."),
     "qtip": (("qtip",), "Alissonerdx, 2 bits", False, ""),
     "ours_2bit": (("1bit", "2bit", "trunk"), "ours, 1 and 2 bits", False, ""),
     "w4a8": (("w4a8",), "Alissonerdx, 4 bits, for a very fast SSD", False, ""),
 }
+ADDED = "mix_100", "mix_old"                                         # only offered if their first file is there
 ALWAYS = "text", "vae", "sound"
 RESERVE = 1_500_000_000                                              # bytes that stay free
 PIECE, CONNECTIONS, BLOCK, PATIENCE, NOTE = 64 << 20, 16, 256 << 10, 30, 5.       # bytes, how many at once, bytes per read, seconds without an answer, seconds between two notes
@@ -200,8 +208,8 @@ def _place(keys, folders, broken, where, beside=False):
         folder = max(some, key=lambda f: _begun(file, f))            # goes on where it began, otherwise the first
         if key not in (*ALWAYS, "lora", PREVIEW) and where is not None and not _begun(file, folder):
             folder = some[where]
-        if key in PARTS:                                             # they belong into one folder
-            folder = next((f for f in some for part in PARTS if os.path.isfile(os.path.join(f, FILES[part].name)) or _begun(FILES[part], f)), folder)
+        if one := next((parts for parts in (PARTS, EARLIER) if key in parts), ()):        # they belong into one folder
+            folder = next((f for f in some for part in one if os.path.isfile(os.path.join(f, FILES[part].name)) or _begun(FILES[part], f)), folder)
         elif beside and not _begun(file, folder):
             folder = next((f for f in some if _disk(f)[0] == drive), folder)
         result.append((file, folder, file.size - _begun(file, folder)))
@@ -245,7 +253,7 @@ def survey(there, weights=None, where=None, lora=False, preview=False):
     if where is not None and not (type(where) is int and 0 <= where < len(folders["diffusion_models"])):
         raise Failed("This folder is not on the list of this version. Reload the page (F5) and choose again.")
     size = lambda key: sum(FILES[f].size for f in WEIGHTS[key][0])
-    rest = lambda key: sum(f.size for f, *_ in fits[key][0] if any(f is FILES[part] for part in PARTS))      # those that are there are not fetched again
+    rest = lambda key: sum(f.size for f, *_ in fits[key][0] if any(f is FILES[part] for part in (*PARTS, *EARLIER)))      # those that are there are not fetched again
     others = [key for key in ALWAYS if key not in have] + (["lora"] if lora and "lora" not in have else [])
     if PREVIEW not in have and folders.get(FILES[PREVIEW].kind) and (preview or others or weights or "weights" not in have):
         others.append(PREVIEW)
@@ -253,7 +261,7 @@ def survey(there, weights=None, where=None, lora=False, preview=False):
     chosen, why = weights, ""
     if not chosen and "weights" not in have:
         first = [key for key, (_, _, propose, _) in WEIGHTS.items() if propose]
-        started = sorted((key for key in WEIGHTS if any(_begun(FILES[f], folder) for f in WEIGHTS[key][0] for folder in folders["diffusion_models"])), key=size)        # 50% before 75%: the rest can still be added
+        started = sorted((key for key in WEIGHTS if key != "mix_old" and any(_begun(FILES[f], folder) for f in WEIGHTS[key][0] for folder in folders["diffusion_models"])), key=size)        # 50% before 75%: the rest can still be added
         chosen = next((key for key in [*started, *first] if fits[key][1][0] <= 0), first[-1])
     plan, (lack, free) = fits[chosen] if chosen else _fit(others, folders, broken, where)
     if lack > 0:
@@ -269,7 +277,7 @@ def survey(there, weights=None, where=None, lora=False, preview=False):
     return plan, dict(
         missing=bool(plan), weights=chosen, why=why, lack=max(0, lack), need=sum(n for *_, n in plan), total=sum(f.size for f, *_ in plan), have=sorted(have), lora=dict(size=FILES["lora"].size, name=FILES["lora"].name),
         files=[dict(name=f.name, does=f.does, size=f.size, begun=f.size - n, folder=folder) for f, folder, n in plan], left=left,
-        choices=[dict(key=key, says=says, size=rest(key) or size(key), fits=fits[key][1][0] <= 0) for key, (_, says, *_) in WEIGHTS.items() if key != "mix_100" or rest("mix_50") == 0 < rest(key)],
+        choices=[dict(key=key, says=says, size=rest(key) or size(key), fits=fits[key][1][0] <= 0) for key, (_, says, *_) in WEIGHTS.items() if key not in ADDED or rest(key) and not any(f is FILES[WEIGHTS[key][0][0]] for f, *_ in fits[key][0])],
         folders=folders["diffusion_models"], where=next((folders["diffusion_models"].index(folder) for f, folder, _ in plan if f.kind == "diffusion_models"), None))
 
 
@@ -609,7 +617,7 @@ class Cut(Part):
         n, = struct.unpack("<Q", b"".join(d for _, d in self._ask(0, 8, self.near)))
         if not 2 < n < 100 << 20:
             raise Failed(f"{self.url} is no safetensors file.")
-        head, runs = partial.cut(b"".join(d for _, d in self._ask(0, 8 + n, self.near)), self.file.cut[0])
+        head, runs = partial.cut(b"".join(d for _, d in self._ask(0, 8 + n, self.near)), self.file.cut[0], *self.file.cut[2:])
         if runs[-1][0] + runs[-1][2] != self.file.size:
             raise Failed(f"{self.file.name} would get another size than expected. Update these nodes, then press Download again.")
         self.runs = [(0, head, len(head)), *runs]

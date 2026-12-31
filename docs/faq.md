@@ -8,7 +8,7 @@ Short answers, with a link to the page that says more. New here? [Your first cli
 
 ### Does it run on my card?
 
-On NVIDIA cards of the RTX 30, 40 and 50 generation, [from 8 GB](your-pc.md#your-card), their workstation cards and the A100, with 32 GB of RAM or [less](your-pc.md#less-than-32-gb-of-ram).
+On NVIDIA cards of the RTX 30, 40 and 50 generation, [from 8 GB](your-pc.md#your-card), their workstation cards, the A100, H100 and H200, with 32 GB of RAM or [less](your-pc.md#less-than-32-gb-of-ram).
 
 ### Does it run on AMD, Intel, a Mac or an older NVIDIA card?
 

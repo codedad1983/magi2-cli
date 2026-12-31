@@ -1,9 +1,9 @@
-"""Compiles experts7.cu (machine code for RTX 50, for RTX 30 and 40 and for the A100, PTX for Hopper) and writes engine/experts.py, one file that needs no compiler. Called by build.sh."""
+"""Compiles experts7.cu (machine code for RTX 50, RTX 30 and 40, A100, and H100 and H200, and for these two PTX, too) and writes engine/experts.py, one file that needs no compiler. Called by build.sh."""
 import base64, os, subprocess, sys, tempfile, zlib
 here = os.path.dirname(os.path.abspath(__file__))
 nvcc, out = sys.argv[1], os.path.join(here, "..", "engine", "experts.py")
 text = open(os.path.join(here, "experts_template.py")).read()
-for key, flags in (("PTX120", ["-cubin", "-arch=sm_120", "-DVEC", "-DTMA"]), ("PTX80", ["-ptx", "-arch=sm_90", "-DVEC"]), ("BIN80", ["-cubin", "-arch=sm_80", "-DCP16"]), ("BIN86", ["-cubin", "-arch=sm_86", "-DCP16"])):
+for key, flags in (("PTX120", ["-cubin", "-arch=sm_120", "-DVEC", "-DTMA"]), ("PTX80", ["-ptx", "-arch=sm_90", "-DVEC"]), ("BIN90", ["-cubin", "-arch=sm_90", "-DVEC"]), ("BIN80", ["-cubin", "-arch=sm_80", "-DCP16"]), ("BIN86", ["-cubin", "-arch=sm_86", "-DCP16"])):
     with tempfile.TemporaryDirectory() as d:
         subprocess.run([nvcc, "-O3", "-use_fast_math", "-std=c++17", *flags, "experts7.cu", "-o", d + "/experts.ptx"], cwd=here, check=True)
         with open(d + "/experts.ptx", "rb") as f:

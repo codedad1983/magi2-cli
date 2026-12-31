@@ -77,6 +77,30 @@ for seed in range(6):
         shown = [next(j for j in range(len(clip)) if np.array_equal(p, clip[j])) for p in new]
         clear = {at + i for i, w in enumerate(weights) if .25 < w < .75}                 # a faint rest may stay
         assert count == 1 and not set(shown) & clear and shown == sorted(shown), (seed, weights, count, shown)
+# after the change, the old shot still shows faintly and then ends at once. Or the new one shows too early
+for seed in range(3):
+    a, b = shot(seed, 24), shot(seed + 100, 40)
+    for weights, rest in (((.5,), (.88,) * 4), ((.3, .6), (.88, .89, .9, .91, .92)), ((), (.9,) * 6), ((.25, .65), (.85, .86, .87, .88) + (.94,) * 4), ((.2, .4, .6), (.9,) * 11)):
+        clip, at = mixed(a, b, weights + rest)
+        new, count = both(clip)
+        shown = [next(j for j in range(len(clip)) if np.array_equal(p, clip[j])) for p in new]
+        assert count == 1 and not set(shown) & set(range(at, at + len(weights + rest))) and shown == sorted(shown), (seed, weights, rest, count, shown)
+    clip, at = mixed(a, b, (.1,) * 4 + (.4, .7))
+    new, count = both(clip)
+    shown = [next(j for j in range(len(clip)) if np.array_equal(p, clip[j])) for p in new]
+    assert count == 1 and not set(shown) & set(range(at, at + 6)) and shown == sorted(shown), (seed, count, shown)
+# something large and fast in front of a place that stays: no change of the shot, however much it looks like one
+for seed in range(3):
+    r = np.random.default_rng(seed)
+    wall = shot(seed + 200, 1)[0] * .7 + .3 * np.repeat(np.repeat(r.random((18, 32, 3)), 10, 0), 10, 1)
+    for speed in (6, 10, 16, 24):
+        film = []
+        for t in range(30):
+            m = 1 / (1 + np.exp((np.hypot((x - W / 2) / 1.3, y - (H * 1.1 - speed * max(0, t - 8))) - H * .42) / 2))[..., None]
+            film.append(wall * (1 - m) + np.array([.95, .8, .1]) * m)
+        film = eight(np.stack(film))
+        new, count = both(film)
+        assert count == 0 and np.array_equal(new, film), (seed, speed, count)
 # two changes with a short shot between them: neither takes pictures of the other
 a, b, c = shot(1, 16), shot(101, 11), shot(201, 16)
 one, first = mixed(a, b, (.3, .7))
@@ -112,6 +136,12 @@ for seed in range(6):
     one = shot(seed, 30)
     one[2:] = one[2:] * .8 + .1                                      # in other light
     assert C.another_shot(eight(one[:2]), eight(one[2:])) is None, seed
+# the new shot shines through faintly long before the cut: all of it goes, and in groups no picture is asked for that was given out already
+for speed, weights in ((0, (.08,) * 5 + (.3, .45, .7)), (1.5, (.1,) * 8)):
+    clip, at = mixed(shot(0, 61 if speed == 0 else 60, speed), shot(100, 40, speed), weights)
+    new, count = both(clip)
+    shown = {next(j for j in range(len(clip)) if np.array_equal(p, clip[j])) for p in new}
+    assert count == 1 and not shown & set(range(at, at + len(weights))), (speed, count, shown)
 # several cuts, and 16 bits
 a, b, c = shot(1, 12), shot(101, 12), shot(201, 12)
 one, two = mixed(a, b, (.4,))[0], mixed(b, c, (.3, .7))[0]

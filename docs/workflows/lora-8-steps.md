@@ -1,6 +1,6 @@
 # 8 steps with Alissonerdx's LoRA
 
-Half the steps: 5 seconds at 896×512 take 1 min 24 s instead of 2 min 4 s on an RTX 5090. 16 steps without the LoRA give the better picture.
+Half the steps: 5 seconds at 896×512 take 1 min 24 s instead of 2 min 4 s on an RTX 5090. But the LoRA makes skin, cloth and feathers smoother. 16 steps without it look more natural.
 
 **In *Templates*:** *MAGI-2 Faster, 8 steps*, or the file `magi2_home_lora_8_steps.json`
 
@@ -58,6 +58,8 @@ Experimental v1. It aims at clearer voices and fuller footsteps. In some scenes 
 
 The picture changes a little too, because MAGI-2 makes picture and sound together. The loudness can change by up to 5 dB.
 
+**To keep the picture exactly as it is,** open the advanced settings of this *Load LoRA* and set `sound_when` to *after the picture* (experimental). The clip is made without the LoRA, then four more steps make only the sound anew with the same file. 5 s at 896×512 took 30 s longer (RTX 5090). Quiet noises, such as paper or the room, can get quieter.
+
 ## Other LoRAs
 
 *Load LoRA* takes every LoRA made for MAGI-2, without converting it. Put several nodes in a row to combine them. For ComfyUI's *KSampler*, use *MAGI-2 Home Load LoRA (KSampler)*.
@@ -68,5 +70,6 @@ If you make LoRAs: write `"use": "strength_model 0.8, first_step 5"` into the he
 
 ## Problems
 
+- **Skin looks like plastic.** That's the LoRA. Press Ctrl+B on *Load LoRA* and set `steps` to 16. If that takes too long, keep 8 steps and try `strength_model` 0.4.
 - **A person appears twice in a crowd, or a fast turn breaks.** Try another seed, or 16 steps without the LoRA.
 - **"… is not a LoRA for MAGI-2"** The file was made for another model.

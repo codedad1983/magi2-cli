@@ -1,8 +1,9 @@
 """QTIP Mix in three files, for a smaller download: the experts that other clips needed most, then the next ones, then the rest.
 
-magi2_qtip_15_mix_50.safetensors          everything but the experts, and the better half of them: 'experts' 50%
-magi2_qtip_15_mix_50_to_75.safetensors    a quarter more: 75%
-magi2_qtip_15_mix_75_to_100.safetensors   the others: all, and auto
+magi2_qtip_15_mix_v2_50.safetensors          everything but the experts, and the better half of them: 'experts' 50%
+magi2_qtip_15_mix_v2_50_to_75.safetensors    a quarter more: 75%
+magi2_qtip_15_mix_v2_75_to_100.safetensors   the others: all, and auto
+The same names without v2: the downloads before 2.9.7, cut by an earlier list of experts. They go on working, and can still be completed.
 
 They are cut out of Alissonerdx's file while it is downloaded, byte for byte, and lie beside each other; whoever wants more experts later only fetches the next file.
 Each is a safetensors file. An expert tensor holds the rows of its file's experts, head after head, and `experts` says which those are. Needs no torch, see download.py."""
@@ -15,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STEPS = (0, 128), (128, 192), (192, 256)                             # places in the ranking of every head
 ENDS = "_50", "_50_to_75", "_75_to_100"
 NAME = re.compile(r"^(.*)(_50|_50_to_75|_75_to_100)\.safetensors$", re.I)
+EARLIER = "order"                                                    # cut(ranking=): the list of the downloads before 2.9.7
 HELD, MORE, END = "experts", ".part_", "end"                         # tensors of our own: which experts [36, 16, n], the ending of a name in the second and third file, and a page that nobody reads: the loader has no last bytes to treat apart
 EXPERT = re.compile(r"^block\.layers\.(\d+)\.mlp\.moe_mlp\.W_\w+\.\w+$")
 HEADS, EXPERTS, FIRST, LAYERS = 16, 256, 2, 36
@@ -42,22 +44,22 @@ def added(name):
     return bool(found) and found[2].lower() != ENDS[0]
 
 
-def order():
-    """[36 * 16 heads] -> the 256 experts, those that 20 clips needed most first. As fewer.active() chooses."""
+def order(ranking="order_2"):
+    """[36 * 16 heads] -> the 256 experts, those first that other clips needed most: the order in which the files are cut. As fewer.usual() ranks them."""
     with open(os.path.join(HERE, "fewer_experts.safetensors"), "rb") as f:
         n, = struct.unpack("<Q", f.read(8))
-        a, b = json.loads(f.read(n))["order"]["data_offsets"]
+        a, b = json.loads(f.read(n))[ranking]["data_offsets"]
         f.seek(8 + n + a)
         data = f.read(b - a)
     return [data[i:i + EXPERTS] for i in range(0, len(data), EXPERTS)]
 
 
-def cut(header, step):
+def cut(header, step, ranking="order_2"):
     """header: the first bytes of the whole file, 8 + its JSON. step: 0, 1 or 2.
     Returns the first bytes of the new file, and [(place in the new file, place in the whole file or the bytes themselves, how many)] of everything after them, in order."""
     n, = struct.unpack("<Q", header[:8])
     whole = {k: v for k, v in json.loads(header[8:8 + n]).items() if k != "__metadata__"}
-    begin, ranking = 8 + n, order()
+    begin, ranking = 8 + n, order(ranking)
     first, last = STEPS[step]
     mine = [sorted(r[first:last]) for r in ranking]
     names, runs, at = {}, [], 0

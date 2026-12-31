@@ -62,6 +62,8 @@ def _feed(h, x):
             h.update(_raw(x))
     elif x is None or isinstance(x, (bool, int, float, str)):
         h.update(f"<{type(x).__name__} {x!r}>".encode())
+    elif isinstance(x, os.PathLike):
+        _feed(h, os.fspath(x))
     elif isinstance(x, (list, tuple)):
         h.update(f"<{len(x)}>".encode())
         for y in x:
@@ -200,7 +202,9 @@ class Keeper:
             saved = None
             if about["states"] and len(about["states"]) <= c.together:
                 step, r, end = about["step"], about["plan_step"], about["end"]
-                plan = make_plan(step - r, end)
+                first = about.get("origin", step - r)
+                plan = make_plan(first, end, *([about["breaks"]] if about.get("breaks") else []))
+                plan.past = first
                 if r:
                     plan.scores[r], plan.seen[r - 1] = x["plan.score"], {i: (energy, _Done()) for i, energy in enumerate(x.get("plan.energy", ()))}
                 else:
@@ -286,7 +290,7 @@ class Keeper:
             carried = [(i, layer, level, tensors) for i, layers in getattr(saved, "attention", {}).items() for layer, (level, tensors) in layers.items()]
             x.update({f"attention.{i}.{layer}.{n}": t for i, layer, _, tensors in carried for n, t in tensors.items()})
             about["attention"] = [(i, layer, level, list(tensors)) for i, layer, level, tensors in carried]
-            about.update(states=[len(state) for state in saved.states], step=saved.step, plan_step=saved.plan_step, end=end, clock=saved.clock, earlier=saved.earlier)
+            about.update(states=[len(state) for state in saved.states], step=saved.step, plan_step=saved.plan_step, origin=getattr(saved, "origin", saved.step - saved.plan_step), breaks=list(getattr(saved, "breaks", ())), end=end, clock=saved.clock, earlier=saved.earlier)
         x = {name: y.contiguous() for name, y in x.items()}
         size, where, part = sum(y.numel() * y.element_size() for y in x.values()), os.path.dirname(self.path), self.path + ".part"
         if not make_room(where, size, self.path):

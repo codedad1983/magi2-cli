@@ -8,7 +8,7 @@ import time
 import torch
 
 from ..nodes import HERE, SEED, STILL, MAGI2HomeLoadLoRA, MAGI2HomeSampler, MAGI2HomeTextEncode, _empty_card, _part, _with_lora, TEXTS, _plain, _text_instead, _text_path, _embeddings, conditioning, look_ahead
-from . import cancel as C, continued, early as E, improve, long_times, usual_loras
+from . import cancel as C, continued, early as E, improve, last_clips, long_times, usual_loras
 from .actual import timed
 from .against import KEY as AGAINST, into
 from .alisson import Samples, carried, check_layer, ids, numbers, own_encoder
@@ -810,8 +810,19 @@ class MAGI2HomeKSampler:
     def sample(self, model, seed, steps, sampler_name, scheduler, positive, latent_image, denoise, quality, ref_latents=None, node_id=None, graph=None):
         return self._run(model, seed, steps, 1., sampler_name, scheduler, positive, None, latent_image, denoise=denoise, quality=quality, refs=ref_latents, node_id=node_id)
 
-    def _run(self, model, seed, steps, cfg, sampler_name, scheduler, positive, negative, latent, denoise=1., quality="balanced", bits="auto", video_shift=SHIFT, audio_shift=SOUND_SHIFT,
-             add_noise=True, start=0, end=10000, leftover=False, noise=None, sigmas=None, sampler=None, refs=None, node_id=None):
+    def _run(self, model, *settings, node_id=None, **more):
+        """The clip, or the same one from an earlier Run."""
+        known = last_clips.key(model, *settings, *(x for pair in sorted(more.items()) for x in pair))
+        old = last_clips.get(known)
+        if old is None:
+            self.whole = True
+            old = self._make(model, *settings, node_id=node_id, **more)
+            if self.whole:
+                last_clips.put(known, *old)
+        return old
+
+    def _make(self, model, seed, steps, cfg, sampler_name, scheduler, positive, negative, latent, denoise=1., quality="balanced", bits="auto", video_shift=SHIFT, audio_shift=SOUND_SHIFT,
+              add_noise=True, start=0, end=10000, leftover=False, noise=None, sigmas=None, sampler=None, refs=None, node_id=None):
         """What KSampler and KSampler (Advanced) do, with MAGI-2's own noise: a seed gives the clip that Sand.ai's code would give."""
         import comfy.sample
         import comfy.samplers
@@ -883,6 +894,7 @@ class MAGI2HomeKSampler:
                 out["samples"] = comfy.samplers.sample(patcher, start_noise, positive, negative, cfg, patcher.load_device, sampler or comfy.samplers.sampler_object(sampler_name), sigmas[start:],
                                                        patcher.model_options, latent_image=x, denoise_mask=latent.get("noise_mask"), disable_pbar=True, seed=seed)
             raw, report, left = patcher.model.raw, patcher.model.report, patcher.model.numbers
+            self.whole = not (getattr(patcher.model, "early", False) or left)                # not one that the user ended
             if left and out.get("noise_mask") is not None:        # the clips that the user stopped have none
                 out["noise_mask"] = only(out["noise_mask"], left, len(parts[0]))
         if not out["samples"].is_nested:
@@ -976,7 +988,7 @@ class MAGI2HomeLoadLoRAModel:
     @classmethod
     def INPUT_TYPES(cls):
         inputs = MAGI2HomeLoadLoRA.INPUT_TYPES()
-        return {**inputs, "required": {**inputs["required"], "model": ("MODEL",)}}
+        return {**inputs, "required": {**inputs["required"], "model": ("MODEL",)}, "optional": {k: v for k, v in inputs["optional"].items() if k != "sound_when"}}     # ComfyUI's samplers have no steps for the sound alone
 
     VALIDATE_INPUTS = MAGI2HomeLoadLoRA.VALIDATE_INPUTS
 

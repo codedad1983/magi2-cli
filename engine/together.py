@@ -204,6 +204,8 @@ class Seat:
             if (pc.get("options") or {}).get("against"):
                 from .report import Changed
                 self.notes.append(Changed("Negative prompt: not used, because 'MAGI-2 Home Run Together' cannot do it yet. A sampler alone can."))
+            if (pc.get("options") or {}).get("sound_again"):
+                self.notes.append(Changed("Sound: no extra steps at the end, because 'MAGI-2 Home Run Together' cannot make them yet. The clip has the sound of its normal steps. A sampler alone can."))
             self.notes += [x for x in (*(getattr(y, "attention_note", None) for y in sizes_of(clips[0])), nearby.line(clips[0], near, fps)) if x]
 
             def change(work, small=small):
@@ -419,7 +421,7 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
     options = {**dict(retries=3, keep_free_gb=S.KEEP), **(pc.get("options") or {})}
     every = [g.request.pc.get("options") or {} for g in requests]
     options["keep_free_gb"], options["retries"] = max(o.get("keep_free_gb", S.KEEP) for o in every), max(o.get("retries", 3) for o in every)
-    unused = [name for name, used in (("piece_tokens", lambda o: o.get("piece")), ("waiting_tokens", lambda o: o.get("piece") and o.get("waiting") is not None), ("read_ahead", lambda o: o.get("read_ahead") == "on")) if any(map(used, every))]
+    unused = [name for name, used in (("piece_tokens", lambda o: o.get("piece")), ("waiting_tokens", lambda o: o.get("piece") and o.get("waiting") is not None), ("read_ahead", lambda o: o.get("read_ahead") == "on"), ("shortcuts", lambda o: o.get("shortcuts"))) if any(map(used, every))]
     if unused:
         S.changed(f"{' and '.join(filter(None, (', '.join(unused[:-1]), unused[-1])))} {'have' if len(unused) > 1 else 'has'} no effect here, because 'MAGI-2 Home Run Together' computes whole clips and plans the reading itself.")
     index, file, slow, n = S.check_experts(pc["experts"]), S.check_trunk(pc["trunk"]), S.slower(device), len(requests)
@@ -634,11 +636,13 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
     order = f"{len(requests)} generations, " + ("all at once" if c.together >= len(requests) else f"{c.together} at once; when one is finished, the next one starts")
     say(f"{order}. About {c.total:.0f} s for {len(c.rounds)} rounds; one after the other, about {sum(c.alone):.0f} s. Both calculated.")
     time_left.tell([c.total])
-    c.active, unread = fewer.active(c.options["keep_experts"]), fewer.fitting(some[0], c.index)[1]
+    c.active, unread = fewer.active(c.options["keep_experts"], c.index), fewer.fitting(some[0], c.index)[1]
     if unread:
         S.changed(unread)
     elif c.active is not None:
         S.note(fewer.line(c.options["keep_experts"]))
+        if line := fewer.earlier(c.index):
+            S.note(line)
         if line := fewer.goes_on(c.options["keep_experts"], any(g.request.follows for g in requests)):
             S.note(line)
     here = session.taken(c)
@@ -758,8 +762,8 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
                     total = max(total, done)
                     del clips, states
                     clock.append(time.time() - t0)
-                    if c.passed == 1 and c.disk_day:
-                        c.doubt = S.doubt_speed(c.index, clock[-1], loader.waited(), loader.per_step[0], sum(loader.per_step))
+                    if c.passed == 1:
+                        c.doubt = S.doubt_speed(c.index, c.disk, clock[-1], loader.waited(), loader.per_step[0], sum(loader.per_step))
                     work = [S.gpu_seconds(g.request.tokens) for g in plan.here]
                     for g, v, w in zip(plan.here, out, work):
                         g.done, g.left, g.share = g.done + 1, g.left - 1, g.share + (clock[-1] - clock[-2]) * w / sum(work)

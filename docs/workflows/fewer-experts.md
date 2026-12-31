@@ -1,6 +1,6 @@
 # Less to read with fewer experts
 
-Experimental. MAGI-2 has 147,456 experts, and every step reads them from the SSD. With `experts` in *Load Model*, a clip uses only a part of them. That saves time on every PC that waits for its SSD. For single shots. In stories with several shots, cuts can blur. Clips that go on from another one (*Continue Clip*, *Scenes*) can get light dots with 75% or 50%: use *all* or *auto* there.
+Experimental. MAGI-2 has 147,456 experts, and every step reads them from the SSD. With `experts` in *Load Model*, a clip uses only a part of them. That saves time on every PC that waits for its SSD. For single shots. In stories with several shots, cuts can blur. Clips that go on from another one (*Continue Clip*, *Scenes*) can get light dots with 50%: take 75% or more there.
 
 1. In *Load Model*, open *More settings* and set `experts` to auto.
 2. Press Run.
@@ -12,8 +12,8 @@ The clip comes out differently than with all experts, and details may suffer. If
 | `experts` | What it does |
 |---|---|
 | all | every expert, as before |
-| auto | the first step uses all. Every other one uses half: those that the step before asked for most, chosen for picture, sound and text apart. What is still needed stays in RAM, so only new ones are read |
-| 75%, 50% | from the first step on, only those that 20 other clips needed most |
+| auto | the first two steps use all. Every other one uses half: those that the step before asked for most, in any 2 seconds of the picture, in the sound or in the text. What is still needed stays in RAM, so only new ones are read |
+| 75%, 50% | from the first step on, only those that 25 other clips needed most |
 
 ## Measured
 
@@ -36,7 +36,9 @@ With more RAM, *auto* reads less, because what is still needed stays there. Calc
 
 ## A smaller download
 
-*Download weights* in the right-click menu of *Load Model* also offers QTIP Mix with 75% or 50% of the experts: 88 or 62 GB instead of 113. If your disk has room, take 75%. `experts` is then 75% or 50%. The rest can be added there later, and nothing is loaded twice. *auto* and *all* need all of it.
+*Download weights* in the right-click menu of *Load Model* also offers QTIP Mix with 75% or 50% of the experts: 88 or 62 GB instead of 113. 75% is the smallest size that we recommend. `experts` is then 75% or 50%. The rest can be added there later, and nothing is loaded twice. *auto* and *all* need all of it.
+
+**Downloaded before 2.9.7?** The choice of experts is new since then: with 75%, clips that go on from another one no longer get light dots. Your files hold the earlier choice and go on working. *Download weights* adds the other experts, and your files can use the new choice: 25 GB if you have 88, 51 GB if you have 62.
 
 ## It is made for
 

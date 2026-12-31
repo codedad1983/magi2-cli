@@ -46,8 +46,14 @@ rm mamad_near7.ptx
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_80 mix.cu -o ../engine/mix.sm80.cubin
 for n in part:-DOLDER:part attn_older::attn qtip::qtip entropack::entropack "experts7:-DCP16 -DSHARES:shares"; do src=${n%%:*}; out=${n##*:}; flags=${n#*:}; flags=${flags%:*}; "$NVCC" -cubin -O3 -std=c++17 -arch=sm_80 -use_fast_math $flags $src.cu -o ../engine/$out.sm80.cubin; done
 for n in mamad_sort:mamad_sort mamad_older:mamad; do "$NVCC" -cubin -O3 -std=c++20 -arch=sm_80 -use_fast_math ${n%:*}.cu -o ../engine/${n#*:}.sm80.cubin; done
+# H100 and H200: the same sources as for RTX 40
+"$NVCC" -cubin -O3 -std=c++17 -arch=sm_90 mix.cu -o ../engine/mix.sm90.cubin
+"$NVCC" -cubin -O3 -std=c++17 -arch=sm_90 stream_int10.cu -o ../engine/stream_int10.sm90.cubin
+for n in part:-DOLDER:part attn_older::attn qtip::qtip entropack::entropack wan_vae::wan_vae "experts7:-DCP16 -DSHARES:shares"; do src=${n%%:*}; out=${n##*:}; flags=${n#*:}; flags=${flags%:*}; "$NVCC" -cubin -O3 -std=c++17 -arch=sm_90 -use_fast_math $flags $src.cu -o ../engine/$out.sm90.cubin; done
+for n in mamad_sort:mamad_sort mamad_table:mamad_table mamad_near:mamad_near mamad_pick89:mamad_pick mamad_older:mamad; do "$NVCC" -cubin -O3 -std=c++20 -arch=sm_90 -use_fast_math ${n%:*}.cu -o ../engine/${n#*:}.sm90.cubin; done
 python3 build_experts.py "$NVCC"
 python3 build_triton.py "" 120
 python3 build_triton.py "" 86
 python3 build_triton.py "" 80
+python3 build_triton.py "" 90
 echo done

@@ -79,7 +79,7 @@ for one, wanted_ in {"**Scene 1: The harbour**\ncut: yes\nA dog.": "cut: yes\nA 
     assert I.scene(one) == wanted_, (one, I.scene(one))
 source = Path(ROOT, "engine", "scenes.py").read_text("utf-8")
 import ast
-tree = ast.parse(source); keep = [x for x in tree.body if isinstance(x, (ast.FunctionDef, ast.ClassDef)) and x.name in ("Scene", "Always", "named", "before", "parse", "grouped", "together_as", "one_by_one", "fits") or isinstance(x, ast.Assign) and getattr(x.targets[0], "id", getattr(getattr(x.targets[0], "elts", [None])[0], "id", "")) in ("HEADER", "YES", "NAMES", "FLAGS", "SOUND")]
+tree = ast.parse(source); keep = [x for x in tree.body if isinstance(x, (ast.FunctionDef, ast.ClassDef)) and x.name in ("Scene", "Always", "named", "who", "before", "parse", "grouped", "together_as", "one_by_one", "fits") or isinstance(x, ast.Assign) and getattr(x.targets[0], "id", getattr(getattr(x.targets[0], "elts", [None])[0], "id", "")) in ("HEADER", "YES", "NAMES", "FLAGS", "SOUND", "REFERENCE")]
 from dataclasses import dataclass, field, replace
 import re
 stills = importlib.import_module("magi2_pack.engine.stills")

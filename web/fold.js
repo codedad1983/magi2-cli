@@ -46,6 +46,7 @@ function fold(node) {
     }
   };
   const method = node.comfyClass === "MAGI2HomeAttention" ? node.widgets.find(w => w.name === "method") : null;
+  if (method?.options) method.options.getOptionLabel = v => v === "mamad" ? "mamad 0.5" : String(v ?? "");          // only shown so: saved workflows keep the name
   const button = node.addWidget("button", "more_settings", null, () => {
     node.showAdvanced = !node.showAdvanced;
     show();

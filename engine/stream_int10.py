@@ -142,6 +142,8 @@ def cubin_path(device: torch.device | int | str | None = None) -> Optional[str]:
         cands = ("stream_int10.cubin",)
     elif (major, minor) == (10, 0):
         cands = ("stream_int10.sm100.cubin",)
+    elif (major, minor) == (9, 0):
+        cands = ("stream_int10.sm90.cubin",)
     elif (major, minor) == (8, 9):
         cands = ("stream_int10.sm89.cubin", "stream_int10.sm86.cubin")
     elif (major, minor) == (8, 6):

@@ -113,6 +113,9 @@ def watch(queue):
     def get_flags(self, *args, **kwargs):
         flags = read(self, *args, **kwargs)
         try:
+            clips = sys.modules.get(__package__ + ".last_clips")
+            if clips and flags.get("free_memory"):                   # the button 'Free model and node cache'
+                clips.clear()
             if not self.currently_running and (flags.get("unload_models") or flags.get("free_memory") or not getattr(_holder(), "keep_ram", True)):       # the last: stopped while the text was encoded
                 give_back()
         except Exception as e:                                       # the queue must go on

@@ -7,20 +7,21 @@ import { say } from "./words.js";
 import { ask } from "./estimate.js";
 
 const TYPES = { MAGI2HomeScenes: "scenes", MAGI2HomeIdea: "prompt" };       // node -> its text
-const BETWEEN = /^[ \t]*-{3,}[ \t]*$/m, HEADER = /^\s*(?:(?:seconds|seed|take|cut|memory(?:_seconds)?|overlap|seen_seconds|still|ending)\s*[:=]\s*[^\s,;]+\s*[,;]?\s*)+$/i, STILL = /^\s*still\s*[:=]\s*(?:\S+|"?\S.*\.(?:png|jpe?g|webp|bmp)"?)\s*$/i, SECONDS = /^\s*seconds\s*[:=]\s*([\d.]+)\s*s?\s*[,;]?\s*$/i;
+const BETWEEN = /^[ \t]*-{3,}[ \t]*$/m, HEADER = /^\s*(?:(?:seconds|seed|take|cut|memory(?:_seconds)?|overlap|seen_seconds|still|ending)\s*[:=]\s*[^\s,;]+\s*[,;]?\s*)+$/i, STILL = /^\s*still\s*[:=]\s*(?:\S+|"?\S.*\.(?:png|jpe?g|webp|bmp)"?)\s*$/i, SECONDS = /^\s*seconds\s*[:=]\s*([\d.]+)\s*s?\s*[,;]?\s*$/i, CUT = /^\s*cut\s*[:=]\s*(?:yes|true|on|1)\s*[,;]?\s*$/i;
 
-/** The text -> [{ seconds, text }]. seconds: "" if the scene has none of its own, or if they stand in a line with something else, which stays in the text. */
+/** The text -> [{ seconds, text, cut }]. seconds: "" if the scene has none of its own, or if they stand in a line with something else, which stays in the text. cut: only if it begins with a new shot. */
 export const parts = value => String(value ?? "").replace(/\r\n?/g, "\n").split(new RegExp(BETWEEN.source, "gm")).filter(p => p.trim()).map(part => {
   const lines = part.trim().split("\n");
-  let seconds = "";
+  let seconds = "", cut = false;
   for (let i = 0; i < lines.length && (!lines[i].trim() || HEADER.test(lines[i]) || STILL.test(lines[i])); i++) {
     const own = SECONDS.exec(lines[i]);
     if (own) { seconds = own[1]; lines.splice(i--, 1); }
+    else if (CUT.test(lines[i])) { cut = true; lines.splice(i--, 1); }
   }
-  return { seconds, text: lines.join("\n").trim() };
+  return { seconds, text: lines.join("\n").trim(), ...cut ? { cut } : {} };
 });
 /** A box that is still empty gives nothing, so that it neither counts as a scene nor stops the Run. */
-export const together = scenes => scenes.map(s => `${s.seconds && s.text.trim() ? `seconds: ${s.seconds}\n` : ""}${s.text}`).join("\n\n---\n\n");
+export const together = scenes => scenes.map(s => `${s.seconds && s.text.trim() ? `seconds: ${s.seconds}\n` : ""}${s.cut && s.text.trim() ? "cut: yes\n" : ""}${s.text}`).join("\n\n---\n\n");
 
 /** The text of a scene with 'still: VALUE' above it, instead of the one that it had. Without a value: none. */
 export function withStill(text, value) {
@@ -42,6 +43,7 @@ const FONT = "font:12px system-ui;", GREY = "color:var(--descrip-text,#999);", F
 const BUTTON = `${FONT}height:24px;padding:0 9px;border-radius:5px;cursor:pointer;border:1px solid var(--border-color,#555);${FIELD}`;
 const STRIP = "display:none;gap:6px;padding-top:6px;overflow-x:auto;flex:none;align-items:flex-start";
 const COLOURS = { done: "#4caf50", running: "#0b8ce9", next: "var(--input-text,#ddd)", outdated: "#d9a13b" };
+const NEW_SHOT = () => say("On: the scene begins with a hard cut, for example in another place. Off: it goes on where the one before ends.");
 const words = ({ state, take }) => ({ done: take > 1 ? say`Finished, take ${take}` : say("Finished"), running: say("Running"), next: say("Next"), outdated: say("Will be made again") })[state] ?? "";
 
 const lists = new Map();                                             // node -> its Film
@@ -53,13 +55,13 @@ class Film {
     this.list = el("div", "display:flex;flex-direction:column;gap:6px;flex:1 0 auto");
     this.add = el("button", BUTTON, { type: "button", textContent: say("+ Add scene"), onclick: () => { this.scenes.push({ seconds: this.scenes.at(-1)?.seconds ?? "", text: "" }); this.kept = false; this.draw(); this.rows.at(-1)?.area.focus(); } });
     this.plain = el("button", BUTTON + "margin-left:auto", { type: "button", title: say("All scenes in one box, with a line --- between two."), onclick: () => { node.properties.magi2_one_text = !node.properties.magi2_one_text; this.look(); record(); } });
-    this.time = el("div", FONT + GREY + "padding-bottom:6px;flex:none;display:none");
+    this.time = el("div", FONT + GREY + "padding-bottom:6px;flex:none;display:none", { title: say("'together' says how many seconds of the film are made in one go.") });
     this.lost = el("div", FONT + "color:#e9a23b;padding-bottom:6px;flex:none;display:none", { title: say("Each scene gets only the people that it names: write the woman, not she.") });
     this.foot = el("div", "display:flex;gap:6px;padding-top:6px;flex:none", {}, this.add, this.plain);
     this.outer = el("div", "box-sizing:border-box;width:100%;height:100%;overflow:auto;display:flex;flex-direction:column;color:var(--input-text,#ddd)", {}, this.time, this.lost, this.list, this.foot);
     for (const event of ["pointerdown", "mousedown", "dblclick"]) this.outer.addEventListener(event, e => e.stopPropagation());
     this.outer.addEventListener("wheel", e => { if (this.outer.scrollHeight > this.outer.clientHeight + 1 && !e.ctrlKey && !e.metaKey) e.stopPropagation(); }, { passive: true });
-    const least = () => this.shown ? this.only ? Math.min(700, this.high ?? 34) : this.kept ? 130 : Math.min(300, 40 + 104 * Math.max(1, this.scenes.length)) : 40;      // a saved node keeps its height, what is below it stays free
+    const least = () => this.shown ? this.only ? Math.min(700, this.high ?? 34) : this.kept ? 130 : Math.min(300, 40 + 104 * Math.max(1, this.scenes.length)) + (this.time.style.display === "none" ? 0 : 22) : 40;      // a saved node keeps its height, what is below it stays free
     const box = this.box = node.addDOMWidget("magi2_scenes", "magi2_home_scenes", this.outer, { getMinHeight: least, getMaxHeight: () => this.shown ? 1e4 : 40, hideOnZoom: false, margin: 6, serialize: false });
     box.serialize = false;
     box.label = "scenes";                                            // its name in the simple view
@@ -134,28 +136,35 @@ class Film {
     this.add.style.display = shown ? "" : "none";
     this.empty = !shown || this.scenes.length ? "" : only && from.text === null ? say`The scenes come from ${from.node?.title ?? "?"}.` : node.comfyClass === "MAGI2HomeIdea" ? say("The scenes appear here. You can change them.") : say("The scenes appear here once they are written.");
     this.draw();
-    const [width, height] = node.size, need = node.computeSize()[1];
+    this.grow();
+  }
+
+  grow() {
+    const { node } = this, [width, height] = node.size, need = node.computeSize()[1];
     if (need > height && !node.flags?.collapsed) node.setSize([width, need]);
     node.setDirtyCanvas?.(true, true);
   }
 
   draw() {
     this.rows = this.scenes.map((scene, i) => {
-      const state = el("span", FONT + "display:flex;align-items:center;gap:5px;white-space:nowrap"), title = el("b", FONT + "font-weight:600", { textContent: say`Scene ${i + 1}` });
+      const state = el("span", FONT + "display:flex;align-items:center;gap:5px;white-space:nowrap"), title = el("b", FONT + "font-weight:600;white-space:nowrap", { textContent: say`Scene ${i + 1}` }), who = el("span", FONT + GREY + "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0", { title: say("Whose look this scene gets, from people") });
       const head = el("div", "display:flex;align-items:center;gap:8px;min-height:20px", {}, title);
       if (this.only) {
         if (scene.seconds) head.append(el("span", FONT + GREY, { textContent: say`${scene.seconds} seconds` }));
-        head.append(state);
+        if (scene.cut) head.append(el("span", FONT + GREY, { textContent: say("New shot"), title: NEW_SHOT() }));
+        head.append(state, who);
         const text = el("div", FONT + GREY + "display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;line-height:16px", { textContent: scene.text, title: scene.text });
         const stills = el("div", STRIP);
-        return { state, stills, box: el("div", FIELD + "padding:4px 8px 6px", {}, head, text, stills) };
+        return { state, who, stills, box: el("div", FIELD + "padding:4px 8px 6px", {}, head, text, stills) };
       }
       const area = el("textarea", FIELD + "box-sizing:border-box;display:block;width:100%;flex:1 0 76px;resize:none;padding:5px 7px;font:11px/14px monospace", { value: scene.text, spellcheck: false, placeholder: say("What happens in this scene?"), oninput: () => { scene.text = area.value; this.store(BETWEEN.test(area.value)); }, onblur: record });
       const seconds = el("input", FIELD + FONT + "width:48px;height:20px;box-sizing:border-box;text-align:right;padding:0 4px", { type: "number", min: .1, step: .5, value: scene.seconds, title: say("How many seconds this scene lasts"), oninput: () => { scene.seconds = Number(seconds.value) > 0 ? String(Number(seconds.value)) : ""; this.store(); }, onblur: record });
       const cross = el("button", FONT + GREY + "border:0;background:none;cursor:pointer;margin-left:auto;padding:0 4px", { type: "button", textContent: "×", title: say`Remove scene ${i + 1}`, onclick: () => { this.scenes.splice(i, 1); this.store(true); record(); } });
-      head.append(seconds, el("span", FONT + GREY + "margin-left:-4px", { textContent: "s" }), state, cross);
+      const shot = i || scene.cut ? el("label", FONT + GREY + "display:flex;align-items:center;gap:3px;cursor:pointer;white-space:nowrap", { title: NEW_SHOT() },
+        el("input", "margin:0;cursor:pointer", { type: "checkbox", checked: !!scene.cut, onchange: e => { scene.cut = e.target.checked; this.store(); record(); } }), say("New shot")) : "";
+      head.append(seconds, el("span", FONT + GREY + "margin-left:-4px", { textContent: "s" }), shot, state, who, cross);
       const stills = el("div", STRIP);
-      return { state, area, seconds, stills, box: el("div", "display:flex;flex-direction:column;flex:1 0 auto;max-height:360px", {}, head, area, stills) };
+      return { state, who, area, seconds, stills, box: el("div", "display:flex;flex-direction:column;flex:1 0 auto;max-height:360px", {}, head, area, stills) };
     });
     this.list.replaceChildren(...this.empty ? [el("div", FONT + GREY + "padding:6px 2px", { textContent: this.empty })] : this.rows.map(r => r.box));
     this.mark();
@@ -178,6 +187,8 @@ class Film {
     this.rows.forEach((row, i) => {
       const now = this.scenes[i].text.trim() && this.states[at++] || { state: "" }, text = words(now);
       this.pictures(row, i, at, now);
+      const some = [...new Set(now.who ?? [])].join(", ");
+      if (row.who && row.who.textContent !== some) row.who.textContent = some;
       if (row.state.dataset.now === text) return;
       row.state.dataset.now = text;
       row.state.replaceChildren(...text ? [el("span", `width:8px;height:8px;border-radius:50%;flex:none;background:${COLOURS[now.state]}`), el("span", now.state === "done" ? GREY : "", { textContent: text })] : []);
@@ -249,17 +260,29 @@ class Film {
     this.lost.textContent = lost.length ? say`No scene names: ${lost.join(", ")}` : "";
   }
 
-  /** What the next Run makes if it makes stills, and how long it takes. */
+  /** What the next Run makes. For stills, also how long it takes: for a clip, the sampler shows it. */
   async count() {
-    const n = this.states.reduce((all, s) => all + (s.make_still ?? 0), 0), key = n ? JSON.stringify([n, this.value("width"), this.value("height")]) : "", line = this.time;
+    const n = this.states.reduce((all, s) => all + (s.make_still ?? 0), 0), key = JSON.stringify([n, n ? "" : this.next(), this.value("width"), this.value("height")]), line = this.time;
     if (key === this.counted) return;
     this.counted = key;
-    line.style.display = n ? "block" : "none";
-    if (!n) return;
-    const what = n > 1 ? say`Next Run: ${n} stills` : say("Next Run: 1 still");
+    const what = n > 1 ? say`Next Run: ${n} stills` : n ? say("Next Run: 1 still") : this.next();
+    line.style.display = what ? "block" : "none";
     line.textContent = what;
+    this.grow();
+    if (!n) return;
     const time = await ask(this.node, { seconds: 0, clips: n, width: this.value("width"), height: this.value("height") }).catch(() => null);
     if (key === this.counted && time) line.textContent = say`${what}, ${time}`;
+  }
+  next() {
+    if (this.node.comfyClass !== "MAGI2HomeScenes") return "";
+    const all = this.states, a = all.findIndex(s => s.state === "next") + 1, b = all.findLastIndex(s => s.state === "next") + 1, left = all.filter(s => s.state !== "done").length;
+    if (!all.length) return this.only || this.scenes.some(s => s.text.trim()) ? "" : say("Each Run makes one scene. Write the first one, then press Run.");
+    if (!a) return left ? "" : say("All scenes are finished.");
+    if (this.value("run") === "all scenes" && left > 1) return say`Next Run: the ${left} missing scenes`;
+    if (b === a) return say`Next Run: scene ${a}`;
+    const own = this.scenes.filter(s => s.text.trim()).slice(a - 1, b), long = own.reduce((sum, s) => sum + Number(s.seconds || this.value("seconds")), 0), end = all.length;
+    const what = say`Next Run: scenes ${a} to ${b} as one clip of ${Math.round(long * 10) / 10} s`;
+    return b === end || all[b].state === "done" ? what : say`${what}. ${b + 1 === end ? say`Later: scene ${end}` : say`Later: scenes ${b + 1} to ${end}`}`;
   }
 
   /** How far each scene is. Asked when something changed, and now and then while ComfyUI works. */

@@ -6,7 +6,7 @@ The defaults work as they are. ComfyUI shows the same texts beside each node: se
 
 | For | Nodes |
 |---|---|
-| Model and memory | [Load Model](#magi-2-home-load-model) · [Load LoRA](#magi-2-home-load-lora) · [Choose Quality](#magi-2-home-choose-quality) · [Attention](#magi-2-home-attention) · [Small Steps](#magi-2-home-small-steps) |
+| Model and memory | [Load Model](#magi-2-home-load-model) · [Load LoRA](#magi-2-home-load-lora) · [Choose Quality](#magi-2-home-choose-quality) · [Attention](#magi-2-home-attention) · [Shortcuts](#magi-2-home-shortcuts) · [Small Steps](#magi-2-home-small-steps) |
 | Prompt | [Text Encode](#magi-2-home-text-encode) · [Prompt](#magi-2-home-prompt) · [Idea](#magi-2-home-idea) · [Text Encode (Several Prompts)](#magi-2-home-text-encode-several-prompts) · [Join Texts](#magi-2-home-join-texts) |
 | Size and sampling | [Empty Latent](#magi-2-home-empty-latent) · [Sampler](#magi-2-home-sampler) · [Sampler (Advanced)](#magi-2-home-sampler-advanced) · [Variation](#magi-2-home-variation) · [Time Estimate](#magi-2-home-time-estimate) |
 | People who speak, camera | [Talk](#magi-2-home-talk) · [Camera Move](#magi-2-home-camera-move) |
@@ -59,7 +59,7 @@ Chooses the MAGI-2 weights, and how much RAM and card memory they may use. The a
 | `keep_ram` ᴬ | on | on, off | Keeps the weights in RAM and on the card for the next clip, which then starts sooner. Off: other programs get both back after every clip. Both also go back with ComfyUI's *Unload Models*, and when other models need the room |
 | `resume` ᴬ | on | on, off | After a cancel, a crash or a restart, the next *Run* with the same settings and seed goes on after the last finished step. The step is kept in `user/magi2_home/resume` until the clip is done, at most a week |
 | `max_ram_gb` ᴬ | 0 | 0 to 10000 | GB of RAM that ComfyUI may use in all: weights, clip, finished pictures and ComfyUI itself. The nodes divide it by themselves. 0: all that is free. It is a plan, not a wall: other nodes can take more |
-| `experts` ᴬ (`keep_experts`) | all | all, auto, 75%, 50% | Experimental. How many of the model's experts are used. With fewer, less is read from the SSD, but the clip comes out differently and details may suffer. For single shots. In stories with several shots, cuts can blur. Clips that go on from another one can get light dots with 75% or 50%: use all or auto there. auto: the first step uses all, every other one the half that the step before asked for most. 75%, 50%: those that other clips needed most. Not with EntroPack. [Fewer experts](../workflows/fewer-experts.md) |
+| `experts` ᴬ (`keep_experts`) | all | all, auto, 75%, 50% | Experimental. How many of the model's experts are used. With fewer, less is read from the SSD, but the clip comes out differently and details may suffer. For single shots. In stories with several shots, cuts can blur. Clips that go on from another one can get light dots with 50%: take 75% or more there. auto: the first two steps use all, every other one the half that the step before asked for most. 75%, 50%: those that other clips needed most. Not with EntroPack. [Fewer experts](../workflows/fewer-experts.md) |
 | `experts_per_token` ᴬ (`top_k`) | 8 | 8, 7, 6 | Experimental. How many experts compute each part of the clip. 8: as the model was trained. With 7 or 6, the card has less to do in every step, but the clip changes and details can suffer. It helps where the card sets the pace, not the SSD: 145 instead of 154 s for 5 seconds at 896×512 with 6, on an RTX 5090 |
 | `min_bits` ᴬ | auto | auto, 1, 2, 4 | The fewest bits an expert may get: 1, 2 or 4. auto: 2 in steps with a LoRA if the clip has fewer than 10, otherwise 1. If you type `bits` in the sampler, such as `1.58*8`, auto leaves them as they are. 2 or 4 also raises typed bits |
 
@@ -81,6 +81,7 @@ For 8 steps instead of 16, see [8 steps with a LoRA](../workflows/lora-8-steps.m
 | `sound_strength` ᴬ | same | same, or -100 to 100 | How strongly the LoRA changes the sound: voices, noises, music. same: as `strength_model`. Sound good, picture too harsh: lower `strength_model` and write the old number here. With `strength_model` 0, it works on the sound alone. The picture can still change a little, because the model makes both together. Experts always use `strength_model` |
 | `start_percent` ᴬ | 0 | 0 to 1 | Where in the steps the LoRA begins, for any number of steps. 0: at the first. 0.75: at step 4 of 4, or 7 of 8. The steps keep their length |
 | `end_percent` ᴬ | 1 | 0 to 1 | Where in the steps it ends. 1: after the last one |
+| `sound_when` ᴬ | with the picture | with the picture, after the picture | When the LoRA changes the sound. *after the picture*: after the last step, four more steps make only the sound anew, and the picture stays exactly the same. 5 s at 896×512 took 30 s longer (RTX 5090). Experimental |
 | `model` | — | wire | From *Load Model* or another *Load LoRA* |
 
 ## MAGI-2 Home Load LoRA (KSampler)
@@ -405,7 +406,7 @@ Experimental. Makes the seconds between two clips, with the movement, light and 
 
 ## MAGI-2 Home New Sound
 
-Makes new speech and noises for a finished video. The model sees a small copy of the pictures; the old sound is not used. Connect `audio` to *Create Video*, with the video's own pictures and frame rate, or to *Preview Audio*.
+Makes new speech and noises for a finished video. The model sees a small copy of the pictures. With strength below 1 it begins from the old sound. Connect `audio` to *Create Video*, with the video's own pictures and frame rate, or to *Preview Audio*.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
@@ -415,11 +416,13 @@ Makes new speech and noises for a finished video. The model sees a small copy of
 | `longest_side` ᴬ | 448 | 16 to 16,384, steps of 16 | The longer side, in pixels, of the pictures that the model sees. Lower needs less memory |
 | `model_fps` ᴬ | 12.5 | 12.5, 25 | Frames per second that it sees. 25: for fast action, takes longer |
 | `quality` ᴬ | balanced | fast, balanced, best | As in *Sampler* |
+| `strength` | 1 | 0.05 to 1 | How much of the sound is made again. 1: everything, without the old sound. To keep the words and their timing, try 0.6. All `steps` are made, whatever it says |
 | `model` | — | wire | From *Load Model*, also through *Load LoRA* |
 | `positive` | — | wire | From *Text Encode*: what one sees and hears, spoken words in quotation marks. Several prompts give one track each |
 | `vae` | — | wire | `wan2.2_vae.safetensors`, for reading the pictures |
 | `video` | — | wire | From *Load Video*, or `images` from *Decode* |
 | `ref_latents` | — | wire | From *Encode References*, for a voice of your choice |
+| `old_sound` | — | wire | For `strength` below 1: the sound to begin from. `samples` of the sampler, or an audio. Not needed if the video has its sound inside |
 
 ## MAGI-2 Home Mix Sound
 
@@ -454,10 +457,10 @@ Makes a film scene by scene. Every Run makes the next scene, which goes on where
 | `seconds` | 5 | 0.1 to 3600, steps of 0.1 | The length of a scene that has none of its own |
 | `vae` | — | wire | The Wan 2.2 VAE |
 | `every_scene` | — | text | Stands before the prompt of every scene |
-| `people` | — | text | Who and what comes back, one line each: `woman: about sixty, short grey hair`. Each scene gets only the lines of those that it names. Two names for one: `woman, nurse: about sixty` |
+| `people` | — | text | Who and what comes back, one line each: `woman: about sixty, short grey hair`. Each scene gets only the lines of those that it names. Two names for one: `woman, nurse: about sixty`. For a picture from *References*: `ref_1 named [woman]: her face and hair` |
 | `first_frame` | — | wire | The first scene starts with this picture |
 | `guide_audio` | — | wire | Experimental. The sound of the whole clip: every scene gets its part, unchanged. After its end, the model makes the sound |
-| `together` | 0 | 0 to 3600 | 10: scenes of up to 10 s in all are made in one Run, without a join, as far as it fits your PC. Another number is used as you type it. *scene again* makes all of them again. Finished scenes stay as they are. 0: every scene by itself |
+| `together` | 0 | 0 to 3600 | How many seconds of the film one Run makes. 0: one scene. 10: as many scenes as fit into 10 s, if your PC has room for that; the others come with the next Run. There is no join between them, and the weights are read only once for all. Another number is used as you type it. *scene again* makes all of them again. Finished scenes stay as they are |
 | `stills_first` | off | on, off | Experimental. The first Run makes still pictures of every scene, to choose from. Every scene then begins with its still: [Storyboard](../workflows/storyboard.md) |
 | `stills_each` ᴬ | 2 | 1 to 100 | How many stills of each scene. *still again* makes at least 4 for one scene |
 | `still_words` ᴬ | One still picture: how this scene begins. | text | Stands before the text of each still |
@@ -672,22 +675,35 @@ Choose `method`; the node sets the rest, and the report shows what it used. The 
 It is faster only when the card, not the SSD, sets the pace: long or large clips, or experts in RAM. *Time Estimate* counts it. Sound and text always use full attention.
 
 - **mamad 0.7**, our own, for RTX 50: compares about 1 in 5 pairs exactly, chosen token by token in every step; the rest counts through averages. Sound, text and references are always exact, and the first frame gets more pairs than the rest. Clips of more than 5 seconds at 12.5 fps, larger than 1280×720, with many references or computed in pieces use version 0.5 instead. Version 0.6 runs on RTX 30 and 40, in very small clips, and when the card has no room for 0.7. The report says so. On older cards it is much slower than full attention. If you see specks or dark spots, use full. [Mamad-Attn](../workflows/attention.md#mamad-attn)
-- **mamad**: version 0.5, for RTX 30, 40 and 50. Saved workflows keep it and give the same clip.
+- **mamad 0.5**: for RTX 30, 40 and 50. Saved workflows keep it and give the same clip. In API files it is written `mamad`.
 - **sol**, **spark** and **spark adaptive** need a current ComfyUI. Parts of references can be left out. A clip that is computed in pieces gets full attention, and a clip that has begun cannot change to pieces when the card gets full: after the `retries` of *Load Model*, it stops with an error.
 - **flash (exact)**, **sageattention 2 (8-bit)**, **sageattention 3 (4-bit)** and **kitchen (8-bit)** leave nothing out: another package computes full attention, in all steps and layers. If the package is missing, the clip gets our own full attention, and the report gives the command to install it. In pieces, too, our own computes. [Compared](../workflows/attention.md#full-attention-from-other-packages)
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `method` | full | full, mamad 0.7, mamad, sol, spark, spark adaptive, flash (exact), sageattention 2 (8-bit), sageattention 3 (4-bit), kitchen (8-bit) | mamad 0.7 chooses single tokens to compare exactly. sol does so with the blocks of 64 tokens that score high. spark groups similar tokens first and keeps a fixed share of the blocks. spark adaptive groups them and chooses by `tau`. |
+| `method` | full | full, mamad 0.7, mamad 0.5, sol, spark, spark adaptive, flash (exact), sageattention 2 (8-bit), sageattention 3 (4-bit), kitchen (8-bit) | mamad 0.7 chooses single tokens to compare exactly. sol does so with the blocks of 64 tokens that score high. spark groups similar tokens first and keeps a fixed share of the blocks. spark adaptive groups them and chooses by `tau`. |
 | `tau` ᴬ | 0 | -10 to 10, steps of 0.05 | For sol and spark adaptive. Higher: fewer exact pairs, so faster and further from full attention. 0: automatic, 0.9. For a real 0, type 0.01 |
 | `tau_noise` ᴬ | -1 | -1 to 10, steps of 0.05 | For sol and spark adaptive, `tau` at pure noise; it rises to `tau` as the noise falls. 0: `tau` in all steps. -1: automatic, 0 |
 | `keep` ᴬ | 0 | 0 to 1 | For spark, the share of the blocks that stay exact. Lower: faster and further from full attention. 0: automatic, 0.3 |
 | `extra_tokens` ᴬ | auto | auto, 256, 192, 128, 64, 0 | For sol, single tokens that stay exact beside the blocks. auto: 256 |
 | `first_step` ᴬ | 0 | 0 to 10000 | The steps before it use full attention. 0: automatic, step 7 of 16, 4 of 8 or 3 of 6; step 1 with the four that leave nothing out. The first steps decide what happens in the clip. 1: more speed, but the clip will differ from the one with full attention |
 | `last_step` ᴬ | 10000 | 1 to 10000 | The steps after it use full attention. 10000: none |
-| `full_layers` ᴬ | auto | text | Layers from 0 to 39 that always use full attention. Ranges work: `0-3, 36-39`. Empty: none, except with mamad, where 0, 1, 38 and 39 always do. auto: the method chooses, and the report shows which |
+| `full_layers` ᴬ | auto | text | Layers from 0 to 39 that always use full attention. Ranges work: `0-3, 36-39`. Empty: none, except with mamad 0.5, where 0, 1, 38 and 39 always do. auto: the method chooses, and the report shows which |
 | `nearby_seconds` | 0 | -1 to 60, steps of 0.5 | For clips of 10 to 30 seconds, also with `method` on full. In the second half of the steps, each moment of the picture sees only so many seconds before and after it, and all sound, text and references. There it takes the place of `method`. Lower: faster. Try 4. 0: off. Experimental |
 | `model` | — | wire | From *Load Model* or *Load LoRA*. The output goes to the sampler |
+
+## MAGI-2 Home Shortcuts
+
+Experimental. Speed before quality: some steps take results of an earlier step instead of computing them again. It goes between *Load Model*, or *Load LoRA*, and the sampler. [Which one to choose](../workflows/shortcuts.md)
+
+| Setting | Default | Range | What it does |
+|---|---|---|---|
+| `shortcut` | off | off, balanced, fast, turbo | *balanced*: every second step from step 5 on takes the experts' results of the step before and reads nothing from the SSD. *fast*, *turbo*: a step takes nearly everything from the step before, sound included, if the clip has hardly changed |
+| `first_step` ᴬ | 0 | 0 to 10000 | The first step that may take a shortcut. 0: step 5, with turbo step 4 |
+| `last_step` ᴬ | 0 | 0 to 10000 | The last step that may take one. 0: with balanced all but the last step, with fast all but the last 3, with turbo all but the last 2 |
+| `in_a_row` ᴬ | 0 | 0 to 10000 | How many steps one after the other may take one. 0: 1, with turbo 2 |
+| `change` ᴬ | 0 | 0 to 10 | For fast and turbo: how much the clip may have changed. Higher: more shortcuts, less exact. 0: 0.065 with fast, 0.08 with turbo |
+| `model` | — | wire | From *Load Model* or *Load LoRA* |
 
 ## MAGI-2 Home Small Steps
 

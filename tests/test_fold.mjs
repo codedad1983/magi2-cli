@@ -37,6 +37,12 @@ press(main); assert.deepEqual(seen(main), ["noise_seed", "steps", "cfg"]);      
 assert.deepEqual(seen(make({ magi2_fold }, { bits: "1.58*8" })), ["noise_seed", "steps", "bits"]);
 assert.deepEqual(seen(make({ magi2_fold: { gone: 1 } })), ["noise_seed", "steps", "cfg", "bits"]);
 
+// the older Mamad-Attn shows its version, and the saved name stays
+const attention = { comfyClass: "MAGI2HomeAttention", size: [400, 0], inputs: [], isInputConnected: () => false, addWidget(type, name) { const w = { type, name, options: {} }; this.widgets.push(w); return w; }, computeSize: () => [300, 100], setSize() {},
+  widgets: [{ name: "method", value: "mamad", options: {} }, { name: "first_step", value: 0, options: { advanced: true } }] };
+extension.nodeCreated(attention);
+assert.deepEqual(["mamad", "mamad 0.7", "sol", null].map(attention.widgets[0].options.getOptionLabel), ["mamad 0.5", "mamad 0.7", "sol", ""]); assert.equal(attention.widgets[0].value, "mamad");
+
 // a copied node with a text box keeps its height, also when a folded setting was changed and so is shown in the copy
 function text() {
   const node = {

@@ -9,7 +9,8 @@
  "MAGI2HomeLoadLoRA": {"2.1.0": ["model", "lora_name", "strength_model", "skip_layers"],
   "2.5.0": ["first_step", "last_step"],
   "2.7.0": ["sound_strength"],
-  "2.9.0": ["start_percent", "end_percent"]},
+  "2.9.0": ["start_percent", "end_percent"],
+  "2.9.7": ["sound_when", "sound_when=with the picture", "sound_when=after the picture"]},
  "MAGI2HomeTextEncode": {"2.1.0": ["text_encoder", "prompt", "references"],
   "2.8.3": ["keep"],
   "2.9.0": ["convert", "convert=auto", "convert=off", "clip"],
@@ -100,7 +101,8 @@
  "MAGI2HomeSaveClip": {"2.8.3": ["images", "fps", "codec", "codec=H.264", "codec=H.265", "codec=ProRes", "quality", "quality=small", "quality=normal", "quality=high", "quality=very high", "fits_discord", "filename_prefix", "ten_bit", "sound", "sound=AAC", "sound=lossless", "keep_workflow", "audio"],
   "2.8.4": ["show_settings", "show_settings=off", "show_settings=on", "show_settings=on, with the seed"],
   "2.9.0": ["also", "also=nothing", "also=GIF", "also=WebP", "also=single pictures", "also=sound alone", "subtitles", "while_decoding", "encoder", "encoder=processor", "encoder=graphics card"]},
- "MAGI2HomeNewSound": {"2.8.3": ["model", "positive", "vae", "video", "seed", "steps", "ref_latents", "fps", "longest_side", "model_fps", "model_fps=12.5", "model_fps=25", "quality", "quality=fast", "quality=balanced", "quality=best"]},
+ "MAGI2HomeNewSound": {"2.8.3": ["model", "positive", "vae", "video", "seed", "steps", "ref_latents", "fps", "longest_side", "model_fps", "model_fps=12.5", "model_fps=25", "quality", "quality=fast", "quality=balanced", "quality=best"],
+  "2.9.7": ["strength", "old_sound"]},
  "MAGI2HomeJoinClips": {"2.8.5": ["clips", "folder", "transition", "transition=cut", "transition=dissolve", "transition=through black", "seconds", "frame_fit", "frame_fit=pad", "frame_fit=crop", "same_loudness", "quality", "quality=high", "quality=lossless", "cut_start", "cut_end", "sound_fade", "width", "height", "film_fps", "fps", "audio"]},
  "MAGI2HomeVariation": {"2.8.6": ["clip_seed", "variation", "variation_seed", "sound_variation"]},
  "MAGI2HomeCutClip": {"2.9.0": ["video", "start", "end", "loop", "loop=off", "loop=cut", "loop=blend", "speed", "loop_search", "blend_seconds", "keep_pitch", "audio", "fps"]},
@@ -109,5 +111,6 @@
  "MAGI2HomeChoosePicture": {"2.9.0": ["images", "number"]},
  "MAGI2HomeNightNames": {"2.9.0": ["names", "clips"]},
  "MAGI2HomeEntroPackMix": {"2.9.0": ["gb", "more_bits_for", "more_bits_for=outer layers first", "more_bits_for=same for all layers", "layers"]},
- "MAGI2HomeMatchLook": {"2.9.1": ["clip", "like", "colors", "grain", "contrast", "grain_seed", "fps"]}
+ "MAGI2HomeMatchLook": {"2.9.1": ["clip", "like", "colors", "grain", "contrast", "grain_seed", "fps"]},
+ "MAGI2HomeShortcuts": {"2.9.7": ["model", "shortcut", "shortcut=off", "shortcut=balanced", "shortcut=fast", "shortcut=turbo", "first_step", "last_step", "in_a_row", "change"]}
 }

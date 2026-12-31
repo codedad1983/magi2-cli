@@ -68,6 +68,8 @@ class Files(fixed.Files):
 def slabs(files, name, rows, width):
     desc = files.meta.get(name, {})
     chunks = desc.get("chunks", [])
+    if desc.get("chunk_experts") == 32:
+        raise ValueError("This EntroPack gives every expert its own precision, and these nodes can't read that kind yet. Choose another model in 'Load Model', for example an EntroPack without 'perexpert' in its name.")
     if (desc.get("kind") != "moe_entropack" or desc.get("orig_shape") != [4096, rows, width]
             or desc.get("chunk_experts") != 64 or not isinstance(chunks, list) or len(chunks) != 64):
         raise ValueError(f"{name} needs 64 slabs of 64 experts.")

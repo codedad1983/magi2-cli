@@ -7,7 +7,7 @@
    "full_layers": "Layers, 0 to 39, that never leave anything out, such as 0-3,36-39. More: closer to the clip without this node, slower. Empty: none.",
    "keep": "The share of the comparisons that is kept: 0.3 is 30%. Lower: faster, and further from the clip without this node. 0: automatic.",
    "last_step": "The last step with the method; the steps after leave nothing out. Lower: closer to the clip without this node, slower. 10000: to the end.",
-   "method": "Choose the method, the node sets the rest. The report shows what it used.\nfull: nothing left out, as without this node.\nmamad 0.7: experimental, our newest Mamad-Attn, made for this model. RTX 50 for now; clips of more than 5 seconds or computed in pieces use 0.5 by themselves, other cards 0.6. Specks or dark spots: use full.\nmamad: version 0.5, for clips that must stay as they were.\nsol: keeps the comparisons that matter most.\nspark: keeps a fixed share of them, set with keep.\nspark adaptive: like spark, and the clip decides the share.\nThe next four are experimental and leave nothing out, like full. If the package for one is missing, the report gives the command to install it.\nflash (exact): PyTorch's own, in 16 bits.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): from the package SageAttention.\nkitchen (8-bit): from ComfyUI's own package.",
+   "method": "Choose the method, the node sets the rest. The report shows what it used.\nfull: nothing left out, as without this node.\nmamad 0.7: experimental, our newest Mamad-Attn, made for this model. RTX 50 for now; clips of more than 5 seconds or computed in pieces use 0.5 by themselves, other cards 0.6. Specks or dark spots: use full.\nmamad 0.5: for clips that must stay as they were.\nsol: keeps the comparisons that matter most.\nspark: keeps a fixed share of them, set with keep.\nspark adaptive: like spark, and the clip decides the share.\nThe next four are experimental and leave nothing out, like full. If the package for one is missing, the report gives the command to install it.\nflash (exact): PyTorch's own, in 16 bits.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): from the package SageAttention.\nkitchen (8-bit): from ComfyUI's own package.",
    "nearby_seconds": "Experimental, for clips of 10 to 30 s. In the second half of the steps, each moment of the picture sees only so many seconds before and after it. Sound, prompt and references are always seen in full. Lower: faster. Try 4. 0: off.",
    "tau": "How many comparisons are left out. Higher: faster, and further from the clip without this node. 0: automatic.",
    "tau_noise": "tau at the start of the clip; it rises to tau towards the end. Lower: the start stays closer to the clip without this node, and slower. 0: tau in all steps. -1: automatic."
@@ -591,6 +591,7 @@
    "lora_name": "A LoRA made for MAGI-2, from models/loras or models/magi2/loras.",
    "skip_layers": "Layers, 0 to 39, that the LoRA leaves unchanged, such as 0,1 or 0-1,38-39. 38:0.5 gives layer 38 half of the strength. auto: 0 and 1 for Alissonerdx's DMD2 v3 and v4, which gives a cleaner picture, none for other files. Empty: none.",
    "sound_strength": "How strongly the LoRA changes the sound: voices, noises, music. same: as strength_model. Or a number of its own: to soften only the picture, lower strength_model and write here the number it had before.",
+   "sound_when": "after the picture: four more steps make only the sound anew with this LoRA, for clearer speech. The picture stays exactly the same, no second file is needed, and 5 s at 896 x 512 took 30 s longer (RTX 5090). Experimental.",
    "start_percent": "Where in the steps the LoRA begins, for any number of steps. 0: at the first step. 0.75: at step 4 of 4, or 7 of 8. The steps keep their length, unlike with first_step.",
    "strength_model": "How strongly the LoRA changes the clip. Lower it if the picture gets harsh. 0 switches it off. Costs no time."
   },
@@ -619,7 +620,7 @@
   "inputs": {
    "card_gb": "GB of the card for weights that stay there. More is faster, too much can stop the clip with an error. -1: what is left beside everything else.",
    "experts": "The weights of MAGI-2. auto: the file made for these nodes, otherwise the smallest one installed. Smaller files are read faster, larger ones are more precise. Weights in several files: choose the 1-bit file, or the folder of MAGI-2-INT4-ConvRot or lf_progressive.",
-   "keep_experts": "Experimental. Fewer experts are faster on a PC that waits for its SSD, but details can suffer. For single shots. In stories with several shots, cuts can blur. Clips that go on from another one can get light dots with 75% or 50%: use all or auto there. auto: each step reads the half that it needs most. 75%, 50%: also with the smaller download.",
+   "keep_experts": "Experimental. Fewer experts are faster on a PC that waits for its SSD, but details can suffer. For single shots. In stories with several shots, cuts can blur. Clips that go on from another one can get light dots with 50%: take 75% or more there. auto: each step reads the half that it needs most. 75%, 50%: also with the smaller download.",
    "keep_free_gb": "GB of the card that stay free for the screen and other programs. Raise it if a clip stops because the card's memory ran out. More is a little slower.",
    "keep_ram": "Keeps the weights in RAM and on the card, so the next clip starts sooner. Off: other programs get both back after every clip. ComfyUI's 'Unload Models' does that too.",
    "keep_timings": "Remembers size, settings and times of each clip, so the time estimate gets better. No prompt, no file names; it stays on this PC, in user/magi2_home/runs.jsonl.",
@@ -679,16 +680,18 @@
   }
  },
  "MAGI2HomeNewSound": {
-  "description": "Makes new speech and noises for a finished video. The model sees a small copy of the pictures; the old sound is not used.",
+  "description": "Makes new speech and noises for a finished video. The model sees a small copy of the pictures. With strength below 1 it begins from the old sound.",
   "inputs": {
    "fps": "Only for a video that comes as frames.",
    "longest_side": "The longer side, in pixels, of the pictures that the model sees. Lower needs less memory.",
    "model_fps": "Frames per second that the model sees. 25: for fast action, takes longer.",
+   "old_sound": "For strength below 1: the sound to begin from. 'samples' of the sampler, or an audio. Not needed if the video has its sound inside.",
    "positive": "From 'MAGI-2 Home Text Encode'. Describe what happens, the noises and the words spoken.",
    "quality": "How many bits per weight the model uses. More: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Weights with fixed bits, such as QTIP, stay as they are.",
    "ref_latents": "From 'MAGI-2 Home Encode References'. Give 'MAGI-2 Home Text Encode' the same references. All clips of a batch share them.",
    "seed": "Another number gives another sound.",
    "steps": "More steps can sound cleaner and take longer.",
+   "strength": "How much of the sound is made again. 1: everything, without the old sound. To keep the words and their timing, try 0.6.",
    "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
    "video": "From 'Load Video', or images from 'MAGI-2 Home Decode'. With images, connect fps too."
   },
@@ -1098,7 +1101,7 @@
    "memory_seconds": "How many more seconds of the film so far the model hears, so that a voice changes less. memory_scale says whether it also sees them. 0: none. More takes longer.",
    "memory_until": "For memory_seconds: the part of the steps in which the model sees that part of the clip. 0.5: the first half, which decides movement and light. In all steps (1.0) it copies texture from the small pictures, and patterns appear.",
    "name": "The folder in output/magi2_scenes. Another name begins a new film.",
-   "people": "Who and what comes back, one line each: the name, a colon, how they look. Each scene gets only the lines of those that it names, so that nobody appears where they don't belong. Two names for one: woman, nurse: about sixty.",
+   "people": "Who and what comes back, one line each: the name, a colon, how they look. Each scene gets only the lines of those that it names, so that nobody appears where they don't belong. Two names for one: woman, nurse: about sixty. For a picture from 'MAGI-2 Home References': ref_1 named [woman]: her face and hair.",
    "run": "What Run makes. next scene: the first one that is missing, or whose prompt, length or seed changed. scene again: one scene once more, with another seed; the next Runs then make the ones after it again too. all scenes: all that are missing, without stopping. still again: more stills of one scene.",
    "scene": "For 'scene again' and 'still again': which one. 0: the last one made, or the stills of all scenes.",
    "scenes": "What happens in each scene, with a line --- between two. What is the same in all of them goes into every_scene, how people look into people. A scene can begin with lines such as seconds: 8, seed: 7, take: 1 or cut: yes.",
@@ -1107,7 +1110,7 @@
    "still_words": "For the stills: stands before the text of the scene. Empty: the text alone.",
    "stills_each": "For stills_first: how many stills of each scene, to choose from. All stills of a Run share the reading from the SSD. 'still again' makes at least 4 for one scene.",
    "stills_first": "Experimental. On: the first Run makes still pictures of every scene. Choose from them, then press Run for the clips. Every scene begins with its still, as a new shot.",
-   "together": "0: every scene by itself, so you can look at each one. 10: scenes of up to 10 s in all are made in one Run, without a join, if your PC has room for that. 'scene again' then makes all of them again.",
+   "together": "How many seconds of the film one Run makes. 0: one scene, so that you can look at each. 10: as many scenes as fit into 10 s, if your PC has room for that; the others come with the next Run. There is no join between them, and the weights are read only once for all, which helps with a slow SSD. They are one shot, except where a scene has 'New shot'. 'scene again' makes all of them again.",
    "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
    "width": "In pixels, in steps of 16. 896 x 512 is a good start. Larger: more detail, more time and more of the card's memory."
   },
@@ -1117,6 +1120,17 @@
    "2": "For seed of the sampler. 'scene again' gives another one.",
    "3": "For 'MAGI-2 Home Save Scene'."
   }
+ },
+ "MAGI2HomeShortcuts": {
+  "description": "Experimental. Speed before quality: some steps take results of an earlier step instead of computing them again. Fine details and small movements suffer. The first steps, which decide what happens, are always computed.",
+  "inputs": {
+   "change": "For fast and turbo: how much the clip may have changed for a shortcut. Higher: more shortcuts, less exact. The log shows it for every step. 0: 0.065 with fast, 0.08 with turbo.",
+   "first_step": "The first step that may take a shortcut. Lower: faster, but actions can change. 0: step 5, with turbo step 4.",
+   "in_a_row": "How many steps one after the other may take a shortcut before one is computed. More: faster, less exact. 0: 1, with turbo 2.",
+   "last_step": "The last step that may take a shortcut. Lower: cleaner details, slower. 0: with balanced all but the last step, with fast all but the last 3, with turbo all but the last 2.",
+   "shortcut": "What you give up for speed.\noff: nothing, every step is computed.\nbalanced: every second step from step 5 on takes the experts' results of the step before and reads nothing from the SSD. 6 of 16 steps, 2 of 8. Needs the most RAM.\nfast: a step takes nearly everything from the step before, sound included, if the clip has hardly changed. At most every second step.\nturbo: like fast, but from step 4 on, up to two steps in a row, and with more change. The fastest, and furthest from the clip without this node."
+  },
+  "outputs": {}
  },
  "MAGI2HomeSmallSteps": {
   "description": "Experimental. Makes the first steps at a smaller size, which is faster. Then the clip is enlarged and finished at its own size. Connect a second one for another size in between.",

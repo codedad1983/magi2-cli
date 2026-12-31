@@ -296,14 +296,15 @@ def join(own, images, audio, fps, say=None):
     if unclean is not None:
         new[:unclean] = new[unclean]
         say("The new part begins with another shot. Another seed may keep the old one.")
-    if own.match and len(new):
-        for i in range(min(GROUP * k + 1, len(new))):                    # the contrast rises within the first group and once more after it: a curve for each of these frames, the last one for all that follow
-            curve = match(out[n - 1] if i < GROUP * k else new[i - 1], new[i])
-            bent(new[i:i + 1] if i < GROUP * k else new[i:], curve)
+    same = new[:0 if unclean is not None else cuts.same_shot(out[max(0, n - 2):n], new)] if own.match or own.detail else new       # behind a cut comes another shot: it has its own tones and detail
+    if own.match and len(same):
+        for i in range(min(GROUP * k + 1, len(same))):                   # the contrast rises within the first group and once more after it: a curve for each of these frames, the last one for all that follow
+            curve = match(out[n - 1] if i < GROUP * k else same[i - 1], same[i])
+            bent(same[i:i + 1] if i < GROUP * k else same[i:], curve)
         log.info("Decode: the new part gets the tones of the old one. Black, grey and white change by %s of 255.", ", ".join(f"{255 * (curve[k].mean().item() - k / (LEVELS - 1)):+.0f}" for k in (0, LEVELS // 2, LEVELS - 1)))
-    if own.detail and len(new) and unclean is None:                  # nothing of the old shot belongs into another one
-        seam.blend(out[max(0, n - 2):n], new, fps, strength=own.detail)
-        seam.even(out[max(0, n - GROUP * k):n], new, fps, GROUP * k, strength=own.detail, device=seam.place(H, W, GROUP * k))
+    if own.detail and len(same):
+        seam.blend(out[max(0, n - 2):n], same, fps, strength=own.detail)
+        seam.even(out[max(0, n - GROUP * k):n], same, fps, GROUP * k, strength=own.detail, device=seam.place(H, W, GROUP * k))
     for i, j in enumerate(at):
         out[n + i] = new[j]
     rate, wave, seconds = audio["sample_rate"], audio["waveform"][0], n / own.fps

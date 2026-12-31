@@ -1,11 +1,14 @@
 """Hard cuts without double pictures. The Wan VAE keeps four pictures in one latent frame. Where a cut falls beside or into such a group, up to seven pictures show both shots over each other.
-They are found on small copies: each is a sum of the last picture before and the first one after, and those two have nothing in common. The clean pictures beside them take their place: up to the change and after it, the movement runs a third slower instead of standing still.
+They are found on small copies: each is a sum of the last picture before and the first one after, and those two have nothing in common. Beside them, the other shot can still show faintly for a few latent frames and then end at once: those pictures go too.
+The clean pictures beside them take their place: up to the change and after it, the movement runs a third slower instead of standing still.
 Movement, flashes, blur and dissolves longer than that don't fit this, and stay. When in doubt, nothing is changed."""
 import numpy as np
 
 MOST = 7                                                          # pictures that show both shots: two latent frames, without the clean one
 EDGE, FAR = 2, 4                                                  # clean pictures that may lie between them and the two to compare with, and how far a shot's own movement is measured
 CLEAR, FAINT = .2, (.5, 1.36)                                                        # so much of the weaker shot must be in one picture at least, and so much of the contrast that a sum loses must be gone there. Blur loses more
+STAYS, CALM = .12, .8                                             # more of the picture stays where it is: no change of the shot. Two pictures of one shot are at least so alike, if it doesn't move too fast
+REST, WEAK = 12, .04                                              # in so many pictures beside a change the other shot is looked for, if at least so much of it goes away at once
 SMALL = 144                                                       # pixels: about the longer side of a small copy
 
 
@@ -33,15 +36,44 @@ def detail(x):
     return float(np.vdot(y, y))
 
 
+def _soft(x, times, step=1):
+    for ax in (0, 1) * times:
+        x = (np.roll(x, step, ax) + 2 * x + np.roll(x, -step, ax)) / 4
+    return x
+
+
+def fine(x):
+    """The fine detail of a small copy without its grain and edges."""
+    x = _soft(x, 1)
+    return (x - _soft(x, 3, 2))[4:-4, 4:-4].astype("f8")
+
+
+def shapes(x):
+    """The larger shapes of a small copy without its light and shade. There, a faint shot over another one shows best, also if it moves."""
+    x = _soft(x, 2, 3)
+    return (x - _soft(x, 3, 10)).ravel().astype("f8")
+
+
+def stays(a, b, n=12):
+    """a, b: the fine detail of two pictures -> of all places with detail, how many look the same in both, from 0 to 1. In one shot, a wall behind something fast does. After a change of the shot, nearly nothing does."""
+    h, w = a.shape[0] // n, a.shape[1] // n
+    a, b = (x[:h * n, :w * n].reshape(h, n, w, n, -1).swapaxes(1, 2).reshape(h * w, -1) for x in (a, b))
+    aa, bb, ab = (a * a).sum(1), (b * b).sum(1), (a * b).sum(1)
+    most = np.maximum(aa, bb)
+    rich = most > .25 * np.median(most) if len(most) else most > 0
+    same = rich & (ab > .8 * (aa * bb) ** .5) & (.6 * aa < ab) & (ab < 1.6 * aa)
+    return float(same.sum() / max(1, rich.sum()))
+
+
 class Cuts:
-    """Takes small copies one after the other. swap: {place: the place of the picture that belongs there}. double: the places where both shots were. Everything before `sure` is decided."""
+    """Takes small copies one after the other. swap: {place: the place of the picture that belongs there}. double: the places where both shots were. shots: the first clean picture of every further shot. Everything before `sure` is decided."""
     def __init__(self):
-        self.seen, self.detail, self.at, self.count, self.swap, self.double, self.found, self.sure, self.free, self.after = {}, {}, 1, 0, {}, set(), 0, 0, 0, None
+        self.seen, self.detail, self.at, self.count, self.swap, self.double, self.shots, self.found, self.sure, self.free, self.after = {}, {}, 1, 0, {}, set(), [], 0, 0, 0, None
 
     def see(self, copy):
-        self.seen[self.count], self.detail[self.count] = copy.ravel(), detail(copy)
+        self.seen[self.count], self.detail[self.count], self.shape = copy.ravel(), detail(copy), copy.shape
         self.count += 1
-        while self.at + MOST + 2 * EDGE + FAR < self.count:
+        while self.at + MOST + 2 * EDGE + REST + 1 < self.count:
             self._look()
 
     def end(self):
@@ -66,7 +98,7 @@ class Cuts:
             half = self.after[1] + max(1, (first - 1 - self.after[1]) // 2)
             self._after(half)
             self.free = min(self.free, first - 1)
-        start = max(self.free, first - 2 * min(len(old), MOST))
+        start = max(self.free, self.sure, first - 2 * min(len(old), MOST))
         for i in range(start, change):
             self.swap[i] = start + (i - start) * (first - start) // (change - start)
         if new:
@@ -90,6 +122,13 @@ class Cuts:
                     break
             if both and not any(self._double(x, y) for x in range(a + 1, max(both)) for y in range(x + 2, min(x + MOST + 2, self.count - 2))):
                 old, new = [i for i, (u, v) in both.items() if u >= v], [i for i, (u, v) in both.items() if u < v]
+        b = max(old + new, default=a) + 1
+        if (old or new or self._alike(a, b) < .5 and self._alike(a - 1, a) > CALM < self._alike(b, b + 1)) and stays(self._fine(a), self._fine(b)) < STAYS:
+            early = min(self._rest(b, a, -1), max(0, a - max(self.free, self.sure, self.after[1] + 1 if self.after else 0)))      # one clean picture stays
+            old, new = [*range(a + 1 - early, a + 1), *old], [*new, *range(b, b + self._rest(a, b, 1))]
+            self.shots.append(b)
+        else:                                                     # something large and fast in front of the same place
+            old, new = [], []
         if old or new:
             self._fill(old, new)
             self.double.update(old, new)
@@ -97,9 +136,35 @@ class Cuts:
         self.at = max(old + new, default=a) + 1
         if self.after and self.at > self.after[1] + 2 * (self.after[1] + 1 - self.after[0]):
             self._after(self.at)
-        self.sure = max(self.sure, min(self.at - 2 * MOST, self.after[0] if self.after else self.at))
-        for i in [i for i in self.seen if i < self.at - FAR]:
+        self.sure = max(self.sure, min(self.at - 2 * MOST - REST, self.after[0] if self.after else self.at))
+        for i in [i for i in self.seen if i < self.at - max(FAR, REST) - 2]:
             del self.seen[i], self.detail[i]
+
+    def _alike(self, a, b):
+        if a not in self.seen or b not in self.seen:
+            return 0.
+        a, b = self.seen[a], self.seen[b]
+        return float(np.dot(a, b) / max(1e-9, np.linalg.norm(a) * np.linalg.norm(b)))
+
+    def _fine(self, i):
+        return fine(self.seen[i].reshape(self.shape))
+
+    def _rest(self, a, b, way):
+        """a: a clean picture of one shot. b: the picture of the other shot where it begins, from where that goes on by `way` -> in how many pictures from b on the shot of a still shows faintly, up to one where it's gone at once.
+        What its own next two pictures explain doesn't count: that is the shot itself and its movement."""
+        look = lambda i: shapes(self.seen[i].reshape(self.shape))
+        other, last, count = look(a), look(b), 0
+        for k in range(1, REST + 1):
+            c = b + way * k
+            if c not in self.seen or c + way not in self.seen or self._alike(c, c - way) < CALM:      # movement so fast that a faint shot can't be told from it
+                break
+            own = np.stack([look(c), look(c + way)], 1)
+            without = lambda x: x - own @ np.linalg.lstsq(own, x, rcond=None)[0]
+            p, o = without(last), without(other)
+            if o @ o > .25 * (other @ other) and p @ o > max(WEAK * (o @ o), .4 * np.linalg.norm(p) * np.linalg.norm(o)):
+                count = k
+            last = own[:, 0]
+        return count
 
     def _double(self, a, b):
         """Whether all pictures between a and b are a sum of both, and a and b themselves belong to one shot alone."""
@@ -225,6 +290,18 @@ def another_shot(old, new, group=4):
     return 0 if like(pictures[0], pictures[1]) > .85 else None
 
 
+def same_shot(old, new):
+    """How many of the pictures `new`, which go on after `old`, show the same shot: all of them, or those before the first cut."""
+    cuts, before = Cuts(), min(2, len(old))
+    for one in (*old[len(old) - before:], *new):
+        cuts.see(small(one))
+        if cuts.shots:
+            break
+    else:
+        cuts.end()
+    return max(0, cuts.shots[0] - before) if cuts.shots else len(new)
+
+
 def said(count):
     return f"{count} cut{'' if count == 1 else 's'} cleaned: the pictures that showed both shots at once are gone"
 
@@ -245,7 +322,7 @@ def clean(images):
 
 
 def stream(pieces, done=lambda count: None):
-    """The same for pictures that come in groups, numpy [frames, H, W, 3]. It holds back about 30."""
+    """The same for pictures that come in groups, numpy [frames, H, W, 3]. It holds back about 40."""
     cuts, waits, at = Cuts(), {}, 0
 
     def ready(end=False):

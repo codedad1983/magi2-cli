@@ -36,6 +36,19 @@ assert S.parse("ending: yes\nBye.")[0] == S.Scene("Bye.", 5., ending=True) and S
 assert S.parse("Cut: the camera falls.")[0].text == "Cut: the camera falls." and S.parse("cut: black")[0].text == "cut: black" and S.parse("Take: one apple a day.")[0].text == "Take: one apple a day."
 refused(lambda: S.parse(" \n---\n"), "at least one scene"), refused(lambda: S.parse("A.\n---\nseconds: x\nB."), "Scene 2", "seconds"), refused(lambda: S.parse("seconds: 0\nA."), "too small"), refused(lambda: S.parse("A.\n---\nseed: 3"), "Scene 2", "no prompt")
 
+# people: also as a line that says whom a reference shows, in the forms that people write
+for line, names in {"ref_1 Named [Bruno]: real face and body": ["Bruno", "ref_1"], "ref_2: [Anna], close-up": ["Anna", "ref_2"], "ref_3 (the dog): small": ["dog", "ref_3"], "ref_4 is Kofi: tall": ["Kofi", "ref_4"], "@ref1 and @ref2 show Mei: her face": ["Mei", "@ref1", "@ref2"],
+                    "ref_5: the kitchen, without people": ["ref_5"], "Nameda: tall": ["Nameda"], "the woman, nurse: about sixty": ["woman", "nurse"]}.items():
+    (found, said), = S.Always("", line).people
+    assert found == names and (said == line or "ref" not in line), (line, found, said)
+two = S.Always("Soft light.", "ref_1 Named [Anna]: her face\nref_2 Named [Anna]: her whole body\nref_3 Named [Bruno]: a man\nref_4: the kitchen. Keep the room\ndog: small")
+film = S.one_by_one("Anna walks in.\n---\ncut: yes\nBruno waves at Anna.\n---\nThe room is empty.")
+assert two.unnamed(film) == ["dog"] and [[names[0] for names, _ in S.who([x], two.of(film))] for x in film] == [["Anna", "Anna"], ["Anna", "Anna", "Bruno"], []]
+first, second, third = (x.text for x in S.grouped(film, two.of(film), 0, [], [640, 368, 12.5, ""]))
+assert first == "Soft light.\n\nref_4: the kitchen. Keep the room\n\nref_1 Named [Anna]: her face\nref_2 Named [Anna]: her whole body\n\nAnna walks in." and "ref_3 Named [Bruno]: a man" in second and "ref_1" not in third and "ref_4: the kitchen" in third       # what no scene names stands before all of them
+assert "dog" not in first + second + third and str(S.Always("A.", "dog: small").of(film)) == "A."                                               # somebody without a reference stays out, as before
+assert S.before(film[:1], S.Always("A.", "Anna: tall")) == S.before(film[:1], S.Always("A.", "Anna: tall").of(film)) == "A.\n\nAnna: tall"         # the same words as before: finished scenes stay finished
+
 # which one comes next
 START, takes = [640, 368, 12.5, ""], []
 

@@ -17,7 +17,7 @@ class MAGI2HomeAttention:
             "method": (["full", "mamad 0.7", "mamad", "sol", "spark", "spark adaptive", "flash (exact)", "sageattention 2 (8-bit)", "sageattention 3 (4-bit)", "kitchen (8-bit)"], {"tooltip": "Choose the method, the node sets the rest. The report shows what it used.\n"
                 "full: nothing left out, as without this node.\n"
                 "mamad 0.7: experimental, our newest Mamad-Attn, made for this model. RTX 50 for now; clips of more than 5 seconds or computed in pieces use 0.5 by themselves, other cards 0.6. Specks or dark spots: use full.\n"
-                "mamad: version 0.5, for clips that must stay as they were.\n"
+                "mamad 0.5: for clips that must stay as they were.\n"
                 "sol: keeps the comparisons that matter most.\n"
                 "spark: keeps a fixed share of them, set with keep.\n"
                 "spark adaptive: like spark, and the clip decides the share.\n"

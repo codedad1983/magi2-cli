@@ -77,11 +77,11 @@ def has_near4_kv():
 
 
 def card():
-    """Which set of kernels: RTX 50, 40 or 30. RTX 40 has no TMA: its threads copy the keys. RTX 30 and the A100 have no 8-bit floats either: they take the values in INT8."""
+    """Which set of kernels: RTX 50, 40 or 30. RTX 40, H100 and H200 go without TMA: their threads copy the keys. RTX 30 and the A100 have no 8-bit floats either: they take the values in INT8."""
     if TEST:
         return int(TEST[0])
     chip = tuple(torch.cuda.get_device_capability())
-    return 50 if chip[0] >= 10 else 40 if chip == (8, 9) else 30
+    return 50 if chip[0] >= 10 else 40 if chip in ((8, 9), (9, 0)) else 30
 
 
 def ready(device="cuda"):
@@ -231,8 +231,7 @@ def value_sizes(v, size, V, n):
         s[:, T:] = -1e30
     for a in range(0, V, PIECE):
         b = min(V, a + PIECE)
-        y = torch.bmm(v[:, a:b], size)
-        yf = y.float().view(8, -1, 8, 32)
+        yf = torch.bmm(v[:, a:b], size).float().view(8, -1, 8, 32)
         s[:, a:a + yf.shape[1]] = yf.square().sum(-1).clamp_min_(1e-30).log2_().mul_(.5).transpose(1, 2).reshape(64, -1)
     return s
 
@@ -814,16 +813,19 @@ def branch(layer, x, clip, gate, run):
     k.norm_rope(k.lora_out(more[0], more[1][8192:9216], raw) if lora else raw, 0, 8, k_norm, clip.rope, key, 0)
     v.copy_(k.values16(xq, sx, w, sw, more).view(T, 8, 128).transpose(0, 1))
     del xq, sx, more, raw
-    kept = s.kept.setdefault(layer.i, SimpleNamespace())
-    if not hasattr(kept, "size"):
-        kept.size = value_matrix(*layer.proj())
-    packed = [q, sq, *pack_keys(key, layer.k_norm[0]), *pack_values(v), value_sizes(v, kept.size, V, n)]
-    del q, sq, key, v
-    read, chosen = shares(s.level, layer.i, table(s, clip.V))
-    first = first_frame(clip)
-    out, share = run(packed, layer.sinks, T, V, gate, read, chosen, kept, s.level, first)
-    s.shares.append(pairs(share, V, T, first))
-    return out
+    kept = cu.moved(s.kept.get(layer.i, SimpleNamespace()), d)
+    try:
+        if not hasattr(kept, "size"):
+            kept.size = value_matrix(*layer.proj())
+        packed = [q, sq, *pack_keys(key, layer.k_norm[0]), *pack_values(v), value_sizes(v, kept.size, V, n)]
+        del q, sq, key, v
+        read, chosen = shares(s.level, layer.i, table(s, clip.V))
+        first = first_frame(clip)
+        out, share = run(packed, layer.sinks, T, V, gate, read, chosen, kept, s.level, first)
+        s.shares.append(pairs(share, V, T, first))
+        return out
+    finally:
+        s.kept[layer.i] = cu.moved(kept, "cpu")
 
 
 def output(layer, out, x, sizes):

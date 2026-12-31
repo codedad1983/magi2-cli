@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.9.7
+
+**New**
+
+- *Scenes*: if you add the node yourself, *Connect* links it to your workflow with one click. Each scene has a *New shot* switch, for a cut to another place. A line says which scenes the next Run makes and which come later
+- *Scenes*, `people`: also for your own pictures from *References*, such as `ref_1 named [Anna]: her face and hair`. Each scene shows whose look it gets
+- A node that you add yourself says what isn't connected yet, and *Open the example* shows it in a finished workflow
+- *New Sound*: `strength`. Below 1, the words and their timing stay, and only the way they sound is made anew. [How](workflows/new-sound.md#keep-the-words-change-how-they-sound). Experimental
+- *Load LoRA*: `sound_when`. With *after the picture*, the picture stays exactly the same, and four more steps make only the sound anew with [our LoRA for the sound](workflows/lora-8-steps.md#a-lora-for-the-sound). 5 s at 896×512 took 30 s longer (RTX 5090). Experimental
+- Runs on H100 and H200, for example on a rented machine. On an H200, 5 s at 720×512 with EntroPack 3.4 took 92 s
+- [*Shortcuts*](workflows/shortcuts.md): some steps take results of an earlier step instead of computing them again. Faster, with less fine detail. Experimental, off by default
+
+**Better**
+
+- *Load Model*, `experts` auto: the first two steps use all experts, and after that every 2 seconds of the picture count by themselves. So a short shot in a long clip keeps the experts that only it needs. The same seed gives a slightly different clip
+- Clips with several shots and *Small Steps*: at a cut, the shot before no longer shines through. Until now it could do so for up to half a second, and a person could look doubled. Where the camera itself moves fast, a few pictures can still show both shots
+- *Scenes*, *Continue Clip*: if the new part cuts to another shot, that shot stays as sharp as the model made it. Until now it could turn soft and pale, because it was matched to the shot before
+- 30 seconds at 720×512 on a 32 GB card: the last step no longer fills the card, so nothing is computed twice
+- Change something after the sampler, such as `treble_db` or the file's name, and press Run again: it takes seconds. On Linux with little free RAM, ComfyUI forgot the finished clip, and all of it was computed again
+- Main workflow: the preview no longer covers the finished video. The video has its own place beside the sampler
+- *Attention*: the list shows both versions of our own method, `mamad 0.7` and `mamad 0.5` (until now only `mamad`)
+- `experts` at 75% or 50%: a new choice of the experts that stay. With 75%, clips that go on from another one (*Continue Clip*, *Scenes*) no longer get light dots on people who move. [Fewer experts](workflows/fewer-experts.md)
+- Decoding could stop with an error at a cut whose next shot shone through faintly for more than half a second
+- `mamad 0.7`: a clip that went on after a full graphics card or a restart could stop with an error
+- A read speed that was measured far too low, for example during a download, no longer stays until you restart ComfyUI: the first step corrects it for the next clip
+- *Download weights*: QTIP Mix with 75% or 50% of the experts holds the new choice. Earlier downloads go on working. To use the new choice with them, add the other experts there: 25 GB if you have 88, 51 GB if you have 62
+
+**Changed**
+
+- `experts` at 75% or 50%: the same seed gives another clip, also in your saved workflows. With an earlier download, 75% stays as it was
+
 ## 2.9.6
 
 **New**

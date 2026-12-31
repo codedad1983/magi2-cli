@@ -3,13 +3,16 @@ LBH's Wan 2.2 resizer (any ratio, every latent frame alone), the same trained fu
 Between, ours (any ratio): takes the first layers of the VAE's decoder and the last ones of its encoder along, but never makes pictures.
 Between decoding and encoding: Pictures, ours (any ratio), in place of the plain filter.
 Rebuilt from the authors' code: github.com/LBH-123-AI/Comfyui-Wan-latent-Resizer and github.com/AMAP-ML/DreamX-Creator, both Apache 2.0."""
+import logging
 import os
 
 import torch
 import torch.nn.functional as F
 from torch import nn
 
+log = logging.getLogger("MAGI-2 Home")
 TOGETHER = 4                                                          # latent frames at once
+CALM, APART = .45, .36                                                # how alike two latent frames of one shot are at least, and those of two shots at most
 LAYERS = 400e3                                                        # bytes per large latent pixel that by_layers() takes, for one latent frame
 LBH, FROM = "wan2.2_latent_resizer_fp16.safetensors", "102 MB, huggingface.co/LBH-123-AI/Wan-latent-Resizer"
 OURS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wan2.2_picture_upscaler_v2_mamad8.safetensors")          # comes with the nodes
@@ -416,6 +419,17 @@ def _through(layers, x, known, at):
     return x
 
 
+def shots(clean):
+    """clean: [48, T, h, w] -> the latent frames with which a shot begins, the first one too. Another shot begins where the latent frames on both sides of one have little in common, but each of them much with its next neighbour.
+    A latent frame that holds both shots stays alone. A fast camera, dissolves and flashes are no change."""
+    x = clean.float().transpose(0, 1)
+    x = F.normalize((x - x.mean((2, 3), keepdim=True)).flatten(1), dim=1)
+    like = lambda n: [0.] * n + (x[n:] * x[:-n]).sum(1).tolist()       # of latent frame i and the one n before it
+    one, two = like(1), like(2)
+    between = [i for i in range(2, len(x) - 2) if two[i + 1] < min(APART, .5 * min(one[i - 1], one[i + 2])) and min(one[i - 1], one[i + 2]) > CALM]
+    return sorted({0, *(i for i in between if i + 1 not in between), *(i + 1 for i in between if i - 1 not in between and i + 1 not in between)})
+
+
 def by_layers(path, vae, device, check=lambda: None, kind=None):
     """enlarge(clean [48, T, h, w], H, W) -> [48, T, H, W], one latent frame after the other: the first layers of the VAE's decoder, the network, the last layers of its encoder. No pictures."""
     kind = kind or (torch.float32 if device.type == "cpu" else torch.bfloat16)                 # as it was trained
@@ -429,16 +443,22 @@ def by_layers(path, vae, device, check=lambda: None, kind=None):
         with mm.cuda_device_context(vae.device):
             mm.load_models_gpu([vae.patcher], memory_required=LAYERS * H * W + os.path.getsize(path), force_full_load=vae.disable_offload)
             net, model = load(path)[0].to(device, kind).to(memory_format=torch.channels_last), vae.first_stage_model
-            decoder, encoder, keep, out = model.decoder, model.encoder, {}, []
-            known, behind = ([None] * count_conv3d(m) for m in (decoder, encoder))
+            decoder, encoder, out = model.decoder, model.encoder, []
             x = model.conv2(z.to(vae.device, vae.vae_dtype))
-            for i in range(x.shape[2]):
-                check()
-                at = [0]
-                y = decoder.upsamples[0](_through([decoder.conv1, *decoder.middle], x[:, :, i:i + 1], known, at), known, at, i == 0)
-                y = _through(decoder.upsamples[1].upsamples[:net.deep], y, known, at)
-                y = net(y[0].transpose(0, 1).to(device), ratio, 2 * H, 2 * W, keep)
-                out.append(_through([*encoder.downsamples[2:], *encoder.middle, *encoder.head], y.transpose(0, 1)[None].to(vae.device, vae.vae_dtype), behind, [0]))
+            starts = shots(clean) if os.environ.get("MAGI2_UPSCALE_CUT_RESET", "1") != "0" else [0]
+            if len(starts) > 1:
+                log.info("Enlarging: each shot by itself. They begin with the latent frames %s.", ", ".join(map(str, starts)))
+            for a, b in zip(starts, [*starts[1:], x.shape[2]]):
+                known, behind, keep = [None] * count_conv3d(decoder), [None] * count_conv3d(encoder), {}            # what the layers have seen of one shot would show through the next one for half a second
+                for n, i in enumerate([*[a] * (a > 0), *range(a, b)]):       # a clip's first latent frame holds one picture, all others four. So a later shot begins twice, and what comes first goes away
+                    check()
+                    at = [0]
+                    y = decoder.upsamples[0](_through([decoder.conv1, *decoder.middle], x[:, :, i:i + 1], known, at), known, at, n == 0)
+                    y = _through(decoder.upsamples[1].upsamples[:net.deep], y, known, at)
+                    y = net(y[0].transpose(0, 1).to(device), ratio, 2 * H, 2 * W, keep)
+                    y = _through([*encoder.downsamples[2:], *encoder.middle, *encoder.head], y.transpose(0, 1)[None].to(vae.device, vae.vae_dtype), behind, [0])
+                    if n or not a:
+                        out.append(y)
             latent = model.conv1(torch.cat(out, 2)).chunk(2, dim=1)[0]
             return Wan22().process_in(latent.cpu().float())[0]
     return enlarge

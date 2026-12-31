@@ -277,7 +277,7 @@ def _place(device):
     except OSError:                                                           # Windows and WSL
         driver = str(driver_version())
     code, here = hashlib.sha256(), os.path.dirname(os.path.abspath(__file__))
-    for name in ("attn.cubin", "mix.cubin", "attn.sm86.cubin", "mix.sm86.cubin", "attn.sm80.cubin", "mix.sm80.cubin", "triton.zip", "triton.sm86.zip", "triton.sm80.zip", "experts.py", "kernels.py", "cu.py", "model.py", "lora.py", "selftest.py"):
+    for name in ("attn.cubin", "mix.cubin", "attn.sm86.cubin", "mix.sm86.cubin", "attn.sm80.cubin", "mix.sm80.cubin", "attn.sm90.cubin", "mix.sm90.cubin", "triton.zip", "triton.sm86.zip", "triton.sm80.zip", "triton.sm90.zip", "experts.py", "kernels.py", "cu.py", "model.py", "lora.py", "selftest.py"):
         with open(os.path.join(here, name), "rb") as f:
             code.update(f.read())
     return " | ".join((torch.cuda.get_device_name(device), driver, torch.__version__, code.hexdigest()[:16]))

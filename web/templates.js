@@ -99,6 +99,8 @@ function offered(type, name) {
   return Array.isArray(kind) ? kind : more?.options ?? [];
 }
 
+const WIDE = 1860;                                                   // on a usual screen the height sets the size, and this much fits beside it
+
 /** The part to begin with: the note and the numbered groups from the left, as many as stay readable. */
 export function beginning(graph) {
   const box = ({ type, pos, size }) => [pos[0], pos[1] - 30, pos[0] + size[0], pos[1] + size[1], !type];
@@ -106,8 +108,8 @@ export function beginning(graph) {
   let all = null, groups = 0;
   for (const [left, top, right, bottom, group] of parts) {
     const next = all ? [Math.min(all[0], left), Math.min(all[1], top), Math.max(all[2], right), Math.max(all[3], bottom)] : [left, top, right, bottom];
-    if (next[2] - next[0] > 1600 && groups) break;                   // at least the first group, or its left part
-    all = [next[0], next[1], Math.min(next[2], next[0] + 1600), next[3]];
+    if (next[2] - next[0] > WIDE && groups) break;                   // at least the first group, or its left part
+    all = [next[0], next[1], Math.min(next[2], next[0] + WIDE), next[3]];
     if (group) groups++;
   }
   return all;
@@ -129,19 +131,22 @@ async function closer() {
   app.canvas.setDirty(true, true);
 }
 
-/** Opens the main workflow in a new tab, from the menu or from the notice after the installation. */
-export async function openMain() {
+/** Opens one of our examples in a new tab. */
+export async function openExample(which) {
+  const file = "magi2_home_" + which, name = shown(file);
   try {
-    const packs = ours ? null : await api.getWorkflowTemplates(), name = shown("magi2_home_main");
-    const answer = await api.fetchApi(`${PLACE}${encodeURIComponent(ours ?? Object.keys(packs)[0])}/magi2_home_main.json`);
+    const packs = ours ? null : await api.getWorkflowTemplates();
+    const answer = await api.fetchApi(`${PLACE}${encodeURIComponent(ours ?? Object.keys(packs)[0])}/${file}.json`);
     if (!answer.ok) throw new Error(answer.status);
     readable(name);
     await app.loadGraphData(await answer.json(), true, true, name);
   } catch (e) {
     console.warn("MAGI-2 Home:", e);
-    notice(say("The main workflow did not open. It is under Templates: search for MAGI-2."), "warn");
+    notice(which === "main" ? say("The main workflow did not open. It is under Templates: search for MAGI-2.") : say`The example did not open. It is under Templates: ${name}.`, "warn");
   }
 }
+/** The main workflow, from the menu or from the notice after the installation. */
+export const openMain = () => openExample("main");
 
 let away = null;                                                     // closes the notice below
 const inside = graph => (graph?.nodes ?? []).some(n => n.comfyClass?.startsWith("MAGI2Home") || inside(n.subgraph));

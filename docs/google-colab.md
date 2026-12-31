@@ -25,7 +25,7 @@ These nodes don't run on a T4 or a TPU.
 
 Colab's drive is slow. What fits neither in RAM nor on the card is read again in every step. On an A100, 75% of the experts fit: the first step takes 4 min 35 s, every other one 17 s. With all of them, about 100 seconds of waiting would come on top of every step, by calculation.
 
-The notebook chooses this by itself. The clip comes out differently than with all experts, and [details may suffer](workflows/fewer-experts.md). In stories with several shots, cuts can blur, and clips that go on from another one (*Continue Clip*, *Scenes*) can get light dots. For all of them, choose *mix* in the second cell.
+The notebook chooses this by itself. The clip comes out differently than with all experts, and [details may suffer](workflows/fewer-experts.md). In stories with several shots, cuts can blur. For those, choose *mix* in the second cell.
 
 **Did you download all of them already?** Set `experts` in *Load Model* > *More settings* to 75%.
 

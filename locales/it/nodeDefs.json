@@ -18,7 +18,7 @@
     "tooltip": "L'ultimo passo con il metodo; i passi dopo non saltano nulla. Più basso: più vicino al clip senza questo nodo, più lento. 10000: fino alla fine."
    },
    "method": {
-    "tooltip": "Scegli il metodo, il nodo imposta il resto. Il rapporto mostra che cosa ha usato.\nfull: non viene saltato nulla, come senza questo nodo.\nmamad 0.7: sperimentale, il nostro Mamad-Attn più recente, fatto per questo modello. Per ora per RTX 50; i clip di più di 5 secondi o calcolati a pezzi usano 0.5 da soli, le altre schede 0.6. Puntini o macchie scure: usa full.\nmamad: versione 0.5, per i clip che devono restare com'erano.\nsol: conserva i confronti che contano di più.\nspark: ne conserva una parte fissa, impostata con keep.\nspark adaptive: come spark, e il clip decide la parte.\nI quattro seguenti sono sperimentali e non saltano nulla, come full. Se manca il pacchetto di uno, il rapporto dà il comando per installarlo.\nflash (exact): quello di PyTorch, a 16 bit.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): dal pacchetto SageAttention.\nkitchen (8-bit): dal pacchetto di ComfyUI stesso."
+    "tooltip": "Scegli il metodo, il nodo imposta il resto. Il rapporto mostra che cosa ha usato.\nfull: non viene saltato nulla, come senza questo nodo.\nmamad 0.7: sperimentale, il nostro Mamad-Attn più recente, fatto per questo modello. Per ora per RTX 50; i clip di più di 5 secondi o calcolati a pezzi usano 0.5 da soli, le altre schede 0.6. Puntini o macchie scure: usa full.\nmamad 0.5: per i clip che devono restare com'erano.\nsol: conserva i confronti che contano di più.\nspark: ne conserva una parte fissa, impostata con keep.\nspark adaptive: come spark, e il clip decide la parte.\nI quattro seguenti sono sperimentali e non saltano nulla, come full. Se manca il pacchetto di uno, il rapporto dà il comando per installarlo.\nflash (exact): quello di PyTorch, a 16 bit.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): dal pacchetto SageAttention.\nkitchen (8-bit): dal pacchetto di ComfyUI stesso."
    },
    "nearby_seconds": {
     "tooltip": "Sperimentale, per clip da 10 a 30 s. Nella seconda metà dei passi, ogni momento dell'immagine vede solo questi secondi prima e dopo di sé. Suono, prompt e riferimenti si vedono sempre per intero. Meno: più veloce. Prova con 4. 0: disattivato."
@@ -1423,6 +1423,9 @@
    "sound_strength": {
     "tooltip": "Quanto il LoRA cambia il suono: voci, rumori, musica. same: come strength_model. Oppure un numero proprio: per ammorbidire solo l'immagine, abbassa strength_model e scrivi qui il numero che aveva prima."
    },
+   "sound_when": {
+    "tooltip": "after the picture: quattro passi in più rifanno solo il suono con questo LoRA, per un parlato più chiaro. L'immagine resta esattamente la stessa, non serve un secondo file, e 5 s a 896 x 512 hanno richiesto 30 s in più (RTX 5090). Sperimentale."
+   },
    "start_percent": {
     "tooltip": "A quale passo inizia il LoRA, con qualsiasi numero di passi. 0: al primo. 0.75: al passo 4 su 4, o 7 su 8. I passi conservano la loro lunghezza, a differenza di first_step."
    },
@@ -1480,7 +1483,7 @@
     "tooltip": "I pesi di MAGI-2. auto: il file fatto per questi nodi, altrimenti il più piccolo installato. I file piccoli si leggono più in fretta, quelli grandi sono più precisi. Pesi in più file: scegli il file 1-bit, oppure la cartella di MAGI-2-INT4-ConvRot o di lf_progressive."
    },
    "keep_experts": {
-    "tooltip": "Sperimentale. Con meno esperti un PC che aspetta l'SSD è più veloce, ma i dettagli possono peggiorare. Per inquadrature singole. Nelle storie con più inquadrature, gli stacchi possono risultare sfocati. Le clip che ne continuano un'altra possono mostrare puntini chiari con 75% o 50%: lì usa all o auto. auto: ogni passo legge la metà di cui ha più bisogno. 75%, 50%: anche con il download più piccolo."
+    "tooltip": "Sperimentale. Con meno esperti un PC che aspetta l'SSD è più veloce, ma i dettagli possono peggiorare. Per inquadrature singole. Nelle storie con più inquadrature, gli stacchi possono risultare sfocati. Le clip che ne continuano un'altra possono mostrare puntini chiari con 50%: lì usa almeno 75%. auto: ogni passo legge la metà di cui ha più bisogno. 75%, 50%: anche con il download più piccolo."
    },
    "keep_free_gb": {
     "tooltip": "GB della scheda video che restano liberi per lo schermo e gli altri programmi. Aumentalo se un clip si ferma perché la memoria della scheda è finita. Di più è un po' più lento."
@@ -1621,7 +1624,7 @@
   }
  },
  "MAGI2HomeNewSound": {
-  "description": "Crea nuove voci e nuovi rumori per un video finito. Il modello vede una piccola copia delle immagini; il vecchio suono non viene usato.",
+  "description": "Crea nuove voci e nuovi rumori per un video finito. Il modello vede una piccola copia delle immagini. Con strength sotto 1 parte dal vecchio suono.",
   "inputs": {
    "fps": {
     "tooltip": "Solo per un video che arriva come fotogrammi."
@@ -1631,6 +1634,9 @@
    },
    "model_fps": {
     "tooltip": "Fotogrammi al secondo che il modello vede. 25: per azioni veloci, richiede più tempo."
+   },
+   "old_sound": {
+    "tooltip": "Per strength sotto 1: il suono da cui partire. 'samples' del sampler, oppure un audio. Non serve se il video contiene il proprio suono."
    },
    "positive": {
     "tooltip": "Da 'MAGI-2 Home Text Encode'. Descrivi che cosa succede, i rumori e le parole dette."
@@ -1646,6 +1652,9 @@
    },
    "steps": {
     "tooltip": "Più passi possono suonare più puliti e richiedono più tempo."
+   },
+   "strength": {
+    "tooltip": "Quanto del suono viene rifatto. 1: tutto, senza il vecchio suono. Per mantenere le parole e il loro momento, prova 0,6."
    },
    "vae": {
     "tooltip": "Il VAE di Wan 2.2: wan2.2_vae.safetensors."
@@ -2713,7 +2722,7 @@
     "tooltip": "La cartella in output/magi2_scenes. Un altro nome inizia un film nuovo."
    },
    "people": {
-    "tooltip": "Chi e che cosa ritorna, una riga ciascuno: il nome, due punti, l'aspetto. Ogni scena riceve solo le righe di quelli che nomina, così nessuno appare dove non deve. Due nomi per uno: donna, infermiera: sui sessant'anni."
+    "tooltip": "Chi e che cosa ritorna, una riga ciascuno: il nome, due punti, l'aspetto. Ogni scena riceve solo le righe di quelli che nomina, così nessuno appare dove non deve. Due nomi per uno: donna, infermiera: sui sessant'anni. Per un'immagine di 'MAGI-2 Home References': ref_1 named [donna]: il suo viso e i suoi capelli."
    },
    "run": {
     "tooltip": "Che cosa fa un'esecuzione. next scene: la prima che manca, o il cui prompt, durata o seed è cambiato. scene again: una scena ancora una volta, con un altro seed; le esecuzioni successive rifanno allora anche quelle dopo. all scenes: tutte quelle che mancano, senza fermarsi. still again: altre immagini ferme di una scena."
@@ -2740,7 +2749,7 @@
     "tooltip": "Sperimentale. Attivato: la prima esecuzione crea immagini ferme di ogni scena. Scegli tra queste, poi premi Esegui per i clip. Ogni scena inizia con la sua immagine ferma, come una nuova inquadratura."
    },
    "together": {
-    "tooltip": "0: ogni scena da sola, così puoi guardarle una per una. 10: scene che insieme arrivano a 10 s vengono fatte in un'esecuzione, senza giunzione, se il tuo PC ha spazio. 'scene again' le rifà allora tutte."
+    "tooltip": "Quanti secondi del film fa un'esecuzione. 0: una sola scena, così puoi guardarle una per una. 10: tante scene quante ne stanno in 10 s, se il tuo PC ha spazio; le altre arrivano con l'esecuzione successiva. Tra loro non c'è giunzione, e i pesi vengono letti una volta sola per tutte, il che aiuta se l'SSD è lento. Sono un'unica inquadratura, tranne dove una scena ha «Nuova inquadratura». 'scene again' le rifà tutte."
    },
    "vae": {
     "tooltip": "Il VAE di Wan 2.2: wan2.2_vae.safetensors."
@@ -2761,6 +2770,26 @@
    },
    "3": {
     "tooltip": "Per 'MAGI-2 Home Save Scene'."
+   }
+  }
+ },
+ "MAGI2HomeShortcuts": {
+  "description": "Sperimentale. La velocità prima della qualità: alcuni passi prendono i risultati di un passo precedente invece di ricalcolarli. I dettagli fini e i piccoli movimenti ne risentono. I primi passi, che decidono che cosa succede, vengono sempre calcolati.",
+  "inputs": {
+   "change": {
+    "tooltip": "Per fast e turbo: quanto può essere cambiato il clip per una scorciatoia. Più alto: più scorciatoie, meno esatto. Il registro lo mostra per ogni passo. 0: 0,065 con fast, 0,08 con turbo."
+   },
+   "first_step": {
+    "tooltip": "Il primo passo che può prendere una scorciatoia. Più basso: più veloce, ma le azioni possono cambiare. 0: passo 5, con turbo passo 4."
+   },
+   "in_a_row": {
+    "tooltip": "Quanti passi di fila possono prendere una scorciatoia prima che uno venga calcolato. Di più: più veloce, meno esatto. 0: 1, con turbo 2."
+   },
+   "last_step": {
+    "tooltip": "L'ultimo passo che può prendere una scorciatoia. Più basso: dettagli più puliti, più lento. 0: con balanced tutti tranne l'ultimo, con fast tutti tranne gli ultimi 3, con turbo tutti tranne gli ultimi 2."
+   },
+   "shortcut": {
+    "tooltip": "Che cosa cedi in cambio della velocità.\noff: niente, ogni passo viene calcolato.\nbalanced: dal passo 5, un passo su due prende i risultati degli esperti del passo prima e non legge nulla dall'SSD. 6 passi su 16, 2 su 8. Richiede più RAM di tutti.\nfast: se il clip è cambiato appena, un passo prende quasi tutto dal passo prima, suono compreso. Al massimo un passo su due.\nturbo: come fast, ma dal passo 4, fino a due passi di fila e con più cambiamento. Il più veloce, e il più lontano dal clip senza questo nodo."
    }
   }
  },

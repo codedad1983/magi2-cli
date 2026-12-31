@@ -15,6 +15,7 @@ import torch
 import torch.nn.functional as F
 
 from . import experts, fewer, kernels as k, nearby, stream_int10 as S10
+from .cu import moved
 from .layout import HEADS, LAYERS, ROUTE_SCALE, STREAMS, WIDTH, time_features, tokens
 from .loader import lock, locked
 from .when import looks
@@ -385,16 +386,16 @@ class Parts:
             if not old_ev.query():
                 self._d2h_pending.append((old_ns, old_ev))
         if not self._use_async():
-            return _moved(sparse_obj.kept.get(layer_i, SimpleNamespace()), self.device)
+            return moved(sparse_obj.kept.get(layer_i, SimpleNamespace()), self.device)
         prev_ev = self._kept_d2h_ev.pop((id(sparse_obj), layer_i), None)
         if prev_ev is not None:
             torch.cuda.current_stream(self.device).wait_event(prev_ev)
-        return _moved(sparse_obj.kept.get(layer_i, SimpleNamespace()), self.device)
+        return moved(sparse_obj.kept.get(layer_i, SimpleNamespace()), self.device)
 
     def store_kept(self, sparse_obj, layer_i, kept):
         """Asynchronously copies kept (~1.6 MB) back to reusable pinned host tensors on d2h_stream without record_stream()."""
         if not self._use_async():
-            sparse_obj.kept[layer_i] = _moved(kept, "cpu")
+            sparse_obj.kept[layer_i] = moved(kept, "cpu")
             return
         prev = sparse_obj.kept.get(layer_i)
         cur = torch.cuda.current_stream(self.device)
@@ -851,6 +852,8 @@ def attention(parts, layer, c, pieces, may=True):
                 parts.release(p, s)
             return x
         x = parts.safe(begin, p)
+        if getattr(c, "look", None) and c.look.on:
+            parts.safe(lambda: c.look.see(layer, x, p.a), p)
         if next_w is not None:
             parts.prefetch(next_w)
         elif p.room is not None:
@@ -968,7 +971,7 @@ def attention(parts, layer, c, pieces, may=True):
                 top_k = getattr(parts, "top_k", 8)
                 p.tok, p.w, p.counts = k.route_all(y, layer.router, parts.bias(layer.i - 2, layer.bias) if parts.bias else layer.bias, ROUTE_SCALE, *(() if top_k == 8 else (top_k,)))
                 if parts.want:
-                    p.asked = fewer.wanted(y, layer.router, layer.bias, ROUTE_SCALE, c.sizes, p.a, *(() if top_k == 8 else (top_k,)))
+                    p.asked = fewer.wanted(y, layer.router, layer.bias, ROUTE_SCALE, c.sizes, p.a, top_k, c.stretches)
                 extra = layer.lora.get("experts")
                 p.raw = {h: y[:, h].clone() for h in extra.heads} if extra else {}
                 p.inputs = [[experts.quantise(y[:, h]) for h in range(first, first + 4)] for first in range(0, HEADS, 4)]
@@ -1128,12 +1131,6 @@ def chosen_pairs(parts, layer, c, whole, pieces, lora_out):
     parts.record_share(s, M.pairs(share, V, T, first))
     parts._reap_d2h(force_order=True)
     return made
-
-
-def _moved(kept, device):
-    """A copy of what a layer keeps, with its tensors there."""
-    there = lambda x: x.to(device) if torch.is_tensor(x) else type(x)(map(there, x)) if isinstance(x, (tuple, list)) else x
-    return SimpleNamespace(**{name: there(x) for name, x in vars(kept).items()})
 
 
 def feed_forward(layer, x, sizes):

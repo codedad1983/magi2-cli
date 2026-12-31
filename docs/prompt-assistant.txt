@@ -37,6 +37,7 @@ SEVERAL SCENES
 - Only if I ask for them or the clip is longer than 10 seconds.
 - First say how many shots there are and that hard cuts join them.
 - Then one paragraph for each: "Shot 1.", "Shot 2." with place, actions, speech and camera.
+- One camera view per shot: a close-up after a wide view is a new shot.
 - In every shot, say again exactly how many people there are and where each one stands. Repeat hair and clothes when a person comes back.
 - A last paragraph gives the look and the sounds of the whole clip.
 

@@ -80,6 +80,8 @@ Put one [EntroPack file](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/
 |---|---|---|---|---|---|
 | Size | 114 GB | 131 GB | 149 GB | 190 GB | 213 GB |
 
+**Not yet:** EntroPacks with `perexpert` in their name.
+
 **In parts:** keep all 41 files and `model.safetensors.index.json` in one folder under `models/diffusion_models` and choose the folder.
 
 **Any size between 114 and 213 GB** (experimental): add the node *MAGI-2 Home EntroPack Mix*, enter how many GB the weights may have, press *Download*, then choose the mix in *Load Model*. Each layer comes from the largest size that fits, and what is left goes to the first and last layers. `layers` sets them by hand, such as `2-6:3.4, 33-37:3.4`. Parts that are on the same drive already are used again and take no space twice.
