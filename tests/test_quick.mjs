@@ -33,7 +33,7 @@ api.fetchApi = async (path, options) => {
   };
   return { json: () => hold ? new Promise(resolve => { hold = () => resolve(result); }) : result };
 };
-const ctx = vm.createContext({ app, api, document, Panel, said, spoken, say, installActual() {}, AbortSignal, AbortController,
+const ctx = vm.createContext({ here: list => [...list], app, api, document, Panel, said, spoken, say, installActual() {}, AbortSignal, AbortController,
   Date: { now: () => now }, setInterval(f) { tick = f; }, setTimeout() {}, console, cancelAnimationFrame() {}, requestAnimationFrame() {} });
 const code = readFileSync(new URL("../web/estimate.js", import.meta.url), "utf8");
 vm.runInContext(code.replace(/^import .*$|^export /gm, ""), ctx);
@@ -73,6 +73,8 @@ for (const node of [sampler, ...others]) {
   assert.equal(node.control.options.serialize, false);
   assert.equal(node.control.serialize, false);                       // and not in the saved workflow either
   assert.deepEqual(node.control.element.children.map(e => e.tagName), ["BUTTON", "BUTTON"]);
+  const { getMinHeight, margin = 10 } = node.control.options, high = Math.max(...node.control.element.children.map(e => +e.style.cssText.match(/height:(\d+)px/)[1]));   // 10: ComfyUI's own margin above and below
+  assert.ok(margin + high <= getMinHeight(), "the time line lies over 'More settings' if that button was made later");
 }
 assert.equal(unrelated.control, undefined);
 others[0].flags = { collapsed: true };
@@ -222,6 +224,15 @@ assert.equal(requests.length, last);
 document.hidden = false;
 await advance();
 assert.equal(requests.length, last+1);
+// ComfyUI ends in the middle of a run and is started again: no execution_error comes, only its empty queue
+const status = queue_remaining => api.dispatchEvent(Object.assign(new Event("status"), { detail: { exec_info: { queue_remaining } } }));
+api.dispatchEvent(new Event("execution_start"));
+status(1);
+await advance(30);
+assert.equal(requests.length, last+1);
+status(0);
+await advance(3);
+assert.equal(requests.length, last+2);
 nested.control.element.children[0].onclick();
 await flush();
 nested.onRemoved();
@@ -232,4 +243,36 @@ const standalone = add(root, 21, "MAGI2HomeTimeEstimate");
 await advance();
 assert.equal(requests.at(-1).body.me, "21");
 assert.equal(standalone.control.name, "what_if");
+{                                                                    // the simple view: no nodes on the page, so the line counts, not where its node stands
+  const [button] = sampler.control.element.children, far = sampler.pos, front = app.canvas.graph, asked = () => requests.filter(r => !r.body.me).map(r => r.body.sampler), was = asked().length;
+  app.canvas.graph = root;
+  sampler.pos = [5000, 5000]; app.canvas.canvas = { isConnected: true, offsetWidth: 0 };
+  for (const n of [sampler, ...others]) n.control.element.children[0].offsetWidth = 0;
+  await advance(30);
+  assert.equal(asked().length, was);
+  button.offsetWidth = 200;
+  await advance(30);
+  assert.ok(asked().length > was && asked().slice(was).every(id => id === "1"));
+  assert.equal(sampler.control.label, "time");
+  sampler.pos = far; app.canvas.graph = front; delete app.canvas.canvas;
+}
+
+// The best values for this PC: written into the nodes with one press, taken back with another
+const ram = add(root, 22, "MAGI2HomeLoadModel", { ram_gb: 8, piece_tokens: 5000 }), slot = name => ram.widgets.find(w => w.name === name);
+const deep = e => [e, ...e.children.filter(c => c instanceof Element).flatMap(deep)];
+const press = text => deep(standalone.control.element).find(e => e.tagName === "BUTTON" && e.textContent === text && !e.hidden);
+assert.equal(requests.at(-1).body.help, undefined);                   // counted only while the part is open
+standalone.control.options.setValue({ open: ["help"] });
+reply = { help: [], best: { was_s: 420, per_clip_s: 300, set: [{ node: "22", input: "ram_gb", value: 0, old: 8, text: "ram_gb 8 → auto" }, { node: "22", input: "piece_tokens", value: 0, old: 5000, text: "piece_tokens 5000 → auto" }] } };
+await advance(); await flush();
+assert.equal(requests.at(-1).body.help, true);
+press("Set the best values for this PC").onclick();
+await flush(); await flush();
+assert.deepEqual([slot("ram_gb").value, slot("piece_tokens").value], [0, 0]);
+assert.ok(deep(standalone.control.element).some(e => e.textContent === "Changed: ram_gb 8 → auto, piece_tokens 5000 → auto"));
+slot("piece_tokens").value = 7000;                                    // changed by hand since: stays
+deep(standalone.control.element).filter(e => e.tagName === "BUTTON" && e.textContent === "Undo").at(-1).onclick();
+assert.deepEqual([slot("ram_gb").value, slot("piece_tokens").value], [8, 7000]);
+await flush();
+reply = {};
 console.log("Passed: compact estimates, privacy, file states, scoped dialog, subgraphs, scheduling, cleanup and standalone node.");

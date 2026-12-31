@@ -55,6 +55,8 @@ node.inputs[0].link = 1; node.above = { imgs: [{ naturalWidth: 1000, naturalHeig
 assert(node.widgets[0].options.values.includes("as first_frame"));
 put(node, "shape", "as first_frame"); assert(Math.abs(now(node)[2] / now(node)[3] - 2 / 3) < .01, now(node));
 node.above.imgs[0].naturalWidth = 3000; node.magi2Shape(); assert(Math.abs(now(node)[2] / now(node)[3] - 2) < .03, now(node));
+node.above.imgs = null; put(node, "size", "1080p");                   // the page doesn't know the picture, such as inside a block: the size counts all the same
+assert.equal(now(node)[0], "as first_frame"); assert(Math.abs(now(node)[2] / now(node)[3] - 2) < .05 && Math.abs(now(node)[2] * now(node)[3] / AREAS[3] - 1) < .1, now(node));
 put(node, "height", 512); assert.equal(now(node)[0], "custom");
 
 const other = make();

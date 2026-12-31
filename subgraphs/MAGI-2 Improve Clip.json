@@ -114,7 +114,7 @@
     "inputNode": {
      "id": -10,
      "bounding": [
-      220,
+      -160,
       110,
       120,
       180
@@ -123,7 +123,7 @@
     "outputNode": {
      "id": -20,
      "bounding": [
-      3000,
+      2560,
       110,
       120,
       60
@@ -138,7 +138,7 @@
        13
       ],
       "pos": [
-       320,
+       -60,
        130
       ]
      },
@@ -150,7 +150,7 @@
        14
       ],
       "pos": [
-       320,
+       -60,
        150
       ]
      },
@@ -162,7 +162,7 @@
        15
       ],
       "pos": [
-       320,
+       -60,
        170
       ]
      },
@@ -174,7 +174,7 @@
        16
       ],
       "pos": [
-       320,
+       -60,
        190
       ]
      },
@@ -186,7 +186,7 @@
        17
       ],
       "pos": [
-       320,
+       -60,
        210
       ]
      },
@@ -198,7 +198,7 @@
        18
       ],
       "pos": [
-       320,
+       -60,
        230
       ]
      },
@@ -210,7 +210,7 @@
        19
       ],
       "pos": [
-       320,
+       -60,
        250
       ]
      }
@@ -224,7 +224,7 @@
        20
       ],
       "pos": [
-       3020,
+       2580,
        130
       ]
      }
@@ -235,11 +235,11 @@
       "id": 1,
       "type": "MAGI2HomeLoadModel",
       "pos": [
-       980,
-       530
+       600,
+       110
       ],
       "size": [
-       400,
+       520,
        114
       ],
       "flags": {},
@@ -278,12 +278,12 @@
       "id": 2,
       "type": "MAGI2HomeTextEncode",
       "pos": [
-       440,
-       110
+       60,
+       560
       ],
       "size": [
        460,
-       260
+       300
       ],
       "flags": {},
       "order": 1,
@@ -324,8 +324,8 @@
       "id": 3,
       "type": "MAGI2HomeImprove",
       "pos": [
-       440,
-       440
+       60,
+       930
       ],
       "size": [
        460,
@@ -401,8 +401,8 @@
       "id": 4,
       "type": "VAELoader",
       "pos": [
-       980,
-       1040
+       1200,
+       760
       ],
       "size": [
        300,
@@ -434,12 +434,12 @@
       "id": 6,
       "type": "MAGI2HomeKSampler",
       "pos": [
-       1920,
+       1680,
        110
       ],
       "size": [
        360,
-       264
+       320
       ],
       "flags": {},
       "order": 4,
@@ -518,12 +518,12 @@
       "id": 8,
       "type": "MAGI2HomeDecode",
       "pos": [
-       2340,
+       2100,
        110
       ],
       "size": [
-       260,
-       100
+       380,
+       175
       ],
       "flags": {},
       "order": 5,
@@ -571,19 +571,21 @@
        true,
        0,
        false,
-       "auto"
+       "auto",
+       true,
+       0
       ]
      },
      {
       "id": 9,
       "type": "CreateVideo",
       "pos": [
-       2660,
-       110
+       2100,
+       355
       ],
       "size": [
-       260,
-       190
+       380,
+       220
       ],
       "flags": {},
       "order": 6,
@@ -632,8 +634,8 @@
       "id": 10,
       "type": "MAGI2HomeQuality",
       "pos": [
-       1440,
-       530
+       1180,
+       110
       ],
       "size": [
        360,
@@ -857,12 +859,12 @@
     ],
     "extra": {},
     "category": "MAGI-2 Home",
-    "description": "Gives a finished clip cleaner detail and enlarges it if you like. With a mask, only that area changes."
+    "description": "Gives a finished clip cleaner detail and enlarges it if you like. With a mask in area, only that area changes. Connect video to 'Save Video'."
    }
   ]
  },
  "extra": {
-  "BlueprintDescription": "Gives a finished clip cleaner detail and enlarges it if you like. With a mask, only that area changes.",
+  "BlueprintDescription": "Gives a finished clip cleaner detail and enlarges it if you like. With a mask in area, only that area changes. Connect video to 'Save Video'.",
   "BlueprintSearchAliases": [
    "improve",
    "video to video",

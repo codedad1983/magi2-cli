@@ -7,7 +7,7 @@ import numpy as np
 import torch
 from comfy_api.latest import InputImpl, io
 
-from .engine import references as R
+from .engine import references as R, system
 from .engine.continued import pieces, whole
 from .engine.inputs import _resample, scaled
 from .engine.scenes import _open, _sound_packets, rate_of
@@ -272,8 +272,8 @@ class MAGI2HomeCompareClips(io.ComfyNode):
                     io.Float.Input("difference_strength", default=4.0, min=0.1, max=255.0, step=0.1, advanced=True, tooltip="For 'difference': how much brighter it is shown."),
                     io.Float.Input("name_size", default=1.0, min=0.0, max=10.0, step=0.1, advanced=True, tooltip="Size of the names. 0: none."),
                     io.Int.Input("width", default=0, min=0, max=16384, step=2, advanced=True, tooltip="Of the whole video. 0: the clips keep their size, up to 3840 for all together."),
-                    io.Float.Input("fps", default=12.5, min=0.1, max=1000.0, step=0.01, advanced=True, tooltip="Only for clips that come as pictures. Connect 'fps' of 'MAGI-2 Home Decode'."),
-                    io.Audio.Input("audio", optional=True, tooltip="The sound of clips that come as pictures. Beside videos only, it replaces the sound."),
+                    io.Float.Input("fps", default=12.5, min=0.1, max=1000.0, step=0.01, advanced=True, tooltip="Only for clips that come as frames. Connect 'fps' of 'MAGI-2 Home Decode'."),
+                    io.Audio.Input("audio", optional=True, tooltip="The sound of clips that come as frames. Beside videos only, it replaces the sound."),
                     io.Int.Input("columns", default=0, min=0, max=MOST * 100, optional=True, advanced=True, tooltip="How many clips beside each other, for the layouts auto and grid. 0: auto.")],
             outputs=[io.Video.Output(display_name="video", tooltip="For 'Save Video'.")],
             hidden=[io.Hidden.unique_id])
@@ -327,8 +327,7 @@ class MAGI2HomeCompareClips(io.ComfyNode):
         try:
             write(path, frames(), (board.width, board.height), rate, sound)
         except BaseException:
-            if os.path.exists(path):
-                os.remove(path)
+            system.remove(path)
             raise
         progress.update_absolute(1, 1)
         say(f"{len(films)} clips, {board.width} x {board.height}, {sum(seconds):.2f} s at {rate:g} frames per second")

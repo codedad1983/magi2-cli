@@ -97,3 +97,61 @@ def watch(queue):
         return flags
     get_flags.magi2 = True
     queue.get_flags = get_flags
+
+
+MODELS, MARGIN = (".safetensors", ".sft", ".gguf", ".ckpt", ".pt", ".pth", ".bin"), 4.       # the endings of model files; GB for the rest of another workflow
+_before = set()                                                      # the model files of the Run before: ComfyUI still has them in RAM
+
+
+def files_of(graph):
+    """{path: bytes} of the model files that a workflow names."""
+    import os
+    import folder_paths
+    found = {}
+    for node in graph.values():
+        for value in (node.get("inputs") or {}).values():
+            if isinstance(value, str) and value.lower().endswith(MODELS):
+                path = next((p for kind in list(folder_paths.folder_names_and_paths) if (p := folder_paths.get_full_path(kind, value))), None)
+                if path:
+                    found[path] = os.path.getsize(path)
+    return found
+
+
+def for_others(graph):
+    """Before a Run. graph: its nodes. A workflow without our model gets our RAM if its own models don't fit beside it. Returns the GB."""
+    if any(node.get("class_type") == "MAGI2HomeLoadModel" for node in graph.values()):
+        _before.clear()                                              # ComfyUI drops what this workflow doesn't use
+        return 0.
+    files = files_of(graph)
+    new = sum(size for path, size in files.items() if path not in _before) / 1e9
+    _before.clear()
+    _before.update(files)
+    if not new or _holder() is None:
+        return 0.
+    from .settings import free_ram_gb
+    free = free_ram_gb()
+    if free >= new + MARGIN:
+        return 0.
+    gb = give_back()
+    if gb:
+        log.info("The other workflow loads %.0f GB of models, and only %.0f GB of RAM were free.", new, free)
+    return gb
+
+
+def watch_runs(queue):
+    """queue: ComfyUI's class PromptQueue."""
+    take = queue.get
+    if hasattr(take, "magi2_ram"):
+        return
+
+    @functools.wraps(take)
+    def get(self, *args, **kwargs):
+        got = take(self, *args, **kwargs)
+        try:
+            if got:
+                for_others(got[0][2])
+        except Exception as e:                                       # the Run must go on
+            log.warning("The RAM could not be given to the other workflow: %r", e)
+        return got
+    get.magi2_ram = True
+    queue.get = get

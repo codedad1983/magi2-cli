@@ -33,19 +33,51 @@ assert M.gather({"ref_1": film}, video_sound=False).groups[0].audio is None
 # the names: a gap, several pictures on one input, the old node beside it
 gap = M.gather({"ref_1": a, "ref_3": film, "ref_12": b})
 assert kinds(gap) == ["image", "video", "image"] and gap.shown == (1, 3, 12) and not told() and not all_.shown
-lost = []
-assert R.translated("ref_1 and ref_3, @Ref12, xref_3 a.ref_3 ref_2 @Image2 ref_31", gap, lost.append) == "ref_1 and ref_2, @Ref3, xref_3 a.ref_3 ref_5 @Image2 ref_34" and lost == ["ref_2", "ref_31"]
-assert R.translated("ref_2 ref_9", all_, lost.append) == "ref_2 ref_9" and len(lost) == 2
+assert R.translated("ref_1 and ref_3, @Ref12, xref_3 a.ref_3 ref_2 @Image2 ref_31", gap) == "ref_1 and ref_2, @Ref3, xref_3 a.ref_3 ref_5 @Image2 ref_34"
+assert R.translated("ref_2 ref_9", all_) == "ref_2 ref_9"
 more = Old().add(gap, image=a)[0]; assert more.shown == (1, 3, 12, 13) and R.translated("ref_13", more) == "ref_4"              # the old node behind it, and before it
 said = []; more = M.gather({"ref_2": b}, chain, say=said.append); assert more.shown == (2, 3, 4, 5, 6) and said == ["The references of the other node are ref_3 to ref_6 in the prompt"]
 import folder_paths                                                                        # what the text encoder gets
 seen = []
 T.encode = lambda path, prompts, *a: seen.append((prompts, a[-1])) or [torch.zeros(3, 5120) for _ in prompts]
-folder_paths.get_full_path_or_raise = lambda *a: "x"
+folder_paths.get_full_path_or_raise = folder_paths.get_full_path = lambda *a: "x"
 E = sys.modules[nodes.NODE_CLASS_MAPPINGS["MAGI2HomeTextEncode"].__module__]
 E.encode_prompts("q", ["the woman from ref_3", "ref_2"], None, gap)
 assert seen[0][0] == ["the woman from ref_2", "ref_5"] and seen[0][1] == gap.groups and told() == ["The prompt names ref_2, but nothing is connected there."]
-E.encode_prompts("q", ["ref_3 ref_7"], None, all_); assert seen[1][0] == ["ref_3 ref_7"] and not told()
+E.encode_prompts("q", ["ref_3 ref_7 @Image2 @Video1", "@Image3 a@Image4.example"], None, all_, convert="auto")
+assert seen[1][0] == ["ref_3 ref_7 figure_2 video_1", "figure_3 a@Image4.example"] and told() == ["The prompt names ref_7, @Image3, but nothing is connected there."]
+E.encode_prompts("q", ["@Image1 waves."], convert="auto"); assert seen[2][0] == ["@Image1 waves."] and "'references'" in told()[0]
+helper = '{"global_caption": {"core_caption": "@Ref12 waves."}, "shot_timeline": [{"description": "x"}]}'
+One, Several = nodes.NODE_CLASS_MAPPINGS["MAGI2HomeTextEncode"], nodes.NODE_CLASS_MAPPINGS["MAGI2HomeTextEncodeSeveral"]
+Several.hidden = type("Hidden", (), {"unique_id": None})                                 # as ComfyUI does before a call
+made, = One().encode("q", helper, gap, convert="auto")
+assert seen[3][0][0].startswith("# global_caption\n\ncore_caption:ref_3 waves.\n") and not told() and made.get("prompt").startswith("# global_caption\n\ncore_caption:@Ref12")
+Several.execute("q", {"prompts": "2", "prompt_1": helper, "prompt_2": "<image_1> and @图片2"}, gap, convert="auto")
+assert seen[4][0] == [seen[3][0][0], "figure_1 and figure_2"] and not told()
+# without 'convert', as in a workflow from before 2.9.0: the text goes in as it did, and the encoded one that was kept is another
+old = [helper, "<image_1> [Image 1] @img1 让ref_3走 @Image1 @Ref12 ref_3"]
+One().encode("q", old[0], gap); Several.execute("q", {"prompts": "2", "prompt_1": old[0], "prompt_2": old[1]}, gap)
+assert seen[5][0] == [helper.replace("@Ref12", "@Ref3")] and seen[6][0] == [seen[5][0][0], "<image_1> [Image 1] @img1 让ref_3走 @Image1 @Ref3 ref_2"]; told()
+KT = importlib.import_module(R.__name__.replace("references", "kept_texts")); KT_encoder = os.path.join(ROOT, "pyproject.toml")
+assert len(set(KT.paths(KT_encoder, [seen[3][0][0], seen[5][0][0]], gap.groups, "cpu", "x"))) == 2
+for C_ in (One.INPUT_TYPES()["optional"], Several.INPUT_TYPES()["optional"]):
+    assert list(C_)[-1] == "convert" and C_["convert"][1]["default"] == "auto" and C_["convert"][1]["advanced"]
+
+# as many as MAGI-2 takes: 50 pictures, 10 videos, 10 sounds. The order is that of the inputs, and every kind counts for itself. One more: a line, no stop
+short, tone = picture(n=25), sound(2)
+mixed = {f"ref_{i}": short if i % 7 == 3 else tone if i % 7 == 5 else picture(i / 80) for i in range(1, 71)}
+many = M.gather(mixed); assert [kinds(many).count(k) for k in ("image", "video", "audio")] == [50, 10, 10] and not many.shown
+kept, T._look = T._look, lambda group: (group.kind, [])
+text = []
+T.request(lambda t, **_: text.append(t) or {"input_ids": [] if t.startswith("<|image_pad") else [ord(c) for c in t]}, "@Image50 @Video10 @Audio10 @Ref70", many.groups); T._look = kept
+table = [line.split(": ")[0] for line in "".join(text).split("\n") if line.startswith("ref_")]
+count = dict.fromkeys(("image", "video", "audio"), 0); want = []
+for i, k in enumerate(kinds(many), 1):
+    count[k] += 1; want.append(f"ref_{i} / {'figure' if k == 'image' else k}_{count[k]}")
+assert table == want and len(table) == 70 and any("figure_50 video_10 audio_10 ref_70" in t for t in text), table
+told(); R.check(many.groups); assert not told()
+E.encode_prompts("q", ["@Image51 @Image52"], None, M.gather({**mixed, "ref_71": a}), convert="auto")
+assert told() == ["MAGI-2 was made for at most 50 references of the kind image, and these are 51. Trying anyway.", "The prompt names @Image52, but nothing is connected there."] and seen[-1][0] == ["figure_51 figure_52"]
 frames = M.gather({"ref_1": picture(n=30), "ref_2": a}, fps=10.)
 assert kinds(frames) == ["video", "image"] and frames.groups[0].video_fps == 10 and not told()
 assert kinds(M.gather({"ref_1": picture(n=3), "ref_2": film}, several_pictures=M.EACH)) == ["image"] * 3 + ["video"] and told() == ["References: in the prompt, write ref_1 to ref_3 for the input ref_1, ref_4 for the input ref_2."]
@@ -66,6 +98,7 @@ chosen = M.gather({"ref_1": film, "ref_3": a, "ref_4": b}, take={"take": "choose
 want = [f"ref_1: {K.LINES['camera and cuts']}", f"ref_3: {K.LINES['person']}"]
 assert K.lines(chosen) == want and said == [f"In front of the prompt: {line}" for line in want]
 seen.clear()
+E.encode_prompts("q", ["cut \ud83d", "whole \U0001f600\r\n"]); assert seen[0][0] == ["cut \ufffd", "whole \U0001f600\r\n"], seen; seen.clear()      # half an emoji
 E.encode_prompts("q", ["The woman from ref_3 waits.", " "], None, chosen)
 assert seen[0][0] == [f"{want[0]}\nref_2: {K.LINES['person']}\n\nThe woman from ref_2 waits.", " "] and not told()
 for none in (None, {"take": None}, {"take": "as written"}, {"take": "choose", "ref_1": "as written"}):
@@ -97,4 +130,36 @@ new = N._references({**{k: graph[k] for k in "1239"}, "6": {"class_type": "MAGI2
 assert old == new and (new["pictures"], new["videos"], new["sounds"], new["unread"]) == (1, 1, 1, 0), (old, new)
 both = N._references({**graph, "7": {"class_type": "MAGI2HomeReferences", "inputs": {"refs.ref_1": ["1", 0], "references": ["6", 0]}}, "9": {**graph["9"], "inputs": {**graph["9"]["inputs"], "references": ["7", 0]}}}, "9")
 assert both["pictures"] == 2 and both["videos"] == 1
+# grey pictures, strips, and a video that would fill the RAM
+I = importlib.import_module(Old.__module__)
+for channels in (1, 2):
+    grey = torch.full((1, 48, 64, channels), .5)
+    assert (R.add(None, image=grey).groups[0].image == 128).all()
+    for how in ("crop", "pad", "stretch"):
+        seen = []; real, I.wan = I.wan, lambda vae, x: seen.append(x) or torch.zeros(48, 1, 2, 4)
+        I.latent_frame("first_frame", grey, "vae", 64, 32, how, print); I.wan = real
+        assert seen[0].shape == (1, 32, 64, 3)
+for w, h in ((5000, 1), (1, 5000), (9000, 2)):
+    for scale in (1., .05):
+        assert min(R.fit_image(R.pictures(torch.rand(1, h, w, 3))[0], scale).shape[1:3]) >= 16 and len(R.border(w, h, scale, 0)) == 4
+
+
+class Long:                                                          # ten minutes; only its first 30 s may be decoded
+    def __init__(self, seconds=600.): self.seconds = seconds
+    def get_duration(self): return self.seconds
+    def get_dimensions(self): return 1920, 1080
+    def get_frame_rate(self): return Fraction(30)
+    def as_trimmed(self, start, seconds, strict_duration=False): return Long(seconds)
+    def get_components(self):
+        assert self.seconds == 30; return Types.VideoComponents(images=torch.zeros(900, 8, 8, 3), audio=None, frame_rate=Fraction(30))
+
+
+real, S.free_ram_gb = S.free_ram_gb, lambda *a: 32.
+told(); assert len(R.add(None, video=Long()).groups[0].video_frames) == 900 and "560 GB of RAM, and 32 GB are free" in told()[0]
+S.free_ram_gb = lambda *a: 10000.
+try:
+    R.add(None, video=Long()); raise SystemExit("not decoded whole")
+except AssertionError:
+    pass                                                             # enough RAM: all of it, as before
+S.free_ram_gb = real; told()
 print("one node for all references: the same as the old ones in a row, and the names on its inputs hold")

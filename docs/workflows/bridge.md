@@ -1,12 +1,10 @@
 # New seconds between two clips, or a loop
 
-MAGI-2 makes the seconds between two clips, with the movement, light and sound of both. With one clip, the new part leads from its end back to its start: a loop. Experimental.
-
-Only one clip after the other, with a cut or a dissolve: [*Join Clips*](join.md).
-
-**Time:** 1 min 56 s for 3 new seconds at 896×512 on an RTX 5090, 8 steps.
+MAGI-2 makes the seconds between two clips, with the movement, light and sound of both. With one clip, the new part leads from its end back to its start: a loop. **Experimental.**
 
 **In *Templates*:** *MAGI-2 New seconds between two clips, or a loop*, or the file `magi2_home_bridge.json`
+
+To put clips one after the other, with a cut or a dissolve, use [*Join Clips*](join.md).
 
 ## Steps
 
@@ -24,9 +22,13 @@ In your own workflow, *Bridge* takes the place of *Empty Latent*.
 | `seconds` | 3 for two clips at the same place, 5 or more for a way from one place to another |
 | `result` | *only the new part*: for your video editor |
 | `next_seconds`, advanced | 1: how much of the next clip's start the model sees, so that the new part ends in its movement |
-| `match_colors`, advanced | On: the colours change from those of the first clip to those of the next |
+| `match_colors`, advanced | On: the colors change from those of the first clip to those of the next |
 
 Both clips get the size of the first one, at most 1280×720 in area. [All settings](../reference/settings.md#magi-2-home-bridge)
+
+## Time
+
+3 new seconds at 896×512 took 1 min 56 s in 8 steps on an RTX 5090, with the QTIP Mix.
 
 ## Problems
 

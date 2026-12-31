@@ -7,11 +7,11 @@ from dataclasses import dataclass
 
 import torch
 
-from . import continued as C, ear_vae, references as R
+from . import continued as C, kept_inputs, references as R
 from .alisson import Own
 from .inputs import FADE, STATS, _resample, fitted, wan
 from .settings import SetupError
-from ..nodes import WRONG_VAE, _empty_card, _part
+from ..nodes import WRONG_VAE, _part
 
 log = logging.getLogger("MAGI-2 Home")
 CLIPS, PART = RESULTS = "both clips and the new part", "only the new part"
@@ -73,15 +73,11 @@ def hear(sound, start, tokens):
     front = wave[:, 1:side + 1].flip(-1)
     front = torch.nn.functional.pad(front, (side - front.shape[-1], 0))
     wave = torch.cat([front, wave], -1)[:, round(start * R.SOUND_HZ):]
-    wave, mm = wave[:, :2 * side + tokens * 1024], _empty_card()
+    wave = wave[:, :2 * side + tokens * 1024]
     tokens = min(tokens, wave.shape[-1] // 1024 - C.HALO)
     if tokens < 1:
         return torch.zeros(0, 64)
-    try:
-        with torch.inference_mode():
-            return ear_vae.encode(_part("ear_vae.pyt", "reads the sound"), STATS, wave, mm.get_torch_device(), interrupt=mm.throw_exception_if_processing_interrupted)[C.HALO:C.HALO + tokens].clone()
-    finally:
-        mm.soft_empty_cache()
+    return kept_inputs.sound(_part("ear_vae.pyt", "reads the sound"), STATS, wave)[C.HALO:C.HALO + tokens].clone()
 
 
 def key(*pictures):

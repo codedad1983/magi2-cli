@@ -2,6 +2,7 @@
 
 A thread writes the newest step into one file per clip, in ComfyUI's user folder: the clip as it is then, and what the plan of the experts has learned, so that the next steps get the same bits.
 The file's name is a checksum of everything that shapes the clip. It is removed when the clip is done."""
+import contextlib
 import dataclasses
 import hashlib
 import json
@@ -21,6 +22,11 @@ log = logging.getLogger("MAGI-2 Home")
 FORMAT = 1
 DAYS, MOST = 7, 4e9                                                  # how long files stay, and how many bytes in all
 START, END = "clip_", ".safetensors"
+FREE = 1e9                                                           # bytes that stay free on the disk
+
+
+class Full(OSError):
+    """The disk has no room for this step. A later one may find some."""
 
 
 def folder(choice):
@@ -75,8 +81,8 @@ def _feed(h, x):
 def key(experts, trunk, loras, small, **more):
     """The checksum of a clip. RAM, card and pieces are not in it: the clip is the same with others."""
     h = hashlib.sha256(f"{FORMAT}".encode())
-    _feed(h, [stamp(experts), stamp(trunk), [(stamp(l["path"]), float(l["strength"]), l.get("skip", ()), when.span(l), l.get("kinds"), l.get("shares")) for l in loras if l["strength"]]])
-    _feed(h, [(s.steps, s.width, s.height, s.levels, s.states, s.frames, stamp(s.network), *((s.detail,) if s.detail else ())) for s in small.chain()] if small else None)
+    _feed(h, [stamp(experts), stamp(trunk), [(stamp(l["path"]), float(l["strength"]), l.get("skip", ()), when.span(l), l.get("kinds"), l.get("shares"), *((l["set"],) if "set" in l else ())) for l in loras if l["strength"]]])
+    _feed(h, [(s.steps, s.width, s.height, s.levels, s.states, s.frames, stamp(s.network), *((s.detail,) if s.detail else ()), *(("light", s.light) if s.light else ())) for s in small.chain()] if small else None)
     _feed(h, more)
     return h.hexdigest()[:32]
 
@@ -88,7 +94,10 @@ def clean(where, own=None):
     files = []
     for e in os.scandir(where):
         if e.name.startswith(START) and e.name.endswith((END, ".part")) and e.path != own and e.is_file(follow_symlinks=False):
-            files.append((e.stat().st_mtime, e.stat().st_size, e.path))
+            try:
+                files.append((e.stat().st_mtime, e.stat().st_size, e.path))
+            except OSError:                                          # another ComfyUI has just removed it
+                pass
     left = sum(size for _, size, _ in files) + (os.path.getsize(own) if own and os.path.exists(own) else 0)
     for date, size, path in sorted(files):
         if date < time.time() - DAYS * 86400 or left > MOST:
@@ -96,11 +105,45 @@ def clean(where, own=None):
             _remove(path)
 
 
+def make_room(where, size, own=None):
+    """Before `size` more bytes are written: older clips' files give way, the oldest first, but only if that is enough. False: the disk stays too full."""
+    lack = size + FREE - shutil.disk_usage(where).free
+    if lack <= 0:
+        return True
+    others = sorted((e.stat().st_mtime, e.stat().st_size, e.path) for e in os.scandir(where) if e.name.startswith(START) and e.name.endswith((END, ".part")) and e.path != own and e.is_file(follow_symlinks=False))
+    if sum(size for _, size, _ in others) < lack:
+        return False
+    for _, size, path in others:
+        if lack > 0:
+            _remove(path)
+            lack -= size
+            log.info("The disk is nearly full, so the kept steps of an older clip were removed: %s. That clip starts again from its first step.", os.path.basename(path))
+    return True
+
+
 def _remove(path):
     try:
         os.remove(path)
     except OSError:                                                  # gone already, or open in another ComfyUI
         pass
+
+
+def _replace(part, path):
+    """On Windows, an antivirus program may hold a new file for a moment."""
+    for wait in (.2, 1., 3., None):
+        try:
+            return os.replace(part, path)
+        except PermissionError:
+            if wait is None:
+                raise
+            time.sleep(wait)
+
+
+def at_fault(error):
+    """Whether the kept steps may be why a clip can't go on. Not if the user, a file, the memory or the card ended it."""
+    from .cancel import ClipStopped
+    from .settings import SetupError
+    return isinstance(error, Exception) and not isinstance(error, (OSError, MemoryError, SetupError, ClipStopped)) and type(error).__name__ != "InterruptProcessingException" and "cuda" not in str(error).lower()
 
 
 def _sum(tensors):
@@ -121,6 +164,8 @@ def open_for(choice, **what):
     try:
         where = folder(choice)
         if not where:
+            with contextlib.suppress(Exception):                     # switched off: what is there still goes after a week
+                clean(folder(True))
             return None
         os.makedirs(where, exist_ok=True)
         path = os.path.join(where, START + key(**what) + END)
@@ -134,7 +179,7 @@ def open_for(choice, **what):
 class Keeper:
     """The file of one clip."""
     def __init__(self, path):
-        self.path, self.lock, self.thread, self.next, self.failed, self.step = path, threading.Lock(), None, None, False, None
+        self.path, self.lock, self.thread, self.next, self.failed, self.full, self.step = path, threading.Lock(), None, None, False, False, None
 
     # ---- reading
 
@@ -193,6 +238,10 @@ class Keeper:
                     return
             try:
                 self._write(*job)
+            except Full as e:                                        # tried again after the next step
+                if not self.full:
+                    log.warning("%s", e)
+                self.full = True
             except Exception as e:
                 self.failed = True
                 log.warning("The finished steps of this clip could not be kept for later (%s: %s).", type(e).__name__, e)
@@ -229,17 +278,23 @@ class Keeper:
             about.update(states=[len(state) for state in saved.states], step=saved.step, plan_step=saved.plan_step, end=end, clock=saved.clock, earlier=saved.earlier)
         x = {name: y.contiguous() for name, y in x.items()}
         size, where, part = sum(y.numel() * y.element_size() for y in x.values()), os.path.dirname(self.path), self.path + ".part"
-        if shutil.disk_usage(where).free < size + 1e9:
-            raise OSError("the disk is full")
+        if not make_room(where, size, self.path):
+            raise Full(f"The disk with {where} has less than {(size + FREE) / 1e9:.2g} GB free, so finished steps are not kept for a restart. The clip goes on. With more room, later steps are kept again.")
         try:
             save_file(x, part, metadata={"magi2": json.dumps(dict(about, sum=_sum(x)))})
             with open(part, "rb+") as f:
                 os.fsync(f.fileno())
-            os.replace(part, self.path)
+            _replace(part, self.path)
         finally:
             _remove(part)
         self.step = saved.step if saved else 0
         clean(where, self.path)
+
+    def anew(self, c, made):
+        """Takes the steps of a clip that can't go on out of the file. The finished clips of the run stay in it."""
+        if made:
+            self.keep(c, None, made)
+        self.close(not made)
 
     def close(self, done):
         """After the last step, or when the run was stopped. The loader has stopped before."""

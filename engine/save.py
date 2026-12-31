@@ -1,20 +1,33 @@
 """Write one ComfyUI image batch as a movie. Only one frame at a time goes through the pipe."""
 from fractions import Fraction
 import json
+import logging
 import math
 import os
 from pathlib import Path
+import queue
 import re
 import shutil
 import subprocess
 import tempfile
+import threading
 
 import numpy as np
 
+from . import film, system
 
+
+log = logging.getLogger("MAGI-2 Home")
 CODECS = ["H.264", "H.265", "ProRes"]
 QUALITY = {"small": (26, 0), "normal": (22, 1), "high": (18, 2), "very high": (14, 3)}
 DISCORD = 10_000_000
+
+
+# The card's own encoders: NVIDIA, AMD, Intel. The number is the CRF of the processor's encoder.
+CARD = (("nvenc", lambda q: ["-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq", str(q), "-b:v", "0", "-spatial-aq", "1"]),
+        ("amf", lambda q: ["-quality", "quality", "-rc", "cqp", "-qp_i", str(q), "-qp_p", str(q)]),
+        ("qsv", lambda q: ["-preset", "veryslow", "-global_quality", str(q)]))
+_works = {}
 
 
 def ffmpeg():
@@ -58,36 +71,114 @@ def _sound(path, audio, seconds, notes):
     return ["-f", "f32le", "-ar", str(rate), "-ac", str(len(wave)), "-i", str(path)]
 
 
-def _encode(command, images, deep, path, limit, interrupt):
-    # stderr goes to a file so even a long encoder message cannot block the input pipe.
-    with tempfile.TemporaryFile() as errors, subprocess.Popen(
-        [*command, str(path)], stdin=subprocess.PIPE, stderr=errors,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-    ) as child:
-        complete = False
+FULL = "The disk with {} is full, so the clip was not saved. Free some space and press Run again without changing anything: as long as ComfyUI still has the clip, only saving is repeated."
+
+
+def _full(folder):
+    """Whether so little is free that a failed clip needs no other explanation."""
+    try:
+        return shutil.disk_usage(folder).free < 20e6
+    except OSError:
+        return False
+
+
+def _pixels(images, deep):
+    """The frames as whole numbers, in small groups, each ready for FFmpeg."""
+    if film.waiting(images):
+        yield from images.pieces(deep)
+        return
+    for frame in images:
+        yield frame if isinstance(frame, np.ndarray) else film.numbers(frame[..., :3].detach(), deep)
+
+
+class _Pipe(threading.Thread):
+    """Hands the frames to FFmpeg, while the next ones are decoded or converted. It never holds more than a few groups."""
+    def __init__(self, stdin):
+        super().__init__(daemon=True, name="magi2-save")
+        self.stdin, self.ready, self.broken = stdin, queue.Queue(3), False
+        self.start()
+
+    def run(self):
+        while (some := self.ready.get()) is not None:
+            if not self.broken:
+                try:
+                    self.stdin.write(some)
+                except (OSError, ValueError):                        # FFmpeg has ended. Its own message says why
+                    self.broken = True
         try:
-            for index, frame in enumerate(images):
+            self.stdin.close()
+        except OSError:
+            self.broken = True
+
+    def end(self):
+        self.ready.put(None)
+        self.join()
+
+
+def _start(command, errors):
+    # stderr goes to a file so even a long encoder message cannot block the input pipe.
+    return subprocess.Popen(command, stdin=subprocess.PIPE, stderr=errors, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def _encode(command, images, deep, path, limit, interrupt):
+    with tempfile.TemporaryFile() as errors, _start([*command, str(path)], errors) as child:
+        pipe, index = _Pipe(child.stdin), 0
+        pixels = _pixels(images, deep)
+        try:
+            for some in pixels:
                 interrupt()
                 if limit and index % 8 == 0 and path.exists() and path.stat().st_size > limit:
                     child.kill()
                     return False
-                rgb = frame[..., :3].detach().float().cpu().numpy()
-                pixels = np.clip(rgb, 0, 1)
-                pixels *= 65535 if deep else 255
-                np.rint(pixels, out=pixels)
-                child.stdin.write(pixels.astype("<u2" if deep else "u1", order="C"))
-            child.stdin.close()
-            complete = True
-        except BrokenPipeError:
-            pass
+                if pipe.broken:
+                    break
+                pipe.ready.put(np.ascontiguousarray(some))
+                index += 1
         except BaseException:
             child.kill()
             raise
-        if child.wait() or not complete:
-            errors.seek(0)
-            raise RuntimeError("FFmpeg could not write the clip. Set codec to H.264 and ten_bit off, or use ComfyUI's 'Save Video'. FFmpeg says:\n"
-                               + errors.read(2000).decode("utf-8", "replace"))
+        finally:
+            pixels.close()
+            pipe.end()
+        if child.wait() or pipe.broken:
+            _complain(errors, path)
     return not limit or path.stat().st_size <= limit
+
+
+def _complain(errors, path):
+    if _full(path.parent):
+        raise RuntimeError(FULL.format(path.parent.parent))
+    errors.seek(0)
+    raise RuntimeError("FFmpeg could not write the clip. Set codec to H.264 and ten_bit off, or use ComfyUI's 'Save Video'. FFmpeg says:\n"
+                       + errors.read(2000).decode("utf-8", "replace"))
+
+
+def _tagged(movie, tags, into, extension, options):
+    """The finished movie once more, not encoded again, with what is known only at its end: the time it took."""
+    command = [ffmpeg(), "-nostdin", "-xerror", "-v", "error", "-y", "-i", str(movie), "-f", "ffmetadata", "-i", str(tags), "-map", "0", "-map_metadata", "1", "-c", "copy",
+               *options, "-movflags", "use_metadata_tags+faststart", "-f", extension, str(into)]
+    with tempfile.TemporaryFile() as errors, _start(command, errors) as child:
+        child.stdin.close()
+        if child.wait():
+            _complain(errors, into)
+
+
+def _on_card(codec, deep, width, height, crf):
+    """(FFmpeg's options, pixel format) for the first of the card's encoders that takes this size and format. None: there is none. Tried once with a few black pictures."""
+    name, form = {"H.264": "h264", "H.265": "hevc"}.get(codec), "p010le" if deep else "yuv420p"
+    for maker, options in CARD if name else ():
+        form = "nv12" if maker != "nvenc" and not deep else form
+        chosen, key = ["-c:v", f"{name}_{maker}", *options(crf)], (name, maker, form, width, height)
+        if key not in _works:
+            try:
+                _works[key] = not subprocess.run([ffmpeg(), "-nostdin", "-v", "error", "-f", "lavfi", "-i", f"color=black:size={width + width % 2}x{height + height % 2}:rate=25", "-frames:v", "3",
+                                                  "-vf", f"format={form}", *chosen, "-f", "null", "-"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                                 timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode
+            except (OSError, subprocess.TimeoutExpired):
+                _works[key] = False
+        if _works[key]:
+            return chosen, form
+    return None
 
 
 def _fit(attempt):
@@ -119,7 +210,7 @@ def _publish(movie, folder, prefix, extension):
             number += 1
             continue
         try:
-            os.replace(movie, target)
+            system.replace(movie, target)
             return target
         except BaseException:
             target.unlink(missing_ok=True)
@@ -127,7 +218,8 @@ def _publish(movie, folder, prefix, extension):
 
 
 def save(folder, images, fps, audio=None, codec="H.264", quality="high", ten_bit=False, sound="AAC",
-         fits_discord=False, filename_prefix="MAGI-2", metadata=None, interrupt=lambda: None):
+         fits_discord=False, filename_prefix="MAGI-2", metadata=None, interrupt=lambda: None, card=False):
+    """metadata: a dict, or a function that gives it when the clip is written. card: the card's own encoder, where there is one."""
     filename_prefix, notes = _plain(filename_prefix), []
     if images.ndim != 4 or images.shape[-1] not in (3, 4) or min(images.shape) < 1:
         raise ValueError("Save Clip got no pictures. Connect images of 'MAGI-2 Home Decode'.")
@@ -142,9 +234,14 @@ def save(folder, images, fps, audio=None, codec="H.264", quality="high", ten_bit
     crf, profile = QUALITY[quality]
     height, width = images.shape[1:3]
     pixel_format = "yuv422p10le" if prores else "yuv420p10le" if deep else "yuv420p"
-    options = ["-c:v", encoder, "-pix_fmt", "+" + pixel_format]
+    own = _on_card(codec, deep, width, height, crf) if card and not fits_discord and not prores else None
+    if own:
+        pixel_format = own[1]
+    elif card:
+        notes.append("written by the processor" + ("" if prores or fits_discord else ": no encoder on the card takes this"))
+    options = [*(own[0] if own else ["-c:v", encoder]), "-pix_fmt", "+" + pixel_format]
     if codec == "H.265":
-        options += ["-tag:v", "hvc1", "-x265-params", "log-level=error"]
+        options += ["-tag:v", "hvc1"] + ([] if own else ["-x265-params", "log-level=error"])
     folder = Path(folder).resolve()
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as private, tempfile.TemporaryDirectory(dir=folder) as work:
@@ -153,8 +250,8 @@ def save(folder, images, fps, audio=None, codec="H.264", quality="high", ten_bit
                    "-framerate", str(Fraction(fps).limit_denominator(100000)), "-i", "pipe:0"]
         track = _sound(Path(private) / "audio", audio, len(images) / fps, notes)
         command += track
-        if metadata:
-            tags = Path(private) / "tags"
+        tags, late = Path(private) / "tags", metadata if callable(metadata) else None
+        if metadata and not late:
             _metadata(tags, metadata)
             command += ["-f", "ffmetadata", "-i", str(tags), "-map_metadata", "2" if track else "1"]
         command += ["-map", "0:v"]
@@ -163,13 +260,18 @@ def save(folder, images, fps, audio=None, codec="H.264", quality="high", ten_bit
             command += ["-c:a", "alac", "-sample_fmt", "s32p"] if sound == "lossless" else ["-c:a", "aac", "-b:a", "128k" if fits_discord else "192k"]
         command += ["-vf", f"pad=ceil(iw/2)*2:ceil(ih/2)*2,scale=out_color_matrix=bt709,format={pixel_format}",
                     "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-                    *options, "-movflags", "use_metadata_tags+faststart", "-f", extension]
+                    *options, *([] if late else ["-movflags", "use_metadata_tags+faststart"]), "-f", extension]
         trial, best = Path(work) / "trial", Path(work) / "best"
 
         def attempt(value, limit=DISCORD if fits_discord else None):
-            setting = ["-profile:v", str(profile)] if prores else ["-crf", str(value)]
-            if _encode(command + setting, images, deep, trial, limit, interrupt):
-                os.replace(trial, best)
+            setting = [] if own else ["-profile:v", str(profile)] if prores else ["-crf", str(value)]
+            try:
+                small_enough = _encode(command + setting, images, deep, trial, limit, interrupt)
+            except film.Again as e:
+                log.info("Save Clip: the clip is decoded as a whole: %s", e)
+                small_enough = _encode(command + setting, images.whole(), deep, trial, limit, interrupt)
+            if small_enough:
+                system.replace(trial, best)
                 return True
             trial.unlink()
             return False
@@ -182,8 +284,13 @@ def save(folder, images, fps, audio=None, codec="H.264", quality="high", ten_bit
         else:
             crf = best_crf
         interrupt()
+        if late:
+            found = late()
+            _metadata(tags, found or {})
+            _tagged(best, tags, trial, extension, ["-tag:v", "hvc1"] if codec == "H.265" else [])
+            system.replace(trial, best)
         path = _publish(best, folder, filename_prefix, extension)
-    details = ["Proxy", "LT", "422", "HQ"][profile] if prores else f"CRF {crf}"
+    details = ["Proxy", "LT", "422", "HQ"][profile] if prores else f"{quality}, by the card" if own else f"CRF {crf}"
     size = path.stat().st_size
     label = f"{size / 1e6:.2f} MB" if size >= 100_000 else f"{size / 1000:.1f} kB"
     return path, f"{codec} {details} · {10 if deep else 8} bit · {label}" + "".join(f" · {one}" for one in notes)

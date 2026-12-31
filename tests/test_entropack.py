@@ -125,7 +125,7 @@ class EntroPackTests(TestCase):
         slots = [UNIT, 2 * UNIT, UNIT, 3 * UNIT, 2 * UNIT, 7 * UNIT]
         start = 5 * UNIT
         loader = SimpleNamespace(index={"slots": slots}, N=5, card_start=start, card_bytes=3 * UNIT,
-                                 arena=range(13 * PAGE - 1), regions={}, shared_for=None)
+                                 arena=range(13 * PAGE - 1), regions={}, shared_for=None, _same_rooms=lambda: False)
         self.assertEqual(_shares(loader), {
             0: (0, 2 * PAGE, False),
             1: (2 * PAGE, 4 * PAGE, False),

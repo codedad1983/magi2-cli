@@ -7,7 +7,7 @@ import numpy as np
 import torch
 from comfy_api.latest import InputImpl, io
 
-from .engine import join as J
+from .engine import join as J, system
 from .engine.continued import pieces
 from .engine.inputs import fitted
 from .engine.settings import SetupError
@@ -93,11 +93,11 @@ class MAGI2HomeJoinClips(io.ComfyNode):
         wire = io.MultiType.Input("clip", types=[io.Video, io.Image])
         return io.Schema(
             node_id="MAGI2HomeJoinClips", display_name="MAGI-2 Home Join Clips", category="MAGI-2 Home/Edit", is_input_list=True,
-            description="Clips in a row become one film, from any program. Connect 'Save Video'.",
+            description="Joins clips, from any program, into one film. Connect 'Save Video'.",
             inputs=[io.Autogrow.Input("clips", template=io.Autogrow.TemplateNames(wire, names=[f"clip_{i}" for i in range(1, MOST + 1)], min=0), tooltip="In the film's order. A new slot appears when the last one is connected. The first clip decides size and frame rate."),
                     io.String.Input("folder", default="", placeholder="A folder of clips", tooltip="All videos of this folder, in the order of their names, after the connected clips. A full path, or a folder in ComfyUI's output or input folder."),
                     io.Combo.Input("transition", options=list(J.TRANSITIONS), default=J.CUT, tooltip="dissolve: the clips overlap, so the film gets shorter by each transition."),
-                    io.Float.Input("seconds", default=0.5, min=0.0, max=60.0, step=0.1, tooltip="Length of the transition. At most half of the shorter clip."),
+                    io.Float.Input("seconds", default=0.5, min=0.0, max=60.0, step=0.1, tooltip="How long a dissolve or through black takes, at most half of the shorter clip. Not used with cut."),
                     io.Combo.Input("frame_fit", options=list(FITS), default="pad", tooltip="For clips of another shape. pad: black bars. crop: fills the picture."),
                     io.Boolean.Input("same_loudness", default=True, tooltip="All clips as loud as the first one with sound."),
                     io.Combo.Input("quality", options=list(J.QUALITIES), default=J.HIGH, tooltip="high: plays everywhere. lossless: a large file for further editing."),
@@ -107,8 +107,8 @@ class MAGI2HomeJoinClips(io.ComfyNode):
                     io.Int.Input("width", default=0, min=0, max=16384, step=2, advanced=True, tooltip="0: that of the first clip."),
                     io.Int.Input("height", default=0, min=0, max=16384, step=2, advanced=True, tooltip="0: that of the first clip."),
                     io.Float.Input("film_fps", default=0.0, min=0.0, max=1000.0, step=0.01, advanced=True, tooltip="Frames per second of the film. 0: those of the first clip."),
-                    io.Float.Input("fps", default=12.5, min=0.1, max=1000.0, step=0.01, advanced=True, tooltip="Only for clips that come as pictures. Connect 'fps' of 'MAGI-2 Home Decode'."),
-                    io.Audio.Input("audio", optional=True, tooltip="The sound of clips that come as pictures.")],
+                    io.Float.Input("fps", default=12.5, min=0.1, max=1000.0, step=0.01, advanced=True, tooltip="Only for clips that come as frames. Connect 'fps' of 'MAGI-2 Home Decode'."),
+                    io.Audio.Input("audio", optional=True, tooltip="The sound of clips that come as frames.")],
             outputs=[io.Video.Output(display_name="video", tooltip="For 'Save Video'.")],
             hidden=[io.Hidden.unique_id])
 
@@ -214,8 +214,7 @@ class MAGI2HomeJoinClips(io.ComfyNode):
                     out.out.close()
                 except Exception:                                    # the first error counts
                     pass
-            if os.path.exists(path):
-                os.remove(path)
+            system.remove(path)
             raise
         finally:
             if box is not None:

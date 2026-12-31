@@ -1,6 +1,6 @@
 {
  "MAGI2HomeAttention": {
-  "description": "実験的。長いクリップや大きいクリップを速くします。モデルはクリップの各部分をほかのすべての部分と比較しますが、このノードは影響の最も小さい比較を省きます。映像が少し変わり、動作が変わることもあります。毎ステップ SSD を待つ PC では速くなりません。このノードなし、または 'full' では何も省きません。",
+  "description": "実験的。長いクリップや大きいクリップを速くします。モデルはクリップの各部分をほかのすべての部分と比較しますが、このノードは影響の最も小さい比較を省きます。映像が少し変わり、動作が変わることもあります。毎ステップ SSD を待つ PC では速くなりません。",
   "inputs": {
    "extra_tokens": {
     "tooltip": "追加で残す個別のトークン。多いほど、このノードなしのクリップに近く、少し遅くなります。"
@@ -18,7 +18,7 @@
     "tooltip": "方式を使う最後のステップ。その後のステップでは何も省きません。小さいほど、このノードなしのクリップに近く、遅くなります。10000：最後まで。"
    },
    "method": {
-    "tooltip": "方式を選ぶと、残りはノードが設定します。使った値はレポートに出ます。\nfull：何も省きません。このノードなしと同じです。\nmamad 0.7：実験的。このモデル専用の、最新の Mamad-Attn です。今のところ RTX 50 用で、5 秒を超えるクリップと分けて計算するクリップでは自動で 0.5 を、ほかのカードでは 0.6 を使います。斑点や暗い点が出たら full を使ってください。\nmamad：バージョン 0.5。以前と同じクリップが必要なときに使います。\nsol：最も重要な比較を残します。\nspark：一定の割合の比較を残します。割合は keep で設定します。\nspark adaptive：spark と同様で、割合はクリップが決めます。"
+    "tooltip": "方式を選ぶと、残りはノードが設定します。使った値はレポートに出ます。\nfull：何も省きません。このノードなしと同じです。\nmamad 0.7：実験的。このモデル専用の、最新の Mamad-Attn です。今のところ RTX 50 用で、5 秒を超えるクリップと分けて計算するクリップでは自動で 0.5 を、ほかのカードでは 0.6 を使います。斑点や暗い点が出たら full を使ってください。\nmamad：バージョン 0.5。以前と同じクリップが必要なときに使います。\nsol：最も重要な比較を残します。\nspark：一定の割合の比較を残します。割合は keep で設定します。\nspark adaptive：spark と同様で、割合はクリップが決めます。\n次の 4 つは実験的で、full と同じく何も省きません。必要なパッケージがなければ、インストールするコマンドがレポートに出ます。\nflash (exact)：PyTorch 標準のもの、16 ビット。\nsageattention 2 (8-bit)、sageattention 3 (4-bit, RTX 50)：パッケージ SageAttention のもの。\nkitchen (8-bit)：ComfyUI 自身のパッケージのもの。"
    },
    "tau": {
     "tooltip": "省く比較の量。大きいほど速く、このノードなしのクリップから離れます。0：自動。"
@@ -41,7 +41,7 @@
     "tooltip": "フレームで渡す最初のクリップ用。"
    },
    "frame_fit": {
-    "tooltip": "クリップの縦横比が違う場合の扱い。"
+    "tooltip": "形の違うクリップ用。crop：画面いっぱいにします。pad：黒い帯を付けます。stretch：引き伸ばして変形します。"
    },
    "height": {
     "tooltip": "0：最初のクリップと同じ。"
@@ -53,7 +53,7 @@
     "tooltip": "モデルが見る両方のクリップに加える少しのノイズ。0：なし。"
    },
    "memory_scale": {
-    "tooltip": "モデルがその部分を見るときのサイズ。0.5：幅も高さも半分。"
+    "tooltip": "memory_seconds 用：モデルがその部分を見るときのサイズ。0.5：幅も高さも半分。"
    },
    "memory_seconds": {
     "tooltip": "最初のクリップの終わりのうち、モデルが小さいサイズで見る長さ（映像と音声）。"
@@ -95,6 +95,73 @@
    }
   }
  },
+ "MAGI2HomeCameraMove": {
+  "description": "実験的。カメラの動きをあなたが決めます：画像と動きから大まかな動画を作り、クリップはそのカメラに従います。rough_video を 'MAGI-2 Home References' の ref_1 に、prompt を 'MAGI-2 Home Text Encode' につないでください。",
+  "inputs": {
+   "camera_words": {
+    "tooltip": "カメラの言葉をプロンプトに加えます。オフ：プロンプトは書いたままです。"
+   },
+   "depth": {
+    "tooltip": "どれかの深度ノードの深度画像。実際の位置どおり、近いものが遠いものより大きく動きます。ないときは、深度を推測します。"
+   },
+   "depth_colors": {
+    "tooltip": "white is near：深度画像の明るい部分がカメラに近い。black is near：その逆。"
+   },
+   "distance": {
+    "tooltip": "動く量。pan と orbit では 1 が 20 度の回転、tilt では 14 度。handheld では揺れの大きさ。"
+   },
+   "easing": {
+    "tooltip": "steady：最初から最後のフレームまで同じ速さ。"
+   },
+   "fps": {
+    "tooltip": "大まかな動画の 1 秒あたりのフレーム数。モデルは参照動画を 12.5 で読みます。"
+   },
+   "handheld": {
+    "tooltip": "どの動きにも、手持ちの細かな揺れを加えます。0：なし。"
+   },
+   "handheld_seed": {
+    "tooltip": "数値を変えると、別の細かな揺れになります。"
+   },
+   "height": {
+    "tooltip": "0：幅から、または画像の形から決めます。"
+   },
+   "move": {
+    "tooltip": "push、pull、slide、crane：カメラが移動します。pan、tilt：その場で向きを変えます。orbit：中央にあるものの周りを回ります。"
+   },
+   "move_seconds": {
+    "tooltip": "動きにかける時間。短いほど速く、その後カメラは止まります。0：クリップの終わりまで。"
+   },
+   "parallax": {
+    "tooltip": "近いものが遠いものよりどれだけ大きく動くか。0：すべて同じ、画像が平らなときのように。"
+   },
+   "picture": {
+    "tooltip": "クリップの最初の瞬間。同じ画像を 'MAGI-2 Home Empty Latent' の first_frame につないでください。"
+   },
+   "picture_is": {
+    "tooltip": "クリップがあなたの画像を映すとき。at the end：カメラが最後にそこへ着きます。その場合は 'MAGI-2 Home Empty Latent' の last_frame につないでください。"
+   },
+   "prompt": {
+    "tooltip": "あなたのプロンプト。カメラの言葉は、音の説明の前に入ります。"
+   },
+   "seconds": {
+    "tooltip": "クリップの長さ。'MAGI-2 Home Empty Latent' と同じにします。MAGI-2 は 2 から 30 秒の参照動画向けです。"
+   },
+   "wait_seconds": {
+    "tooltip": "動きだす前にカメラが止まっている時間。"
+   },
+   "width": {
+    "tooltip": "画像と形の違うクリップ専用：その幅と高さ。frame_fit の 'crop' と同じく、端が切れます。0：画像の形。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home References' の ref_1 へ。take は 'camera and cuts' にします。"
+   },
+   "1": {
+    "tooltip": "カメラの言葉が入ったプロンプト。'MAGI-2 Home Text Encode' へ。"
+   }
+  }
+ },
  "MAGI2HomeChangeSeconds": {
   "description": "完成したクリップの一部を作り直します。その前後はそのまま残ります。クリップがどうあるべきかをプロンプトに書いてください。",
   "inputs": {
@@ -120,13 +187,13 @@
     "tooltip": "新しい部分の明るさ、コントラスト、色を、周りのクリップに合わせます。"
    },
    "model_fps": {
-    "tooltip": "モデルが作る 1 秒あたりのフレーム数。0：クリップと同じ、32 を超える場合はその半分。ほかの値：クリップの値を割り切れる、最も近い値。完成したクリップは元の値を保ちます。"
+    "tooltip": "モデルが作る 1 秒あたりのフレーム数。0：クリップと同じ、最大 32。クリップの値を割り切れる最も近い値を使い、完成したクリップは元の値を保ちます。"
    },
    "seen_seconds": {
     "tooltip": "新しい部分の前後で、モデルが見るクリップの長さ。多いほど時間がかかります。"
    },
    "start": {
-    "tooltip": "新しい部分が始まる位置（秒）。"
+    "tooltip": "新しい部分が始まる秒。クリップの下のつまみをドラッグしても決められます。"
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
@@ -144,11 +211,88 @@
    }
   }
  },
+ "MAGI2HomeChangeShape": {
+  "description": "実験的。完成したクリップを、スマートフォン用の 9:16 など別の形にします：周りの足りない部分を MAGI-2 が描きます。プロンプトには、クリップの外にあるものも含めて画面全体を書いてください。",
+  "inputs": {
+   "audio": {
+    "tooltip": "フレームで渡すクリップの音声。動画と一緒につなぐと、動画の音声の代わりになります。"
+   },
+   "batch_size": {
+    "tooltip": "いくつか作り、その中から選べます。"
+   },
+   "follow": {
+    "tooltip": "zoom が 1 より大きいとき：両側が切れる所で、画面に残すもの。クリップ全体で 1 枚のマスク、またはフレームごとに 1 枚。"
+   },
+   "fps": {
+    "tooltip": "フレームで渡すクリップ専用。"
+   },
+   "height": {
+    "tooltip": "0：幅と形から、または size のとおり。"
+   },
+   "move_x": {
+    "tooltip": "クリップを元の位置から動かすピクセル数。0 より上：右へ。"
+   },
+   "move_y": {
+    "tooltip": "クリップを元の位置から動かすピクセル数。0 より上：下へ。"
+   },
+   "place": {
+    "tooltip": "新しい画面でのクリップの位置。"
+   },
+   "shape": {
+    "tooltip": "新しいクリップの幅と高さの比。9:16：縦長、スマートフォン用。21:9：横長、映画館のように。"
+   },
+   "size": {
+    "tooltip": "as the clip：ピクセル数は今と同じなので、クリップは画面の中で小さくなります。the clip keeps its size：画面がその周りに広がり、時間がかかります。"
+   },
+   "soft_edge": {
+    "tooltip": "クリップの端の内側で、新旧が混ざるピクセル数。"
+   },
+   "sound": {
+    "tooltip": "keep：クリップの音声をそのまま使います。無音のクリップは無音のままです。new：映像に合う音声をプロンプトから作ります。"
+   },
+   "strength": {
+    "tooltip": "新しい部分をどれだけ自由に描くか。低いほど、元になるクリップのぼけた端に近くなります。1：プロンプトとクリップだけから描きます。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
+   },
+   "video": {
+    "tooltip": "クリップ。'Load Video'（ビデオを読み込む） または 'MAGI-2 Home Decode' から。"
+   },
+   "width": {
+    "tooltip": "size の代わりに自分で決めるサイズ。0：高さと形から、または size のとおり。幅と高さを両方決めると、shape は効きません。"
+   },
+   "zoom": {
+    "tooltip": "1：クリップ全体が見えます。大きいほど：クリップが大きく映り、両側が切れ、描く部分は減ります。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Sampler' の latent_image へ。そこの denoise は 1 のままにしてください。強さは一緒に渡されます。"
+   }
+  }
+ },
+ "MAGI2HomeChoosePicture": {
+  "description": "複数の画像を見せ、あなたがクリックしたものを渡します。後ろのノードはそれまで待ちます：画像をクリックし、もう一度「実行する」を押してください。",
+  "inputs": {
+   "images": {
+    "tooltip": "選ぶための画像すべて。'MAGI-2 Home Decode' またはほかのノードから。"
+   },
+   "number": {
+    "tooltip": "次へ渡す画像。画像をクリックすると決まります。0：後ろのノードは、あなたが選ぶまで待ちます。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "選んだ画像。'MAGI-2 Home Empty Latent' の 'first_frame' または 'MAGI-2 Home References' の 'ref_1' へ。"
+   }
+  }
+ },
  "MAGI2HomeCompareClips": {
   "description": "複数のクリップを、それぞれの名前付きで 1 本の動画にまとめます。'Save Video'（ビデオを保存） につないでください。",
   "inputs": {
    "audio": {
-    "tooltip": "画像で渡すクリップの音声。動画だけの場合は、動画の音声の代わりになります。"
+    "tooltip": "フレームで渡すクリップの音声。動画だけの場合は、動画の音声の代わりになります。"
    },
    "clips": {
     "tooltip": "動画または画像。最後の入力をつなぐと、新しい入力が現れます。1 つの 'MAGI-2 Home Decode' から来る複数のクリップには、入力 1 つで足ります。サイズ、長さ、フレームレートは違っていてもかまいません。"
@@ -160,7 +304,7 @@
     "tooltip": "'difference' 用：違いをどれだけ明るく表示するか。"
    },
    "fps": {
-    "tooltip": "画像で渡すクリップ専用。'MAGI-2 Home Decode' の 'fps' をつないでください。"
+    "tooltip": "フレームで渡すクリップ専用。'MAGI-2 Home Decode' の 'fps' をつないでください。"
    },
    "layout": {
     "tooltip": "auto：PC でもスマートフォンでも、できるだけ大きく表示します。moving line：クリップを重ね、その間を線が動きます。difference：最初のクリップとの違いを表示します。"
@@ -200,7 +344,7 @@
   }
  },
  "MAGI2HomeContinue": {
-  "description": "実験的。クリップの続きを、動き、光、声を保って作ります。次に何が起こるかをプロンプトに書いてください。",
+  "description": "実験的。動き、光、声を保ってクリップの続きを作るか、その前に起こったことを作ります：'where' を見てください。プロンプトには、新しい部分で起こることを書きます。",
   "inputs": {
    "audio": {
     "tooltip": "フレームで渡すクリップの音声。動画と一緒につなぐと、動画の音声の代わりになります。"
@@ -230,7 +374,7 @@
     "tooltip": "memory_seconds 用：モデルがその部分を見るときのサイズ。0.5：幅も高さも半分。"
    },
    "memory_seconds": {
-    "tooltip": "クリップのうち、モデルが小さいサイズで見る長さ（映像と音声）。動き、声、光、鮮明さが続きます。多いほど時間がかかります。"
+    "tooltip": "モデルが元のクリップを小さいサイズで見聞きする秒数。動き、声、光が続きます。多いほど時間がかかります。"
    },
    "memory_until": {
     "tooltip": "memory_seconds 用：全ステップのうち、モデルがその部分を見る割合。0.5：動きと光を決める前半。全ステップ（1.0）では、縮小した映像の質感を写してしまい、模様が出ます。"
@@ -242,13 +386,16 @@
     "tooltip": "追加する長さ。"
    },
    "seen_seconds": {
-    "tooltip": "クリップの終わりのうち、モデルが元のサイズで見る長さ。0：最後の 1 枚だけ。多いと、新しい部分のコントラストが上がりやすくなります。"
+    "tooltip": "新しい部分とともに、モデルがクリップをどれだけ元のサイズで見るか。0：最後の画像だけ、'where' が before なら最初の 8 フレーム。大きいほど時間がかかり、新しい部分のコントラストが上がります。"
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
    },
    "video": {
     "tooltip": "続きを作るクリップ。'Load Video'（ビデオを読み込む） または 'MAGI-2 Home Decode' から。"
+   },
+   "where": {
+    "tooltip": "after：次に起こること。before：それまでに起こったこと。新しい部分は前に付き、クリップの最初の画像で終わります。"
    },
    "width": {
     "tooltip": "0：クリップと同じ。面積は最大 1280 x 720。元の部分もこのサイズになります。"
@@ -260,9 +407,61 @@
    }
   }
  },
- "MAGI2HomeDecode": {
-  "description": "映像と音声をデコードします。3 つの出力をすべて 'Create Video'（動画を作成） につないでください。複数のクリップは複数の動画になります。",
+ "MAGI2HomeCutClip": {
+  "description": "クリップのよい数秒を残す、ループにする、または速さを変えます。'Save Video'（ビデオを保存） につないでください。",
   "inputs": {
+   "audio": {
+    "tooltip": "フレームで渡すクリップの音声。動画と一緒につなぐと、動画の音声の代わりになります。"
+   },
+   "blend_seconds": {
+    "tooltip": "blend 用：終わりが始まりに移る時間。始まりより前の映像を使うので、クリップの始まりがその分遅くなることがあります。"
+   },
+   "end": {
+    "tooltip": "終わる位置（秒）。0：クリップの終わり。"
+   },
+   "fps": {
+    "tooltip": "フレームで渡すクリップ専用。'MAGI-2 Home Decode' の 'fps' をつないでください。"
+   },
+   "keep_pitch": {
+    "tooltip": "speed 用：声と音楽の高さを保ちます。オフ：テープのように、遅いほど低くなります。"
+   },
+   "loop": {
+    "tooltip": "繰り返すクリップ用。cut：始まりと終わりを、似て見える 2 つの瞬間に移します。blend：さらに、終わりが始まりに移り変わります。"
+   },
+   "loop_search": {
+    "tooltip": "loop 用：始まりと終わりを何秒まで動かせるか。大きいほどよく合い、クリップが短くなることがあります。"
+   },
+   "speed": {
+    "tooltip": "0.5：スローモーション、半分の速さ。2：2 倍の速さ。フレームはすべて残り、フレームレートが変わります。"
+   },
+   "start": {
+    "tooltip": "始まる秒。"
+   },
+   "video": {
+    "tooltip": "クリップ。'Load Video'（ビデオを読み込む） または 'MAGI-2 Home Decode' から。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'Save Video'（ビデオを保存）、または動画を受け取るノードへ。"
+   },
+   "1": {
+    "tooltip": "フレーム。'MAGI-2 Home Save Clip' へ。"
+   },
+   "2": {
+    "tooltip": "それに合う音声。"
+   },
+   "3": {
+    "tooltip": "選んだ速さでの 1 秒あたりのフレーム数。"
+   }
+  }
+ },
+ "MAGI2HomeDecode": {
+  "description": "サンプラーの結果を映像と音声にします。3 つの出力をすべて 'Create Video'（動画を作成） につないでください。複数のクリップは複数の動画になります。",
+  "inputs": {
+   "clean_cuts": {
+    "tooltip": "ショットが切り替わる所では、最大 7 枚の画像に 2 つのショットが重なって映ることがあります。オン：はっきり分かる所では、最も近いきれいな画像に置き換えます。オフにすると、短いディゾルブが残ります。"
+   },
    "decoding": {
     "tooltip": "auto：RTX 50 で速くなり、画はほぼ同じです。fast：RTX 30 と 40 でも使います。same as before：ComfyUI 本来の方法です。"
    },
@@ -275,8 +474,11 @@
    "samples": {
     "tooltip": "サンプラーからの映像と音声。どちらの出力もつなげます。"
    },
+   "tile_size": {
+    "tooltip": "一度にデコードする一辺の最大ピクセル数。小さくするとグラフィックカードのメモリは少なくて済みますが、時間がかかります。0：カードに空きがあれば画像全体、なければタイルに分けます。"
+   },
    "treble_db": {
-    "tooltip": "声がこもるときは 3 dB を試してください。0 は高音を変えません。"
+    "tooltip": "高音を増やします（dB）。こもった声には 3 を試してください。0：そのまま。"
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
@@ -298,10 +500,10 @@
   }
  },
  "MAGI2HomeEmptyLatent": {
-  "description": "音声付きの空のクリップ。どのサンプラーでも使えます。最初と最後の画像、自分の音声を入れられます。",
+  "description": "クリップのサイズと長さ。どのサンプラーでも使えます。最初の画像、最後の画像、自分の音声も入れられます。",
   "inputs": {
    "batch_size": {
-    "tooltip": "クリップの数。1 つのプロンプトを seed、seed + 1 … で使うか、クリップごとに 1 つのプロンプトを使います。PC が SSD を待つ場合、まとめて作ると 1 本あたりの時間が短くなります。euler 以外のサンプラーや 1 を超える cfg では、1 本ずつ作ります。画像と音声は全クリップ共通です。"
+    "tooltip": "クリップの数：1 つのプロンプトでシード、シード + 1 と続けるか、プロンプトごとに 1 本。euler と cfg 1 では読み込みを共有し、遅い SSD で時間を節約します。画像と音声はすべて同じものを使います。"
    },
    "first_frame": {
     "tooltip": "実験的。クリップはこの画像から始まります。"
@@ -310,25 +512,25 @@
     "tooltip": "1 秒あたりのフレーム数。モデルは 12.5 と 25 向けに作られています。25 は動きが滑らかで、時間がかかります。"
    },
    "frame_fit": {
-    "tooltip": "最初の画像の縦横比がクリップと違う場合の扱い。"
+    "tooltip": "クリップと形の違う最初や最後の画像用。crop：はみ出す部分を切ります。pad：黒い帯を付けます。stretch：引き伸ばして変形します。"
    },
    "frames": {
     "tooltip": "クリップのフレーム数を正確にこの数にします。seconds は使いません。0：seconds を使います。1：静止画 1 枚。"
    },
    "guide_audio": {
-    "tooltip": "実験的：モデルはこの用途向けではありません。これがクリップの音声になります。'MAGI-2 Home Decode' がそのまま戻し、モデルはそれに合う映像を作ります。クリップより短い場合、続きはモデルが作ります。声をまねるには 'MAGI-2 Home Reference' を使ってください。"
+    "tooltip": "実験的。クリップに使う自分の音声：モデルはそれに合わせて映像を作り、'MAGI-2 Home Decode' は音声をそのまま返します。クリップより短ければ、残りはモデルが作ります。声をまねさせるには 'MAGI-2 Home Reference' を使います。"
    },
    "last_frame": {
-    "tooltip": "実験的：モデルはこの用途向けではありません。クリップはこの画像の直前で終わるので、次のクリップをこの画像から始められます。first_frame と一緒に使うとうまくいきやすくなります。"
+    "tooltip": "実験的。クリップはこの画像の直前で終わるので、次のクリップをこの画像から始められます。first_frame と一緒に使うとうまくいきやすくなります。"
    },
    "seconds": {
-    "tooltip": "クリップの長さ。モデルが作れる長さに切り上げます。長いほど時間とメモリが必要です。0：音声なしの静止画 1 枚。"
+    "tooltip": "クリップの長さ。モデルが作れる長さに切り上げます。長いほど時間と VRAM が必要です。0：音声なしの静止画 1 枚。"
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE。first_frame または last_frame が画像のときに必要です。"
    },
    "width": {
-    "tooltip": "ピクセル単位、16 刻み。まずは 896 x 512 がおすすめです。大きいほど細部が見え、時間とメモリが必要です。"
+    "tooltip": "ピクセル単位、16 刻み。まずは 896 x 512 がおすすめです。大きいほど細部が増え、時間と VRAM が必要です。"
    }
   },
   "outputs": {
@@ -338,10 +540,13 @@
   }
  },
  "MAGI2HomeEncodeClip": {
-  "description": "どのモデルやカメラの完成した動画でも、'MAGI-2 Home Refiner' 用の samples に変えます。音声は 'MAGI-2 Home Decode' からそのまま戻ります。",
+  "description": "どのモデルやカメラの完成した動画でも、'MAGI-2 Home Refiner' 用に準備します。音声は 'MAGI-2 Home Decode' からそのまま戻ります。",
   "inputs": {
    "fps": {
     "tooltip": "クリップをこのフレームレートに変換します。refiner はこれを 2 倍にします。学習時の開始値は 12.5 です。"
+   },
+   "height": {
+    "tooltip": "0：元のクリップと同じ。"
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
@@ -360,19 +565,19 @@
   }
  },
  "MAGI2HomeEncodeReferences": {
-  "description": "サンプラー用に参照をエンコードします。",
+  "description": "サンプラー用に参照を準備します。同じ参照を 'MAGI-2 Home Text Encode' にもつないでください。",
   "inputs": {
    "detail": {
-    "tooltip": "all：画像と動画の全トークン。leave out what looks alike：滑らかな部分、黒い縁、動画で繰り返される部分を省きます。ステップが短くなります。クリップと音声は全トークンを保ちます。"
+    "tooltip": "all：画像と動画を丸ごと使います。leave out what looks alike：なめらかな部分、黒い帯、動画で繰り返す部分を省くので、ステップが短くなります。音声は常に丸ごとです。"
    },
    "image_fit": {
     "tooltip": "画像をモデルの 14 種類の形に合わせる方法。pad：周りを黒で埋めます。Sand.ai のコードと同じです。"
    },
    "image_scale": {
-    "tooltip": "参照画像のサイズ。1：約 1 メガピクセル、1 枚 4,096 トークン。0.5 はトークンが 4 分の 1 で、ステップは速く、細部は減ります。"
+    "tooltip": "参照画像のサイズ。1：約 1 メガピクセル。0.5：面積が 4 分の 1 で、ステップは速く、細部は減ります。"
    },
    "leave_out": {
-    "tooltip": "'leave out what looks alike' 用：各画像と動画から省く割合の上限。0.5 はトークンの半分。似た部分が少なければ、省く量も減ります。"
+    "tooltip": "'leave out what looks alike' 用：各画像と動画から省く割合の上限。0.5：半分。似た部分が少なければ、省く量も減ります。"
    },
    "longest_side": {
     "tooltip": "動画や画像の長辺の最大ピクセル数。0：制限なし。"
@@ -380,24 +585,46 @@
    "loudest": {
     "tooltip": "参照音声の平均音量の上限（dB）。これより大きい音声はこの値まで下げます。-31 は Sand.ai の値です。0：下げません。"
    },
+   "references": {
+    "tooltip": "'MAGI-2 Home References'、または最後の 'MAGI-2 Home Reference' から。"
+   },
    "vae": {
     "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
    },
    "video_fps": {
-    "tooltip": "参照動画の 1 秒から取るフレーム数。モデルは 12.5 向けです。少ないほど計算は速くなりますが、速い動きが失われます。ほかの値は 'MAGI-2 Home Sampler' でのみ使えます。"
+    "tooltip": "参照動画の 1 秒から取るフレーム数。モデルは 12.5 向けです。少ないほど計算は速くなりますが、速い動きが失われます。ほかの値は、このノード集のサンプラーでのみ使えます。"
    },
    "video_scale": {
-    "tooltip": "参照動画のサイズ。1：モデルが想定するサイズ。面積は最大 896 x 512 ピクセル。0.5 はトークンが 4 分の 1 で、ステップは速く、細部は減ります。1 を超えると大きくなります。"
+    "tooltip": "参照動画のサイズ。1：モデルが想定するサイズ。面積は最大 896 x 512 ピクセル。0.5：面積が 4 分の 1 で、ステップは速く、細部は減ります。"
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "'MAGI-2 Home Sampler' へ。"
+    "tooltip": "MAGI-2 Home のサンプラー、または 'MAGI-2 Home for KSampler' の 'ref_latents' へ。"
+   }
+  }
+ },
+ "MAGI2HomeEntroPackMix": {
+  "description": "実験的。114 から 213 GB まで、好きなサイズの重み：各層を Alissonerdx の EntroPack 5 種類のサイズから選びます。「ダウンロード」を押し、'Load Model' でそのミックスを選んでください。ほかのノードにつなぐ必要はありません。",
+  "inputs": {
+   "gb": {
+    "tooltip": "重みの大きさの上限（GB）。どのステップも、RAM または SSD からすべてを読みます。小さいほど速く、大きいほど精度が高くなります。114 が最小、213 が今ある最大です。"
+   },
+   "layers": {
+    "tooltip": "自分で決める場合：2-6:3.4, 33-37:3.4 はこれらの層を 3.4 ビットにします。ほかの層は、gb に収まる最大のサイズになります。層：2 から 37。サイズ：1.7、2、2.3、3、3.4。空のとき：more_bits_for のとおり。"
+   },
+   "more_bits_for": {
+    "tooltip": "outer layers first：収まる最大のサイズ。残りは最初と最後の層に回します。経験則です。same for all layers：すべての層を同じサイズにします。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "ミックスのサイズと、各層のビット数。"
    }
   }
  },
  "MAGI2HomeForKSampler": {
-  "description": "'MAGI-2 Home Sampler' の代わりに、ComfyUI 標準のノードで MAGI-2 を使います。",
+  "description": "MAGI-2 を、'KSampler'（Kサンプラー） など ComfyUI のサンプラーで使える MODEL にします。それらが 'MAGI-2 Home Sampler' の代わりになります。",
   "inputs": {
    "audio_shift": {
     "tooltip": "音声用。高いほど、何がいつ聞こえるかに使うステップが増え、細部に使うステップが減ります。時間は変わりません。"
@@ -405,14 +632,17 @@
    "bits": {
     "tooltip": "quality の代わりに自分で精度を指定します。1 から 4 の数値、または 1*1+2.25*15 のような全ステップの計画。高いほどきれいで、遅くなります。auto：quality に従います。rise：SSD が十分速ければ quality より高くします。その場合、同じシードでも別の PC では別のクリップになります。"
    },
+   "model": {
+    "tooltip": "'MAGI-2 Home Load Model' または 'MAGI-2 Home Load LoRA' から。"
+   },
    "quality": {
-    "tooltip": "モデルを読む精度（重み 1 つあたりのビット数）。高いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みには影響しません。"
+    "tooltip": "モデルが重み 1 つに使うビット数。多いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みはそのままです。"
    },
    "ref_latents": {
     "tooltip": "'MAGI-2 Home Encode References' から。'MAGI-2 Home Text Encode' にも同じ参照をつないでください。バッチの全クリップで共有します。"
    },
    "text_encoder": {
-    "tooltip": "Qwen3.5-27B。models/text_encoders から。"
+    "tooltip": "MAGI-2 のためにプロンプトを読む Qwen3.5-27B。models/text_encoders または models/magi2 から：1つのファイル（ComfyUI の W4A8、GGUF）、または分割ファイルの入ったフォルダー（BF16、FP8、AWQ、GPTQ）。"
    }
   },
   "outputs": {
@@ -428,19 +658,22 @@
   }
  },
  "MAGI2HomeGeneration": {
-  "description": "'MAGI-2 Home Run Together' 用のクリップ 1 本。入力は KSampler と同じです。これ自体は計算しません。",
+  "description": "'MAGI-2 Home Run Together' 用のクリップ 1 本。入力は 'MAGI-2 Home Sampler' と同じです。これ自体は計算しません。",
   "inputs": {
    "denoise": {
     "tooltip": "1 は新しいクリップを作ります。小さいほど latent_image のクリップを多く残します。"
    },
    "latent_image": {
-    "tooltip": "'MAGI-2 Home Empty Latent' から。または、1 未満の denoise で変更するクリップ。"
+    "tooltip": "クリップのサイズと長さ。'MAGI-2 Home Empty Latent' から。または、1 未満の denoise で変更するクリップ。"
+   },
+   "model": {
+    "tooltip": "'MAGI-2 Home Load Model' または 'MAGI-2 Home Load LoRA' から。"
    },
    "positive": {
-    "tooltip": "エンコードしたプロンプト。"
+    "tooltip": "あなたのプロンプト。'MAGI-2 Home Text Encode' から。"
    },
    "quality": {
-    "tooltip": "モデルを読む精度（重み 1 つあたりのビット数）。高いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みには影響しません。"
+    "tooltip": "モデルが重み 1 つに使うビット数。多いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みはそのままです。"
    },
    "ref_latents": {
     "tooltip": "'MAGI-2 Home Encode References' から。'MAGI-2 Home Text Encode' にも同じ参照をつないでください。バッチの全クリップで共有します。"
@@ -465,7 +698,7 @@
   }
  },
  "MAGI2HomeGenerationAdvanced": {
-  "description": "'MAGI-2 Home Run Together' 用のクリップ 1 本。入力は KSampler (Advanced) と同じです。これ自体は計算しません。",
+  "description": "'MAGI-2 Home Run Together' 用のクリップ 1 本。入力は 'MAGI-2 Home Sampler (Advanced)' と同じです。これ自体は計算しません。",
   "inputs": {
    "add_noise": {
     "tooltip": "新しいクリップは enable。disable：latent_image が途中で止めたサンプラーから来ており、すでにノイズを含む場合。"
@@ -474,16 +707,22 @@
     "tooltip": "音声用。高いほど、何がいつ聞こえるかに使うステップが増え、細部に使うステップが減ります。時間は変わりません。"
    },
    "bits": {
-    "tooltip": "quality の代わりに自分で精度を指定します。1 から 4 の数値、または 1*1+2.25*15 のような全ステップの計画。高いほどきれいで、遅くなります。auto：quality に従います。rise：SSD が十分速ければ quality より高くします。その場合、同じシードでも別の PC では別のクリップになります。"
+    "tooltip": "quality の代わりに、重み 1 つあたりのビット数を自分で決めます：1 から 4 の数値、または 1*1+2.25*15 のような全ステップの計画。多いほどきれいで、遅くなります。auto：quality のとおり。rise：SSD が十分速ければ quality より多く使います。その場合、同じシードでも別の PC では別のクリップになります。"
    },
    "cfg": {
     "tooltip": "MAGI-2 は 1 向けです。高くするとプロンプトに強く従い、ネガティブプロンプトも使いますが、2 倍の時間がかかります。"
    },
+   "end_at_step": {
+    "tooltip": "最初から数えて、このステップの後で止めます。10000：最後まで続けます。"
+   },
    "latent_image": {
-    "tooltip": "'MAGI-2 Home Empty Latent' から。または、1 未満の denoise で変更するクリップ。"
+    "tooltip": "クリップのサイズと長さ。'MAGI-2 Home Empty Latent' から。または、1 未満の denoise で変更するクリップ。"
+   },
+   "model": {
+    "tooltip": "'MAGI-2 Home Load Model' または 'MAGI-2 Home Load LoRA' から。"
    },
    "negative": {
-    "tooltip": "cfg が 1 以外のときだけ使います。"
+    "tooltip": "クリップに入れたくないもの。cfg が 1 でないときだけ使います。"
    },
    "noise": {
     "tooltip": "自分のノイズ。noise_seed の代わりになります。"
@@ -492,10 +731,10 @@
     "tooltip": "数値を変えると別のクリップになります。同じ数値と設定なら、同じカードと同じバージョンのノードで同じクリップになります。"
    },
    "positive": {
-    "tooltip": "エンコードしたプロンプト。"
+    "tooltip": "あなたのプロンプト。'MAGI-2 Home Text Encode' から。"
    },
    "quality": {
-    "tooltip": "モデルを読む精度（重み 1 つあたりのビット数）。高いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みには影響しません。"
+    "tooltip": "モデルが重み 1 つに使うビット数。多いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みはそのままです。"
    },
    "ref_latents": {
     "tooltip": "'MAGI-2 Home Encode References' から。'MAGI-2 Home Text Encode' にも同じ参照をつないでください。バッチの全クリップで共有します。"
@@ -515,6 +754,9 @@
    "sigmas": {
     "tooltip": "自分のノイズレベル（1 から 0）。steps と scheduler の代わりになります。音声のノイズレベルはこれに合わせて決まり、映像と音声が同時に仕上がります。"
    },
+   "start_at_step": {
+    "tooltip": "はじめに飛ばすステップ数。0：飛ばしません。"
+   },
    "steps": {
     "tooltip": "ステップが多いほど映像と動きがきれいで、時間は比例して増えます。モデルは 16 向けです。少ステップ用の LoRA では 8。"
    },
@@ -529,10 +771,10 @@
   }
  },
  "MAGI2HomeGenerationCustom": {
-  "description": "'MAGI-2 Home Run Together' 用のクリップ 1 本。入力は SamplerCustomAdvanced と同じです。これ自体は計算しません。",
+  "description": "'MAGI-2 Home Run Together' 用のクリップ 1 本。入力は ComfyUI の 'SamplerCustomAdvanced' と同じです。これ自体は計算しません。",
   "inputs": {
    "guider": {
-    "tooltip": "'MAGI-2 Home for KSampler' の MODEL と一緒に使います。"
+    "tooltip": "'MAGI-2 Home for KSampler' の MODEL で作ったもの。"
    }
   },
   "outputs": {
@@ -542,7 +784,7 @@
   }
  },
  "MAGI2HomeIdea": {
-  "description": "1 つの文から、長く正確なプロンプトを PC 上で書きます。プロンプトを読むファイルが書くことも行うので、ダウンロードは不要です。プロンプトはノードに表示され、そこで変更できます。",
+  "description": "1 つの文から、長く正確なプロンプトをあなたの PC で書きます。24 GB 以上のカードではテキストエンコーダーが書くので、ダウンロードは要りません。プロンプトはノードに表示され、そこで変えられます。",
   "inputs": {
    "address": {
     "tooltip": "Ollama または LM Studio 用。空：この PC の標準のポート。または、ネットワーク内の別の PC：そのアドレス、コロン、ポート（Ollama は 11434、LM Studio は 1234）。"
@@ -557,7 +799,7 @@
     "tooltip": "Ollama または LM Studio 用。例：qwen3.5:9b。空：そこの一覧の一番上のモデル。"
    },
    "picture": {
-    "tooltip": "書き手のモデルがこの画像を見ます。"
+    "tooltip": "プロンプトを書くモデルがこの画像を見ます。何に使うかは picture_is で選びます。"
    },
    "picture_is": {
     "tooltip": "first picture：クリップはこの画像から始まります。ref_1：参照。複数の画像は ref_1、ref_2 … になります。only for the idea：MAGI-2 には渡らないので、プロンプトが画像を説明します。最後のもの以外では、画像を MAGI-2 にもつないでください。"
@@ -634,10 +876,10 @@
   }
  },
  "MAGI2HomeJoinClips": {
-  "description": "複数のクリップを順につないで 1 本の映像にします。どのプログラムのクリップでも使えます。'Save Video'（ビデオを保存）につないでください。",
+  "description": "どのソフトのクリップでも、つないで 1 本の映像にします。'Save Video'（ビデオを保存） につないでください。",
   "inputs": {
    "audio": {
-    "tooltip": "画像として渡されるクリップの音声。"
+    "tooltip": "フレームで渡すクリップの音声。"
    },
    "clips": {
     "tooltip": "映像に並ぶ順です。最後の入力をつなぐと新しい入力が現れます。サイズとフレームレートは最初のクリップで決まります。"
@@ -655,7 +897,7 @@
     "tooltip": "このフォルダーのすべての動画を名前順に、つないだクリップの後に続けます。完全なパス、または ComfyUI の output か input フォルダー内のフォルダーを指定します。"
    },
    "fps": {
-    "tooltip": "画像で渡すクリップ専用。'MAGI-2 Home Decode' の 'fps' をつないでください。"
+    "tooltip": "フレームで渡すクリップ専用。'MAGI-2 Home Decode' の 'fps' をつないでください。"
    },
    "frame_fit": {
     "tooltip": "形の違うクリップ用。pad：黒い帯を付けます。crop：画面いっぱいにします。"
@@ -670,7 +912,7 @@
     "tooltip": "すべてのクリップの音量を、音のある最初のクリップにそろえます。"
    },
    "seconds": {
-    "tooltip": "切り替わりの長さ。短い方のクリップの半分までです。"
+    "tooltip": "dissolve または through black にかける時間。最大で短いほうのクリップの半分。cut では使いません。"
    },
    "sound_fade": {
     "tooltip": "'cut' 用：音が次の音へ移る秒数。プツッという音を防ぎます。0：オフ。"
@@ -690,29 +932,334 @@
  },
  "MAGI2HomeJoinTexts": {
   "description": "エンコードしたプロンプトをまとめ、1 つのサンプラーで一緒に計算できるようにします。最後の入力をつなぐと、新しい入力が現れます。",
+  "inputs": {
+   "texts_text_1": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_10": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_100": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_11": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_12": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_13": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_14": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_15": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_16": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_17": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_18": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_19": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_2": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_20": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_21": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_22": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_23": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_24": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_25": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_26": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_27": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_28": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_29": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_3": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_30": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_31": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_32": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_33": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_34": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_35": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_36": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_37": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_38": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_39": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_4": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_40": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_41": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_42": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_43": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_44": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_45": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_46": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_47": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_48": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_49": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_5": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_50": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_51": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_52": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_53": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_54": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_55": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_56": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_57": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_58": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_59": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_6": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_60": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_61": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_62": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_63": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_64": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_65": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_66": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_67": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_68": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_69": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_7": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_70": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_71": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_72": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_73": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_74": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_75": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_76": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_77": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_78": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_79": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_8": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_80": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_81": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_82": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_83": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_84": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_85": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_86": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_87": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_88": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_89": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_9": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_90": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_91": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_92": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_93": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_94": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_95": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_96": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_97": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_98": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   },
+   "texts_text_99": {
+    "tooltip": "プロンプト 1 つ。'MAGI-2 Home Text Encode' から。"
+   }
+  },
   "outputs": {
    "0": {
     "tooltip": "全プロンプト。1 つのサンプラー用。"
    },
    "1": {
-    "tooltip": "'MAGI-2 Home Empty Latent' の batch_size へ。プロンプトごとに 1 本のクリップができます。"
+    "tooltip": "プロンプトの数。サンプラーはプロンプトごとに 1 本のクリップを作ります。この線がなくても同じです。"
    }
   }
  },
  "MAGI2HomeKSampler": {
-  "description": "映像と音声を同時に生成します。KSampler と同じように使えます。",
+  "description": "クリップを、映像と音声を一緒に作ります。ComfyUI の 'KSampler'（Kサンプラー） と同じように使えます。",
   "inputs": {
    "denoise": {
     "tooltip": "1 は新しいクリップを作ります。小さいほど latent_image のクリップを多く残します。"
    },
    "latent_image": {
-    "tooltip": "'MAGI-2 Home Empty Latent' から。または、1 未満の denoise で変更するクリップ。"
+    "tooltip": "クリップのサイズと長さ。'MAGI-2 Home Empty Latent' から。または、1 未満の denoise で変更するクリップ。"
+   },
+   "model": {
+    "tooltip": "'MAGI-2 Home Load Model' または 'MAGI-2 Home Load LoRA' から。"
    },
    "positive": {
-    "tooltip": "エンコードしたプロンプト。"
+    "tooltip": "あなたのプロンプト。'MAGI-2 Home Text Encode' から。"
    },
    "quality": {
-    "tooltip": "モデルを読む精度（重み 1 つあたりのビット数）。高いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みには影響しません。"
+    "tooltip": "モデルが重み 1 つに使うビット数。多いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みはそのままです。"
    },
    "ref_latents": {
     "tooltip": "'MAGI-2 Home Encode References' から。'MAGI-2 Home Text Encode' にも同じ参照をつないでください。バッチの全クリップで共有します。"
@@ -743,7 +1290,7 @@
   }
  },
  "MAGI2HomeKSamplerAdvanced": {
-  "description": "KSampler (Advanced) と同じように使え、MAGI-2 独自の設定も付いています。",
+  "description": "すべての設定でクリップを作ります：ComfyUI の 'KSampler (Advanced)' の設定と、MAGI-2 独自の設定。",
   "inputs": {
    "add_noise": {
     "tooltip": "新しいクリップは enable。disable：latent_image が途中で止めたサンプラーから来ており、すでにノイズを含む場合。"
@@ -752,16 +1299,22 @@
     "tooltip": "音声用。高いほど、何がいつ聞こえるかに使うステップが増え、細部に使うステップが減ります。時間は変わりません。"
    },
    "bits": {
-    "tooltip": "quality の代わりに自分で精度を指定します。1 から 4 の数値、または 1*1+2.25*15 のような全ステップの計画。高いほどきれいで、遅くなります。auto：quality に従います。rise：SSD が十分速ければ quality より高くします。その場合、同じシードでも別の PC では別のクリップになります。"
+    "tooltip": "quality の代わりに、重み 1 つあたりのビット数を自分で決めます：1 から 4 の数値、または 1*1+2.25*15 のような全ステップの計画。多いほどきれいで、遅くなります。auto：quality のとおり。rise：SSD が十分速ければ quality より多く使います。その場合、同じシードでも別の PC では別のクリップになります。"
    },
    "cfg": {
     "tooltip": "MAGI-2 は 1 向けです。高くするとプロンプトに強く従い、ネガティブプロンプトも使いますが、2 倍の時間がかかります。"
    },
+   "end_at_step": {
+    "tooltip": "最初から数えて、このステップの後で止めます。10000：最後まで続けます。"
+   },
    "latent_image": {
-    "tooltip": "'MAGI-2 Home Empty Latent' から。または、1 未満の denoise で変更するクリップ。"
+    "tooltip": "クリップのサイズと長さ。'MAGI-2 Home Empty Latent' から。または、1 未満の denoise で変更するクリップ。"
+   },
+   "model": {
+    "tooltip": "'MAGI-2 Home Load Model' または 'MAGI-2 Home Load LoRA' から。"
    },
    "negative": {
-    "tooltip": "cfg が 1 以外のときだけ使います。"
+    "tooltip": "クリップに入れたくないもの。cfg が 1 でないときだけ使います。"
    },
    "noise": {
     "tooltip": "自分のノイズ。noise_seed の代わりになります。"
@@ -770,10 +1323,10 @@
     "tooltip": "数値を変えると別のクリップになります。同じ数値と設定なら、同じカードと同じバージョンのノードで同じクリップになります。"
    },
    "positive": {
-    "tooltip": "エンコードしたプロンプト。"
+    "tooltip": "あなたのプロンプト。'MAGI-2 Home Text Encode' から。"
    },
    "quality": {
-    "tooltip": "モデルを読む精度（重み 1 つあたりのビット数）。高いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みには影響しません。"
+    "tooltip": "モデルが重み 1 つに使うビット数。多いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みはそのままです。"
    },
    "ref_latents": {
     "tooltip": "'MAGI-2 Home Encode References' から。'MAGI-2 Home Text Encode' にも同じ参照をつないでください。バッチの全クリップで共有します。"
@@ -792,6 +1345,9 @@
    },
    "sigmas": {
     "tooltip": "自分のノイズレベル（1 から 0）。steps と scheduler の代わりになります。音声のノイズレベルはこれに合わせて決まり、映像と音声が同時に仕上がります。"
+   },
+   "start_at_step": {
+    "tooltip": "はじめに飛ばすステップ数。0：飛ばしません。"
    },
    "steps": {
     "tooltip": "ステップが多いほど映像と動きがきれいで、時間は比例して増えます。モデルは 16 向けです。少ステップ用の LoRA では 8。"
@@ -813,10 +1369,10 @@
   }
  },
  "MAGI2HomeLoadLatent": {
-  "description": "'MAGI-2 Home Save Latent' で保存したクリップと、デコードに失敗して Decode が保存したクリップを読み込みます。",
+  "description": "'MAGI-2 Home Save Latent' で保存したクリップと、'MAGI-2 Home Decode' が失敗したために保存したクリップを読み込みます。",
   "inputs": {
    "file": {
-    "tooltip": "output/latents フォルダーから、新しい順に表示します。デコードに失敗したクリップは最後です。"
+    "tooltip": "output/latents フォルダーから、新しい順に表示します。デコードに失敗したクリップは最後です。output/magi2_saved にある MAGI-2-ComfyUI のものも含みます。新しいファイルは R を押すと出ます。"
    }
   },
   "outputs": {
@@ -831,6 +1387,9 @@
  "MAGI2HomeLoadLoRA": {
   "description": "MAGI-2 用の LoRA を加えます。続けて複数つなぐと組み合わせられます。",
   "inputs": {
+   "end_percent": {
+    "tooltip": "LoRA がどのステップで終わるか。1：最後のステップの後。0.75：4 ステップなら 3 の後、8 ステップなら 6 の後。2 つの LoRA を順に使うときは、2 つ目の start_percent にこの数値を入れます。"
+   },
    "first_step": {
     "tooltip": "LoRA はこのステップから働き、それより前のステップでは使いません。1：最初から。大きいほど、動きやカットの切り替えが LoRA なしのモデルに近くなります。scheduler が 'simple' のとき、前のステップは 16 ステップのクリップと同じ細かさになり、残りをほかのステップで分けます。時間は変わりません。"
    },
@@ -845,6 +1404,9 @@
    },
    "sound_strength": {
     "tooltip": "LoRA が音声（声、物音、音楽）を変える強さ。same：strength_model と同じ。別の数値も使えます。映像だけを弱めるには、strength_model を下げ、ここに下げる前の数値を書いてください。"
+   },
+   "start_percent": {
+    "tooltip": "LoRA がどのステップで始まるか。ステップ数は問いません。0：最初のステップ。0.75：4 ステップなら 4、8 ステップなら 7。first_step と違い、各ステップの長さは変わりません。"
    },
    "strength_model": {
     "tooltip": "LoRA がクリップを変える強さ。映像がきつくなったら下げてください。0 でオフ。時間は変わりません。"
@@ -857,8 +1419,11 @@
   }
  },
  "MAGI2HomeLoadLoRAModel": {
-  "description": "'MAGI-2 Home Load LoRA' と同じです。'MAGI-2 Home for KSampler' の MODEL 用。",
+  "description": "'MAGI-2 Home for KSampler' の MODEL に LoRA を加えます。ComfyUI の 'Load LoRA' も使えます。このノードでは層、ステップ、音声も設定できます。",
   "inputs": {
+   "end_percent": {
+    "tooltip": "LoRA がどのステップで終わるか。1：最後のステップの後。0.75：4 ステップなら 3 の後、8 ステップなら 6 の後。2 つの LoRA を順に使うときは、2 つ目の start_percent にこの数値を入れます。"
+   },
    "first_step": {
     "tooltip": "LoRA はこのステップから働き、それより前のステップでは使いません。1：最初から。大きいほど、動きやカットの切り替えが LoRA なしのモデルに近くなります。scheduler が 'simple' のとき、前のステップは 16 ステップのクリップと同じ細かさになり、残りをほかのステップで分けます。時間は変わりません。"
    },
@@ -874,6 +1439,9 @@
    "sound_strength": {
     "tooltip": "LoRA が音声（声、物音、音楽）を変える強さ。same：strength_model と同じ。別の数値も使えます。映像だけを弱めるには、strength_model を下げ、ここに下げる前の数値を書いてください。"
    },
+   "start_percent": {
+    "tooltip": "LoRA がどのステップで始まるか。ステップ数は問いません。0：最初のステップ。0.75：4 ステップなら 4、8 ステップなら 7。first_step と違い、各ステップの長さは変わりません。"
+   },
    "strength_model": {
     "tooltip": "LoRA がクリップを変える強さ。映像がきつくなったら下げてください。0 でオフ。時間は変わりません。"
    }
@@ -885,13 +1453,13 @@
   }
  },
  "MAGI2HomeLoadModel": {
-  "description": "完全な MAGI-2 のファイルとメモリを選びます。",
+  "description": "MAGI-2 の重みと、それが使える RAM と VRAM の量を選びます。ファイルが足りなければ「ダウンロード」を押してください。",
   "inputs": {
    "card_gb": {
-    "tooltip": "重みを常に置いておく VRAM の量（GB）。多いほど速く、多すぎるとエラーでクリップが止まります。-1：ほかに必要な分を除いた残り。"
+    "tooltip": "重みを常に置いておく VRAM の量（GB）。多いほど速く、多すぎるとエラーでクリップが止まることがあります。-1：ほかに必要な分を除いた残り。"
    },
    "experts": {
-    "tooltip": "重み。auto はこのノード用の重みを選び、なければ最も速く読める、インストール済みの最小の重みを選びます。小さいファイルは速く、大きいファイルは精密です。重みが複数のファイルに分かれている場合：1-bit のファイル、または MAGI-2-INT4-ConvRot のフォルダーを選んでください。"
+    "tooltip": "MAGI-2 の重み。auto：このノード用に作られたファイル、なければインストール済みで一番小さいもの。小さいファイルは速く読め、大きいファイルは精度が高くなります。複数ファイルの重み：1-bit のファイル、または MAGI-2-INT4-ConvRot か lf_progressive のフォルダーを選びます。"
    },
    "keep_free_gb": {
     "tooltip": "画面やほかのプログラムのために空けておく VRAM（GB）。VRAM 不足でクリップが止まる場合は上げてください。多いと少し遅くなります。"
@@ -903,7 +1471,7 @@
     "tooltip": "各クリップのサイズ、設定、時間を記録し、時間の見積もりを正確にします。プロンプトやファイル名は記録しません。この PC の user/magi2_home/runs.jsonl にだけ保存します。"
    },
    "min_bits": {
-    "tooltip": "モデルのどの部分にも保証する最低精度（重み 1 つあたりのビット数）。高いほど細部がきれいで、読む量が増え、遅くなります。auto：1。LoRA を使い 10 ステップ未満なら 2。1、2、4 ビットを持つ重み専用。"
+    "tooltip": "モデルのどの部分にも使う、重み 1 つあたりの最低ビット数。高いほど細部がきれいで、遅くなります。auto：1。LoRA を使い 10 ステップ未満なら 2。1、2、4 ビットを持つ重み専用。"
    },
    "piece_tokens": {
     "tooltip": "カードが一度に計算するクリップの量（トークン数）。896 x 512 の 5 秒で約 30,000。小さいほど VRAM は少なくて済み、時間がかかります。クリップは変わりません。0：収まれば全体、収まらなければ分割。-1：常に全体。"
@@ -930,7 +1498,7 @@
     "tooltip": "毎ステップで全体を使う、モデルの 4% の部分。auto が見つけます。これを含まない重みのときだけ、ファイルを選んでください。"
    },
    "trunk_from_ssd": {
-    "tooltip": "auto：カードにも RAM にも入らないレイヤーを、毎ステップ SSD から読みます。遅くなりますが、少ない RAM でも動き、クリップは変わりません。"
+    "tooltip": "RAM の少ない PC 用。auto：カードにも RAM にも収まらない層を、ステップごとに SSD から読みます。遅くなりますが、クリップは同じです。off：RAM に入れます。いっぱいになると ComfyUI が閉じることがあります。"
    },
    "trunk_layers": {
     "tooltip": "trunk の 40 レイヤーのうち、カードに置く数。残りは RAM で待ちます。少ないほど大きいクリップの余地ができ、ステップは遅くなります。-1：入るだけ。"
@@ -944,58 +1512,121 @@
   },
   "outputs": {
    "0": {
-    "tooltip": "'MAGI-2 Home Sampler' へ。サンプラーが読み込みます。"
+    "tooltip": "サンプラー、または 'MAGI-2 Home Load LoRA' など間に入るノードへ。"
+   }
+  }
+ },
+ "MAGI2HomeMixSound": {
+  "description": "完成したクリップに音楽、物音、声を加えます。人が話している間、音楽は自動で小さくなります。video を 'Save Video'（ビデオを保存） につないでください。",
+  "inputs": {
+   "add": {
+    "tooltip": "加える音声。例：'Load Audio' から。長さは自由、モノラルでもステレオでも。"
+   },
+   "added_is": {
+    "tooltip": "music と noises はクリップの声の下に入ります。voice：加えた声が前に出て、その間クリップの音は小さくなります。"
+   },
+   "fade_in": {
+    "tooltip": "音楽が入ってくるまでの秒数。"
+   },
+   "fade_out": {
+    "tooltip": "終わりに音楽が消えていく秒数。"
+   },
+   "if_shorter": {
+    "tooltip": "音楽や物音がクリップより短いとき。repeat：切れ目なく続きます。once：静かに終わります。声は繰り返しません。"
+   },
+   "keep_from_clip": {
+    "tooltip": "クリップ自身の音で残すもの。only the speech：間では物音が消えていき、ささやき声も一緒に消えることがあります。"
+   },
+   "loudness": {
+    "tooltip": "全体の音の大きさ（LUFS）。-14：YouTube や多くのサイトと同じ。0：クリップのまま。"
+   },
+   "lower_under_voice": {
+    "tooltip": "人が話している間、声の下の音を何 dB 下げるか。0：下げません。"
+   },
+   "start": {
+    "tooltip": "加える音声が始まる、クリップの秒。"
+   },
+   "video": {
+    "tooltip": "完成したクリップ：'Load Video'（ビデオを読み込む） または 'Create Video'（動画を作成） から。または音声だけ：'MAGI-2 Home Decode' の 'audio'。"
+   },
+   "volume_db": {
+    "tooltip": "加える音声の音量。0：自動。大きいほど大きな音です。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "新しい音声の付いたクリップ（動画をつないでいるとき）。'Save Video'（ビデオを保存） へ。"
+   },
+   "1": {
+    "tooltip": "新しい音声：ステレオ、44.1 kHz、クリップと同じ長さ。'Create Video'（動画を作成） または 'Preview Audio' へ。"
    }
   }
  },
  "MAGI2HomeNewSound": {
-  "description": "既存の動画に、新しい話し声と物音を作ります。モデルは縮小した映像を見て、元の音声は無視します。",
+  "description": "完成した動画に、新しい話し声と物音を作ります。モデルは縮小した映像を見ます。元の音声は使いません。",
   "inputs": {
    "fps": {
-    "tooltip": "画像のバッチ（IMAGE）の、元の 1 秒あたりのフレーム数。VIDEO は自分の値を持っています。"
+    "tooltip": "フレームで渡す動画専用。"
    },
    "longest_side": {
-    "tooltip": "モデルが見る映像のサイズ（ピクセル）。小さいほどメモリが少なくて済みます。"
+    "tooltip": "モデルが見る映像の長辺（ピクセル）。小さいほどメモリが少なくて済みます。"
    },
    "model_fps": {
-    "tooltip": "モデルに見せる 1 秒あたりの画像の数。25 は速い動きも見え、時間がかかります。"
+    "tooltip": "モデルが見る 1 秒あたりのフレーム数。25：速い動き向け、時間がかかります。"
    },
    "positive": {
-    "tooltip": "MAGI-2 Home Text Encode から。起こること、物音、話す言葉を書いてください。"
+    "tooltip": "'MAGI-2 Home Text Encode' から。起こること、物音、話す言葉を書いてください。"
    },
    "quality": {
-    "tooltip": "モデルを読む精度（重み 1 つあたりのビット数）。高いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みには影響しません。"
+    "tooltip": "モデルが重み 1 つに使うビット数。多いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みはそのままです。"
    },
    "ref_latents": {
     "tooltip": "'MAGI-2 Home Encode References' から。'MAGI-2 Home Text Encode' にも同じ参照をつないでください。バッチの全クリップで共有します。"
    },
    "seed": {
-    "tooltip": "数値を変えると別のクリップになります。同じ数値と設定なら、同じカードと同じバージョンのノードで同じクリップになります。"
+    "tooltip": "数値を変えると、別の音になります。"
    },
    "steps": {
-    "tooltip": "新しい音声のステップ数。多いほど時間がかかります。"
+    "tooltip": "ステップを増やすと音がきれいになることがあり、時間がかかります。"
    },
    "vae": {
-    "tooltip": "wan2.2_vae.safetensors。映像を読むために使います。"
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
    },
    "video": {
-    "tooltip": "Load Video から、または Decode の images から。images の場合は fps もつないでください。"
+    "tooltip": "'Load Video'（ビデオを読み込む） から、または 'MAGI-2 Home Decode' の images から。images の場合は fps もつないでください。"
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "44.1 kHz のステレオ。元の images と fps と一緒に Create Video へ、または Preview Audio へ。"
+    "tooltip": "新しい音声。動画自身の images と fps とともに 'Create Video'（動画を作成） へ、または 'Preview Audio' へ。"
    },
    "1": {
     "tooltip": "各ステップで読んだ量とかかった時間、自動で選ばれた値、それを変える設定。'Preview as Text'（プレビュー任意） につないでください。"
    }
   }
  },
+ "MAGI2HomeNightList": {
+  "description": "実験的。リストからたくさんのクリップを作ります：1 行に 1 つのプロンプト、または表計算ソフトの表。どの行もこのワークフローを使い、それぞれ自分のファイルになります。「リストを開始」を押してください。ページを閉じても、行が失敗しても、ComfyUI が再起動しても続きます。",
+  "inputs": {
+   "folder": {
+    "tooltip": "クリップを入れる、ComfyUI の出力フォルダーの中のフォルダー。"
+   },
+   "list": {
+    "tooltip": "1 行に 1 つのプロンプト。長いものは、間に --- の行を入れます。または表計算ソフトの表で、最初の行に名前を書きます：prompt、seed、seconds、size、picture、video、sound、name、またはワークフローのどの設定でも。空のセルではワークフローの値のままです。"
+   },
+   "together": {
+    "tooltip": "プロンプトだけが違うとき、この数のクリップが 1 回の実行を共有します：全体で重みを SSD から 1 回読むだけです。VRAM が多く必要です。共有した実行が失敗すると、そのクリップを 1 本ずつ作ります。1：どのクリップも単独で。"
+   }
+  }
+ },
+ "MAGI2HomeNightNames": {
+  "description": "'MAGI-2 Home Night List' の一部で、自動で追加されます。"
+ },
  "MAGI2HomePrompt": {
-  "description": "個別の欄とメニューから、MAGI-2 に合う順序でプロンプトを書きます。空の欄は省きます。Examples は、変更して使えるシーンを欄に入れます。AI アシスタントの回答も使えます。",
+  "description": "個別の欄とメニューから、MAGI-2 に合う順序でプロンプトを書きます。空の欄は省きます。「Examples」を押すと、変えて使える場面が入ります。",
   "inputs": {
    "camera": {
-    "tooltip": "例：stays still（動かない）。または：follows her from behind, at eye level（後ろから目の高さで彼女を追う）。"
+    "tooltip": "カメラの動き。例：stays still（動かない）。または：follows her from behind, at eye level（後ろから目の高さで彼女を追う）。"
    },
    "camera_moves": {
     "tooltip": "カメラの動き。'camera' に書いた内容はこの後に続きます。"
@@ -1013,7 +1644,7 @@
     "tooltip": "映画、スマートフォン、アニメなど。'style' に書いた内容はこの後に続きます。"
    },
    "music": {
-    "tooltip": "none はプロンプトに 'No music.' と書きます。自分で音楽を指定するには、'described in sounds' を選び、そこに書いてください。"
+    "tooltip": "none：プロンプトに 'No music.' と書きます。quiet：背景に静かな音楽。自分で音楽を指定するには、'described in sounds' を選び、そこに書いてください。"
    },
    "scene": {
     "tooltip": "場所、光、誰がいるか（年齢、髪、服）。参照は ref_1、ref_2、または @Image1、@Video1、@Audio1 と呼びます。"
@@ -1031,7 +1662,10 @@
     "tooltip": "話す人ごとに 1 行：who (how): the words（誰が（どのように）：言葉）。引用符は自動で付きます。5 秒に入るのは英語で約 12 語です。"
    },
    "style": {
-    "tooltip": "例：realistic（写実的）。または：hand-drawn cartoon, soft colours（手描きアニメ、柔らかい色）。"
+    "tooltip": "クリップの見た目。例：realistic（写実的）。または：hand-drawn cartoon, soft colors（手描きアニメ、柔らかい色）。"
+   },
+   "timeline": {
+    "tooltip": "実験的。起こること、話す言葉、カメラの動きを、秒ごとに書きます。画面ではブロックで表示します。上の欄も引き続き使われます。"
    },
    "what_happens": {
     "tooltip": "起こることを順番に。5 秒に入る動作は 1 つか 2 つです。複数のシーンは、それぞれ新しい行で始めてください：Shot 1. …"
@@ -1039,18 +1673,21 @@
   },
   "outputs": {
    "0": {
-    "tooltip": "完成したプロンプト。'MAGI-2 Home Text Encode' の 'prompt' につなぎ、読むには 'Preview as Text'（プレビュー任意） にもつないでください。"
+    "tooltip": "完成したプロンプト。'MAGI-2 Home Text Encode' の 'prompt' へ。読むには 'Preview as Text'（プレビュー任意） をつないでください。"
    }
   }
  },
  "MAGI2HomeQuality": {
-  "description": "Fast、Good、Best から選びます。この PC でクリップにかかる時間も表示します。'Load Model' とサンプラーの間に置き、2 つの出力をどちらもつないでください。",
+  "description": "Fast、Good、Best から選びます。この PC でクリップにかかる時間も表示します。'MAGI-2 Home Load Model' とサンプラーの間に置き、2 つの出力をどちらもつないでください。",
   "inputs": {
    "first_step": {
     "tooltip": "LoRA はこのステップから働きます。それより前のステップは LoRA なしでシーンを決めます。"
    },
    "lora_name": {
     "tooltip": "8 ステップ用の LoRA。Best では使いません。"
+   },
+   "model": {
+    "tooltip": "'MAGI-2 Home Load Model' から。"
    },
    "quality": {
     "tooltip": "Fast：8 ステップ、最初の 6 つは小さいサイズ。少し柔らかい映像になります。大きいクリップや遅いカードで時間が短くなります。\nGood：元のサイズで 8 ステップ。\nBest：16 ステップ、細部が最も多くなります。"
@@ -1081,16 +1718,16 @@
   }
  },
  "MAGI2HomeReference": {
-  "description": "クリップが従うものを加えます：人物、物、場所、スタイル、動き、声。",
+  "description": "実験的。クリップが従うものを加えます：人物、物、場所、スタイル、動き、声。このノードをいくつか続けてつなぐと ref_1、ref_2 と続きます。'MAGI-2 Home References' なら 1 つのノードですべて受け取れます。",
   "inputs": {
    "audio": {
-    "tooltip": "2 から 30 秒。動画と一緒につなぐと、動画の音声の代わりになります。"
+    "tooltip": "声またはほかの音、2 から 30 秒。動画と一緒につなぐと、動画の音声の代わりになります。"
    },
    "fps": {
-    "tooltip": "フレームで渡す動画専用。"
+    "tooltip": "フレームで渡す動画の 1 秒あたりのフレーム数。"
    },
    "image": {
-    "tooltip": "実験的：顔、髪、服が反映されます。カットが急に切り替わることがあります。いくつかのシードで作り、1 つ選んでください。プロンプトで各画像の名前（ref_1、ref_2）を書き、何を保つかを伝えてください。バッチの画像は 1 枚ずつ別の参照になります。"
+    "tooltip": "プロンプトで画像を ref_1 のように呼び、何を残すかを書きます。急に場面が切り替わることがあります：いくつかのシードを試してください。バッチの画像は、1 枚ずつ別の参照になります。"
    },
    "references": {
     "tooltip": "これより前の参照。"
@@ -1099,7 +1736,7 @@
     "tooltip": "モデルは最長 30 秒の動画や音声向けです。stop：長くても全体を使い、通知を出します。cut：最初の 30 秒だけを使います。"
    },
    "video": {
-    "tooltip": "実験的：クリップは動きに従いますが、急に向きが変わると見失うことがあります。2 から 30 秒。'Load Video'（ビデオを読み込む） から、またはフレームと下の fps で。"
+    "tooltip": "クリップはその動きに従いますが、急に向きが変わると見失うことがあります。2 から 30 秒。'Load Video'（ビデオを読み込む） から、またはフレームと下の fps で。"
    },
    "video_sound": {
     "tooltip": "動画の音声も使います。"
@@ -1112,16 +1749,19 @@
   }
  },
  "MAGI2HomeReferences": {
-  "description": "クリップが従うもの：人物、物、場所、スタイル、動き、声。1 つの入力に画像、動画、音声のどれか 1 つ。最後の入力をつなぐと、新しい入力が現れます。実験的。",
+  "description": "実験的。クリップが従うもの：人物、物、場所、スタイル、動き、声。1 つの差し込み口に画像、動画、音声のどれか 1 つ。最後の差し込み口をつなぐと、新しいものが現れます。",
   "inputs": {
    "detail": {
-    "tooltip": "このノードの画像と動画用。all：画像と動画の全トークン。leave out what looks alike：滑らかな部分、黒い縁、動画で繰り返される部分を省きます。ステップが短くなります。クリップと音声は全トークンを保ちます。"
+    "tooltip": "このノードの画像と動画用。all：モデルはすべてを見ます。leave out what looks alike：なめらかな部分、黒い帯、動画で繰り返す部分を省くので、ステップが短くなります。"
+   },
+   "files": {
+    "tooltip": "パスで加える画像、動画、音声。1 行に 1 つ。番号は、つないだ入力の後に続きます。名前だけのときは ComfyUI の input フォルダーで探します。'MAGI-2 Home Save Clip' のクリップにはフルパスが入りません。ほかの保存ノードは、クリップのワークフローにパスを書き込みます。"
    },
    "fps": {
     "tooltip": "画像で渡す動画の 1 秒あたりのフレーム数。"
    },
    "leave_out": {
-    "tooltip": "'leave out what looks alike' 用：各画像と動画から省く割合の上限。0.5 はトークンの半分。ここと 'MAGI-2 Home Encode References' のうち、大きい方を使います。"
+    "tooltip": "'leave out what looks alike' 用：各画像と動画から省く割合の上限。0.5：最大で半分。ここと 'MAGI-2 Home Encode References' のうち、大きい方を使います。"
    },
    "references": {
     "tooltip": "追加の参照。'MAGI-2 Home Reference' またはほかのノードから。番号はこのノードの参照の続きになります。"
@@ -1478,8 +2118,17 @@
    "noise": {
     "tooltip": "描き直す量。refiner は 220 で学習しています。少ないほど元のクリップに近くなります。"
    },
+   "one_step_lora": {
+    "tooltip": "1 ステップで足りるようにする LoRA。auto：「ダウンロード」で入るもの。ほかのもの：models/loras に入れ、ファイルかフォルダーの名前に 'refiner' を含めます。"
+   },
+   "picture_parts": {
+    "tooltip": "映像を、重なり合ういくつの部分に分けて計算するか。1：分けません。多いほど RAM は少なくて済み、つなぎ目の細部が少し変わることがあります。0：自動。分けませんが、2560 x 1440 と 3840 x 2160 では、RAM に余裕がなければ分けます。"
+   },
    "positive": {
-    "tooltip": "サンプラーと同じテキスト。"
+    "tooltip": "サンプラーと同じプロンプト。'MAGI-2 Home Text Encode' から。"
+   },
+   "refine": {
+    "tooltip": "オフ：クリップは変わらずに通ります。すばやく試すとき用。"
    },
    "refiner": {
     "tooltip": "models/diffusion_models/magi2_refiner から。auto：BF16 があれば BF16、なければ INT8。"
@@ -1494,7 +2143,7 @@
     "tooltip": "数値を変えると細部が変わります。同じ数値なら同じ細部になります。"
    },
    "size": {
-    "tooltip": "about 2.1 times：refiner が学習したサイズ。896 x 512 は 1920 x 1088 になります。same size：サイズはそのままで、フレーム数だけ 2 倍にします。"
+    "tooltip": "about 2.1 times：リファイナーが学習したサイズ。896 x 512 が 1920 x 1088 になります。same size：フレーム数だけを 2 倍にします。2560 x 1440 と 3840 x 2160、実験的：クリップは形を保ったまま、このサイズいっぱいになります。"
    },
    "text": {
     "tooltip": "plain prompt：refiner が学習した形で、プロンプトをもう一度エンコードします。as in the sampler：その数秒を省きます。"
@@ -1507,21 +2156,321 @@
   }
  },
  "MAGI2HomeRunTogether": {
-  "description": "複数の生成を同時に実行します。モデルの読み込みを共有するので、PC が SSD を待つ場合に時間が短くなります。サイズ、長さ、ステップ、サンプラーはそれぞれ別のままです。",
+  "description": "1 回の実行で複数のクリップを作ります。それぞれに自分のプロンプト、サイズ、長さ、ステップ数があります。SSD からの読み込みを共有するので、遅い SSD で時間を節約します。",
   "inputs": {
    "at_once": {
-    "tooltip": "同時に計算するクリップの数。1 本終わると次が始まります。0：カードに収まる、最も速い数。自分で決めた数は必ず先に試します。VRAM が足りなくなると、同時に計算する数を減らします。"
+    "tooltip": "同時に計算するクリップの数。0：自動。カードに収まる、最も速い数。自分で決めた数は必ず試し、VRAM が足りなくなると数を減らします。"
    },
    "generations": {
     "tooltip": "最後の入力をつなぐと、新しい入力が現れます。"
+   },
+   "generations_generation_1": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_10": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_100": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_11": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_12": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_13": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_14": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_15": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_16": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_17": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_18": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_19": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_2": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_20": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_21": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_22": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_23": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_24": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_25": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_26": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_27": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_28": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_29": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_3": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_30": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_31": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_32": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_33": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_34": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_35": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_36": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_37": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_38": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_39": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_4": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_40": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_41": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_42": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_43": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_44": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_45": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_46": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_47": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_48": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_49": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_5": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_50": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_51": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_52": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_53": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_54": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_55": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_56": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_57": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_58": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_59": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_6": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_60": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_61": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_62": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_63": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_64": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_65": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_66": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_67": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_68": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_69": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_7": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_70": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_71": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_72": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_73": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_74": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_75": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_76": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_77": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_78": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_79": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_8": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_80": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_81": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_82": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_83": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_84": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_85": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_86": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_87": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_88": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_89": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_9": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_90": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_91": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_92": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_93": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_94": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_95": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_96": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_97": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_98": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
+   },
+   "generations_generation_99": {
+    "tooltip": "クリップ 1 本。'MAGI-2 Home Generation' から。"
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "クリップごとに 1 つ、入力の順。'MAGI-2 Home Decode' は全体で 1 つで足ります。失敗した生成はここに含まれず、レポートに書かれます。"
+    "tooltip": "クリップごとに 1 つ、入力の順。'MAGI-2 Home Decode' は全体で 1 つで足ります。失敗したクリップはここに含まれず、理由はレポートに書かれます。"
    },
    "1": {
-    "tooltip": "生成ごとに 1 行と、全体にかかった時間。'Preview as Text'（プレビュー任意） につないでください。"
+    "tooltip": "クリップごとに 1 行と、実行にかかった時間。'Preview as Text'（プレビュー任意） につないでください。"
    },
    "2": {
     "tooltip": "同じクリップ。ほかの MAGI-2 ノードパックのデコーダー用。"
@@ -1529,7 +2478,7 @@
   }
  },
  "MAGI2HomeSampler": {
-  "description": "テキストから映像と音声を同時に生成します。最初の画像をつなぐと、それも使います。",
+  "description": "バージョン 1 のサンプラー。それで保存したワークフロー用です。新しいワークフローには 'MAGI-2 Home Empty Latent' と 'MAGI-2 Home Sampler' を使います。",
   "inputs": {
    "audio_shift": {
     "tooltip": "音声用。高いほど、何がいつ聞こえるかに使うステップが増え、細部に使うステップが減ります。時間は変わりません。"
@@ -1544,10 +2493,10 @@
     "tooltip": "1 秒あたりのフレーム数。モデルは 12.5 と 25 向けに作られています。25 は動きが滑らかで、時間がかかります。"
    },
    "quality": {
-    "tooltip": "モデルを読む精度（重み 1 つあたりのビット数）。高いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みには影響しません。"
+    "tooltip": "モデルが重み 1 つに使うビット数。多いほど細部がきれいで、遅くなります。fast：1.4。balanced：1.58。best：2.25、SSD からの読み込みが 40% 増えます。QTIP などビット数が固定の重みはそのままです。"
    },
    "seconds": {
-    "tooltip": "クリップの長さ。モデルが作れる長さに切り上げます。長いほど時間とメモリが必要です。0：音声なしの静止画 1 枚。"
+    "tooltip": "クリップの長さ。モデルが作れる長さに切り上げます。長いほど時間と VRAM が必要です。0：音声なしの静止画 1 枚。"
    },
    "seed": {
     "tooltip": "数値を変えると別のクリップになります。同じ数値と設定なら、同じカードと同じバージョンのノードで同じクリップになります。"
@@ -1565,7 +2514,7 @@
     "tooltip": "高いほど、構図と動きに使うステップが増え、細部に使うステップが減ります。時間は変わりません。"
    },
    "width": {
-    "tooltip": "ピクセル単位、16 刻み。まずは 896 x 512 がおすすめです。大きいほど細部が見え、時間とメモリが必要です。"
+    "tooltip": "ピクセル単位、16 刻み。まずは 896 x 512 がおすすめです。大きいほど細部が増え、時間と VRAM が必要です。"
    }
   },
   "outputs": {
@@ -1581,40 +2530,52 @@
   }
  },
  "MAGI2HomeSaveClip": {
-  "description": "Decode の images、audio、fps をつないでください。番号付きの動画を ComfyUI の出力フォルダーに保存します。FFmpeg が必要です。",
+  "description": "クリップを ComfyUI の出力フォルダーに、名前の後ろに番号を付けて保存します。'MAGI-2 Home Decode' の images、audio、fps をつないでください。FFmpeg が必要です。",
   "inputs": {
+   "also": {
+    "tooltip": "クリップのほかに保存するファイル。GIF：幅は最大 640 ピクセル。WebP：フルカラー、クリップと同じサイズ。single pictures：PNG ファイルのフォルダー、字幕と設定なし。sound alone：WAV。どれにもワークフローは入りません。"
+   },
    "audio": {
-    "tooltip": "Decode からの音声。つながなければ無音の動画になります。"
+    "tooltip": "'MAGI-2 Home Decode' から。空のとき：音のないクリップ。"
    },
    "codec": {
-    "tooltip": "共有には H.264、小さいファイルには H.265、編集には ProRes。"
+    "tooltip": "H.264：ほとんどどこでも再生できます。H.265：ファイルが小さくなります。ProRes：動画編集ソフト用。"
+   },
+   "encoder": {
+    "tooltip": "graphics card：実験的。カード内蔵のビデオエンコーダーが H.264 または H.265 で書き出し、ファイルサイズは変わります。できない場合はプロセッサーが行います。ProRes と fits_discord は常にプロセッサーを使います。"
    },
    "filename_prefix": {
-    "tooltip": "フォルダーと拡張子を除いた名前。番号は自動で付きます。"
+    "tooltip": "フォルダーなしのファイル名。番号が付きます。"
    },
    "fits_discord": {
-    "tooltip": "10 MB 未満で最も良い H.264 の画質を探します。コーデック、画質、ビット深度、音声の設定より優先されます。何度かエンコードすることがあります。"
+    "tooltip": "10 MB 未満で最良の H.264 画質。codec、quality、ten_bit、sound の代わりになります。少し時間がかかります。"
    },
    "fps": {
-    "tooltip": "Decode の fps をつなぐと、映像と音声がずれません。"
+    "tooltip": "'MAGI-2 Home Decode' から。映像と音声がずれないようにします。"
    },
    "images": {
-    "tooltip": "Decode からの全フレームを順番どおりに。"
+    "tooltip": "'MAGI-2 Home Decode' から。"
    },
    "keep_workflow": {
-    "tooltip": "ワークフローとプロンプトがあれば埋め込みます。ファイルにはカード、RAM、SSD の速度、各ステップの時間も入ります。公開したくない設定がある場合は、共有する前にオフにしてください。"
+    "tooltip": "ファイルにはプロンプト入りのワークフローと、カード、RAM、SSD の速度、各ステップの時間が入ります。公開したくない設定がある場合は、共有する前にオフにしてください。"
    },
    "quality": {
-    "tooltip": "高いほど細部が残り、ファイルは大きくなります。"
+    "tooltip": "高いほど細部が増え、ファイルは大きくなります。"
    },
    "show_settings": {
     "tooltip": "映像の下の 1 行：サイズ、秒数、ステップ、LoRA の強さ、アテンション、カード、Run から完成までの時間。映像はそのままです。"
    },
    "sound": {
-    "tooltip": "共有には AAC、編集には可逆圧縮の ALAC。"
+    "tooltip": "AAC：共有用。lossless：編集用、ファイルは大きくなります。"
+   },
+   "subtitles": {
+    "tooltip": "映像の中に描きます。SRT ファイルのテキスト（時刻つき）。または 1 行に 1 つの字幕：クリップの長さを分け合います。"
    },
    "ten_bit": {
-    "tooltip": "グラデーションが滑らかになります。対応するエンコーダーとプレーヤーが必要です。ProRes は常に 10 ビットです。"
+    "tooltip": "階調がなめらかになります（プレーヤーが対応していれば）。ProRes では常にそうなります。"
+   },
+   "while_decoding": {
+    "tooltip": "実験的。画像がデコーダーから直接ファイルに入るので、両方が同時に進み、長いクリップに必要な RAM がずっと少なくなります。画像は同じです。images が Decode から直接来ていて、ほかにつながっていない場合に働きます。"
    }
   }
  },
@@ -1623,6 +2584,9 @@
   "inputs": {
    "filename_prefix": {
     "tooltip": "ファイル名。番号が付きます。/ を入れると専用のフォルダーに入ります：fox/take。"
+   },
+   "format": {
+    "tooltip": "our nodes：私たちのサンプラーがクリップについて知っていることをすべて含みます。'MAGI-2 Home Load Latent' 用。MAGI-2-ComfyUI：そのノード Load Saved Clip 用。output/magi2_saved に、ワークフローなしで保存します。"
    },
    "keep_workflow": {
     "tooltip": "ファイルにはプロンプト入りのワークフローが含まれ、ページにドロップすると開けます。公開したくない設定がある場合は、共有する前にオフにしてください。"
@@ -1633,7 +2597,7 @@
   }
  },
  "MAGI2HomeSaveScene": {
-  "description": "シーンを保存し、これまでの全シーンをつないだクリップを表示します。output/magi2_scenes にあります。",
+  "description": "場面を output/magi2_scenes に保存し、ここまでの映像を見せます。",
   "inputs": {
    "audio": {
     "tooltip": "'MAGI-2 Home Decode' から。"
@@ -1642,7 +2606,7 @@
     "tooltip": "'MAGI-2 Home Decode' から。"
    },
    "samples": {
-    "tooltip": "サンプラーから：各テイクの latent も保存します。"
+    "tooltip": "サンプラーから。場面をデコード前の形でも保存するので、後でもう一度デコードできます。"
    },
    "scene": {
     "tooltip": "'MAGI-2 Home Scenes' から。"
@@ -1650,24 +2614,27 @@
   },
   "outputs": {
    "0": {
-    "tooltip": "これまでの全シーンを 1 本にしたクリップ。"
+    "tooltip": "ここまでの映像。"
    }
   }
  },
  "MAGI2HomeScenes": {
-  "description": "複数のシーンを順番に作ります。各シーンは前のシーンの終わりから続きます。Run のたびに次のシーンを作ります。",
+  "description": "場面ごとに映像を作ります：実行するたびに次の場面ができ、前の場面の終わりから続きます。",
   "inputs": {
    "every_scene": {
-    "tooltip": "全シーンのテキストの前に付きます。例：人物の見た目。"
+    "tooltip": "全場面のプロンプトの前に付きます。例：人物の見た目。"
    },
    "first_frame": {
     "tooltip": "実験的。クリップはこの画像から始まります。"
    },
    "first_seed": {
-    "tooltip": "最初のシーンのシード。2 番目は次の数値、以降も同様です。作り直したテイクは別のシードになります。"
+    "tooltip": "最初の場面のシード。2 番目は次の数値、以降も同様です。"
    },
    "fps": {
     "tooltip": "1 秒あたりのフレーム数。モデルは 12.5 と 25 向けに作られています。25 は動きが滑らかで、時間がかかります。"
+   },
+   "guide_audio": {
+    "tooltip": "実験的。クリップ全体の音声。例：スピーチや歌。各場面が自分の部分をそのまま受け取ります。音声が終わった後は、モデルが音を作ります。'MAGI-2 Home Talk' はスピーチを間で切り分けます。"
    },
    "match_detail": {
     "tooltip": "新しい部分の細部を元の部分と同じ強さに保ち、つなぎ目に模様が出ないようにします。0：オフ。"
@@ -1679,51 +2646,60 @@
     "tooltip": "memory_seconds 用：モデルがその部分を見るときのサイズ。0.5：幅も高さも半分。"
    },
    "memory_seconds": {
-    "tooltip": "クリップのうち、モデルが小さいサイズで見る長さ（映像と音声）。動き、声、光、鮮明さが続きます。多いほど時間がかかります。"
+    "tooltip": "モデルが元のクリップを小さいサイズで見聞きする秒数。動き、声、光が続きます。多いほど時間がかかります。"
    },
    "memory_until": {
     "tooltip": "memory_seconds 用：全ステップのうち、モデルがその部分を見る割合。0.5：動きと光を決める前半。全ステップ（1.0）では、縮小した映像の質感を写してしまい、模様が出ます。"
    },
    "name": {
-    "tooltip": "output/magi2_scenes の中のフォルダー。別の名前にすると新しいクリップが始まります。"
+    "tooltip": "output/magi2_scenes の中のフォルダー。別の名前にすると新しい映像が始まります。"
    },
    "run": {
-    "tooltip": "次の Run で作るもの。next scene：まだ作っていないか、テキスト、長さ、シードが変わった最初のシーン。scene again：1 つのシーンを別のシードでもう一度作ります。その後のシーンも作り直しが必要になり、次の Run がその続きを作ります。all scenes：'next scene' で作るシーンを、続けてすべて作ります。"
+    "tooltip": "実行すると作られるもの。next scene：まだない最初の場面、またはプロンプト、長さ、シードが変わった最初の場面。scene again：1 つの場面を別のシードでもう一度。その後の実行で、続く場面も作り直します。all scenes：まだない場面をすべて、止まらずに。still again：1 つの場面の静止画を増やします。"
    },
    "scene": {
-    "tooltip": "'scene again' 用：どのシーンか。0：最後に作ったシーン。"
+    "tooltip": "'scene again' と 'still again' 用：どの場面か。0：最後に作った場面、またはすべての場面の静止画。"
    },
    "scenes": {
-    "tooltip": "--- だけの行で次のシーンが始まります。誰が何をするかを書き、人物は見た目で呼んでください。シーンの先頭に seconds: 8、seed: 7、take: 1、cut: yes のような行を置けます。"
+    "tooltip": "各場面で起こること。場面の間に --- だけの行を入れます。人物はどの場面でも見た目で書きます。場面の先頭には seconds: 8、seed: 7、take: 1、cut: yes のような行を置けます。"
    },
    "seconds": {
     "tooltip": "自分の 'seconds:' がないシーンの長さ。"
    },
    "seen_seconds": {
-    "tooltip": "クリップの終わりのうち、モデルが元のサイズで見る長さ。0：最後の 1 枚だけ。多いと、新しい部分のコントラストが上がりやすくなります。"
+    "tooltip": "新しい部分とともに、モデルがクリップをどれだけ元のサイズで見るか。0：最後の画像だけ、'where' が before なら最初の 8 フレーム。大きいほど時間がかかり、新しい部分のコントラストが上がります。"
+   },
+   "still_words": {
+    "tooltip": "静止画用：場面のテキストの前に付きます。空のとき：テキストだけ。"
+   },
+   "stills_each": {
+    "tooltip": "stills_first 用：選ぶための静止画を、場面ごとに何枚作るか。1 回の実行の静止画はすべて、SSD からの読み込みを共有します。'still again' は 1 つの場面に 4 枚以上作ります。"
+   },
+   "stills_first": {
+    "tooltip": "実験的。オン：最初の実行で、すべての場面の静止画を作ります。その中から選び、「実行する」を押すとクリップができます。どの場面も自分の静止画から、新しいショットとして始まります。"
    },
    "together": {
-    "tooltip": "0：シーンを 1 つずつ順に作り、それぞれを先に確認できます。10：合計 10 秒までの隣り合うシーンを、PC に収まる範囲で、つなぎ目なしで 1 回の Run で作ります。ほかの数値は入力したとおりに使います。'scene again' は 1 回の Run のシーンをすべて作り直します。"
+    "tooltip": "0：場面を 1 つずつ作るので、それぞれ確かめられます。10：PC に余裕があれば、合計 10 秒までの場面を 1 回の実行で、つなぎ目なしに作ります。その場合 'scene again' はそのすべてを作り直します。"
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
    },
    "width": {
-    "tooltip": "ピクセル単位、16 刻み。まずは 896 x 512 がおすすめです。大きいほど細部が見え、時間とメモリが必要です。"
+    "tooltip": "ピクセル単位、16 刻み。まずは 896 x 512 がおすすめです。大きいほど細部が増え、時間と VRAM が必要です。"
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "Text Encode の 'prompt' へ。"
+    "tooltip": "'MAGI-2 Home Text Encode' の prompt へ。"
    },
    "1": {
-    "tooltip": "サンプラーの 'latent_image' へ。"
+    "tooltip": "サンプラーの latent_image へ。"
    },
    "2": {
-    "tooltip": "サンプラーの 'seed' へ。テイクごとに別のシードになります。"
+    "tooltip": "サンプラーの seed へ。'scene again' では別のシードになります。"
    },
    "3": {
-    "tooltip": "'Save Scene' へ。"
+    "tooltip": "'MAGI-2 Home Save Scene' へ。"
    }
   }
  },
@@ -1733,6 +2709,9 @@
    "detail": {
     "tooltip": "v2 で拡大したクリップの鮮明さ。0：v2 のまま。1：v1 と同じ鮮明さ。0.3 が、最初からフルサイズで作ったクリップに最も近く見えます。v1 のファイルも必要です。"
    },
+   "light": {
+    "tooltip": "光と色を、このサイズでのMAGI-2の値にどこまで近づけるか。0：アップスケーラーの出力のまま。1：完全に合わせる。それより大きい値：さらに先へ。おすすめ：最初のステップの後は1、その後はv2で0.3。最初や最後の画像、前のクリップ、残す範囲があるときは何もしません。"
+   },
    "scale": {
     "tooltip": "小さいステップのサイズ。0.75 は幅も高さも 4 分の 3。小さいほど速くなりますが、0.75 未満では細部が悪くなります。"
    },
@@ -1740,40 +2719,107 @@
     "tooltip": "最初から何ステップを小さくするか。多いほど速く、少し柔らかい映像になります。0：なし。"
    },
    "upscaler": {
-    "tooltip": "クリップを拡大する方法。ファイルは潜在空間のまま処理し、1280 x 720 の動画 5 秒に約 2 秒かかります。1 つ選び、Download を押してください。pixels と picture upscaler (mamad8) はクリップをデコードし、拡大してから再びエンコードします。1280 x 720 の動画 5 秒に約 7 秒かかります。名前に mamad8 が付くファイルは私たちのもので、このノードでのみ動きます。もう 1 つは LBH のものです。"
+    "tooltip": "小さいサイズのステップの後でクリップを拡大する方法。ファイルを使うと、1280 x 720 の 5 秒の動画で約 2 秒です：1 つ選び、「ダウンロード」を押してください。pixels と picture upscaler (mamad8) はダウンロード不要で、約 7 秒かかります。"
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE。小さいステップと大きいステップの間でクリップを拡大します。"
    }
   }
  },
- "MAGI2HomeTextEncode": {
-  "description": "Qwen3.5-27B で、プロンプトを 1 レイヤーずつエンコードします。VRAM は約 1 GB、RAM はほとんど使いません。",
+ "MAGI2HomeTalk": {
+  "description": "実験的。画像の人物が、あなたの録音または言葉を話します。長い録音は、間で切って場面に分けます。'MAGI-2 Home Scenes' につないでください。",
   "inputs": {
+   "audio": {
+    "tooltip": "1 人が話している録音、音楽なし。つながないとき：モデルが自分の声であなたの言葉を話します。"
+   },
+   "longest_scene": {
+    "tooltip": "これより長い録音は、間で切って、最大でこの秒数の場面に分けます。小さいほど VRAM が少なくて済みます。間がなければ、言葉が切れないように場面が長くなります。"
+   },
+   "manner": {
+    "tooltip": "人物の話し方：表情、身ぶり、録音がなければ声も。"
+   },
+   "more": {
+    "tooltip": "どの場面のプロンプトにも加えます。例：Snow falls behind her（彼女の後ろに雪が降る）。"
+   },
+   "person": {
+    "tooltip": "話す人。画像に何人かいるときの例：The woman with the red scarf（赤いスカーフの女性）。"
+   },
+   "picture": {
+    "tooltip": "話す人物、正面から。クリップはこの画像の形になります。"
+   },
+   "recording": {
+    "tooltip": "play the recording：クリップの音声はこの録音そのままです。only use its voice：この声が、あなたの入力した言葉を話します。"
+   },
+   "size": {
+    "tooltip": "クリップの大きさ。形はあなたの画像と同じです。大きいほど細部が増え、時間がかかり、VRAM も多く必要です。"
+   },
+   "words": {
+    "tooltip": "録音があるとき：録音で話している言葉。唇の動きがよく合います。ないとき：モデルがこの言葉を話します。--- だけの行で次の場面が始まります。"
+   },
+   "words_per_second": {
+    "tooltip": "再生する録音がないとき：話す速さ。これで長さが決まります。大きいほどクリップは短くなります。0：自動、話し方によって 1.8 から 2.9。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Scenes' の 'scenes' へ。"
+   },
+   "1": {
+    "tooltip": "'MAGI-2 Home Scenes' の 'guide_audio' へ。再生する録音がなければ空です。"
+   },
+   "2": {
+    "tooltip": "'MAGI-2 Home Scenes' の 'width' へ。"
+   },
+   "3": {
+    "tooltip": "'MAGI-2 Home Scenes' の 'height' へ。"
+   },
+   "4": {
+    "tooltip": "'MAGI-2 Home Text Encode' へ。'only use its voice' のときだけ。"
+   },
+   "5": {
+    "tooltip": "サンプラーの 'ref_latents' へ。'only use its voice' のときだけ。"
+   }
+  }
+ },
+ "MAGI2HomeTextEncode": {
+  "description": "ここにプロンプトを書きます。テキストエンコーダー Qwen3.5-27B が、MAGI-2 の読める形に変えます。使うのは VRAM 約 1 GB で、RAM はほとんど使いません。",
+  "inputs": {
+   "clip": {
+    "tooltip": "ComfyUI の 'Load CLIP' で開いた別の Qwen3.5-27B。LoRA 付きも使えます。text_encoder の代わりになります。ComfyUI はそのうち最大 18 GB を RAM に置きます。この線がなければ、1層ずつ読み込みます。"
+   },
+   "convert": {
+    "tooltip": "auto：<image_1>、[Image 1]、@图片1 のような名前を MAGI-2 の分かる名前に変え、Sand.ai のプロンプト補助ツールの JSON を見出しに変えます。off：@Image1、@Video1、@Audio1、@Ref1 だけ。2.9.0 より前と同じです。"
+   },
    "keep": {
-    "tooltip": "エンコードしたプロンプトを ComfyUI の user フォルダーの magi2_home/texts に保存します。再起動後も、同じプロンプトをすぐに使えます。全部で最大 300 MB。言葉は保存せず、テキストエンコーダーが作った数値だけを保存します。"
+    "tooltip": "エンコード済みのプロンプトと、このワークフローのエンコード済みの画像・動画・音声を、ComfyUI のユーザーフォルダーの magi2_home に保存します。再起動後もすぐに使えます。全部で最大 1.3 GB。あなたの言葉は保存されませんが、画像はファイルから復元できるため、画像・動画・音声は 7 日間使わないと消えます。off：このワークフローのものは何も保存しません。"
    },
    "prompt": {
-    "tooltip": "起こることを順番に、カメラの動き、聞こえる音を書きます。参照は ref_1、ref_2、または @Image1、@Video1、@Audio1 と呼びます。ノード 'MAGI-2 Home Prompt' は、個別の欄や AI アシスタントの回答からプロンプトを書きます。"
+    "tooltip": "起こることを順番に、カメラの動き、聞こえる音を書きます。話す言葉は引用符で囲みます。参照は ref_1、ref_2、または @Image1、@Video1、@Audio1 と呼びます。書くのは 'MAGI-2 Home Prompt' が手伝います。"
    },
    "references": {
     "tooltip": "プロンプトに出てくる画像、動画、音声。'MAGI-2 Home Encode References' にもつないでください。"
    },
    "text_encoder": {
-    "tooltip": "Qwen3.5-27B。models/text_encoders から。"
+    "tooltip": "MAGI-2 のためにプロンプトを読む Qwen3.5-27B。models/text_encoders または models/magi2 から：1つのファイル（ComfyUI の W4A8、GGUF）、または分割ファイルの入ったフォルダー（BF16、FP8、AWQ、GPTQ）。"
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "エンコードしたプロンプト。3 つの MAGI-2 ノードパックすべてのサンプラーで使えます。"
+    "tooltip": "エンコードしたプロンプト。サンプラーの 'positive' へ。ほかの MAGI-2 ノード集のサンプラーでも使えます。"
    }
   }
  },
  "MAGI2HomeTextEncodeSeveral": {
-  "description": "クリップごとに 1 つの欄。クリップは一緒に計算し、モデルの読み込みを共有します。全プロンプトを 1 回でエンコードします。",
+  "description": "複数のプロンプト。それぞれに 1 本のクリップ。クリップはまとめて計算し、SSD からの読み込みを共有します。",
   "inputs": {
+   "clip": {
+    "tooltip": "ComfyUI の 'Load CLIP' で開いた別の Qwen3.5-27B。LoRA 付きも使えます。text_encoder の代わりになります。ComfyUI はそのうち最大 18 GB を RAM に置きます。この線がなければ、1層ずつ読み込みます。"
+   },
+   "convert": {
+    "tooltip": "auto：<image_1>、[Image 1]、@图片1 のような名前を MAGI-2 の分かる名前に変え、Sand.ai のプロンプト補助ツールの JSON を見出しに変えます。off：@Image1、@Video1、@Audio1、@Ref1 だけ。2.9.0 より前と同じです。"
+   },
    "prompts": {
-    "tooltip": "プロンプトの数。ページでは 'Add prompt' と各欄の × で設定します。"
+    "tooltip": "プロンプトの数。'Add prompt' と各欄の × で決まります。"
    },
    "prompts_prompt_1": {
     "tooltip": "クリップ 1 で起こること。ここに線がつながっている間は使いません。"
@@ -1875,7 +2921,7 @@
     "tooltip": "プロンプトに出てくる画像、動画、音声。全クリップ共通です。'MAGI-2 Home Encode References' にもつないでください。"
    },
    "text_encoder": {
-    "tooltip": "Qwen3.5-27B。models/text_encoders から。"
+    "tooltip": "MAGI-2 のためにプロンプトを読む Qwen3.5-27B。models/text_encoders または models/magi2 から：1つのファイル（ComfyUI の W4A8、GGUF）、または分割ファイルの入ったフォルダー（BF16、FP8、AWQ、GPTQ）。"
    }
   },
   "outputs": {
@@ -1883,7 +2929,7 @@
     "tooltip": "全プロンプト。1 つのサンプラー用。"
    },
    "1": {
-    "tooltip": "'MAGI-2 Home Empty Latent' の batch_size へ。プロンプトごとに 1 本のクリップができます。"
+    "tooltip": "プロンプトの数。サンプラーはプロンプトごとに 1 本のクリップを作ります。この線がなくても同じです。"
    }
   }
  },
@@ -1897,7 +2943,7 @@
     "tooltip": "サンプラーに渡すモデル（LoRA と設定を含む）。"
    },
    "positive": {
-    "tooltip": "エンコードしたプロンプト。RAM の多い PC では、代わりにサンプラーへ直接つないでください。プロンプトのエンコード中にモデルを読み始められ、見積もりもプロンプトを読めます。"
+    "tooltip": "エンコードしたプロンプト。RAM が多ければ、代わりにサンプラーへ直接つないでください。プロンプトのエンコード中にモデルを読み、見積もりもプロンプトを見つけられます。"
    }
   },
   "outputs": {
@@ -1941,7 +2987,7 @@
   }
  },
  "MAGI2HomeVariation": {
-  "description": "気に入ったクリップのバリエーションを作ります。その seed を入力し、プロンプト、サイズ、長さ、ステップ数はそのままにします。",
+  "description": "気に入ったクリップのバリエーションを作ります。そのシードを入力し、プロンプト、サイズ、長さ、ステップ数はそのままにします。'MAGI-2 Home Sampler (Advanced)' の noise につないでください。",
   "inputs": {
    "clip_seed": {
     "tooltip": "気に入ったクリップの seed です。"

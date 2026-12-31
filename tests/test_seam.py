@@ -6,6 +6,8 @@ import torch
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.abspath(sys.argv[1]), os.path.dirname(here)]
 sys.argv[1:] = []
+from comfy.cli_args import args
+args.cpu = not torch.cuda.is_available()
 S = importlib.import_module(os.path.basename(here) + ".engine.seam")
 torch.manual_seed(1)
 # finished pictures

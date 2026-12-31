@@ -42,8 +42,13 @@ def read_index(source):
     from . import entropack
     if first and entropack.is_entropack(first):
         return entropack.read_index(first)
+    from . import latentflow
+    if first and latentflow.is_latentflow(first):
+        return latentflow.read_index(first)
     if first and one_size.is_one(first):
         return one_size.read_index(first)
+    if first and one_size.is_older(first):
+        raise ValueError(f"{first} {one_size.forms.OLDER}")
     if isinstance(source, (str, os.PathLike)):
         if os.path.isdir(source):
             return _planes(str(source))

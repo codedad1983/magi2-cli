@@ -128,6 +128,38 @@ def check_reuse(loader_type, index, expected):
         assert reloaded == cold, (reloaded, cold)
     finally:
         loader.close()
+    check_other_share(loader_type, index, expected)
+
+
+def check_other_share(loader_type, index, expected):
+    """Another LoRA or length changes the card's share. What lies in RAM must stay there, and every byte must still be right."""
+    slot = max(index.get("slots", [L.slot_size(index)]))
+    whole = sum(index.get("slots", [slot] * HEADS))
+    loader = loader_type(index, whole * .5 / 1e9, device="cpu", threads=2, heads=HEADS)
+    try:
+        clip(loader, 6.1 * slot / 1e9, expected)
+        ram = {k: (r.start, r.size) for k, r in loader.regions.items() if not r.on_card}
+        held, before = sum(size for _, size in ram.values()), len(loader.regions) - len(ram)
+        assert before >= 4 and held
+        for share in (4.1, 5.1, 2.1):
+            read = clip(loader, share * slot / 1e9, expected)
+            now = {k: (r.start, r.size) for k, r in loader.regions.items() if not r.on_card}
+            assert now == ram and read[0] <= whole - held + 2 * L.PAGE * 8 * HEADS, (share, read, whole, held)
+            assert sum(r.size for r in loader.regions.values() if r.on_card) <= loader.card_bytes
+        for _ in range(12):                                          # a part of the card stays unused: after some clips it is worth dividing again
+            if clip(loader, 5.1 * slot / 1e9, expected) and sum(r.on_card for r in loader.regions.values()) > 3:
+                break
+        else:
+            raise AssertionError("The card's share stays unused forever")
+        clip(loader, 14.1 * slot / 1e9, expected)                    # much more of the card: now it pays off to divide everything again
+        assert sum(r.on_card for r in loader.regions.values()) > before
+        clip(loader, 0., expected)
+        assert not any(r.on_card for r in loader.regions.values())
+        loader.warm(L.Plan([index["bits"]], torch.ones(1, HEADS), torch.ones(1, 3), [index["bits"]] * 2), 3.1 * slot / 1e9, lambda: True)
+        clip(loader, 3.1 * slot / 1e9, expected)
+        loader.stop()
+    finally:
+        loader.close()
 
 
 def test_fixed_reuse():

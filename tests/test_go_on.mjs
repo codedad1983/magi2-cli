@@ -50,12 +50,12 @@ for (const [id, at] of [["13", behind], ["5:12", block]]) {
 }
 
 // every example of ours: the prompt that made the clip is found
-const NAMES = { MAGI2HomeTextEncode: ["text_encoder", "prompt"], CLIPTextEncode: ["text"], MAGI2HomeTextEncodeSeveral: ["text_encoder", "prompts", "prompts.prompt_1", "prompts.prompt_2"] };
+const NAMES = { MAGI2HomeTextEncode: ["text_encoder", "prompt"], CLIPTextEncode: ["text"], MAGI2HomeTextEncodeSeveral: ["text_encoder", "prompts", "prompts.prompt_1", "prompts.prompt_2"], MAGI2HomeCameraMove: ["move", "distance", "seconds", "easing", "prompt"] };
 for (const file of readdirSync(new URL("../workflows/", import.meta.url)).filter(f => f.endsWith(".json"))) {
   const w = JSON.parse(read("workflows/" + file)), links = new Map(w.links.map(([id, origin_id]) => [id, { origin_id }])), g = { getLink: id => links.get(id), getNodeById: id => g.nodes.find(n => n.id === id) };
   g.nodes = w.nodes.map(n => ({ ...n, graph: g, comfyClass: n.type, widgets: (NAMES[n.type] ?? []).map((name, i) => ({ name, value: n.widgets_values[i] })) }));
   const saver = g.nodes.find(n => n.type === "SaveVideo"), texts = saver ? prompts(saver) : null;
-  if (saver && !/idea|with_magi2|join|last_pass/.test(file)) assert.ok(texts.length && texts.every(t => t.length > 20), file);
+  if (saver && !/idea|with_magi2|join|last_pass|mix_sound|home_cut/.test(file)) assert.ok(texts.length && texts.every(t => t.length > 20), file);
   if (/several_prompts/.test(file)) assert.equal(texts.length, 2);
 }
 console.log("ok");

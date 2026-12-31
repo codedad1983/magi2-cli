@@ -11,7 +11,7 @@ class MAGI2HomeEncodeClip:
     RETURN_NAMES = ("samples",)
     OUTPUT_TOOLTIPS = ("Video and sound, for 'MAGI-2 Home Refiner' or 'MAGI-2 Home Decode'.",)
     FUNCTION = "encode"
-    DESCRIPTION = "Turns a finished video, from any model or camera, into samples for 'MAGI-2 Home Refiner'. Its sound comes back unchanged from 'MAGI-2 Home Decode'."
+    DESCRIPTION = "Prepares a finished video, from any model or camera, for 'MAGI-2 Home Refiner'. Its sound comes back unchanged from 'MAGI-2 Home Decode'."
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -21,7 +21,7 @@ class MAGI2HomeEncodeClip:
         }, "optional": {
             "fps": ("FLOAT", {"display_name": "fps (0: as the clip)", "default": 12.5, "min": 0., "max": 1000., "step": .5, "round": .001, "advanced": True, "tooltip": "The clip is brought to this rate. The refiner doubles it and learned to start from 12.5."}),
             "width": ("INT", {"display_name": "width (0: auto)", "default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "0: as the clip, at most 1280 x 720 in area."}),
-            "height": ("INT", {"display_name": "height (0: auto)", "default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True}),
+            "height": ("INT", {"display_name": "height (0: auto)", "default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "0: as the clip."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
 
     def encode(self, video, vae, fps=12.5, width=0, height=0, node_id=None):

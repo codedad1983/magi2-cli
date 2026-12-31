@@ -2,7 +2,7 @@
 // if somebody changed it. Such a text stays when a setting changes. A new idea or the button gives a new one. What it wrote, and for which idea, stays in the node's properties: saved workflows and MP4s bring it along (engine/idea.py, in_workflow).
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
-import { record } from "./graph.js";
+import { find, path, record } from "./graph.js";
 import { say } from "./words.js";
 
 const NOTE = "magi2_idea", BOX = "prompt";
@@ -12,10 +12,9 @@ const show = new Map();                                                // node -
 // Not with onExecuted: ComfyUI leaves it out if the output is the same as before, but the box may have been emptied since.
 api.addEventListener("executed", ({ detail }) => {
   if (!detail?.output?.idea_prompt) return;
-  const root = app.rootGraph ?? app.graph, path = String(detail.display_node ?? detail.node).split(":");
+  const root = app.rootGraph ?? app.graph;
   if (detail.workflow_id && root.id && detail.workflow_id !== root.id) return;                       // a run of another tab
-  for (const [node, put] of show)
-    if (String(node.id) === path.at(-1) && node.graph && (path.length === 1) === (node.graph === root)) put(detail.output);
+  show.get(find(detail.display_node ?? detail.node, false))?.(detail.output);
 });
 
 app.registerExtension({
@@ -63,7 +62,7 @@ app.registerExtension({
     const button = node.addWidget("button", "write", null, async () => {
       given = text();
       asking = true;
-      try { await app.queuePrompt(0, 1, [String(node.id)]); } finally { asking = false; }
+      try { await app.queuePrompt(0, 1, [path(node) ?? String(node.id)]); } finally { asking = false; }
     }, { serialize: false });
     name();
     button.serialize = false;                                          // takes no place among the saved values

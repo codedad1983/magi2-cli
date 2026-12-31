@@ -2,6 +2,7 @@
 python tests/test_own_sound.py COMFYUI [ear_vae.pyt], without a card. With the sound model's file, also: the original starts at the same moment as the decoded sound"""
 import asyncio, importlib, json, logging, math, os, sys, tempfile
 ROOT, COMFY, FILE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else None
+os.environ["MAGI2_KEEP"] = "0"                                                  # the stand-ins must not end up in the user's folder
 sys.path.insert(0, COMFY); os.chdir(COMFY); sys.argv = ["main.py"]
 from comfy.cli_args import args
 args.cpu = True

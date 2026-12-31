@@ -1,21 +1,51 @@
 # Troubleshooting
 
-Search this page for the message on your screen. "…" stands for the part that changes.
+**A message on the screen?** Search this page for its words (Ctrl+F). "…" stands for the part that changes. **No message?** See [the table below](#no-message-but-something-is-wrong).
 
-**"Trying anyway"** stops nothing: the message says what could go wrong, and the clip is made if your PC can make it.
+- **"Trying anyway"** stops nothing: the message says what could go wrong, and the clip is made if your PC can make it.
+- **"CHANGED"** in the [report](reference/report.md) says what runs differently from what you chose, and why.
+
+Messages about: [Files](#files) · [The card](#the-card) · [RAM and SSD](#ram-and-ssd) · [Size and length](#size-and-length) · [Decoding](#decoding) · [Saving](#saving) · [Cheaper attention](#cheaper-attention) · [Small steps](#small-steps) · [Prompts and samplers](#prompts-and-samplers) · [References](#references) · [LoRA](#lora) · [Nothing to do](#nothing-to-do)
+
+**Not here?** Do what the message says. If that doesn't help, look into ComfyUI's window: when one of our nodes fails, it shows a block that begins with "MAGI-2 Home: copy from here". [Open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) and paste it. It holds your PC, the settings and the error, without prompts, your name or folders.
 
 ## No message, but something is wrong
+
+**ComfyUI and speed**
 
 | What you see | What to do |
 |---|---|
 | The nodes are missing in ComfyUI | Restart ComfyUI and read the lines about ComfyUI-MAGI2-Mamad in its window. ComfyUI 0.50 or newer is needed |
 | No workflow under *Templates* | Open a file from `custom_nodes/ComfyUI-MAGI2-Mamad/workflows` with *Open* |
 | `hf: command not found` during the download | `pip install -U huggingface_hub`, then the same command again |
-| A clip takes much longer than on [other PCs](your-pc.md#your-card) | Read the last column of the [report](reference/report.md): it shows whether the SSD or the card is slow |
 | ComfyUI closes while it loads, or other programs run out of RAM | Close other programs, or lower `ram_gb` in *Load Model* |
-| A clip looks wrong | See "Problems" on the page of its workflow |
+| A clip takes much longer than on [other PCs](your-pc.md#your-card) | Read the last column of the [report](reference/report.md#an-example): it shows whether the SSD or the card is slow. Then [A slow SSD](your-pc.md#a-slow-ssd) |
+| The same seed gives another clip | [Why](reference/how-it-works.md#why-the-same-seed-can-give-another-clip) |
 
-**Not here?** When one of our nodes fails, ComfyUI's window shows a block that begins with "MAGI-2 Home: copy from here". [Open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) and paste it. It holds your PC, the settings and the error, without prompts, your name or folders.
+**Picture**
+
+| What you see | What to do |
+|---|---|
+| Small faces break | Use 896×512 instead of 640×368, and bring people closer to the camera. In a crowd at 1280×720: [Problems](workflows/720p.md#problems) |
+| A fast turn or movement breaks | Try another seed, or 16 steps without the LoRA |
+| People appear twice, or have an extra arm or leg | [The LoRA's settings](faq.md#why-do-people-appear-twice-or-look-wrong-with-alissonerdxs-lora) |
+| Writing that nobody asked for, or misspelled signs | Add "No captions." to the prompt, and leave signs out of it |
+| Movement looks choppy | [25 frames per second](faq.md#125-or-25-frames-per-second) |
+| Specks or spots, with *Attention* | Set `method` to `full` |
+| Your picture is cut, or the contrast is too hard | [First picture](workflows/first-picture.md#problems) |
+| The clip cuts, or begins with your reference picture | [References](workflows/references.md#problems) |
+| The person does the same thing again in a continued clip | Write only what comes next. [Continue a clip](workflows/continue.md#problems) |
+
+**Sound**
+
+| What you hear | What to do |
+|---|---|
+| Dull sound, or quiet words get lost | [`treble_db` and `even_loudness`](faq.md#the-sound-is-dull-what-can-i-do) |
+| Noise around a voice | [Describe a close microphone](prompts.md#speech) |
+| Music that you don't want | [Write "No music."](prompts.md#no-music) |
+| Your own sound is a little changed | [Your sound](workflows/your-sound.md#problems) |
+
+Something else? Look under "Problems" on the [page of your workflow](workflows.md).
 
 ## Files
 
@@ -25,7 +55,7 @@ Copy the file itself into ComfyUI's `input` folder, press R and choose it again.
 
 ### … was not found. Press Download in 'Load Model'. Or download it from …
 
-The file is missing, or in another folder than the message names. *Load Model* downloads it. If you have it, put it into that folder and refresh the page. [By hand](weights.md#by-hand)
+The file is missing, or in another folder than the message names. *Load Model* downloads it. If you have it, put it into that folder and refresh the page, or [leave it where it is](faq.md#i-have-the-files-already-can-they-stay-where-they-are) and paste its path. [By hand](weights.md#by-hand)
 
 ### No connection. It goes on by itself.
 
@@ -53,7 +83,7 @@ The workflow names a VAE that is not on your PC. Choose `wan2.2_vae.safetensors`
 
 ### … is incomplete: … of … GB. Download it again.
 
-The download stopped early. Run the same command again.
+The download stopped early. Press *Download* in *Load Model*, or run the same command again: it goes on where it stopped.
 
 ### … cannot be read as a safetensors file: …. Delete it and download it again.
 
@@ -111,7 +141,7 @@ Update the driver and restart the PC.
 
 ### CUDA driver error … in …. Restart ComfyUI. If it happens again, install the newest NVIDIA driver.
 
-Undo any overclocking too. If it stays, please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues).
+Undo any overclocking too. If it stays, [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues).
 
 ### Pass … gave values that are not numbers. / Step … gave values that are not numbers.
 
@@ -119,7 +149,7 @@ A LoRA is too strong, the card computes wrong, or a weights file is damaged. In 
 
 ### The self-test failed: … computes different results than ours (…). The clip may be noise. Trying anyway.
 
-Undo any overclocking, install the newest driver and restart ComfyUI. If it fails again, please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line.
+Undo any overclocking, install the newest driver and restart ComfyUI. If it fails again, [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line.
 
 ### By our calculation … GB of card memory … is missing. Trying anyway.
 
@@ -133,18 +163,6 @@ If the clip then stops, make it smaller or shorter, or close other programs that
 
 Make the clip smaller or shorter, or close other programs that use the card. If another program took memory during the clip, raise `keep_free_gb` in *Load Model*. If you set `trunk_layers` or `card_gb` yourself, set them back to -1. With *Attention*, set `method` to `full`: the clip can then go on in pieces.
 
-### The card's memory ran out in step …. The finished steps are kept, and this one is computed again with less on the card
-
-Nothing to do. The clip stays the same. If it happens often, another program uses the card: close it, or raise `keep_free_gb` in *Load Model*.
-
-### The card's memory ran out in step …. The clip goes on from there …
-
-Nothing to do. From this step on, the clip is computed [in pieces](your-pc.md#how-the-nodes-use-your-memory) or its data waits in RAM. With full attention, it stays the same clip.
-
-### The card is fuller than expected: trying again with a smaller share for the experts
-
-Nothing to do. The clip starts again by itself, up to three times.
-
 ## RAM and SSD
 
 ### By our calculation there is not enough free RAM: this needs … GB and leaves … GB for the rest, but only … GB is free. Trying anyway.
@@ -154,10 +172,6 @@ If ComfyUI closes without a message, the RAM was full. Close other programs, or 
 ### The SSD with the experts reads only … GB/s, so the … steps take about … instead of …
 
 The clip will be right, only slow. If it is an NVMe SSD, first look in the BIOS whether its slot runs at x4: on one PC, that raised 1.7 GB/s to 3.3. More in [A slow SSD](your-pc.md#a-slow-ssd).
-
-### CHANGED: ram_gb …: this PC has … GB, … are used.
-
-Nothing to do. The workflow comes from a PC with more RAM. With `ram_gb` 0 in *Load Model*, the line goes away.
 
 ### Reading … failed. The file may be incomplete, or the SSD has a problem. Press Download in 'Load Model': it completes the file.
 
@@ -170,14 +184,6 @@ Another program wrote to the file, for example a download. Wait until it has fin
 ### Windows did not give … GB of RAM. / Linux did not give … GB of RAM. / The system did not let the card use … GB of RAM directly
 
 Close other programs, or lower `ram_gb` in *Load Model*. On Windows, a larger page file helps too.
-
-### In the first step the SSD gave about … GB/s, not the … GB/s measured on ….
-
-Nothing to do. The next clip measures the speed again.
-
-### This is Alisson's … file, with … bits for every expert: quality, bits and min_bits change nothing.
-
-Nothing to do. The line appears with [Alissonerdx's weights](weights.md).
 
 ## Size and length
 
@@ -202,10 +208,6 @@ The file is empty or damaged, or holds only sound. Play it in a video player.
 ### Decoding failed: … The clip is not lost. It was saved as ….
 
 Do what the first part of the message says. Then connect *MAGI-2 Home Load Latent* to *MAGI-2 Home Decode*, choose the file and press Run.
-
-### The card is too full for this decoding: again in … pieces
-
-Nothing to do. The pieces overlap; the picture differs a little from one decoded whole.
 
 ### The card has too little free memory even for decoding in the smallest pieces.
 
@@ -258,25 +260,27 @@ Set `last_step` in *Attention* to 10000 and `first_step` to 0.
 
 The clip is too small for Mamad-Attn: there is nothing to choose from.
 
-### CHANGED: … 0.6 or 0.5 instead of 0.7, …
-
-Nothing to do. Mamad-Attn 0.7 runs on RTX 50 for now. Version 0.5 takes over in clips of more than 5 seconds at 12.5 fps, larger than 1280×720 or computed in pieces, version 0.6 on other cards, in very small clips, and when the card has no room for 0.7.
-
 ### CHANGED: Attention: … times a layer got full attention instead of Mamad-Attn …, because the card had no room for it, first in step ….
 
 The clip is fine, but takes longer. Close other programs that use the card, or make the clip smaller or shorter.
 
-### Layers … keep full attention: Mamad-Attn … cannot compute them, because they have separate matrices for picture, sound and text.
-
-Nothing to do. These layers always get full attention with this version of Mamad-Attn.
-
 ### Mamad-Attn … gave a wrong result on this card (…), so the clip gets full attention. Please open an issue on … with this line: ….
 
-Mamad-Attn does not work on your card yet. Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line, so that we can repair it.
+Mamad-Attn does not work on your card yet. [Open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line, so that we can repair it.
 
 ### Mamad-Attn … failed in step …, layer …. The rest of the clip gets full attention. Please report this: …
 
-Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line.
+[Open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with this line.
+
+### CHANGED: Attention: full instead of …. This version of comfy_kitchen has no Sol-Attn and Spark-Attn for this card. Update ComfyUI.
+
+The clip is made, but takes longer. If the message stays after the update, choose `mamad` or `full` in *Attention*.
+
+### CHANGED: Attention: full instead of …, which does not work on this PC. Reason: …
+
+The clip is made, but takes longer. [Open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with the reason.
+
+## Small steps
 
 ### CHANGED: Small steps: … instead of …, because this sampler makes … steps, and the last one always has the full size.
 
@@ -326,19 +330,7 @@ This upscaler needs `wan2.2_vae.safetensors`: load it with ComfyUI's *Load VAE* 
 
 Install the nodes again. [How to update](faq.md#how-do-i-update)
 
-### CHANGED: Attention: full instead of …. This version of comfy_kitchen has no Sol-Attn and Spark-Attn for this card. Update ComfyUI.
-
-The clip is made, but takes longer. If the message stays after the update, choose `mamad` or `full` in *Attention*.
-
-### CHANGED: Attention: full instead of …, which does not work on this PC. Reason: …
-
-The clip is made, but takes longer. Please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues) with the reason.
-
 ## Prompts and samplers
-
-### CHANGED: batch_size: … clips instead of …, one per prompt.
-
-Nothing to do. Every prompt gets its clip.
 
 ### The … clips are computed one after the other. Side by side needs euler, cfg 1, all steps, and the same given pictures and sound; 'MAGI-2 Home Run Together' does it with any settings.
 
@@ -347,10 +339,6 @@ The clips come out as they would alone, but take longer. To share the reading fr
 ### CHANGED: …: … for all, as in generation …, because the generations share the memory.
 
 To choose the memory settings yourself, set them in the *Load Model* of the first *Generation*.
-
-### The generations use … different model files. Those with the same file run together, one group after the other. This is not tested yet.
-
-Nothing to do. If something goes wrong, please [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues).
 
 ### Generation … does not fit on the card by our calculation, not even alone.
 
@@ -379,14 +367,6 @@ To use them all in one clip, write them into one prompt. For a clip of each, con
 ### … is not in your own network. Use Ollama or LM Studio on this PC or at home.
 
 *Idea* sends your sentence to no server on the internet.
-
-### CHANGED: bits: … has … entries, and the clip has … steps.
-
-Nothing to do. To choose the bits of every step yourself, write one entry per step: `1*1+2.25*15` is for 16 steps. Or set `bits` to `auto`.
-
-### CHANGED: scene: … instead of …
-
-Nothing to do. The scene with this number is not there, or not yet.
 
 ### bits: write auto, rise, a number from 1 to 4, or a plan for the … steps like …, not '…'.
 
@@ -455,3 +435,23 @@ The LoRA was made for another version of the model. The rest of it is used.
 ### This MODEL is not MAGI-2 Home: connect 'MAGI-2 Home for KSampler'. For other models, use ComfyUI's own 'Load LoRA'.
 
 *Load LoRA (KSampler)* works only behind *for KSampler*.
+
+## Nothing to do
+
+The clip is made. These lines say what the nodes chose.
+
+| Message | Why |
+|---|---|
+| The card's memory ran out in step …. The finished steps are kept, and this one is computed again with less on the card | The clip stays the same. If it happens often, another program uses the card: close it, or raise `keep_free_gb` in *Load Model* |
+| The card's memory ran out in step …. The clip goes on from there … | From this step on, the clip is computed [in pieces](your-pc.md#how-the-nodes-use-your-memory) or its data waits in RAM. With full attention, it stays the same clip |
+| The card is fuller than expected: trying again with a smaller share for the experts | The clip starts again by itself, up to three times |
+| The card is too full for this decoding: again in … pieces | The pieces overlap; the picture differs a little from one decoded whole |
+| In the first step the SSD gave about … GB/s, not the … GB/s measured on …. | The next clip measures the speed again |
+| CHANGED: ram_gb …: this PC has … GB, … are used. | The workflow comes from a PC with more RAM. With `ram_gb` 0 in *Load Model*, the line goes away |
+| … uses … bits …. The file fixes the precision, so quality, bits and min_bits have no effect. | The line appears with every file of [weights](weights.md) but ours |
+| CHANGED: batch_size: … clips instead of …, one per prompt. | Every prompt gets its clip |
+| CHANGED: scene: … instead of … | The scene with this number is not there, or not yet |
+| CHANGED: bits: … has … entries, and the clip has … steps. | To choose the bits of every step yourself, write one entry per step: `1*1+2.25*15` is for 16 steps. Or set `bits` to `auto` |
+| CHANGED: … 0.6 instead of 0.7, … / … 0.5 instead of 0.7: this clip is longer or larger than 0.7 can take so far. | Mamad-Attn 0.7 runs on RTX 50 for now. Version 0.5 takes over in clips of more than 5 seconds at 12.5 fps, larger than 1280×720 or computed in pieces, version 0.6 on other cards, in very small clips, and when the card has no room for 0.7 |
+| Layers … keep full attention: Mamad-Attn … cannot compute them, because they have separate matrices for picture, sound and text. | These layers always get full attention with this version of Mamad-Attn |
+| The generations use … different model files. Those with the same file run together, one group after the other. This is not tested yet. | Clips with the same file share the reading from the SSD |

@@ -97,6 +97,16 @@ export const CASES = [
     await api.fetchApi("/free", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unload_models: true, free_memory: true }) });
     run();
   }]]],
+  [/^(?!The (?:refiner|text encoder)).*gave values that are not numbers/, () => say("The clip broke: the model gave values that are not numbers. With a LoRA, lower its strength. Without one, undo any overclocking and restart ComfyUI."), node => {
+    const at = near(node, "strength_model"), w = at && own(at, "strength_model"), less = w && Math.round(w.value * 75) / 100;
+    return [w?.value > .1 && [say`Set the LoRA's strength to ${less}`, () => change(at, [w, less]), UNDO], [say("Run again"), run]];
+  }],
+  [/Set trunk to auto in/, () => say("The trunk file can't be used."), () => {
+    const at = loader(), w = at && own(at, "trunk");
+    return [w && [say("Set trunk to auto"), () => change(at, [w, "auto"]), UNDO]];
+  }],
+  [/or bypass this node \(Ctrl\+B\)/, () => say("Nothing is connected to this node."), node => [[say("Bypass this node"), () => { record(); node.mode = 4; node.graph?.setDirtyCanvas?.(true, true); record(); }, UNDO]]],
+  [/is incomplete: [\d.]+ of [\d.]+ GB/, () => say("A file is missing or incomplete."), () => [loader() && [say("Go to Load Model"), () => show(loader()), say("Download is there.")]]],
   [/Press Download in 'MAGI-2 Home (Small Steps|Refiner)'/, () => say("A file is missing. Press Download in this node."), () => []],
   [/Press Download/, () => say("A file is missing or incomplete."), () => [loader() && [say("Go to Load Model"), () => show(loader()), say("Download is there.")]]],
 ];
@@ -107,12 +117,14 @@ export function advice(node, message, block = null) {
     const m = message.match(what);
     if (m) return [says(m), ...buttons(node, m).filter(Boolean)];
   }
-  const line = message.trim().split("\n")[0], sentence = line.match(/^.{12,}?[.:!?](?=\s)/)?.[0].replace(/:$/, ".") ?? line, whole = block && [say("Copy report"), () => copy(block), say("For an issue on GitHub. Without prompt, names and folders.")];
+  const line = message.trim().split("\n")[0], short = line === message.trim() && line.length <= 230;            // then what to do stands there too, not behind a button
+  const sentence = short ? line : line.match(/^.{12,}?[.:!?](?=\s)/)?.[0].replace(/:$/, ".") ?? line, whole = block && [say("Copy report"), () => copy(block), say("For an issue on GitHub. Without prompt, names and folders.")];
   const more = sentence !== message.trim() && [say("Whole message"), node => offer(node, [message.trim(), [say("Run again"), run], ...whole ? [whole] : []])];
-  return [sentence.length > 110 ? sentence.slice(0, 108).replace(/\s+\S*$/, "") + " …" : sentence, [say("Run again"), run], ...more ? [more] : [], ...whole ? [whole] : []];
+  return [!short && sentence.length > 110 ? sentence.slice(0, 108).replace(/\s+\S*$/, "") + " …" : sentence, [say("Run again"), run], ...more ? [more] : [], ...whole ? [whole] : []];
 }
 
 function offer(node, [text, ...buttons]) {
+  if (node.flags?.collapsed) node.collapse?.();                      // a folded node shows no lines
   if (!rows.has(node)) rows.set(node, new Row(node, "magi2_what_now"));
   const row = rows.get(node);
   const next = buttons.map(([name, act, title]) => title !== UNDO ? [name, () => act(node), title] : [name, () => { act(node); row.say(say("Done."), [say("Run"), run]); }, title]);

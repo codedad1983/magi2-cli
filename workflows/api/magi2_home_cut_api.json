@@ -1,0 +1,47 @@
+{
+ "1": {
+  "class_type": "LoadVideo",
+  "inputs": {
+   "file": "clip.mp4"
+  },
+  "_meta": {
+   "title": "Load Video"
+  }
+ },
+ "2": {
+  "class_type": "MAGI2HomeCutClip",
+  "inputs": {
+   "video": [
+    "1",
+    0
+   ],
+   "start": 0.0,
+   "end": 0.0,
+   "loop": "off",
+   "speed": 1.0,
+   "loop_search": 1.0,
+   "blend_seconds": 0.4,
+   "keep_pitch": true,
+   "fps": 12.5
+  },
+  "_meta": {
+   "title": "MAGI-2 Home Cut Clip"
+  }
+ },
+ "3": {
+  "class_type": "SaveVideo",
+  "inputs": {
+   "video": [
+    "2",
+    0
+   ],
+   "filename_prefix": "cut/MAGI-2",
+   "format": "mp4",
+   "codec": "auto",
+   "format.codec": "auto"
+  },
+  "_meta": {
+   "title": "Save Video"
+  }
+ }
+}

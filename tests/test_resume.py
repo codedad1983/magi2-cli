@@ -120,7 +120,7 @@ one = dict(path=lora, strength=.8, skip=(0, 1))
 usual = dict(loras=[one])
 kept = lambda: [f for f in files() if f.startswith("clip_")]
 assert go(a, 4, **usual) is None and len(kept()) == 1
-for name, other in dict(seed=dict(seed=2), prompt=dict(text=2.), strength=dict(loras=[dict(one, strength=.7)]), layers=dict(loras=[dict(one, skip=(0,))]), no_lora=dict(loras=[]), size=dict(w=W + 16), steps=dict(n=7),
+for name, other in dict(seed=dict(seed=2), prompt=dict(text=2.), strength=dict(loras=[dict(one, strength=.7)]), layers=dict(loras=[dict(one, skip=(0,))]), part=dict(loras=[dict(one, noise=(1., .9))]), one_set=dict(loras=[dict(one, set="a.", prefixes=("a.",), set_name="a")]), no_lora=dict(loras=[]), size=dict(w=W + 16), steps=dict(n=7),
                         bits=dict(bits=[2.] * 6), quality=dict(quality="best"), sound=dict(sound=torch.ones(3, 64)), frame=dict(frames={0: torch.ones(48, 1, H // 16, W // 16)}),
                         references=dict(refs=SimpleNamespace(audios=[torch.ones(9, 64)], images=[], videos=[], audio_parents=[-1], audio_normalized=True))).items():
     before = kept()
@@ -128,6 +128,11 @@ for name, other in dict(seed=dict(seed=2), prompt=dict(text=2.), strength=dict(l
     os.remove(os.path.join(where, *(set(kept()) - set(before))))
 assert go(a, **usual, ram_gb=.04) and count[0] == 3 and not kept(), count
 print("another seed, prompt, LoRA, size, or anything else that shapes the clip starts from the beginning; another ram_gb goes on")
+
+turns = dict(loras=[dict(one, noise=(1., .8), set="a.", prefixes=("a.", "b."), set_name="a"), dict(one, noise=(.8, 0.), set="b.", prefixes=("a.", "b."), set_name="b")])
+assert go(a, 5, **turns) is None and go(a, 2, **{"loras": [dict(x, noise=(x["noise"][0] and 1., x["noise"][1])) for x in turns["loras"]]}) is None and len(kept()) == 2
+assert go(a, **turns) and count[0] == 2 and any("Going on" in l for l in lines); os.remove(os.path.join(where, *kept()))
+print("two sets of a LoRA file: goes on with the same ones, not with others")
 
 go(a, 4); path = os.path.join(where, *kept())
 found, _ = resume.Keeper(path).find(SimpleNamespace(budget=[0.] * 6, least=[1] * 6, together=1), lambda i, j: SimpleNamespace(scores={}, seen={}))
@@ -148,6 +153,28 @@ resume.clean(where, path); assert len(kept()) == 2 and "clip_1.safetensors" not 
 resume.MOST = most; go(a)
 os.remove(os.path.join(where, "clip_2.safetensors")); assert not kept()
 print("old and too many files are removed, nothing else")
+
+room, real_usage, usage = [10e9], shutil.disk_usage, type(shutil.disk_usage(where))
+shutil.disk_usage = lambda p: usage(int(1e12), 0, int(room[0] - sum(os.path.getsize(os.path.join(where, name)) for name in kept())))         # like a disk: a removed file makes room, however many steps are written
+for i in range(2):
+    open(os.path.join(where, f"clip_{i}.safetensors"), "wb").write(bytes(20_000_000)); os.utime(os.path.join(where, f"clip_{i}.safetensors"), (time.time() - 90 + i,) * 2)
+room[0] = 1e9 + 39e6                                                                                 # 1 MB too little beside both
+assert go(a, 4) is None and len(kept()) == 2 and "clip_0.safetensors" not in kept(), kept()          # the oldest clip gives way to this one
+assert same(go(a), whole) and count[0] == 3 and kept() == ["clip_1.safetensors"]
+room[0] = 1e8
+assert same(go(a), whole) and count[0] == 6 and kept() == ["clip_1.safetensors"]                     # too full: nothing is lost, and the clip is made
+
+
+def more_room():
+    while a.keeper.thread: time.sleep(.001)
+    room[0] = 10e9
+
+
+acts[4] = more_room
+assert go(a, 6) is None and len(kept()) == 2; acts.clear()
+assert same(go(a), whole) and count[0] == 1, count                                                   # kept again as soon as there is room
+os.remove(os.path.join(where, "clip_1.safetensors")); shutil.disk_usage = real_usage
+print("a full disk: older clips give way, the clip goes on, and later steps are kept when there is room again")
 
 seeds = [1, 2, 3]
 for together in (3, 1):
@@ -175,6 +202,7 @@ for sizes_ in ((.5,), (.5, .75)):
         assert same(v, full_run) and count[0] == 7 - k and not kept(), (sizes_, k, count)
 one, key = tiny(), lambda x: resume.key(None, None, [], x)
 plain = key(one); one.detail = .3; assert key(one) != plain; one.detail = 0.; assert key(one) == plain       # another `detail` starts from the beginning
+assert not one.light; one.light = 1.; assert key(one) != plain; one.light = 0.; assert key(one) == plain
 print("with one and two small sizes, stopped before and after each change")
 
 def drive(call):
@@ -209,6 +237,52 @@ with C.ClipCancel(3) as ctl:
     back = go(a, seed=three); acts.clear()
 assert len(back) == 2 and a.numbers == [0, 2] and not kept() and any("clips 1 and 3" in l for l in lines), lines
 print("one of three clips stopped, then the run: started again, all three come out as in one go")
+# what went wrong
+def fail(kind, text=""):
+    def act(): raise kind(text)
+    return act
+class InterruptProcessingException(Exception): pass
+for kind, stays in ((FloatingPointError, 0), (KeyError, 0), (OSError, 1), (InterruptProcessingException, 1), (S.SetupError, 1)):
+    assert go(a, 4) is None and len(kept()) == 1
+    acts[1] = fail(kind)
+    try: go(a); raise SystemExit("no error")
+    except kind: pass
+    acts.clear(); assert len(kept()) == stays, (kind, kept())
+    assert same(go(a), whole) and count[0] == (3 if stays else 6) and not kept(), (kind, count)
+acts[3] = fail(FloatingPointError)                                   # not in the first step after going on: the steps before were good
+assert go(a, 2) is None
+try: go(a)
+except FloatingPointError: pass
+acts.clear(); assert len(kept()) == 1 and same(go(a), whole)
+session.share_out = lambda *k, **more: 1
+def fails_at(n):
+    acts[n] = fail(FloatingPointError)
+    try: go(a, seed=seeds); raise SystemExit("no error")
+    except FloatingPointError: acts.clear()
+assert go(a, 16, seed=seeds) is None                                 # in step 4 of the last clip
+fails_at(1); v = go(a, seed=seeds)
+assert count[0] == 6 and len(v) == 3 and all(same(x, y) for x, y in zip(v, several)) and not kept(), count      # the two finished clips stay
+assert go(a, 4, seed=seeds) is None
+fails_at(7); v = go(a, seed=seeds)                                   # the first clip went on after step 3 and is finished; the second fails after its own step 3
+assert count[0] == 9 and all(same(x, y) for x, y in zip(v, several)) and not kept(), count
+session.share_out = lambda *k, **more: 3
+print("a clip that can't go on from its kept steps starts from the beginning the next time, finished clips of the run stay")
+a.failed = OSError("of the run before"); a.prepare(root, None, W, H, SECONDS, .06, levels=steps.schedule(6), device=torch.device("cpu"), ahead=False); assert a.failed is None
+again = tiny(); first = again.chain()[0]; begin = first.begin
+def full_once(*k):
+    first.begin = begin; raise torch.cuda.OutOfMemoryError("full")
+first.begin = full_once; acts[7] = lambda: time.sleep(.4)
+ended = go(a, small=again, fps=12.5); acts.clear()
+assert count[0] == 7 and same(ended, full_run) and abs(sum(r[2] for r in a.report["rows"]) - 6 * a.report["step_seconds"]) < .1, (count, a.report["rows"], a.report["step_seconds"])
+print("the card ran full between two sizes: the times of the steps stay right")
+real, moves = os.replace, []
+def held(x, y):
+    moves.append(x)
+    if len(moves) < 3: raise PermissionError(13, "held")
+    real(x, y)
+resume.time, resume.os.replace = SimpleNamespace(sleep=lambda s: None, time=time.time), held
+open(os.path.join(where, "x"), "w").close(); resume._replace(os.path.join(where, "x"), os.path.join(where, "y")); os.replace = real; resume.time = time
+assert len(moves) == 3 and os.path.exists(os.path.join(where, "y"))
 resume.key, real = lambda **k: 1 / 0, resume.key
 assert same(go(a), whole)
 resume.key = real

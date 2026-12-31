@@ -131,10 +131,10 @@ class Video:
         return self
 
 
-def run(latent, n=1, sampler="euler"):
+def run(latent, n=1, sampler="euler", model={}):
     node = O.MAGI2HomeKSampler()
     node.home = Home()
-    return node.sample(model={}, seed=1, steps=3, sampler_name=sampler, scheduler="simple", positive=text(n), latent_image=latent, denoise=1., quality="balanced")
+    return node.sample(model=model, seed=1, steps=3, sampler_name=sampler, scheduler="simple", positive=text(n), latent_image=latent, denoise=1., quality="balanced")
 
 
 def check(name, video, audio, fps, seconds=5., n=1, **more):
@@ -237,6 +237,29 @@ assert sorted(K.beginning(keep)) == [0, 1, 2, 3] and K.beginning({0: 0, 20: 0}) 
 small = type("Small", (), dict(chain=lambda self: [self], grid=(21, 6, 9), frames={20: "last"}))()
 K.small_beginning(small, [N.Choice(1, .75, Vae)], K.beginning(keep), None)
 assert calls == [(4, False)] and sorted(small.frames) == [0, 1, 2, 3, 20] and small.frames[2].shape == (48, 1, 6, 9)
+# with ComfyUI's own sampler loop, which gets the clips of a batch one by one: `light` does nothing beside a picture or a kept area, and adds LIGHT without one
+N.shrink = lambda vae, x, h, w, still=False, check=None: torch.nn.functional.interpolate(x, size=(h, w)) * .5
+apart, same = torch.stack([torch.full((48, 5, 8, 12), v) for v in (2., 6.)]), type("Same", (), dict(process_latent_in=staticmethod(lambda x: x), process_latent_out=staticmethod(lambda x: x)))
+for given in ("first", "area", "none"):
+    mask = torch.ones(1, 48, 5, 8, 12)
+    if given == "first":
+        mask[:, :, 0] = 0
+    if given == "area":
+        mask[..., :6] = 0
+    for b in range(2):
+        two = O._TwoSizes(2, N.Choice(2, .5, None, lambda x, h, w: torch.nn.functional.interpolate(x, size=(h, w)), light=1.), None, [torch.randn(1, 48, 5, 8, 12), torch.zeros(1, 64, 4)], [apart[b:b + 1], torch.zeros(1, 64, 4)],
+                          [mask, torch.ones(1, 64, 4)], torch.tensor([1., .8, .5, 0.]), [(1, 48, 5, 8, 12), (1, 64, 4)], (7., 3.), same, torch.device("cpu"), lambda: None)
+        assert torch.allclose(two.small.finish(torch.zeros(48, *two.small.grid)).mean((1, 2, 3)), torch.tensor(N.LIGHT) if given == "none" else torch.zeros(48), atol=1e-4), (given, b)
+# and the whole way through our node: 'Continue Clip' with Small Steps, two sizes, and a clip without anything given
+made, real = [], Session.run
+Session.run = lambda self, text, small=None, frames=None, **k: made.append((small, frames)) or real(self, text, frames=frames, **k)
+steps_ = {"small": [N.Choice(k, scale, Vae, lambda x, h, w: torch.nn.functional.interpolate(x, size=(h, w)), light=1.) for k, scale in ((1, .5), (2, .75))]}
+for more in (dict(seen_seconds=1., memory_seconds=0.), {}):          # the last second, made smaller as a video, and only the last picture beside a memory
+    run(Continue().make(old, Vae, 5., **more)[0], model=steps_)
+run(nodes.NODE_CLASS_MAPPINGS["MAGI2HomeEmptyLatent"]().make(192, 128, 5., 12.5)[0], model=steps_)
+Session.run = real
+assert [sorted(whole) for _, whole in made] == [[0, 1, 2, 3], [0], []], [sorted(whole) for _, whole in made]
+assert all([sorted(s.frames) for s in small.chain()] == [sorted(whole)] * 2 and [s.light for s in small.chain()] == ([0, 0] if whole else [1, 1]) for small, whole in made)
 # the same seed gives other noise for every clip that goes on, but the same for the same clip
 key = lambda x: Continue().make(x, Vae, 5.)[0][K.AFTER]
 assert key(old) == key(old.clone()) != key(old.flip(0))

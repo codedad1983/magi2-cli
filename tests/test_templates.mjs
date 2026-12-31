@@ -28,7 +28,14 @@ for (const file of files) {                                         // the promp
   const w = JSON.parse(readFileSync(new URL(`workflows/${file}.json`, root), "utf-8")), graph = { nodes: w.nodes, groups: w.groups.map(g => ({ title: g.title, pos: g.bounding, size: g.bounding.slice(2) })) }, view = beginning(graph);
   const first = graph.groups.find(g => /^1/.test(g.title));
   if (first) assert(view[0] <= first.pos[0] && view[2] >= Math.min(first.pos[0] + first.size[0], view[0] + 1600) && view[2] - view[0] <= 1700, `${file}: ${view}`);
-  if (file === "magi2_home_main") assert(view[2] >= graph.groups.find(g => /^2/.test(g.title)).pos[0] + 560);
+  if (file === "magi2_home_main") {                                 // prompt, Download, the time and the clip: all in the first view
+    const whole = beginning(graph), last = graph.groups.find(g => /^2/.test(g.title));
+    assert(whole[2] >= last.pos[0] + last.size[0] && whole[2] - whole[0] <= 1600);
+    for (const type of ["MAGI2HomeTextEncode", "MAGI2HomeEmptyLatent", "MAGI2HomeLoadModel", "MAGI2HomeKSamplerAdvanced", "SaveVideo"]) {
+      const { pos, size } = w.nodes.find(n => n.type === type);
+      assert(pos[0] >= whole[0] && pos[0] + size[0] <= whole[2] && pos[1] + size[1] <= whole[3], type);
+    }
+  }
 }
 welcome(); welcome(); assert.equal(notices.length, 1); assert.equal(notices[0][2][0], "Open it");      // once
 delete store["MAGI2Home.Known"]; app.graph = { nodes: [{ subgraph: { nodes: [{ comfyClass: "MAGI2HomeLoadModel" }] } }] }; welcome(); assert.equal(notices.length, 1);      // not to somebody who has our nodes open

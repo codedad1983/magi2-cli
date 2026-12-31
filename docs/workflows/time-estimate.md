@@ -19,6 +19,16 @@ Type another size, length, number of clips or amount of RAM into the node, and t
 
 Finished clips make the estimate better, unless `keep_timings` in *Load Model* is off. Without *Measure this PC* it is a rough guess.
 
+## What would help?
+
+Open *What would help?* in the node, or click the time on a sampler.
+
+- **More RAM, a faster or second SSD, another card, other weights:** each with the time of the clip in your workflow, the shortest first. *Nothing to gain here* means less than 5%.
+- **A PC you don't have yet:** choose its card, RAM and SSD under *This PC*. The list and the best values then count for it.
+- **Set the best values for this PC:** puts the memory settings of *Load Model* on auto if that is faster, and takes more detail where it costs no time. If the clip does not fit, it sets the largest that does. One line says what changed, *Undo* takes it back.
+
+The times are calculated. A second SSD counts as the speed of both together and needs [a copy of the weights](../your-pc.md#a-slow-ssd).
+
 ## Problems
 
 - **The first clip on a rented machine takes much longer.** Loading can be slow there.

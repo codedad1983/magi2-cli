@@ -118,7 +118,7 @@ def run(device, sizes, cancelled=lambda: False, busy=lambda: False):
                 torch.cuda.empty_cache()
             if "status" not in result:
                 check()
-                result.update(status="ok", message="One synthetic step completed at full size.", seconds=round(seconds, 3), peak_gb=round(peak / 1e9, 3))
+                result.update(status="ok", message="One test step at full size worked.", seconds=round(seconds, 3), peak_gb=round(peak / 1e9, 3))
     except Exception as error:
         result.update(_failure(error))
     return result
@@ -130,9 +130,9 @@ def _failure(error):
     elif isinstance(error, S.SetupError):
         status, message = "unsupported", str(error)
     elif isinstance(error, torch.cuda.OutOfMemoryError) or S.card_was_full(error):
-        status, message = "oom", "The synthetic step ran out of GPU memory."
+        status, message = "oom", "The card ran out of memory in the test step. Make the clip smaller or shorter."
     elif isinstance(error, (ImportError, OSError)) or any(s in str(error) for s in ("while loading", "kernels of this version", "no kernel image", "invalid device function")):
-        status, message = "unsupported", "The GPU kernels could not load. Check the card, NVIDIA driver and PyTorch installation."
+        status, message = "unsupported", "The card's programs in these nodes could not be loaded. Update the NVIDIA driver and PyTorch."
     else:
-        status, message = "error", "The synthetic step failed. Run the card check for details."
+        status, message = "error", "The test step failed. For details, run tests/card_check.py of these nodes."
     return dict(status=status, message=message)

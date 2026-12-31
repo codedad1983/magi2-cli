@@ -10,6 +10,7 @@ from .layout import SHIFT, STEPS
 from .report import Changed
 
 END, NEAR = 10 ** 9, 5e-6
+ROUNDED = .001                                                       # how far a border between two sets of a LoRA may lie beside the noise level of a step
 
 
 def span(spec):
@@ -72,8 +73,29 @@ def distinct(levels):
     return out
 
 
+def level_at(share):
+    """The noise level of the video at a share of the way from pure noise, 0, to the finished clip, 1, in the model's own schedule."""
+    return SHIFT * (1 - share) / (1 + (SHIFT - 1) * (1 - share))
+
+
+def placed(specs, levels):
+    """LoRAs whose part of the clip is given as noise levels, "noise": (from, to), get the steps that begin there. levels: of all steps, and the end. The others stay as they are."""
+    if not any("noise" in s for s in specs or ()):
+        return specs
+    own, out = distinct(levels[:-1]), []
+    for s in specs:
+        if "noise" in s:
+            (high, low), (a, b) = s["noise"], span(s)
+            first, last = 1 + sum(v > high + ROUNDED for v in own), sum(v > low + ROUNDED for v in own) if low > 0 else END
+            s = {k: v for k, v in s.items() if k not in ("noise", "first", "last")}
+            s.update(first=max(a, first), last=None if min(b, last) == END else min(b, last), at=(high, low), none=first > min(last, len(own)))
+        out.append(s)
+    return out
+
+
 def for_passes(specs, sigmas, calls):
     """For a sampler that also asks the model between two steps. sigmas: levels of its steps and the end, calls: of all its passes. Returns the LoRAs with their steps counted in levels of the passes."""
+    specs = placed(specs, sigmas)
     if not ranged(specs):
         return specs
     own, steps = distinct(calls), len(sigmas) - 1
@@ -99,17 +121,19 @@ def timed(stages, levels):
 
 def lines(specs, levels):
     """What the report says about LoRAs that leave out steps, or whose sound or layers have a strength of their own."""
-    from .lora import line
+    from .lora import label, line
     count, out = len(distinct(levels[:-1])), []
     for s in specs or ():
         out += [line(s)] if line(s) else []
-        (a, b), n, name = span(s), count, os.path.basename(str(s["path"]))
+        (a, b), n, name = span(s), count, label(s)
         if "typed" in s:
             a, b, n = s["typed"]
         if not float(s["strength"]) or a <= 1 and b >= n:
             continue
         if a <= min(b, n):
             out.append(f"{name}: " + (f"only step {a}" if a == min(b, n) else f"steps {a} to {min(b, n)}") + f" of {n}.")
+        elif s.get("none"):
+            out.append(Changed(f"{name}: not used, because none of the {n} steps begins between its noise levels {s['at'][0]:.3g} and {s['at'][1]:.3g}."))
         else:
             why = "it ends before this sampler starts" if b < 1 else f"last_step {b} comes before first_step {a}" if b < a else f"it starts at step {a}, and this sampler makes {n}"
             out.append(Changed(f"{name}: not used, because {why}."))

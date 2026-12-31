@@ -55,6 +55,9 @@ with torch.inference_mode():
     F.stream, F._free_ram = real, lambda: 1e6
     images, said = F.decode(vae, z)
     assert images.dtype == torch.float16 and (images.float() - usual).abs().max() < 1e-3 and "16 bits" in said
+    from engine import fast_vae as V                                # the faster way comes back after a full card, not after any other error
+    V.failed(RuntimeError("CUDA driver error 2 in launch")); assert not V._broken
+    V.failed(RuntimeError("cuDNN error 9 in execute")); assert V._broken; V._broken.clear()
     # the change of size in Small Steps: on the card, latent frame after latent frame, the same as through RAM
     from engine import small as X
     vae.process_input = lambda x: x * 2. - 1.

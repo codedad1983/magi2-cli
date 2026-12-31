@@ -23,6 +23,8 @@ a = ask()
 json.dumps(a)
 assert a["fits"] and a["low_s"] < a["per_clip_s"] < a["high_s"] and abs(sum(p["s"] for p in a["parts"]) - a["total_s"]) < .5
 assert [p["key"] for p in a["parts"]] == ["load", "text", "steps", "decode", "save"] and a["pace"] == "ssd"
+two, four = ({p["key"]: p["s"] for p in ask({"refine": size})["parts"]} for size in ("about 2.1 times", "3840 x 2160"))      # 'Refiner' after the sampler
+assert list(two) == ["load", "text", "steps", "refine", "decode", "save"] and two["steps"] == a["parts"][2]["s"] and abs(two["refine"] - 39) < 1 and abs(two["decode"] - 32) < 2 and 3.9 < four["refine"] / two["refine"] < 4.1, (two, four)
 assert abs(a["total_s"] / 401.7 - 1) < .1, "pod_moose_24_32 took 401.7 s"
 k = E.estimate({"clip": {"bits": "1*1+1.65*15", "read_ahead": "off"}, "pc": dict(card="RTX 5090", ram_free_gb=140, ram_gb=80, ssd_gb_s=3.6, lock_gb_s=25)})
 assert k["pace"] == "card" and abs(k["total_s"] / 163.9 - 1) < .1, "pod_ksampler_80 took 163.9 s"
@@ -84,7 +86,7 @@ one = E._attention({"method": "sol", "tau_noise": .4, "first_step": 7})
 from engine import sparse
 for method in sparse.METHODS[1:]:                                                           # the same automatic values as the attention node, from its inputs and from its object
     auto = dict(method=method, tau=0., tau_noise=-1., keep=0., extra_tokens="auto", first_step=0, last_step=10000, full_layers="auto")
-    assert E._attention(auto) == E._attention({"method": method}) == E._attention(sparse.choose(**auto)) and E._attention(auto)["full_layers"] == (0 if method == "mamad 0.7" and sparse.OUTER else 4)
+    assert E._attention(auto) == E._attention({"method": method}) == E._attention(sparse.choose(**auto)) and E._attention(auto)["full_layers"] == (0 if method == "mamad 0.7" and sparse.OUTER or method in sparse.other_attention.METHODS else 4)
     assert E._attention({**auto, "keep": .2, "tau": 1.1, "full_layers": "0-9"}) == E._attention(sparse.choose(**{**auto, "keep": .2, "tau": 1.1, "full_layers": "0-9"}))
 assert E.attention_saved(one, 5, 60000) == 0 < E.attention_saved(one, 6, 60000, .9) < E.attention_saved(one, 6, 60000)
 assert E.attention_saved(E._attention({"method": "spark", "keep": 1.}), 9, 60000) == 0

@@ -1,16 +1,19 @@
 # Clips with different settings in one run
 
-Every clip has its own prompt, size, length, steps, seed, sampler and LoRAs, and all share the reading from the SSD. If only prompts or seeds differ, [Several clips in one run](several-clips.md) is simpler.
+*Run Together* makes several clips at the same time, each with its own prompt, size, length, steps, seed, sampler and LoRAs. They share the reading from the SSD. If only prompts or seeds differ, use [Several clips in one run](several-clips.md).
 
-**In *Templates*:** *MAGI-2 Clips with different settings*, or the file `magi2_home_generations.json`, with two clips: 5 seconds at 896×512 and 8 seconds at 640×368
+**In *Templates*:** *MAGI-2 Clips with different settings*, or the file `magi2_home_generations.json`: 5 seconds at 896×512 and 8 seconds at 640×368
 
 ## Steps
 
-1. Open the workflow and change what you like.
+1. Write the two prompts and change what you like.
 2. To add a clip, copy a *Generation* with its prompt and latent, paste with Ctrl+Shift+V, which keeps the wires, and connect it to *Run Together*.
 3. Press Run. If one clip fails, the others go on, and the report says why.
 
-To build your own: one *MAGI-2 Home Generation* per clip, each with its own *Empty Latent* and *Text Encode*. All go to *MAGI-2 Home Run Together*, and its `latents` to one *MAGI-2 Home Decode*.
+## In your own workflow
+
+1. Add one *Generation* per clip, each with its own *Empty Latent* and *Text Encode*.
+2. Connect all of them to *Run Together*, and its `latents` to one *Decode*.
 
 | Node | Inputs like |
 |---|---|
@@ -22,9 +25,9 @@ The memory settings of the first clip's *Load Model* count for all. Clips with a
 
 ## Settings that matter
 
-| Setting | Node | What to do |
-|---|---|---|
-| `at_once` | *Run Together*, advanced | 0: as many clips at the same time as are fastest and fit on the card. When one is finished, the next one starts |
+`at_once` in *Run Together*, advanced. 0: as many clips at the same time as are fastest and fit on the card. When one is finished, the next one starts.
+
+[All settings](../reference/settings.md#magi-2-home-run-together)
 
 ## Time
 

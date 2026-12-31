@@ -2,6 +2,7 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { address, clipAt, remember, slotOf, write } from "./clip_source.js";
+import { here } from "./graph.js";
 import { say } from "./words.js";
 
 const STYLE = `
@@ -87,6 +88,7 @@ export class Range {
 
   /** Called again and again: another clip, or numbers typed in the node */
   look() {
+    if (!this.box.offsetParent) this.stop();                              // hidden, such as while a block is open: it would play on, with sound
     const clip = clipAt(this.node, "video", app.rootGraph ?? app.graph, node => app.getNodeOutputs?.(node) ?? app.nodeOutputs?.[node.id]);
     const url = clip ? api.apiURL(address(clip)) : null, state = JSON.stringify([this.values(), this.wired(FROM), this.wired(TO)]);
     if (url !== this.url) {
@@ -247,6 +249,6 @@ app.registerExtension({
     node.onRemoved = function () { range.stop(); ranges.delete(node); return onRemoved?.apply(this, arguments); };
   },
   setup() {
-    setInterval(() => { for (const [node, range] of ranges) if (node.graph) range.look(); }, 400);
+    setInterval(() => { for (const [, range] of here(ranges)) range.look(); }, 400);
   }
 });

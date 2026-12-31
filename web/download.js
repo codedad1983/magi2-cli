@@ -2,6 +2,8 @@
 // other weights are under "Download weights" in the node's right-click menu. 'Refiner', 'Small Steps' and 'Idea' do the same for their own files.
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
+import { addFiles } from "./anywhere.js";
+import { here } from "./graph.js";
 import { say } from "./words.js";
 
 const LORAS = ["MAGI2HomeLoadLoRA", "MAGI2HomeLoadLoRAModel"];
@@ -77,6 +79,7 @@ class Files {
   value(node) {
     if (node.subgraph) node = nodes(node.subgraph).find(n => this.types.includes(n.comfyClass)) ?? node;                    // a block: onBlock()
     const of = name => node.widgets?.find(w => w.name === name)?.value;
+    if (node.comfyClass === "MAGI2HomeEntroPackMix") return ["gb", "more_bits_for", "layers"].map(name => of(name) ?? "").join("|");
     if (node.comfyClass === "MAGI2HomeQuality") return { "0": "", "1": UPSCALER, "2": LAST }[this.place(of)];
     return String(of(this.widget) ?? "");
   }
@@ -96,14 +99,14 @@ class Files {
 
   wish() {
     if (!this.name) return { ...this.choice, lora: this.choice.lora ?? usesLora(LORA) };
-    return { weights: this.choice.weights, values: [...this.panels.keys()].flatMap(n => this.values(n)) };
+    return { weights: this.choice.weights, values: here(this.panels).flatMap(([node]) => this.values(node)) };
   }
 
   /** Asks what is missing. Several nodes and events at once ask only once. */
   look = () => {
     clearTimeout(this.asking);
     this.asking = setTimeout(async () => {
-      if (!this.panels.size || app.configuringGraph) return;
+      if (!here(this.panels).length || app.configuringGraph) return;
       this.take(await this.call("files", this.wish()));
     }, 150);
   };
@@ -138,7 +141,7 @@ class Files {
 
   /** 'Load Model' also fetches what the other nodes of the workflow miss: one press for everything. */
   along() {
-    return this.name ? [] : all.filter(f => f.name && f.panels.size && f.answer?.missing && !f.answer.offer && !f.answer.lack && !f.answer.starting && f.answer.job?.state !== "running");
+    return this.name ? [] : all.filter(f => f.name && here(f.panels).length && f.answer?.missing && !f.answer.offer && !f.answer.lack && !f.answer.starting && f.answer.job?.state !== "running");
   }
 
   begin = async () => {
@@ -193,6 +196,7 @@ class Files {
       ...(a.lack ? a.drives ?? [] : []).map((d, i) => el("button", { className: i ? "" : "main", textContent: say`Use ${d.path} (${gb(d.free)} free)`, title: say("Makes this folder and adds it to ComfyUI's model folders. Then press Download."), onclick: () => this.use(d.path) })),
       a.lack ? el("button", { textContent: say("Check again"), onclick: this.look })
         : el("button", { className: "main", disabled: !a.missing || !!a.starting, onclick: this.begin, textContent: a.starting ? say("Starting") : !a.missing ? say("Download") : begun ? say`Continue: ${gb(need)} left` : say`Download ${gb(need)}` }),
+      a.missing && !other && !a.offer && !a.starting ? el("button", { textContent: say("I have these files in another folder"), title: say("Paste their path. They stay where they are."), onclick: () => addFiles([...this.panels.keys()][0]) }) : null,
       files.length ? el("details", { open: this.details, ontoggle: e => { this.details = e.target.open; this.fit(); } }, el("summary", { textContent: files.length > 1 ? say`${files.length} files` : say`${files.length} file` }),
         el("table", {}, ...files.map(f => el("tr", { title: f.folder }, el("td", {}, f.name, el("div", { className: "soft", textContent: say`${f.does}, in ${f.folder.split(/[\\/]/).slice(-2).join("/")}` })), el("td", { textContent: gb(f.size) }))))) : null,
       ...(a.left ?? []).map(f => el("p", { className: "soft", textContent: say`${f.name} in ${f.folder} holds ${gb(f.size)} of another download. Delete it if you don't need it.` })),
@@ -216,7 +220,7 @@ class Files {
     if (a.job?.state === "running") this.shut = false;
     if (this.shut && a.job && a.job.state !== "running") a.job = null;
     const show = a.missing && !(a.offer && this.shut) || a.error || this.open || a.job?.state === "running";
-    for (const [node, panel] of this.panels) {
+    for (const [node, panel] of here(this.panels)) {
       try {
         panel.show(show && (!this.own || this.chosen(node)) ? this.content() : null);
       } catch (e) {
@@ -229,7 +233,7 @@ class Files {
   fit() { for (const panel of this.panels.values()) panel.fit(); }
 
   add(node) {
-    const panel = new Panel(node), { panels, look } = this, { onAdded, onRemoved, getExtraMenuOptions } = node, choosers = this.name ? (node.widgets ?? []).filter(w => [this.widget, "detail", ...(node.comfyClass === "MAGI2HomeQuality" ? ["quality", "small_steps"] : [])].includes(w.name)) : [];
+    const panel = new Panel(node), { panels, look } = this, { onAdded, onRemoved, getExtraMenuOptions } = node, choosers = this.name ? (node.widgets ?? []).filter(w => [this.widget, "detail", ...(node.comfyClass === "MAGI2HomeQuality" ? ["quality", "small_steps"] : []), ...(node.comfyClass === "MAGI2HomeEntroPackMix" ? ["more_bits_for", "layers"] : [])].includes(w.name)) : [];
     panels.set(node, panel);
     node.onAdded = function () { panels.set(node, panel); look(); return onAdded?.apply(this, arguments); };
     node.onRemoved = function () { panels.delete(node); return onRemoved?.apply(this, arguments); };
@@ -321,6 +325,7 @@ const all = [
   new Files(["MAGI2HomeRefiner"], "refiner", "refiner"),
   new Files(["MAGI2HomeSmallSteps", "MAGI2HomeQuality"], "upscaler", "upscaler", true),
   new Files(["MAGI2HomeIdea"], "writer", "writer"),
+  Object.assign(new Files(["MAGI2HomeEntroPackMix"], "entropack", "gb"), { details: false }),          // 42 files: folded
 ];
 export const look = () => all.forEach(files => files.look());
 

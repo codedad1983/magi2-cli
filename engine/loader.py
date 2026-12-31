@@ -17,8 +17,10 @@ import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
+import numpy as np
 import torch
 
+from .live import Lane
 from .pieces import FILE, HEADS, read_index, read_side
 from .system import PAGE, close_file, forget, library, open_direct, pages
 
@@ -318,9 +320,9 @@ class Plan:
 
     def saw(self, layer, energy):
         """energy [16, 3, 256]: what each expert of this layer added in this step. Still on the GPU: copied without waiting."""
-        self.coming[layer] = energy.to("cpu", non_blocking=True), torch.cuda.current_stream().record_event()
+        found = self.coming[layer] = energy.to("cpu", non_blocking=True), torch.cuda.current_stream().record_event()       # the reader's thread may take it out again at once
         step, self.count = self.count // len(self.score), self.count + 1
-        self.seen.setdefault(step, {})[layer] = self.coming[layer]
+        self.seen.setdefault(step, {})[layer] = found
         self.seen.pop(step - 2, None)
 
     def learn(self, layer):
@@ -345,11 +347,20 @@ class Plan:
         self.solve(self.budget[r], self.lows[r])
 
     def solve(self, budget, low):
-        lo, hi, self.low = -45., 5., low
+        lo, hi, self.low, bits = -45., 5., low, self.bits[low:].tolist()
+        first, *others = [part.contiguous().numpy() for part in (self.score[..., None] * self.harm)[..., low:].unbind(-1)]
+        cost, least, less = np.empty_like(first), np.empty_like(first), np.empty(first.shape, dtype=bool)           # one place for all 26 rounds
         for _ in range(26):
             self.price = 2.718281828 ** ((lo + hi) / 2)
-            self.level = self.pick(self.score, self.harm)
-            lo, hi = (lo, (lo + hi) / 2) if self.bits[self.level].mean().item() < budget else ((lo + hi) / 2, hi)
+            np.add(first, self.price * bits[0], out=least)
+            choice = np.zeros(first.shape, dtype=np.uint8)
+            for i, harm in enumerate(others, 1):                                                    # the cheapest level of every expert, as in pick()
+                np.less(np.add(harm, self.price * bits[i], out=cost), least, out=less)
+                np.minimum(cost, least, out=least)
+                np.putmask(choice, less, i)
+            mean = sum(n * b for n, b in zip(np.bincount(choice.reshape(-1), minlength=len(bits)).tolist(), bits)) / choice.size
+            lo, hi = (lo, (lo + hi) / 2) if mean < budget else ((lo + hi) / 2, hi)
+        self.level = torch.from_numpy(choice.astype(np.int64) + low)
 
     def layer(self, i):
         if i in self.coming:
@@ -365,7 +376,7 @@ class Plan:
         low, high = gain(0, 1), gain(1, 2)
         if self.low:                                                                                # nobody goes back to 1 bit
             low = torch.full_like(low, 50.)
-        return torch.stack((-low, low, high), -1).tolist()
+        return torch.stack((-low, low, high), -1)
 
     def end(self):
         self.means.append(round(self.bits[self.level].mean().item(), 3))
@@ -379,26 +390,37 @@ class Region:
         self.clear()
 
     def clear(self):
-        self.used, self.at = bytearray(self.units), {}
+        self.used, self.place = bytearray(self.units), None                                         # place: where every piece begins, -1 = not here. Numbered as in Loader._need
 
-    def keep(self, need, units_of):
-        """Drops what this step does not need and finds room for what is new. Returns the new pieces that fit, and the others."""
-        for piece in [q for q in self.at if q not in need]:
-            pos, n = self.at.pop(piece), units_of[piece[1]]
-            self.used[pos:pos + n] = bytes(n)
-        new, late, hint = [], [], {1: 0, 2: 0}
-        for piece in need:
-            if piece not in self.at:
-                n = units_of[piece[1]]
-                pos = self.used.find(bytes(n), hint[n]) if hint[n] >= 0 else -1
-                hint[n] = pos
-                if pos < 0:
-                    late.append(piece)
-                else:
-                    self.used[pos:pos + n] = b"\1" * n
-                    self.at[piece] = pos
-                    new.append(piece)
-        return new, late
+    @property
+    def at(self):
+        """{(expert, piece): where it begins}"""
+        return {} if self.place is None else {(int(q) % 256, int(q) // 256): int(self.place[q]) for q in np.flatnonzero(self.place >= 0)}
+
+    def keep(self, need, units_of, margin=None):
+        """Drops what this step does not need and finds room for what is new, first where margin is largest. need: for every piece whether this step
+        uses it. Returns the numbers of the new pieces that fit, and of the others."""
+        if self.place is None:
+            self.place = np.full(len(need), -1, dtype=np.int64)
+        place, used, here = self.place, self.used, self.place >= 0
+        for q in np.flatnonzero(here & ~need).tolist():
+            pos, n = place[q], units_of[q >> 8]
+            used[pos:pos + n] = bytes(n)
+            place[q] = -1
+        new, fit, late, hint = np.flatnonzero(need & ~here), [], [], {1: 0, 2: 0}
+        if margin is not None and len(new) > 1:
+            new = new[np.argsort(-margin[new], kind="stable")]
+        for q in new.tolist():
+            n = units_of[q >> 8]
+            pos = used.find(bytes(n), hint[n]) if hint[n] >= 0 else -1
+            hint[n] = pos
+            if pos < 0:
+                late.append(q)
+            else:
+                used[pos:pos + n] = b"\1" * n
+                place[q] = pos
+                fit.append(q)
+        return fit, late
 
 
 def head_rooms(typical, bits, least):
@@ -444,11 +466,15 @@ class Loader:
         self.ram_gb, self.device, self.N = ram_gb, device, heads or HEADS
         self.sizes = self.index["pieces"]
         self.units_of = [n // UNIT for n in self.sizes]
+        self.size_of = np.repeat(np.array(self.sizes, dtype=np.int64), 256)                         # of every piece, and where it lies among those of its kind
+        self.offset_of = np.tile(np.arange(256), len(self.sizes)) * self.size_of
         self.levels = [tuple(v) for _, v in sorted(self.index["levels"].items(), key=lambda kv: float(kv[0]))]   # pieces per level
+        self.uses = np.array([[p in level for p in range(len(self.sizes))] for level in self.levels])            # [level, piece]
         self.level_bits = torch.tensor(sorted(float(b) for b in self.index["levels"]))
         self.slot_bytes = slot_size(self.index)
         self.lib, self.fds, self.memory, self.running, self.ring = library(), [], [], False, None
         self.regions, self.shared_for, self.card, self.card_bytes, self.margin, self.kept = {}, None, None, 0, None, None
+        self.per_step, self.unused, self.lost = [], 0, 0            # bytes read in every step; bytes of the card's share that no head uses, and what that cost so far, see _same_rooms()
         with open(os.path.join(HERE, "rooms.json")) as f:
             self.typical = json.load(f)                             # units per head at several mean numbers of bits
         self.direct = True
@@ -461,21 +487,29 @@ class Loader:
                     forget(fd)
             self.reads = Reads(self.lib, self.fds, threads)
             self.side = self._memory(self.N * self.index["side_bytes"]).view(self.N, -1)
-            self._fill_side()
+            with ThreadPoolExecutor(1) as beside:                                   # the experts' tables take the processor for a while: the rest of the RAM is reserved meanwhile
+                tables = beside.submit(self._tables)
+                self.ring = Ring(self._memory(max(HOST_SLOTS * self.slot_bytes, int(ring_gb * 1e9) // UNIT * UNIT)))
+                size = int(ram_gb * 1e9) // UNIT * UNIT
+                self.arena = self._memory(size) if size else None
+            tables.result()
             self.reads = _readers(self.lib, self.fds, threads, self.index["files"])
-            self.ring = Ring(self._memory(max(HOST_SLOTS * self.slot_bytes, int(ring_gb * 1e9) // UNIT * UNIT)))
-            size = int(ram_gb * 1e9) // UNIT * UNIT
-            self.arena = self._memory(size) if size else None
         except BaseException:
             self.close()
             raise
+
+    def _tables(self):
+        """_fill_side() in a thread of its own, which begins with the first card of the PC."""
+        with torch.cuda.device(self.device) if str(self.device).startswith("cuda") else contextlib.nullcontext(), torch.no_grad():
+            self._fill_side()
 
     def _fill_side(self):
         read_side(self.index, self.side, self.reads, lambda size: Memory(size, "cpu"))
 
     def _memory(self, size):
-        self.memory.append(Memory(size, self.device))
-        return self.memory[-1].data
+        memory = Memory(size, self.device)
+        self.memory.append(memory)
+        return memory.data                                          # not of self.memory[-1]: the tables are filled in another thread, which may take memory, too
 
     @property
     def host_bytes(self):
@@ -504,22 +538,18 @@ class Loader:
 
     # ---- the reader's side: what to fetch, and where it goes
 
-    def _at(self, k, e, p):
-        """Where piece p of expert e of head k starts."""
-        return self.index["at"][p][k] + e * self.sizes[p]
+    def _at(self, k):
+        """Where every piece of head k starts in the files."""
+        return np.repeat(np.array([at[k] for at in self.index["at"]], dtype=np.int64), 256) + self.offset_of
 
     def _need(self, k):
-        """Pieces of head k that this step uses, (expert, piece) in file order, and the level per expert. With bits per clip: the pieces that any
-        clip needs, and every different choice of levels, [n, 256]."""
+        """Which pieces of head k this step uses, and the level per expert. Expert e's piece p has the number 256 * p + e: the order of the file.
+        With bits per clip: the pieces that any clip needs, and every different choice of levels, [n, 256]."""
         if hasattr(self.plan, "rows_of"):
             level, need = self.plan.rows_of(*divmod(k, 16), self.levels, self.units_of)
-            return [(e, p) for p in range(len(self.sizes)) for e in need[:, p].nonzero()[:, 0].tolist()], level
+            return need.numpy().T.reshape(-1), level
         level = self.plan.level[divmod(k, 16)].clone()
-        need = [set() for _ in self.sizes]
-        for e, i in enumerate(level.tolist()):
-            for p in self.levels[i]:
-                need[p].add(e)
-        return [(e, p) for p in range(len(self.sizes)) for e in sorted(need[p])], level
+        return self.uses[level.numpy()].T.reshape(-1), level
 
     def _share(self, bits, least=1):
         """Gives every head room in proportion to what heads usually need at this mean number of bits (rooms.json, from other clips): a few
@@ -558,22 +588,77 @@ class Loader:
         lows = getattr(self.plan, "lows", None)
         floors = self.level_bits[lows].tolist() if lows else [1] * len(self.plan.budget)
         bits, least = sorted((max(b, m), m) for b, m in zip(self.plan.budget, floors))[len(floors) // 2]
+        if self.shared_for and self.shared_for[2] == least and abs(bits - self.shared_for[0]) <= .3 and self.shared_for[1] != self.card_bytes and self._same_rooms():
+            self.shared_for = self.shared_for[0], self.card_bytes, least
         if self.shared_for is None or self.shared_for[1:] != (self.card_bytes, least) or abs(bits - self.shared_for[0]) > .3:
             self._share(bits, least)
             self.shared_for = bits, self.card_bytes, least
 
+    def _useful(self):
+        """Bytes in RAM that the first step of the next clip can use again."""
+        if hasattr(self.plan, "rows_of"):                                               # several clips with bits of their own, see together.py
+            return 0
+        pieces = {p for i in self.plan.level.unique().tolist() for p in self.levels[i]}
+        return sum(self.sizes[p] for region in self.regions.values() if not region.on_card for _, p in region.at if p in pieces)
+
+    def _same_rooms(self):
+        """Another share of the card, as with another LoRA or length: what lies in RAM stays there, and only the card is divided again, among the heads it had. False if reading
+        all of the RAM again costs less than what the card then leaves unused in every step."""
+        size = lambda region: region.units * UNIT if hasattr(region, "units") else region.size
+        had, chosen = [k for k, region in sorted(self.regions.items()) if region.on_card], []
+        for n in range(len(had), 0, -1):
+            chosen = [k for i, k in enumerate(had) if (i + 1) * n // len(had) > i * n // len(had)]
+            if sum(size(self.regions[k]) for k in chosen) <= self.card_bytes:
+                break
+            chosen = []
+        unused = self.card_bytes - sum(size(self.regions[k]) for k in chosen)
+        if self.lost + unused * len(self.plan.budget) >= self._useful():
+            self.lost = self.unused = 0
+            return False
+        self.unused = unused if unused >= self.slot_bytes else 0
+        for region in self.regions.values():
+            region.idle.wait()
+        start, rooms = self.card_start, dict(self.regions)
+        for k in had:
+            region = rooms.pop(k)
+            region.clear()
+            if k in chosen:
+                region.start, rooms[k] = start, region
+                start += size(region)
+        self.regions = rooms
+        return True
+
     def _keep(self, k, region, need):
-        """Finds room for what this step needs, first for the pieces that will stay useful the longest. Returns the new pieces that got
-        room, and the others, both in the order of the file: neighbours are read together."""
-        margin = self.margin and self.margin[k % 16]
-        first = sorted(need, key=lambda q: -margin[q[0]][q[1]]) if margin else need
-        wanted = dict.fromkeys(first)
-        new, late = region.keep(wanted, self.units_of)
-        if not region.on_card and region.used.rfind(1) + 1 + sum(self.units_of[p] for _, p in late) > self.slot_bytes // UNIT:
+        """Finds room for what this step needs, first for the pieces that will stay useful the longest. Returns the numbers of the new pieces that got
+        room, and of the others, both in the order of the file: neighbours are read together."""
+        margin = None if self.margin is None else self.margin[k % 16].T.reshape(-1)
+        new, late = region.keep(need, self.units_of, margin)
+        if not region.on_card and region.used.rfind(1) + 1 + sum(self.units_of[q >> 8] for q in late) > self.slot_bytes // UNIT:
             region.clear()                                                          # too many holes for one slot: pack it again
-            new, late = region.keep(wanted, self.units_of)
-        order = lambda q: (q[1], q[0])
-        return sorted(new, key=order), sorted(late, key=order)
+            new, late = region.keep(need, self.units_of, margin)
+        return np.array(sorted(new), dtype=np.int64), np.array(sorted(late), dtype=np.int64)
+
+    @staticmethod
+    def _join(reads, at, size, to):
+        """Adds reads of `size` bytes from `at` to the address `to`. Neighbours in the file and in RAM become one read of about 8 MB at most."""
+        if not len(at):
+            return
+        end, there = at + size, to + size
+        first = np.flatnonzero(np.concatenate(([True], (at[1:] != end[:-1]) | (to[1:] != there[:-1]))))
+        last = np.concatenate((first[1:], [len(at)])) - 1
+        for i, j, a, n, t in zip(first.tolist(), last.tolist(), at[first].tolist(), (end[last] - at[first]).tolist(), to[first].tolist()):
+            if n <= 8 << 20 and not (reads and reads[-1][0] + reads[-1][1] == a and reads[-1][2] + reads[-1][1] == t):
+                reads.append((a, n, t))
+                continue
+            for a, n, t in zip(at[i:j + 1].tolist(), size[i:j + 1].tolist(), to[i:j + 1].tolist()):
+                if reads and reads[-1][0] + reads[-1][1] == a and reads[-1][2] + reads[-1][1] == t and reads[-1][1] < 8 << 20:
+                    reads[-1] = (reads[-1][0], reads[-1][1] + n, reads[-1][2])
+                else:
+                    reads.append((a, n, t))
+
+    def _margins(self, layer):
+        margin = self.plan.margins(layer)
+        return None if margin is None else margin.numpy()
 
     def warm(self, plan, card_gb, go_on):
         """Before start(): reads what the first step needs into the RAM share, as long as go_on() is true. Does not use the card."""
@@ -588,16 +673,11 @@ class Loader:
                 if not go_on():
                     break
                 if k % 16 == 0 or self.margin is None:
-                    self.margin = plan.margins(k // 16)
+                    self.margin = self._margins(k // 16)
                 if not region.on_card:
                     reads = []
-                    for e, p in self._keep(k, region, self._need(k)[0])[0]:
-                        at, size = self._at(k, e, p), self.sizes[p]
-                        to = self.arena.data_ptr() + region.start + region.at[e, p] * UNIT
-                        if reads and reads[-1][0] + reads[-1][1] == at and reads[-1][2] + reads[-1][1] == to and reads[-1][1] < 8 << 20:
-                            reads[-1] = (reads[-1][0], reads[-1][1] + size, reads[-1][2])
-                        else:
-                            reads.append((at, size, to))
+                    new = self._keep(k, region, self._need(k)[0])[0]
+                    self._join(reads, self._at(k)[new], self.size_of[new], self.arena.data_ptr() + region.start + region.place[new] * UNIT)
                     total += self.reads.submit(reads)
                     if len(self.reads.flying) > 4:
                         self.reads.wait()
@@ -618,55 +698,51 @@ class Loader:
             if k == 0:
                 self.plan.begin(r)
             self.plan.layer(layer)
-            self.margin = self.plan.margins(layer)
+            self.margin = self._margins(layer)
         if k == 0 and (self.arena is not None or self.card_bytes or self.regions):
             self._share_for()
         need, level = self._need(k)
         region = self.regions.get(k)
-        where, reads, copies, pos, new = torch.full((256, len(self.sizes)), -1, dtype=torch.int64), [], [], 0, []
+        where, reads, copies, pos, new = np.full(len(need), -1, dtype=np.int64), [], [], 0, ()
         if region:
             region.idle.wait()
             new, need = self._keep(k, region, need)
-        on_card = region is not None and region.on_card
-        at, back = self.ring.take(sum(self.sizes[p] for _, p in need) + (sum(self.sizes[p] for _, p in new) if on_card else 0))
+        else:
+            need = np.flatnonzero(need)
+        on_card, file, sizes = region is not None and region.on_card, self._at(k), self.size_of[need]
+        read, through = int(sizes.sum()), self.size_of[new] if on_card else None
+        at, back = self.ring.take(read + (int(through.sum()) if on_card else 0))
         if self.stopping:
             if region:
                 region.clear()                                                      # its new pieces will not be read any more
             return None
         wait, here = at, self.ring.data.data_ptr()                                  # where this head's pieces wait for the card
         if region:
-            for (e, p), u in region.at.items():
-                where[e, p] = u * UNIT + (region.start if on_card else 0)
+            kept = region.place >= 0
+            where[kept] = region.place[kept] * UNIT + (region.start if on_card else 0)
             if on_card:                                                             # through the ring to their places on the card
-                for e, p in new:
-                    size = self.sizes[p]
-                    reads.append((self._at(k, e, p), size, here + wait))
-                    copies.append((self.ring.data, wait, size, region.start + region.at[e, p] * UNIT))
+                for a, size, to in zip(file[new].tolist(), through.tolist(), where[new].tolist()):
+                    reads.append((a, size, here + wait))
+                    copies.append((self.ring.data, wait, size, to))
                     wait += size
             else:
                 base = region.start + self.arena.data_ptr()
-                for e, p in new:
-                    reads.append((self._at(k, e, p), self.sizes[p], base + region.at[e, p] * UNIT))
+                reads += [(a, size, base + u * UNIT) for a, size, u in zip(file[new].tolist(), self.size_of[new].tolist(), region.place[new].tolist())]
                 pos = (region.used.rfind(1) + 1) * UNIT
                 if pos:
                     copies.append((self.arena, region.start, pos, 0))
                     region.idle.clear()
-        base, address = pos, here + wait
-        for e, p in need:
-            where[e, p] = pos
-            at, size = self._at(k, e, p), self.sizes[p]
-            if reads and reads[-1][0] + reads[-1][1] == at and reads[-1][2] + reads[-1][1] == address + pos - base and reads[-1][1] < 8 << 20:
-                reads[-1] = (reads[-1][0], reads[-1][1] + size, reads[-1][2])       # neighbours on the disk: one read
-            else:
-                reads.append((at, size, address + pos - base))
-            pos += size
-        if pos > base:
-            copies.append((self.ring.data, wait, pos - base, base))
+        if read:
+            to = np.cumsum(sizes) - sizes
+            where[need] = pos + to
+            self._join(reads, file[need], sizes, here + wait + to)
+            copies.append((self.ring.data, wait, read, pos))
+            pos += read
         if pos > self.slot_bytes:
             raise RuntimeError("a head needs more than a slot holds")
         if k == self.N - 1:
             self.plan.end()
-        return level, where, reads, copies, region, back
+        return level, torch.from_numpy(where.reshape(len(self.sizes), 256).T.copy()), reads, copies, region, back
 
     # ---- a clip
 
@@ -687,7 +763,7 @@ class Loader:
         self.ring.reset()
         for i in range(CARD_SLOTS):
             self.free.put((i * self.slot_bytes, None))
-        self.gaps, self.gap_ms, self.per_step, self.finished = deque(), 0., [], False
+        self.gaps, self.gap_ms, self.per_step, self.finished, self.lane = deque(), 0., [], False, Lane()
 
         def reader():
             try:
@@ -711,11 +787,14 @@ class Loader:
                     item = self.pending.get()
                     if item is None:
                         return
+                    began = time.perf_counter()
                     self.reads.wait()
+                    self.lane.ssd += time.perf_counter() - began
                     place = self.free.get()
                     if place is None or self.stopping:
                         return
                     (k, back, level, where, copies, region), (slot_at, last) = item, place
+                    began, empty = time.perf_counter(), last is None or last.query()
                     if last is not None:
                         self.stream.wait_event(last)
                     with torch.cuda.stream(self.stream):
@@ -729,6 +808,7 @@ class Loader:
                     done = self.stream.record_event()
                     self.ready.put((k, slot_at, side, there, chosen, done))
                     done.synchronize()
+                    self.lane.copied(sum(n for _, _, n, _ in copies), time.perf_counter() - began, empty)
                     if region:
                         region.idle.set()
                     self.ring.give(back)
@@ -816,6 +896,9 @@ class Loader:
             self.regions, self.shared_for = {}, None
         for region in self.regions.values():
             region.idle.set()                                                       # also the one that the reader took last
+        self.lost += self.unused * len(self.per_step)
+        if self.unused and self.arena is not None and self.lost > len(self.arena):                             # over several clips, dividing everything again would have been cheaper
+            self.regions, self.shared_for, self.lost, self.unused = {}, None, 0, 0
         self.kept = self.card
         if not (keep and self.finished and self.card_bytes and any(r.on_card for r in self.regions.values())):
             self.let_go()

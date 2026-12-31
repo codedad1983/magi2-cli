@@ -9,6 +9,7 @@
 On Windows, double-click install_windows.bat. Any Python from 3.8 will do. Files come from GitHub, PyPI and Hugging Face only."""
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import shlex
@@ -51,9 +52,9 @@ class Problem(Exception):
 # ---- finding ComfyUI
 
 class Comfy:
-    """home: its program (main.py, folder_paths.py). base: its custom_nodes and models, another folder in the Desktop app. arguments: what its start needs to find the models."""
-    def __init__(self, home, base=None, arguments=()):
-        self.home, self.base, self.arguments = Path(home), Path(base or home), list(arguments)
+    """home: its program (main.py, folder_paths.py). base: its custom_nodes and models, another folder in the Desktop app. arguments: what its start needs to find the models. python: the one that runs it now, if it runs."""
+    def __init__(self, home, base=None, arguments=(), python=None):
+        self.home, self.base, self.arguments, self.python = Path(home), Path(base or home), list(arguments), python
 
     nodes = property(lambda self: self.base / "custom_nodes")
 
@@ -63,9 +64,45 @@ class Comfy:
         places = [self.home.parent / "python_embeded", self.home.parent / "python_embedded"]
         places += [folder / name for folder in dict.fromkeys((self.base, self.home, self.home.parent)) for name in (".venv", "venv", "env")]
         places += [Path(os.environ[key]) for key in ("VIRTUAL_ENV", "CONDA_PREFIX") if os.environ.get(key)]
-        found = [*(place / name for place in places for name in inside), Path(sys.executable)]
+        places += conda()
+        found = [*([Path(self.python)] if self.python else []), *(place / name for place in places for name in inside), Path(sys.executable)]
         found += [Path(p) for p in map(shutil.which, ("python3", "python")) if p and "WindowsApps" not in p]
         return [p for p in dict.fromkeys(found) if is_file(p)]
+
+
+def conda():
+    """conda's environments with ComfyUI in their name, also if none is active in this window"""
+    roots = [Path.home() / name for name in ("miniconda3", "anaconda3", "miniforge3", "mambaforge")] + ([] if WINDOWS else [Path("/opt/conda")])
+    try:
+        return [p for root in roots if (root / "envs").is_dir() for p in sorted((root / "envs").iterdir()) if "comfy" in p.name.lower()]
+    except OSError:
+        return []
+
+
+def running(proc="/proc"):
+    """Linux: every ComfyUI that runs, wherever it lies, with its Python and its folders. In a container it often lies where nobody would look."""
+    found = []
+    for p in sorted(Path(proc).glob("[0-9]*")):
+        try:
+            words = (p / "cmdline").read_bytes().decode("utf-8", "replace").split("\0")[:-1]
+            at = next((i for i, w in enumerate(words) if i and Path(w).name == "main.py"), None)
+            if at is None:
+                continue
+            cwd = Path(os.readlink(p / "cwd"))
+            home = (cwd / words[at]).parent
+            if not is_comfy(home):
+                continue
+            own = dict(line.split("=", 1) for line in (p / "environ").read_bytes().decode("utf-8", "replace").split("\0") if "=" in line)
+            python = str(cwd / words[0]) if "/" in words[0] else shutil.which(words[0], path=own.get("PATH", ""))        # not /proc/…/exe: that leads out of a venv
+            given = {}
+            for i, w in enumerate(words[at + 1:], at + 1):
+                name, _, value = w.partition("=")
+                if name in ("--base-directory", "--extra-model-paths-config") and (value or i + 1 < len(words)):
+                    given[name] = str(cwd / (value or words[i + 1]))
+            found.append(Comfy(home, given.get("--base-directory"), [x for pair in given.items() for x in pair], python))
+        except (OSError, ValueError):                                # it ended, or belongs to somebody else
+            continue
+    return found
 
 
 def is_file(path):
@@ -108,12 +145,14 @@ def places():
     near = [p for start in (Path.cwd(), Path(__file__).absolute().parent) for p in (start, *start.parents)]
     wide = [home, *(home / name for name in ("Desktop", "Documents", "Downloads", "AI", "ai", "apps", "projects", "git"))]
     wide += [p for d in drives() for p in (d, d / "AI", d / "Apps", d / "Programs", d / "Tools")] if WINDOWS else map(Path, ("/opt", "/data", "/mnt", "/srv"))
+    roots = [home, *(drives() if WINDOWS else [])]                    # Stability Matrix and Pinokio
+    wide += [Path(os.environ.get("APPDATA") or home / ".config") / "StabilityMatrix" / "Packages", *(p for d in roots for p in (d / "StabilityMatrix" / "Data" / "Packages", d / "pinokio" / "api" / "comfy.git"))]
     return near, wide
 
 
 def search(near, wide):
-    """Every ComfyUI in these folders and up to two levels below."""
-    found = []
+    """Every ComfyUI that runs, and those in these folders and up to two levels below."""
+    found = running()
 
     def look(folder, depth):
         if is_comfy(folder):
@@ -133,9 +172,10 @@ def search(near, wide):
         found.append(app)
     for p in wide:
         look(p, 2)
+        look(p / "app", 0)
     once = {}
     for c in found:
-        if not app or c is app or not same(c.home, app.home):        # the Desktop app's program alone is no place for nodes
+        if c.python or c is app or not any(same(c.home, o.home) for o in found if o is app or o.python and not same(o.base, o.home)):       # a program whose nodes lie elsewhere, as in the Desktop app, is no place for them
             once.setdefault(os.path.normcase(os.path.realpath(c.base)), c)
     return list(once.values())
 
@@ -182,7 +222,7 @@ def choose(found, silent, new=None):
         raise Problem("There are several ComfyUIs. Add --comfyui with one of them:\n  " + "\n  ".join(str(c.base) for c in found))
     print("Which ComfyUI?")
     for i, c in enumerate(found, 1):
-        print(f"  {i}  {c.base}")
+        print(f"  {i}  {c.base}" + ("  (runs now)" if c.python else ""))
     while True:
         n = answer(f"Number [1 to {len(found)}]: ", "Nobody answers here. Add --comfyui FOLDER.")
         if n.isdigit() and 1 <= int(n) <= len(found):
@@ -302,7 +342,7 @@ def fetch(url, file):
                 if size and int(size) != file.tell():
                     raise ConnectionError("the connection broke off")
                 return
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:
             if not left:
                 raise Problem(f"GitHub does not answer: {e}. Try again later.") from None
             time.sleep(2)
@@ -337,6 +377,8 @@ def extract(url, folder):
     clear(folder)
     with tempfile.TemporaryFile() as f:
         fetch(url, f)
+        if not zipfile.is_zipfile(f):
+            raise Problem("Something else than the ZIP from GitHub arrived, perhaps the page of a proxy or a hotel's network. Try again in another network.")
         with zipfile.ZipFile(f) as z:
             for item in z.infolist():
                 parts = item.filename.split("/")[1:]
@@ -399,6 +441,17 @@ def install(what, target):
         old = unpack(target)
         if old:
             print(f"Changed files of the nodes are kept in {old}")
+
+
+def add(python, packages):
+    """With pip, or with uv for an environment that uv made without pip."""
+    pip = [str(python), "-s", "-m", "pip"]
+    has_pip = not subprocess.run([*pip, "--version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=environment()).returncode
+    uv = None if has_pip else shutil.which("uv")
+    if not has_pip and not uv:
+        subprocess.run([str(python), "-s", "-m", "ensurepip"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=environment())
+    if subprocess.run([uv, "pip", "install", "--python", str(python), *packages] if uv else [*pip, "install", *packages], env=environment()).returncode:
+        raise Problem("The packages could not be installed. The message is above.")
 
 
 # ---- a new ComfyUI, for a rented machine
@@ -661,8 +714,8 @@ def run(given, rest):
             install(what, target)
         except OSError as e:
             raise Problem(f"{comfy.nodes} cannot be written: {e}") from None
-    if missing and subprocess.run([str(python), "-s", "-m", "pip", "install", *missing], env=environment()).returncode:
-        raise Problem("pip failed. Its message is above.")
+    if missing:
+        add(python, missing)
     print("The nodes are installed." + (" Restart ComfyUI." if what != "keep" and given.start is None else ""), flush=True)
     if not given.no_weights:
         print(flush=True)

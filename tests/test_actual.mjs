@@ -37,3 +37,23 @@ app.rootGraph = { ...app.rootGraph };
 actual();
 draw();
 assert.equal(seen[3], seen[1]);
+
+// Nodes 2.0 draws nothing on the canvas: the line stands in the node, and goes when the classic look comes back.
+class Element { constructor() { this.style = {}; this.offsetWidth = 300; this.offsetHeight = 24; } append(...inside) { this.inside = [...(this.inside ?? []), ...inside]; } replaceChildren(...inside) { this.inside = inside; } addEventListener() {} remove() {} }
+Object.assign(globalThis, { document: { createElement: () => new Element() }, requestAnimationFrame: () => 0, cancelAnimationFrame() {}, LiteGraph: { vueNodesMode: true } });
+node.widgets = [];
+node.addDOMWidget = (name, type, element, options) => { const w = { name, element, options }; node.widgets.push(w); return w; };
+const block = { id: 1, subgraph: { nodes: [node] }, widgets: [], size: [300, 100], addDOMWidget: node.addDOMWidget };
+app.rootGraph = { nodes: [block], getNodeById: id => id === "1" ? block : null };
+send("execution_start");
+const drawn = seen.length;
+actual();
+draw();
+assert.equal(seen.length, drawn);
+assert.equal(node.widgets.length, 2);                                // the sampler, and the block around it
+assert.equal(node.widgets[0].element.inside[0].inside[0].textContent, "Total 1m8s · SSD wait 0.5s");
+assert.equal(node.widgets[0].serialize, false);
+LiteGraph.vueNodesMode = false;
+actual();
+draw();
+assert.equal(seen.at(-1), "Total 1m8s · SSD wait 0.5s");

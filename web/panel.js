@@ -47,6 +47,10 @@ const STYLE = `
 .m2e .faster button { display: flex; width: 100%; justify-content: space-between; gap: 12px; margin-top: 4px; padding: 4px 8px; text-align: left; }
 .m2e .faster button b { font-weight: 600; white-space: nowrap; }
 .m2e .faster button[aria-pressed=true] { border-color: var(--main); box-shadow: inset 3px 0 var(--main); }
+.m2e .faster .nothing { display: flex; justify-content: space-between; gap: 12px; padding: 4px 8px 0; }
+.m2e .faster .best { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.m2e .faster .best button { display: block; width: auto; flex: none; margin: 0; }
+.m2e .faster .best p { flex: 1 1 150px; min-width: 0; }
 .m2e .row { display: grid; grid-template-columns: 1fr auto 84px; align-items: center; gap: 8px; min-height: 26px; }
 .m2e .row .in { display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
 .m2e .row .in span { min-width: 28px; color: var(--soft); }
@@ -130,14 +134,14 @@ const CLIP = [
   ["seconds", say("Length"), say("s"), "number", say("0: one still picture.")],
   ["fps", say("Frames per second"), "", "number", say("The model was made for 12.5 and 25.")],
   ["steps", say("Steps"), "", "number", say("The model is made for 16.")],
-  ["bits", say("Bits per weight"), "", "text", say("How precisely the experts are read. fast: 1.4, balanced: 1.58, best: 2.25.")],
+  ["bits", say("Bits per weight"), "", "text", say("More: cleaner details, slower. fast: 1.4, balanced: 1.58, best: 2.25.")],
   ["clips", say("Clips at once"), "", "number", say("More at once: longer until the first is done, less time per clip.")],
 ];
 const PC = [
   ["card", say("Card"), "", [], say("Choose another card to see its time.")],
   ["card_free_gb", say("Free card memory"), "GB", "number", say("What other programs leave free.")],
   ["ram_free_gb", say("Free RAM"), "GB", "number", say("The more, the less is read again from the SSD in every step.")],
-  ["ssd_gb_s", "SSD", "GB/s", "number", say("How fast the disk with the model reads.")],
+  ["ssd_gb_s", "SSD", "GB/s", "number", say("How fast the SSD with the weights reads.")],
 ];
 const FROM = { read: say("read now"), measured: say("measured"), typed: say("typed"), guessed: say("assumed"), learned: say("from your clips") };
 const PARTS = { load: say("Loading"), text: say("Prompt"), check: say("First-time test"), decode: say("Decoding and saving") };
@@ -160,7 +164,7 @@ function stepText({ first, last, pass, width, height, bits, loras, attention }) 
 }
 
 export class Panel {
-  /** on: { change(part, key, value), back(), apply(), measure(), test(), cancel(), pick(id), point(id), open(part, isOpen), grown() } */
+  /** on: { change(part, key, value), back(), apply(), best(), unbest(), measure(), test(), cancel(), pick(id), point(id), open(part, isOpen), grown() } */
   constructor(on) {
     this.on = on;
     this.fields = {};
@@ -178,30 +182,34 @@ export class Panel {
     this.note = el("p", { className: "why soft" });
     this.whatif = el("div", { className: "whatif" }, this.iftext = el("p"), this.use = el("button", { textContent: say("Set in the workflow"), onclick: () => on.apply() }), el("button", { textContent: say("Undo"), onclick: () => on.back() }));
     this.time = el("span", { className: "time" }); this.unit = el("span", { className: "unit" });
-    this.hint = el("div", { className: "head hint" }, this.hinttext = el("span"), this.first = el("button", { textContent: say("Measure it, 10 s"), title: say("Checks the speed of the card and the SSD. Longer the first time."), onclick: () => on.measure() }));
+    this.hint = el("div", { className: "head hint" }, this.hinttext = el("span"), this.first = el("button", { textContent: say("Measure it, 10 s"), title: say("Measures the card and the SSD for a better estimate. About 10 s, longer the first time."), onclick: () => on.measure() }));
     this.range = el("p", { className: "soft" }); this.all = el("p", { className: "why" }); this.bar = el("div", { className: "bar", "aria-hidden": "true" }); this.parts = el("ul", { className: "parts" });
     this.why = el("p", { className: "why" }); this.fit = el("button", { className: "fit" }); this.last = el("p", { className: "why soft" });
     this.sweep = el("section", { className: "sweep" }); this.each = el("section", { className: "each" });
     this.faster = el("section", { className: "faster" });
     [this.clip, this.clipline] = fold("clip", say("Clip"), ...rows("clip", CLIP), this.also = el("p", { className: "soft" }));
+    this.better = el("div", { className: "best" }, this.setbest = el("button", { title: say("Memory settings on auto, and more detail where it takes no longer. If the clip does not fit: the largest that does."), onclick: () => on.best() }),
+      this.besttext = el("p", { role: "status" }), this.unbest = el("button", { textContent: say("Undo"), onclick: () => on.unbest() }));
+    [this.help, this.helpline] = fold("help", say("What would help?"), this.better, this.helpon = el("p", { className: "soft" }), this.helps = el("div"));
+    this.sectionHelp = el("section", { className: "faster" }, this.help);
     this.button = el("button", { textContent: say("Measure this PC"), onclick: () => on.measure() });
     this.test = el("button", { onclick: () => on.test() });
     this.cancel = el("button", { textContent: say("Cancel test"), onclick: () => on.cancel() });
     const checks = el("div", { className: "advisor checks" },
       el("div", { className: "head" }, this.button, this.when = el("span", { className: "soft" })),
-      el("p", { textContent: say("Checks graphics card and SSD speeds for a better estimate. About 10 s, longer the first time.") }),
+      el("p", { textContent: say("Measures the card and the SSD for a better estimate. About 10 s, longer the first time.") }),
       el("div", { className: "head" }, this.test, this.cancel),
-      this.scope = el("p", { title: say("Uses full attention. Excludes real weights, LoRAs, streaming and decoding.") }), this.reason = el("p", { className: "soft" }), this.result = el("p", { role: "status" }));
+      this.scope = el("p", { title: say("Computes with made-up numbers and full attention. Your weights, LoRAs, the SSD and decoding are not part of it.") }), this.reason = el("p", { className: "soft" }), this.result = el("p", { role: "status" }));
     [this.pc, this.pcline] = fold("pc", say("This PC"), checks, ...rows("pc", PC));
     [this.files, this.fileline] = fold("files", say("Files"), this.inventory = el("div", { className: "rows" }));
     [this.steps, this.stepline] = fold("steps", say("Step plan"), this.spans = el("div", { className: "rows plan" }));
     [this.more, this.moreline] = fold("more", say("Numbers"), this.memory = el("p"), this.planNote = el("p"), this.reads = el("p"), this.steps, this.provisional = el("p", { className: "soft" }), this.numbers = el("dl"));
     this.more.addEventListener("toggle", () => { if (this.more.open && !this.steps.hidden) this.steps.open = true; });
     this.advisor = el("section", { className: "advisor" }, this.fitline = el("p"), this.warning = el("p"), this.fit, this.files);
-    this.root = el("div", { className: "m2e new", "data-wait": say("Estimating the time...") }, el("style", { textContent: STYLE }), this.which, this.none, this.assumed, this.whatif,
+    this.root = el("div", { className: "m2e new", "data-wait": say("Estimating the time…") }, el("style", { textContent: STYLE }), this.which, this.none, this.assumed, this.whatif,
       el("div", { className: "top" }, this.time, this.unit), this.range, this.all, this.advisor,
       this.why, this.bar, this.parts, this.refs, this.note, this.last, this.hint,
-      this.each, this.sweep, this.faster, this.sectionClip = el("section", {}, this.clip), this.sectionPC = el("section", {}, this.pc),
+      this.each, this.sweep, this.faster, this.sectionHelp, this.sectionClip = el("section", {}, this.clip), this.sectionPC = el("section", {}, this.pc),
       this.sectionMore = el("section", { className: "advisor" }, this.more));
     this.which.hidden = this.whatif.hidden = this.hint.hidden = this.fit.hidden = this.faster.hidden = this.last.hidden = this.sweep.hidden = this.each.hidden = true;
   }
@@ -244,6 +252,7 @@ export class Panel {
     const r = this.a.tried ?? this.a.now, spans = r.plan?.spans ?? [];
     this.stepline.textContent = this.steps.open || !spans.length ? "" : spans.length === 1 ? stepText(spans[0]) :
       say`${spans.length} ranges · ${[...new Set(spans.map(x => `${x.width}×${x.height}`))].join(" → ")}`;
+    this.helpline.textContent = this.help.open ? "" : say("RAM, SSD, card, weights, best values");
     this.moreline.textContent = this.more.open || r.step?.s == null ? "" : say`${round(r.step.s)} s per pass`;
   }
 
@@ -262,11 +271,11 @@ export class Panel {
     const p = r.plan ?? {}, s = r.step ?? {}, free = p.usable_gb ?? r.pc?.card_free_gb?.value;
     const line = (e, text) => { e.textContent = text; e.hidden = !text; };
     const budget = p.card_gb == null ? "" : free == null ? `${round(p.card_gb)} GB` : say`${round(p.card_gb)} of ${round(free)} GB (${round(free - p.card_gb)} GB left)`;
-    line(this.memory, p.card_gb == null ? "" : say`${r.fits ? say("Predicted to fit in memory") : say("Planned memory")} · VRAM ${budget}. RAM ${round(p.ram_gb)} GB, including ${round(p.kept_in_ram_gb)} GB for experts.`);
+    line(this.memory, p.card_gb == null ? "" : say`${r.fits ? say("Should fit") : say("Planned")} · card memory ${budget}. RAM ${round(p.ram_gb)} GB, including ${round(p.kept_in_ram_gb)} GB for experts.`);
     const pass = s.number == null ? say("Typical pass") : say`Step ${s.number}, one pass`;
     line(this.reads, s.read_gb == null ? "" : `${pass} · ${s.expert_gb == null ? "" : `${say`${round(s.expert_gb)} GB of experts.`} `}${say`${round(s.read_gb)} GB read from SSD in about ${round(s.read_s)} s. Reads overlap computation.`}`);
     const left = p.card_gb != null && free != null ? free - p.card_gb : null;
-    const fit = left != null && left < 0 ? say("Card memory may be tight.") : say("Should fit in memory.");
+    const fit = left != null && left < 0 ? say("Card memory may be tight.") : say("Should fit.");
     line(this.fitline, r.fits ? fit + (left != null && left >= 0 ? ` ${say`About ${round(left)} GB to spare on the card.`}` : "") : say.heard(r.why));
     // The planner starts with a sentence about tokens. Leave any warnings that follow in view.
     const detail = p.why?.match(/^The (?:whole )?clip is computed [^.]*\btokens\b[^.]*\./)?.[0];
@@ -280,12 +289,12 @@ export class Panel {
 
     const testing = a.busy === "testing", stopping = a.busy === "cancelling";
     const reason = a.tried ? say("Apply or undo changes to test the workflow on this PC.") : !a.sampler ? say("Connect a sampler to test.") :
-      a.test_unavailable || (a.latent ? say("A known latent size is required.") : a.busy ? say("Wait until ComfyUI is idle.") : "");
+      a.test_unavailable || (a.latent ? say("The size of the clip is not known yet.") : a.busy ? say("Wait until ComfyUI is idle.") : "");
     this.test.disabled = !!reason;
     this.test.textContent = stopping ? say("Cancelling…") : testing ? say("Testing…") : say("Test full size");
     this.cancel.hidden = !testing;
-    const duration = a.test_seconds ? say`About ${time(a.test_seconds, true)} for one synthetic pass.` : say("Allow several minutes for one synthetic pass.");
-    this.scope.textContent = [say("Checks card memory at this clip size."), duration, say("Excludes real model files and video decoding, so the run may need more memory.")].join(" ");
+    const duration = a.test_seconds ? say`About ${time(a.test_seconds, true)} for one test step.` : say("One test step can take several minutes.");
+    this.scope.textContent = [say("Checks if this clip fits on the card."), duration, say("Without the weights and decoding, so the real clip can need more.")].join(" ");
     line(this.reason, testing || stopping ? "" : reason);
     line(this.result, a.testResult);
   }
@@ -359,11 +368,13 @@ export class Panel {
     })), ...(r.best_clips === 1 ? [el("p", { className: "soft", style: "margin-top: 4px", textContent: say("On this PC, several at once save little.") })] : []));
 
     const faster = a.now?.fits !== false ? a.now?.faster ?? [] : [];
-    this.faster.hidden = !faster.length;
+    this.faster.hidden = !faster.length || this.help.open;             // the longer list has them too
     this.faster.replaceChildren(el("div", { className: "head" }, el("h4", { textContent: say("Faster with") }), el("span", { className: "soft right", textContent: say("per clip") })), ...faster.map(f => {
       const [part, change] = Object.entries(f.change)[0], on = Object.entries(change).every(([k, v]) => asked[part][k] === v);
       return el("button", { "aria-pressed": on, title: on ? say("Undo") : say("Try it here. The workflow stays as it is."), onclick: () => on ? this.on.back() : this.on.change(part, null, change) }, el("span", { textContent: f.text }), el("b", { textContent: about(f.per_clip_s) }));
     }));
+
+    this.#help(a, r, asked, about);
 
     const size = "width" in asked.clip || "height" in asked.clip;
     for (const [name, c] of Object.entries(a.clip ?? {})) if (this.fields[name]) {
@@ -402,6 +413,28 @@ export class Panel {
     this.on.grown?.();
   }
 
+  /** What would help: each with the time of this clip, and the button for the best values. a.did: what the button changed, until Undo. */
+  #help(a, r, asked, about) {
+    this.sectionHelp.hidden = !!r.wrong && !a.help;
+    const rows = a.help, best = a.best, change = best?.set ?? [];
+    this.better.hidden = !a.did && !best;
+    this.setbest.hidden = !change.length;
+    const pc = Object.keys(asked.pc).length > 0;
+    this.setbest.textContent = pc ? say("Set the best values for that PC") : say("Set the best values for this PC");
+    this.unbest.hidden = !a.did;
+    const from = best?.was_s, to = best?.per_clip_s;
+    this.besttext.textContent = a.did ? say`Changed: ${a.did}` : !change.length ? r.fits === false ? say("No value in the workflow makes it fit.") : pc ? say("The workflow already has the best values for that PC.") : say("The workflow already has the best values for this PC.")
+      : [change.map(c => c.text).join(", "), to == null ? "" : from == null ? say`then it fits: ${about(to)}` : from - to >= 1 ? say`${about(to)} instead of ${about(from)}` : ""].filter(Boolean).join(" · ");
+    this.helpon.textContent = !rows ? say("Calculating…") : pc ? say("On top of what you typed. Time per clip:") : say("Time per clip. Click a line to try it, the workflow stays as it is.");
+    this.helps.replaceChildren(...(rows ?? []).map(f => {
+      if (f.nothing) return el("div", { className: "nothing soft" }, el("span", { textContent: say.heard(f.text) }), el("span", { textContent: f.fits === false ? say("not enough to make it fit") : say("nothing to gain here") }));
+      const [part, values] = Object.entries(f.change)[0], time = f.exact === false ? coarse(f.per_clip_s) : about(f.per_clip_s);
+      const tip = [f.installed === false ? say("Not installed.") : "", part === "clip" ? say("Other precision, so the clip looks a little different.") : "", say("Try it here. The workflow stays as it is.")].filter(Boolean).join(" ");
+      return el("button", { title: tip, onclick: () => this.on.change(part, null, values) }, el("span", { textContent: say.heard(f.text) }),
+        el("span", {}, el("b", { textContent: time }), el("span", { className: "soft", textContent: ` · ${f.gain_s == null ? say("fits") : say`saves ${coarse(f.gain_s)}`}` })));
+    }));
+  }
+
   #numbers(r) {
     const s = r.step ?? {}, p = r.plan ?? {}, have = (x, f) => x == null ? null : f(x);
     return [[say("Per pass"), have(s.s, x => say`${round(x)} s`)],
@@ -410,7 +443,7 @@ export class Panel {
       [say("RAM to card, per pass"), have(s.link_s, x => say`${round(x)} s`)],
       [say("Tokens"), have(p.tokens, x => x.toLocaleString("en"))],
       [say("Bits per weight, by pass"), have(p.bits, b => b.length > 2 && b.slice(1).every(x => x === b[1]) ? say`${round(b[0], 2)}, then ${round(b[1], 2)}` : b.map(x => round(x, 2)).join(" "))],
-      [say("Experts kept in VRAM"), have(p.kept_on_card_gb, x => `${round(x)} GB`)],
+      [say("Experts kept on the card"), have(p.kept_on_card_gb, x => `${round(x)} GB`)],
       [say("Experts kept in RAM"), have(p.kept_in_ram_gb, x => `${round(x)} GB`)],
       [say("Layers that wait in RAM"), have(p.layers_in_ram, x => say`${x} of ${40}`)],
       [say("Layers read from the SSD, per step"), have(p.layers_from_ssd || null, x => say`${x} of ${40}`)],

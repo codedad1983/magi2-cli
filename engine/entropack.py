@@ -116,24 +116,27 @@ def read_index(path):
                 id=str([(p, os.path.getsize(p), os.stat(p).st_mtime_ns) for p in names]))
 
 
+DAMAGED = "An EntroPack weights file is damaged. Download it again, or choose another model in 'Load Model'."
+
+
 def _read_spec(f, at, info, read):
     """Validate the small inner header against the outer slab before launching a kernel."""
     f.seek(at)
     size = info["bytes"]
     prefix = f.read(min(1024, size))
     if len(prefix) < 8:
-        raise ValueError("Missing EntroPack slab header.")
+        raise ValueError(DAMAGED)
     stop = 8 + int.from_bytes(prefix[:8], "little")
     if not 8 < stop <= min(size, 64 << 10):
-        raise ValueError("Invalid EntroPack slab header length.")
+        raise ValueError(DAMAGED)
     if stop > len(prefix):
         prefix += f.read(stop - len(prefix))
     if len(prefix) < stop:
-        raise ValueError("Incomplete EntroPack slab header.")
+        raise ValueError(DAMAGED)
     what = read(prefix[:stop])
     if (list(what["shape"]) != info["shape"] or getattr(what, "total_bytes", size) != size
             or what["dtype"] not in ("bfloat16", torch.bfloat16)):
-        raise ValueError("EntroPack slab header disagrees with its tensor.")
+        raise ValueError(DAMAGED)
     return what
 
 
@@ -229,7 +232,8 @@ class Loader(fixed.OneSizeLoader):
         self._file_tails()
 
     def _share_for(self):
-        if self.shared_for == self.card_bytes:
+        if self.shared_for == self.card_bytes or self.shared_for is not None and self._same_rooms():
+            self.shared_for = self.card_bytes
             return
         for region in self.regions.values():
             region.idle.wait()

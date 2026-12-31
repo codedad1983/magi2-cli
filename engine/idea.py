@@ -159,7 +159,7 @@ def home(address):
     try:
         found = {ipaddress.ip_address(a[4][0].split("%")[0]) for a in socket.getaddrinfo(parts.hostname, parts.port or 80)} if parts.scheme in ("http", "https") and parts.hostname else set()
     except (OSError, ValueError):
-        raise IdeaError(f"{address} was not found. Is the program running there?") from None
+        raise IdeaError(f"{address} was not found. Check the address, and start the program there.") from None
     if not found or not all(ip.is_loopback or ip.is_private for ip in found):
         raise IdeaError(f"{address} is not in your own network. Use Ollama or LM Studio on this PC or at home.")
     return address
@@ -218,9 +218,9 @@ def ask(address, model, text, pictures, seed, temperature, most, stop=lambda: No
         answer = _apart(lambda: _call(base + "/v1/chat/completions", body, 1800), stop)
         words = answer["choices"][0]["message"]["content"] or ""
     except urllib.error.HTTPError as e:
-        raise IdeaError(f"{model} at {base} answered with error {e.code}: {e.read().decode(errors='replace')[:300]}") from None
+        raise IdeaError(f"{model} at {base} can't write. Write another model into 'model_name', or set 'writer' to auto. It says: error {e.code}, {e.read().decode(errors='replace')[:300]}") from None
     except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
-        raise IdeaError(f"{model} at {base} gave no answer: {e!r}") from None
+        raise IdeaError(f"{model} at {base} gave no answer. Look into the program's window, or set 'writer' to auto. Reason: {e!r}") from None
     finally:
         for path, what in (("/api/generate", dict(model=model, keep_alive=0)), ("/api/v1/models/unload", dict(instance_id=model))):      # Ollama's way, LM Studio's way
             try:

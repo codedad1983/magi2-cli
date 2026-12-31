@@ -33,12 +33,12 @@ class MAGI2HomeBridge:
             "next_audio": ("AUDIO", {"tooltip": "The same for next_video."}),
             "next_seconds": ("FLOAT", {"default": 1.0, "min": 0.1, "max": 3600.0, "step": 0.1, "advanced": True, "tooltip": "How much of the next clip's start the model sees, picture and sound: so the new part ends in its movement."}),
             "memory_seconds": ("FLOAT", {"default": 5.0, "min": 0.0, "max": 3600.0, "step": 0.5, "advanced": True, "tooltip": "How much of the first clip's end the model sees at a smaller size, picture and sound."}),
-            "memory_scale": ("FLOAT", {"default": 0.5, "min": 0.05, "max": 1.0, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "The size at which it sees that. 0.5: half the width and height."}),
+            "memory_scale": ("FLOAT", {"default": 0.5, "min": 0.05, "max": 1.0, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "For memory_seconds: the size at which the model sees that part. 0.5: half the width and height."}),
             "memory_noise": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "round": 0.0001, "advanced": True, "tooltip": "A little noise on what the model sees of both clips. 0: none."}),
-            "match_colors": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "The new part begins with the brightness, contrast and colours of the first clip and ends with those of the next."}),
+            "match_colors": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "The new part begins with the brightness, contrast and colors of the first clip and ends with those of the next."}),
             "width": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "0: as the first clip, at most 1280 x 720 in area. Both clips get this size."}),
             "height": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "0: as the first clip."}),
-            "frame_fit": (fit[0], {**fit[1], "advanced": True, "tooltip": "If a clip has another shape."}),
+            "frame_fit": (fit[0], {**fit[1], "advanced": True, "tooltip": "For a clip of another shape. crop: fills the picture. pad: black bars. stretch: distorts it."}),
             "model_fps": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1000.0, "step": 0.5, "round": 0.001, "advanced": True, "tooltip": "Frames per second that the model makes. 0: 12.5 or 25, whichever is nearer to the first clip's own. The finished clip keeps the first clip's own."}),
             "fps": ("FLOAT", {"default": 12.5, "min": 1.0, "max": 240.0, "step": 0.01, "advanced": True, "tooltip": "For a first clip that comes as frames."}),
             "next_fps": ("FLOAT", {"default": 12.5, "min": 1.0, "max": 240.0, "step": 0.01, "advanced": True, "tooltip": "For a next clip that comes as frames."}),
@@ -96,7 +96,7 @@ class MAGI2HomeBridge:
         if past is not None:
             past.soft = memory_noise
             known[C.PAST] = past
-            C._past[:] = [(film[:, :, :1].clone(), past), *C._past[:7]]
+            C.remember(film, past)
         say(line)
         notes.append(Changed(line) if change and not width and not height else line)
         if rate not in (12.5, 25.):                                  # as 'Empty Latent' does it

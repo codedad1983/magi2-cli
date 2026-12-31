@@ -12,6 +12,9 @@ from engine import refiner as R
 assert R.larger(896, 512) == (1920, 1088) and R.larger(512, 896) == (1088, 1920) and R.larger(640, 368, True) == (1280, 736)
 for w, h in ((640, 368), (1280, 720), (768, 768), (400, 304)):
     a, b = R.larger(w, h); assert a % 16 == b % 16 == 0 and abs(a / w - 2.125) < .05 and abs(b / h - 2.125) < .05, (w, h, a, b)
+for w, h, two, four in ((896, 512, (2560, 1440), (3840, 2160)), (512, 896, (1440, 2560), (2160, 3840)), (1280, 720, (2560, 1440), (3840, 2160)), (768, 768, (1440, 1440), (2160, 2160)), (1280, 544, (2560, 1088), (3840, 1632))):
+    assert (R.sized(w, h, "2560 x 1440"), R.sized(w, h, "3840 x 2160")) == (two, four), (w, h, R.sized(w, h, "2560 x 1440"), R.sized(w, h, "3840 x 2160"))
+assert R.sized(896, 512) == (1920, 1088) and R.sized(896, 512, "2 times") == (1792, 1024) and R.sized(896, 512, "same size") == (896, 512)
 keep, add = R.levels(); assert abs(keep - .839) < .001 and abs(add - .544) < .001, (keep, add)
 assert R.levels(999)[0] == 0
 x = torch.randn(48, 5, 8, 14); big = R.start(x, 480, 272, 7); assert big.shape == (48, 9, 17, 30) and torch.equal(big, R.start(x, 480, 272, 7)) and not torch.equal(big, R.start(x, 480, 272, 8))
@@ -83,10 +86,20 @@ for size in ((1, 6, 9), (9, 9, 22), (33, 5, 7)):                   # a still; bo
     way = (("cpu", torch.float32), "cpu", 32, 16384); one = R.predict(x, text, weights, "cpu", way); truth = formula(x, text)
     assert one.shape == x.shape and far(one, truth) < .02, (size, far(one, truth))
     small = R.predict(x, text, weights, "cpu", (("cpu", torch.float32), "cpu", 1, 64)); assert far(small, one) < 1e-3, (size, far(small, one))
+    rows = R.predict(x, text, weights, "cpu", (("cpu", torch.float32), "rows", 2, 64)); assert far(rows, one) < 1e-3, (size, far(rows, one))       # the way for 3840 x 2160: only the keys of a few rows are on the card
     print(size, "against the formula:", f"{far(one, truth):.4f}, in small pieces against one pass: {far(small, one):.1e}")
 int8 = R.predict(x, text, R.Weights(folder / "magi2_refiner_int8_convrot.safetensors", folder / "adapters.pt"), "cpu", way); assert far(int8, one) < .05, far(int8, one)
 bare = R.predict(x, text, R.Weights(folder / "magi2_refiner_bf16.safetensors", None), "cpu", way); assert far(bare, one) > .1, "the LoRA does nothing"
 print(f"INT8 against BF16: {far(int8, one):.4f}, without the LoRA: {far(bare, one):.2f}")
+
+# ---- a part of the picture against the whole: exact 2 blocks from the cut for every layer. The text sees everything, so after the first layer it carries a little of the rest
+x, layers = torch.randn(48, 9, 9, 48), R.LAYERS
+whole, part = {}, {}
+for R.LAYERS in (1, layers):
+    whole[R.LAYERS] = R.predict(x, text, weights, "cpu", way); part[R.LAYERS] = R.predict(x[..., 16:], text, weights, "cpu", way, place=(0, 16, 9, 48))
+assert far(part[1][..., 8:], whole[1][..., 24:]) < 1e-3 < 1e-2 < far(part[1][..., :8], whole[1][..., 16:24]), "a part differs from the whole in its inside"
+wrong = R.predict(x[..., 16:], text, weights, "cpu", way); print("a part against the whole, 24 tokens from the cut:", f"{far(part[3][..., 24:], whole[3][..., 40:]):.4f}, next to it: {far(part[3][..., :4], whole[3][..., 16:20]):.4f}, without its place: {far(wrong[..., 24:], whole[3][..., 40:]):.4f}")
+assert far(part[3][..., 24:], whole[3][..., 40:]) < .5 * far(part[3][..., :4], whole[3][..., 16:20]) and far(part[3][..., 24:], whole[3][..., 40:]) < far(wrong[..., 24:], whole[3][..., 40:])
 
 # ---- the way for a card
 R.WIDTH, R.SHARED, clip = 4096, 8, (33 * 68 * 120, 68 * 120)
@@ -104,6 +117,67 @@ for length in (1, 33, 41, 63, 65, 95, 129, 189, 375, 749):
             assert torch.allclose(share, torch.ones(length)) and spans[0][0] == 0 and spans[-1][1] == length and all(a % 8 == 0 for a, _ in spans), (length, gb, ram, most, spans)
             assert all(a < c < b < d and b - c == 16 for (a, b), (c, d) in zip(spans, spans[1:])) and all(b <= e for (_, b), (e, _) in zip(spans, spans[2:])), (length, gb, most, spans)
 print("30 s at 1920 x 1088:", {gb: R.parts(189, plane, gb * 1e9, 20e9) for gb in (31, 23, 15, 7)})
+
+# ---- the three older sizes: the same plan as in 2.8.9, for every size, card and RAM
+def old_ways(tokens, plane, free):
+    """[((where the tokens wait, their precision), where the keys wait, blocks at once, tokens at once)] from the best way that fits to the one that needs least. tokens: of the clip, plane: of one moment."""
+    x, kv, near = R.sizes(tokens, plane)
+    some = [(x + kv + near, ("card", torch.float32), "card"), (kv + near, ("cpu", torch.float32), "card"), (near, ("cpu", torch.float32), "cpu")]
+    left = [(free - R.LAYER - R.NEAR - R.SPARE - need, *where) for need, *where in some]
+    big = lambda room: (32, 16384) if room > 5e9 else (8, 4096)
+    fit = [(*where, *big(room)) for room, *where in left if room >= 0]
+    return [*fit, (("cpu", torch.float32), "cpu", 2, 2048)]
+
+
+def old_parts(length, plane, free, ram, most=0):
+    """[(from, to)]: the clip in one, or in parts that share R.OVERLAP moments. length: of the large clip, in latent frames. free, ram: bytes. most: latent frames of a part, 0: chosen here.
+    In one if its tokens fit on the card, or if it is short and the RAM takes them. A long clip is quicker in parts than with its tokens on their way between RAM and card."""
+    fits = lambda n: old_ways(n * plane, plane, free)[0][0][0] == "card" or n <= R.LONG and n * plane * R.WIDTH * 4 < .6 * ram
+    if not most and fits(length):
+        return [(0, length)]
+    steps = range(R.LONG, R.LEAST - 1, -R.BLOCK[0])
+    size = max(R.LEAST, -(-most // R.BLOCK[0]) * R.BLOCK[0]) if most else next((n for n in steps if old_ways(n * plane, plane, free)[0][0][0] == "card"), None) or next((n for n in steps if fits(n)), R.LEAST)
+    if size >= length:
+        return [(0, length)]
+    count = -(-(length - R.OVERLAP) // (size - R.OVERLAP))               # parts of about the same length, which begin where a block begins
+    size = -(-(length + (count - 1) * R.OVERLAP) // (count * R.BLOCK[0])) * R.BLOCK[0]
+    return [(a, min(length, a + size)) for a in range(0, length - R.OVERLAP, size - R.OVERLAP)]
+
+
+plans, R_one = 0, R._one
+def planned(x, text, weights, device, free, check, progress, say, place, large): seen.append((x.shape[1], R.ways(x[0].numel(), x[0, 0].numel(), free, x.shape[3] if large else 0), place)); return torch.zeros_like(x)
+R._one = planned; R_start = R.start; R.start = lambda video, w, h, seed, noise: torch.zeros(1, 1, 1, 1).expand(48, 2 * video.shape[1] - 1, h // 16, w // 16)
+for w, h in ((896, 512), (1280, 720), (1280, 736), (720, 1280), (1920, 1088)):
+    for choice in R.SIZES[:3]:
+        a, b = R.sized(w, h, choice); p = a * b // 256
+        for length in (1, 17, 48, 95):
+            for gb in (0, 5, 7.2, 11, 15, 23, 31, 95):
+                for ram in (-3, 4, 12, 20, 40, 100):
+                    for most in (0, 63):
+                        n = 2 * length - 1; assert R.parts(n, p, gb * 1e9, ram * 1e9, most) == old_parts(n, p, gb * 1e9, ram * 1e9, most) and R.ways(n * p, p, gb * 1e9) == old_ways(n * p, p, gb * 1e9), (w, h, choice, length, gb, ram, most); plans += 1
+    seen = []; R.refine(torch.zeros(48, 9, 1, 1), text, weights, a, b, 1, "cpu", free=7e9, ram=5e9, say=lambda line: None)       # and refine() follows it
+    spans = old_parts(17, p, 7e9, 5e9); assert seen == [(d - c, old_ways((d - c) * p, p, 7e9), (0, 0, b // 16, a // 16)) for c, d in spans], seen
+R._one, R.start = R_one, R_start; print(plans, "plans as before")
+
+# ---- large pictures: whole while the RAM has room, otherwise in parts on the grid of the blocks
+for w, h in ((160, 90), (240, 135), (135, 240), (135, 135)):
+    for length in (1, 33, 65, 189):
+        for gb in (7, 11, 15, 23, 31):
+            for ram in (6, 14, 24, 56, 120):
+                for pieces in (0, 1, 2, 5, 64):
+                    spans, rows, columns = R.cuts(length, h, w, gb * 1e9, ram * 1e9, 0, pieces); at = w, h, length, gb, ram, pieces, spans, rows, columns
+                    assert all(a % 4 == 0 for a, _ in (*rows, *columns)) and all(a % 8 == 0 for a, _ in spans), at
+                    for size, some, edge in ((length, spans, 0), (h, rows, R.EDGE), (w, columns, R.EDGE)):
+                        share = torch.zeros(size)
+                        for (a, b), one in zip(some, R.shares(some, edge)): share[a:b] += one
+                        assert torch.allclose(share, torch.ones(size)) and some[-1][1] == size, at
+                    assert len(rows) * len(columns) >= min(pieces, 12), at
+                    plane = rows[0][1] * columns[0][1]; tokens = plane * (spans[0][1] - spans[0][0])
+                    if not pieces and ram >= 14: assert R.in_ram(tokens, plane, gb * 1e9, columns[0][1]) < R.fill(plane, columns[0][1]) * ram * 1e9 and len(R.ways(tokens, plane, gb * 1e9, columns[0][1])) > 1, at
+assert R.cuts(33, 68, 120, 0, 0) == (R.parts(33, 8160, 0, 0), [(0, 68)], [(0, 120)]), "1920 x 1088 is computed as before"
+for name, w, h in (("2560 x 1440", 160, 90), ("3840 x 2160", 240, 135)):
+    for gb in (7, 11, 15, 23, 31):
+        print(name, f"5 s, {gb} GB of the card:", ", ".join(f"{ram} GB of RAM {len(c[0])} x {len(c[1]) * len(c[2])} {where(R.ways((c[0][0][1]) * (p := c[1][0][1] * c[2][0][1]), p, gb * 1e9, c[2][0][1])[0])}" for ram in (12, 24, 56) for c in [R.cuts(33, h, w, gb * 1e9, ram * 1e9)]))
 R.WIDTH, R.SHARED = 512, 2
 
 # ---- parts of a clip against the clip in one
@@ -111,6 +185,24 @@ R.LEAST = 16; x = torch.randn(48, 25, 4, 7); whole = R.refine(x, text, weights, 
 cut = R.refine(x, text, weights, 64, 48, 1, "cpu", most=24, progress=lambda done, total: some.append((done, total))); R.LEAST = 40
 assert some[-1] == (15, 15) and 0 < far(cut, whole) < .3, (some[-1], far(cut, whole))
 print(f"in five parts against one, with random weights: {far(cut, whole):.4f}")
+
+x = torch.randn(48, 1, 20, 36); whole = R.refine(x, text, weights, 36 * 32, 20 * 32, 1, "cpu"); some = []
+tiled = R.refine(x, text, weights, 36 * 32, 20 * 32, 1, "cpu", pieces=4, progress=lambda done, total: some.append((done, total)))
+assert some[-1][0] == some[-1][1] >= 12 and 0 < far(tiled, whole) < .3, (some[-1], far(tiled, whole))
+print(f"the picture in parts against one, with random weights: {far(tiled, whole):.4f}")
+
+real, sizes_, lines = R.predict, [], []                              # a card too small for the whole picture and for halves of it: smaller parts, never an end
+def small_card(x, *a, **k):
+    sizes_.append(tuple(x.shape[2:]))
+    if x.shape[2] * x.shape[3] > 1100: raise torch.OutOfMemoryError("full")
+    return real(x, *a, **k)
+R.predict = small_card; again = R.refine(x, text, weights, 36 * 32, 20 * 32, 1, "cpu", say=lines.append)
+assert sizes_[0] == (40, 72) and sizes_[-1][0] * sizes_[-1][1] <= 1100 and far(again, whole) < .3 and "again with the picture in" in lines[-1], (sizes_, lines, far(again, whole))
+def full(*a, **k): raise torch.OutOfMemoryError("full")
+R.predict = full
+try: R.refine(x, text, weights, 36 * 32, 20 * 32, 1, "cpu", say=lines.append); raise SystemExit("a full card gave a clip")
+except R.RefinerError as e: assert "too little free memory" in str(e)
+R.predict = real
 
 # ---- wrong files, stopping
 for path, lora, says in ((folder / "magi2_refiner_bf16.safetensors", folder / "wrong.pt", "not the LoRA"), (folder / "wrong.safetensors", None, "not the refiner")):
@@ -133,8 +225,8 @@ if len(sys.argv) > 1:
     import importlib, types; pack = types.ModuleType("magi2_pack"); pack.__path__ = [str(root)]; sys.modules["magi2_pack"] = pack
     node = importlib.import_module("magi2_pack.refiner_node"); X = importlib.import_module("magi2_pack.engine.refiner"); S = importlib.import_module("magi2_pack.engine.alisson")
     for name in ("LAYERS", "WIDTH", "HEADS", "SHARED", "MIXED"): setattr(X, name, getattr(R, name))
-    node._model, node._lora = lambda name: str(folder / "magi2_refiner_int8_convrot.safetensors"), lambda: str(folder / "adapters.pt")
-    asked = []; node.encode_prompts = lambda encoder, prompts, node_id: asked.append(prompts) or [torch.randn(4, 5120) for _ in prompts]
+    node._model, node._lora = lambda name: str(folder / "magi2_refiner_int8_convrot.safetensors"), lambda name="auto": used.append(name) or str(folder / "adapters.pt")
+    used = []; asked = []; node.encode_prompts = lambda encoder, prompts, node_id: asked.append(prompts) or [torch.randn(4, 5120) for _ in prompts]
     given = [[]]; import magi2_pack.engine.give_back as G; G.give_back = lambda session=None: given[0].append(1)
     import magi2_pack.engine.settings as settings
     make = lambda t, fps, **k: S.Samples.of(torch.randn(48, t, 4, 7), torch.randn(20, 64), fps, **k)
@@ -152,6 +244,13 @@ if len(sys.argv) > 1:
     alone, = tool.refine([clips[0]], [words], **wait); assert torch.equal(alone[0][0], out[0][0])
     theirs = dict(video_lat=clips[0][0], audio_lat=clips[0][1], fps=12.5); one, = tool.refine([theirs], [words], **wait); assert torch.equal(one[0][0], out[0][0]) and one[0].still == 0
     same, = tool.refine([clips[0]], [words], **{**wait, "size": ["same size"]}); assert tuple(same[0][0].shape) == (48, 5, 4, 7) and same[0][2] == 25.
+    assert node.SIZES == X.SIZES
+    box = X.BOXES["2560 x 1440"]; X.BOXES["2560 x 1440"] = 480, 272; X.LEARNED = 400; told = []; settings.not_tested = told.append
+    wide, = tool.refine([clips[0]], [words], **{**wait, "size": ["2560 x 1440"], "picture_parts": [2]}); assert tuple(wide[0][0].shape) == (48, 5, 17, 30) and any("experimental" in x for x in told) and any("4.3 times" in x for x in told), told
+    X.BOXES["2560 x 1440"], X.LEARNED = box, 8160
+    used.clear(); tool.refine([clips[0]], [words], **wait, one_step_lora=["mine/adapters.pt"]); assert used == ["mine/adapters.pt"]
+    off, = tool.refine(clips, [words], **wait, refine=[False]); assert len(used) == 1 and all(a is b for a, b in zip(off, clips)) and len(off) == 3      # passes through
+    assert node.MAGI2HomeRefiner.VALIDATE_INPUTS(["gone.safetensors"], refine=[False]) is True and list(node.MAGI2HomeRefiner.INPUT_TYPES()["optional"])[-2:] == ["one_step_lora", "refine"]
     L = importlib.import_module("magi2_pack.engine.latent_file"); fresh = L.together([clips[0]]); L.write(fresh, str(folder / "saved.latent"))      # from 'Save Latent'
     kept, saved = (tool.refine([x], [words], **wait)[0][0] for x in (fresh, L.read(str(folder / "saved.latent"))))
     assert torch.equal(kept[0], saved[0]) and torch.equal(kept[1], saved[1]) and (saved[2], saved.still, saved.lead) == (25., 3, 2)

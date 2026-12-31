@@ -7,6 +7,8 @@ import struct
 
 import torch
 
+from .system import remove, replace
+
 log = logging.getLogger("MAGI-2 Home")
 KEY = "magi2_latent"                                                  # in the metadata: the tree
 VIDEO, SOUND = "latent_tensor", "magi2_sound"
@@ -94,10 +96,9 @@ def write(latent, path, more=None):
     part = path + ".part"
     try:
         save_file(tensors, part, metadata={**(more or {}), KEY: text})
-        os.replace(part, path)
+        replace(part, path)
     except BaseException:                                             # a full disk: no half file stays behind
-        if os.path.exists(part):
-            os.remove(part)
+        remove(part)
         raise
 
 
@@ -133,7 +134,7 @@ def remember(latent):
     if latent.get(official.RATE):
         official._made[video.shape[2], sound.shape[2]] = latent[official.RATE]
     if latent.get(continued.PAST) is not None:
-        continued._past[:] = [(video[:, :, :1].clone(), latent[continued.PAST]), *continued._past[:7]]
+        continued.remember(video, latent[continued.PAST], latent[continued.PAST].later)
 
 
 def together(clips):
@@ -166,6 +167,8 @@ def workflow(prompt, extra):
     from comfy.cli_args import args
     if args.disable_metadata:
         return {}
+    from .media_files import shared
+    prompt, extra = shared(prompt, extra)
     return {**({} if prompt is None else {"prompt": json.dumps(prompt)}), **{k: json.dumps(v) for k, v in (extra or {}).items()}}
 
 

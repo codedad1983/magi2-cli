@@ -5,6 +5,8 @@
     python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --dry-run   only shows what is missing
     python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --refiner   only the files of the Refiner
     python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --upscaler  only the two small networks for Small Steps
+    python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --add PATH  downloads nothing: the files of MAGI-2 there stay where they are and stand in ComfyUI's lists
+    python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --preview   only the small decoder for a sharper preview
     python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --help      other weights, another folder
 
 If you start ComfyUI with --base-directory, --models-directory or --extra-model-paths-config, add the same here."""
@@ -31,6 +33,8 @@ def options(download):
     p.add_argument("--lora", action="store_true", help="also Alissonerdx's LoRA for 8 steps")
     p.add_argument("--refiner", nargs="?", const="int8", choices=("int8", "bf16"), help="only the files of 'Refiner'. bf16: its unpacked version")
     p.add_argument("--upscaler", action="store_true", help="only the two small networks for 'Small Steps'")
+    p.add_argument("--add", metavar="PATH", action="append", help="files you have already, on any drive: a file, a folder or an index.json. They stay there and stand in ComfyUI's lists")
+    p.add_argument("--preview", action="store_true", help="only the small decoder for a sharper preview")
     p.add_argument("--yes", action="store_true", help="don't ask")
     p.add_argument("--dry-run", action="store_true", help="only show what is missing")
     p.add_argument("--comfyui", help="ComfyUI's folder, if these nodes aren't in its custom_nodes")
@@ -172,6 +176,17 @@ def main():
         nodes = importlib.import_module("magi2_pack.nodes")
     except ImportError as e:
         sys.exit(f"{e}. Use the Python that runs ComfyUI.")
+    from magi2_pack.engine import anywhere
+    anywhere.join()                                                  # what was added before needs no download
+    if given.add:
+        try:
+            for path in given.add:
+                for x in anywhere.add(path, nodes.listed, nodes.why_not):
+                    print(f"{'Added' if x['new'] else 'Already in the list'}: {x['name']} ({x['says']})" + (f". {x['problem']}" if x["problem"] else ""))
+        except anywhere.Unusable as e:
+            sys.exit(str(e))
+        print("Refresh ComfyUI's page: the files stand in its lists.")
+        return
     if given.refiner or given.upscaler:
         try:
             if given.refiner:
@@ -195,6 +210,9 @@ def main():
                 there = nodes.installed()
                 where = index(there, folder)
         choice = dict(weights=weights, where=where, lora=given.lora)
+        if given.preview:
+            there["have"] |= {"weights", "lora", *download.ALWAYS}   # nothing but the decoder
+            choice = dict(preview=True)
         plan, a = download.survey(there, **choice)
         if not plan:
             print("All files are there.")

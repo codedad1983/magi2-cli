@@ -1,11 +1,12 @@
 """What a clip can start from besides its text: a first and a last picture, a sound of the user's own, and references.
 The two reference nodes are here, and what 'MAGI-2 Home Sampler' does with its pictures and its sound."""
+import functools
 import logging
 import math
 
 import torch
 
-from . import ear_vae, references as R
+from . import kept_inputs, references as R
 from .alisson import OWN, Own, frame_size
 from .report import Changed
 from .settings import SetupError
@@ -18,21 +19,28 @@ NOTES = "magi2_notes"                                                # in a LATE
 STATS = HERE / "engine" / "audio_latent_stats.safetensors"
 
 
-def wan(vae, frames):
-    """Frames [T, H, W, 3] from 0 to 1 -> normalised latent [48, t, H / 16, W / 16]."""
+def wan(vae, frames, ready=lambda: None):
+    """Frames [T, H, W, 3] from 0 to 1 -> normalised latent [48, t, H / 16, W / 16]. Those that were encoded before come from the disk, see kept_inputs.py. ready: called before the VAE works."""
     from comfy.latent_formats import Wan22
+    from comfy.model_management import throw_exception_if_processing_interrupted as check
     from .frames import encode
-    latent = encode(vae, frames)
-    if latent.ndim != 5 or latent.shape[1] != 48:
-        raise ValueError(WRONG_VAE)
-    return Wan22().process_in(latent.float().cpu())[0]
+
+    def make(whole):
+        ready()
+        latent = encode(vae, frames, check, whole)
+        if latent.ndim != 5 or latent.shape[1] != 48:
+            raise ValueError(WRONG_VAE)
+        return Wan22().process_in(latent.float().cpu())[0]
+    return kept_inputs.pictures(vae, frames, make)
 
 
 def scaled(pictures, width, height, how):
     """Pictures [n, 3, H, W] at another size. how: crop what is too much, pad with black, or stretch."""
     from comfy.utils import common_upscale
     if how != "pad":
-        return common_upscale(pictures, width, height, "lanczos", "center" if how == "crop" else "disabled")
+        if len(pictures) < 2:
+            return common_upscale(pictures, width, height, "lanczos", "center" if how == "crop" else "disabled")
+        return torch.cat(R.each(lambda one: common_upscale(one, width, height, "lanczos", "center" if how == "crop" else "disabled"), pictures.split(1)))
     h, w = pictures.shape[2:]
     scale = min(width / w, height / h)
     inner = common_upscale(pictures, max(1, round(w * scale)), max(1, round(h * scale)), "lanczos", "disabled")
@@ -59,7 +67,7 @@ def latent_frame(name, frame, vae, width, height, how, say, notes=None):
     if vae is None:
         raise ValueError(NEEDS_VAE)
     h, w = frame.shape[1:3]
-    picture = scaled(frame[:1, :, :, :3].movedim(-1, 1), width, height, how)
+    picture = scaled(R.coloured(frame[:1])[:, :, :, :3].movedim(-1, 1), width, height, how)
     more = f" Only the first of {len(frame)} pictures is used." if len(frame) > 1 else ""
     say(f"{name}: {w} x {h} -> {width} x {height} ({how}).{more}")
     if more and notes is not None:
@@ -70,17 +78,12 @@ def latent_frame(name, frame, vae, width, height, how, say, notes=None):
 
 def guide(audio, seconds, say, before=0., notes=None):
     """The user's own sound -> an Own, with its normalised latents as loud as it is. before: seconds of silence in front of it. notes: a list that gets lines for the report."""
-    track, mm = R.sound(audio), _empty_card()
+    track = R.sound(audio)
     longest = R.LONGEST if seconds < R.LONGEST + 1 else seconds
     new = R.fit_sound(track, None, longest)
     if before:
         new = torch.nn.functional.pad(new, (round(before * R.SOUND_HZ), 0))
-    try:
-        with torch.inference_mode():
-            latent = ear_vae.encode(_part("ear_vae.pyt", "reads the sound"), STATS, new, mm.get_torch_device(),
-                                    interrupt=mm.throw_exception_if_processing_interrupted)
-    finally:
-        mm.soft_empty_cache()
+    latent = kept_inputs.sound(_part("ear_vae.pyt", "reads the sound"), STATS, new)
     rest = " The rest of it is not used." if track.seconds > seconds + .1 else " The model makes the sound after it." if track.seconds < seconds - .1 else ""
     say(f"guide_audio: {track.seconds:.1f} s at {track.sample_rate} Hz -> 44100 Hz, for a clip of {seconds:.1f} s.{rest}")
     if notes is not None:
@@ -121,10 +124,10 @@ def own_sound(own, sound, wave, end):
 
 INPUTS = {                                                           # of 'MAGI-2 Home Empty Latent', all optional
     "first_frame": ("IMAGE,MAGI2_FRAME,MAGI2_FIRST_FRAME", {"tooltip": "Experimental. The clip starts with this picture."}),
-    "last_frame": ("IMAGE,MAGI2_FRAME", {"tooltip": "Experimental: the model was not made for it. The clip ends just before this picture, so another clip can start from it. It works better together with first_frame."}),
-    "guide_audio": ("AUDIO", {"tooltip": "Experimental: the model was not made for it. This is the clip's sound: 'MAGI-2 Home Decode' gives it back unchanged, and the model makes a video with it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use 'MAGI-2 Home Reference'."}),
+    "last_frame": ("IMAGE,MAGI2_FRAME", {"tooltip": "Experimental. The clip ends just before this picture, so another clip can start from it. It works better together with first_frame."}),
+    "guide_audio": ("AUDIO", {"tooltip": "Experimental. Your own sound for the clip: the model makes the video to it, and 'MAGI-2 Home Decode' gives it back unchanged. If it is shorter than the clip, the model makes the rest. For a voice to imitate, use 'MAGI-2 Home Reference'."}),
     "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE. Needed when first_frame or last_frame is a picture."}),
-    "frame_fit": (["crop", "pad", "stretch"], {"default": "crop", "tooltip": "What happens to a first picture of another shape than the clip."}),
+    "frame_fit": (["crop", "pad", "stretch"], {"default": "crop", "tooltip": "For a first or last picture of another shape than the clip. crop: cuts off what is too much. pad: adds black borders. stretch: distorts it."}),
 }
 REFS = {"ref_latents": ("MAGI2_REF_LATENTS", {"tooltip": "From 'MAGI-2 Home Encode References'. Give 'MAGI-2 Home Text Encode' the same references. All clips of a batch share them."})}      # of the samplers
 
@@ -174,23 +177,23 @@ class MAGI2HomeReference:
     RETURN_NAMES = ("references",)
     OUTPUT_TOOLTIPS = ("For the next 'MAGI-2 Home Reference', for 'MAGI-2 Home Text Encode' and for 'MAGI-2 Home Encode References'.",)
     FUNCTION = "add"
-    DESCRIPTION = "Adds something the clip should follow: a person, an object, a place, a style, a movement or a voice."
+    DESCRIPTION = "Experimental. Adds something the clip should follow: a person, an object, a place, a style, a movement or a voice. Several of these nodes in a row become ref_1, ref_2 and so on; 'MAGI-2 Home References' takes them all in one node."
 
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {}, "optional": {
             "references": ("MAGI2_REFERENCES,MAGI2_REF_SPEC", {"tooltip": "The references before this one."}),
-            "image": ("IMAGE", {"tooltip": "Experimental: face, hair and clothes come through. Hard cuts happen: make several seeds and pick one. Name each picture in the prompt (ref_1, ref_2) and say what to keep. Every picture of a batch is a reference of its own."}),
-            "video": ("VIDEO,IMAGE", {"tooltip": "Experimental: the clip follows the movements, but can lose them after a sudden change of direction. 2 to 30 s. From 'Load Video', or frames with the fps below."}),
-            "audio": ("AUDIO", {"tooltip": "2 to 30 s. Beside a video, it replaces the video's own sound."}),
-            "fps": ("FLOAT", {"default": 12.5, "min": 0.01, "max": 1000.0, "step": 0.01, "tooltip": "Only for a video that comes as frames."}),
-            "video_sound": ("BOOLEAN", {"default": True, "tooltip": "Also take the sound inside the video."}),
-            "too_long": (["stop", "cut"], {"default": "stop", "tooltip": "The model was made for at most 30 s of a video or sound. stop: a longer one is used whole, and a notice says so. cut: only its first 30 s are used."}),
+            "image": ("IMAGE", {"tooltip": "Name the picture in the prompt, such as ref_1, and say what to keep of it. Hard cuts happen: try several seeds. Every picture of a batch is a reference of its own."}),
+            "video": ("VIDEO,IMAGE", {"tooltip": "The clip follows its movements, but can lose them after a sudden change of direction. 2 to 30 s, from 'Load Video', or as frames with the fps below."}),
+            "audio": ("AUDIO", {"tooltip": "A voice or another sound, 2 to 30 s. Beside a video, it replaces the video's own sound."}),
+            "fps": ("FLOAT", {"default": 12.5, "min": 0.01, "max": 1000.0, "step": 0.01, "advanced": True, "tooltip": "Frames per second of a video that comes as frames."}),
+            "video_sound": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Also use the sound inside the video."}),
+            "too_long": (["stop", "cut"], {"default": "stop", "advanced": True, "tooltip": "The model was made for at most 30 s of a video or sound. stop: a longer one is used whole, and a notice says so. cut: only its first 30 s are used."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
 
     def add(self, references=None, image=None, video=None, audio=None, fps=12.5, video_sound=True, too_long="stop", node_id=None):
         if image is None and video is None and audio is None:
-            raise ValueError("Connect an image, a video or a sound, or bypass this node (Ctrl+B).")
+            raise ValueError("Connect a picture, a video or a sound, or bypass this node (Ctrl+B).")
         return (R.add(R.bundle(references), image, video, audio, fps, video_sound, too_long == "cut", _say(node_id)),)
 
 
@@ -198,34 +201,32 @@ class MAGI2HomeEncodeReferences:
     CATEGORY = "MAGI-2 Home"
     RETURN_TYPES = ("MAGI2_REF_LATENTS",)
     RETURN_NAMES = ("ref_latents",)
-    OUTPUT_TOOLTIPS = ("For 'MAGI-2 Home Sampler'.",)
+    OUTPUT_TOOLTIPS = ("For 'ref_latents' of a MAGI-2 Home sampler, or of 'MAGI-2 Home for KSampler'.",)
     FUNCTION = "encode"
-    DESCRIPTION = "Encodes the references for the sampler."
+    DESCRIPTION = "Prepares the references for the sampler. Connect the same references to 'MAGI-2 Home Text Encode'."
 
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "references": ("MAGI2_REFERENCES,MAGI2_REF_SPEC",),
+            "references": ("MAGI2_REFERENCES,MAGI2_REF_SPEC", {"tooltip": "From 'MAGI-2 Home References', or from the last 'MAGI-2 Home Reference'."}),
             "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE: wan2.2_vae.safetensors."}),
-            "video_scale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.05, "round": 0.001, "tooltip": "Size of the reference videos. 1: the size the model was made for, at most 896 x 512 pixels in area. 0.5 has a quarter of the tokens: faster steps, less detail. Above 1 is larger."}),
-            "image_scale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.05, "round": 0.001, "tooltip": "Size of the reference pictures. 1: about 1 megapixel, 4,096 tokens each. 0.5 has a quarter of the tokens: faster steps, less detail."}),
+            "video_scale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.05, "round": 0.001, "tooltip": "Size of the reference videos. 1: the size the model was made for, at most 896 x 512 pixels in area. 0.5: a quarter of the area, so faster steps and less detail."}),
+            "image_scale": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 100.0, "step": 0.05, "round": 0.001, "tooltip": "Size of the reference pictures. 1: about 1 megapixel. 0.5: a quarter of the area, so faster steps and less detail."}),
             "longest_side": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "The most pixels on the long side of a video or picture. 0: no limit."}),
-            "video_fps": ("FLOAT", {"default": 12.5, "min": 0.01, "max": 1000.0, "step": 0.5, "round": 0.001, "advanced": True, "tooltip": "Frames taken from every second of a reference video. 12.5 is what the model was made for. Fewer are faster to compute, but quick movements get lost. Other values work only with 'MAGI-2 Home Sampler'."}),
+            "video_fps": ("FLOAT", {"default": 12.5, "min": 0.01, "max": 1000.0, "step": 0.5, "round": 0.001, "advanced": True, "tooltip": "Frames taken from every second of a reference video. 12.5 is what the model was made for. Fewer are faster to compute, but quick movements get lost. Other values work only with the samplers of these nodes."}),
             "image_fit": (["pad", "crop", "stretch"], {"default": "pad", "advanced": True, "tooltip": "How a picture gets one of the model's 14 shapes. pad: black around it, as Sand.ai's own code does."}),
             "loudest": ("FLOAT", {"default": -31.0, "min": -200.0, "max": 0.0, "step": 1.0, "advanced": True, "tooltip": "How loud a reference sound may be on average, in dB. Louder ones are turned down to it. -31 is Sand.ai's own value. 0: none is turned down."}),
         }, "optional": {
-            "detail": (list(R.DETAIL), {"default": R.DETAIL[0], "tooltip": "all: every token of the pictures and videos. leave out what looks alike: smooth areas, black borders and what a video repeats. Shorter steps; the clip and the sounds keep every token."}),
-            "leave_out": ("FLOAT", {"default": R.LEAVE_OUT, "min": 0.0, "max": 0.95, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "For 'leave out what looks alike': the most that goes, as a share of each picture and video. 0.5 is half of the tokens. Where less looks alike, less goes."}),
+            "detail": (list(R.DETAIL), {"default": R.DETAIL[0], "tooltip": "all: pictures and videos are used whole. leave out what looks alike: without smooth areas, black borders and what a video repeats, so the steps are shorter. Sounds stay whole."}),
+            "leave_out": ("FLOAT", {"default": R.LEAVE_OUT, "min": 0.0, "max": 0.95, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "For 'leave out what looks alike': the most that goes, as a share of each picture and video. 0.5: half. Where less looks alike, less goes."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
 
     def encode(self, references, vae, video_scale=1., image_scale=1., longest_side=0, video_fps=12.5, image_fit="pad", loudest=-31., detail=R.DETAIL[0], leave_out=R.LEAVE_OUT, node_id=None):
+        from comfy import model_management as mm
         from comfy.utils import ProgressBar
         references, say = R.bundle(references), _say(node_id)
         R.check(references.groups)
-        mm, bar = _empty_card(), ProgressBar(len(references.groups), node_id=node_id)
-
-        def listen(wave):
-            return ear_vae.encode(_part("ear_vae.pyt", "reads the sound"), STATS, wave, mm.get_torch_device(), interrupt=mm.throw_exception_if_processing_interrupted)
+        ready, bar = functools.cache(_empty_card), ProgressBar(len(references.groups), node_id=node_id)              # the card is emptied once, and only if something has to be encoded
 
         def step():
             mm.throw_exception_if_processing_interrupted()
@@ -233,7 +234,7 @@ class MAGI2HomeEncodeReferences:
 
         try:
             with torch.inference_mode():
-                result = R.encode(references, lambda frames: wan(vae, frames), listen, step, say, image_scale, video_scale, longest_side, image_fit, loudest or None, video_fps, R.share(detail, leave_out))
+                result = R.encode(references, lambda frames: wan(vae, frames, ready), lambda wave: kept_inputs.sound(_part("ear_vae.pyt", "reads the sound"), STATS, wave, ready), step, say, image_scale, video_scale, longest_side, image_fit, loudest or None, video_fps, R.share(detail, leave_out))
             say(f"All references: {R.count(result):,} tokens")
             return (result,)
         finally:

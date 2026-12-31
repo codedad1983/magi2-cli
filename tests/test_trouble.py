@@ -34,6 +34,14 @@ def fails(model, prompts): return 1 / 0
 try: T.tells("N", fails)({"experts": Path("/data/bob/a.safetensors"), "loras": [{"path": "C:\\bob\\b.safetensors", "strength": 1.0}]}, ["my secret words"])
 except ZeroDivisionError: pass
 assert "Warnings:\n  Not tested: this card.\n" in said[0] and "experts: 'a.safetensors'" in said[0] and "path: 'b.safetensors'" in said[0] and "prompts: [(3 words)]" in said[0], said[0]
+# whatever people write into a node is only counted: every text field, except those that hold numbers or the name of a model
+SETTINGS = {"layers", "skip_layers", "sound_strength", "bits", "full_layers", "cut_start", "cut_end", "model_name"}; seen = set()
+for name, node in pack.NODE_CLASS_MAPPINGS.items():
+    boxes = node.INPUT_TYPES(); boxes = {**boxes.get("required", {}), **boxes.get("optional", {})}
+    seen |= {k for k, v in boxes.items() if v and v[0] == "STRING"} - SETTINGS
+assert {"scenes", "every_scene", "idea", "scene", "speech", "prompt"} <= seen, seen
+shown = sorted(k for k in seen if T._short(k, "Anna leaves") != "(2 words)"); assert not shown, f"the block for a report shows what people wrote into {shown}"
+assert T._short("run", "next scene") == "'next scene'" and T._short("text_encoder", "a.safetensors") == "'a.safetensors'"
 # a real call that fails, an error inside a thread, our own advice, an error inside the block, private things
 box = []
 def thread_():

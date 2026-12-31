@@ -115,7 +115,7 @@ def scene(*files, full_check=False, **shares):
     """An empty PC with these files: name, or folder/name. shares: how much of ours, qtip, four is there."""
     for f in (home / "models", net): shutil.rmtree(f, ignore_errors=True)
     for f in (disk, net): f.mkdir(parents=True)
-    for d in (P._known, P._listings, P._models, P._faults, P._there, P._warned, said): d.clear()
+    for d in (P._known, P._listings, P._models, P._faults, P._since, P._there, P._warned, said): d.clear()
     P._fitting[:] = None, None
     C.check_full = O.check_full = check_full if full_check else lambda *a: None                 # test_files.py tests it. Here, a file with nothing in it stands for a finished one
     for f in files:
@@ -135,6 +135,11 @@ def told(name="auto"):
     raise AssertionError(f"{name} was found")
 
 
+def F_error(f, *given):
+    try: f(*given)
+    except ValueError as e: return e
+
+
 def load(name="auto", trunk="auto"): return P.MAGI2HomeLoadModel().load(name, trunk, 0, -1)[0]
 
 
@@ -148,6 +153,8 @@ try:
     scene(QTIP); in_parts(disk / "some" / "magi2_w4a8_int"); assert auto() == QTIP and "some/magi2_w4a8_int" in P._found("experts")
     scene(FOUR, QTIP); assert auto() == QTIP                                                                             # the smaller one is read faster
     scene(FOUR, QTIP, OURS); assert auto() == OURS and list(P._found("experts"))[0] == OURS
+    scene(QTIP, FOUR); P._since[disk / QTIP] = ((disk / QTIP).stat().st_size, True)
+    assert auto() == FOUR; P._since.clear(); assert auto() == QTIP                                                       # a form that runs since 2.9.0 comes after the others: an old workflow keeps its model
     print("auto takes ours, otherwise the smallest of theirs, in one file or in 41 parts")
 
     # ---- EntroPack
@@ -191,6 +198,27 @@ try:
     inputs = P.MAGI2HomeLoadModel.INPUT_TYPES()["required"]["experts"]
     assert inputs[0] == ["auto", name] and P._fixed_weights(folder)
     assert auto() == name and load(name)["trunk"] == str(folder)
+
+    # ---- LatentFlow: planes in folders of their own, the trunk beside them
+    F = importlib.import_module("magi2_pack.engine.latentflow")
+    scene()
+    folder = disk / "lf_progressive"
+    for plane in ("ternary", "2bit"):
+        tensors = {i: {O._name(i, *k.split(".", 1)): (kind, shape) for k, (kind, shape, _) in F._shapes(plane).items()} for i in range(2, 38)}
+        for i, some in tensors.items():
+            write(folder / F.FOLDERS[plane] / f"layer_{i:02d}.safetensors", some)
+        (folder / F.FOLDERS[plane] / P.INDEX).write_text(json.dumps({"weight_map": {k: f"layer_{i:02d}.safetensors" for i, some in tensors.items() for k in some}}))
+    with patch.object(F, "check_full"):
+        assert "holds only the experts" in str(F_error(F.trunk_of, folder))
+        rest = folder / "magi2_lf_non_moe_w6a8.safetensors"
+        write(rest, {"block.layers.2.mlp.moe_mlp.router.weight": ("F32", [4096, 512])}, metadata={"format": "lf_non_moe_w6a8"})
+        assert set(P._found("experts")) == {"lf_progressive", *(f"lf_progressive/{F.FOLDERS[p]}" for p in ("ternary", "2bit"))}, P._found("experts")
+        assert list(P._found("trunk")) == ["lf_progressive/" + rest.name]
+        assert auto().startswith("lf_progressive") and load("lf_progressive")["trunk"] == str(folder)
+        assert C.read_index(P._sources("lf_progressive", folder))["bits"] == 2 and C.read_index(P._sources("x", rest))["bits"] == 2
+        assert C.read_index([str(folder / F.FOLDERS["ternary"])] * 3)["bits"] == 1.6
+        write(disk / QTIP, MAKE[QTIP]); assert auto() == QTIP                                                            # LatentFlow only if nothing else is there
+    print("LatentFlow is found with its planes and its trunk")
 
     # ---- nothing there
     scene(); nothing = told()

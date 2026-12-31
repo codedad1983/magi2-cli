@@ -10,18 +10,14 @@
 
 ## What you need
 
-- An RTX 30, 40 or 50, or a workstation card of these generations, [with 8 GB or more](docs/your-pc.md). Or [a rented one](docs/without-a-card.md)
+- An RTX 30, 40 or 50, or a workstation card of these generations, [with 8 GB or more](docs/your-pc.md), and NVIDIA driver 580 or newer. Or [a rented card](docs/without-a-card.md)
 - 32 GB of RAM, [or less](docs/your-pc.md#less-than-32-gb-of-ram)
-- An NVMe SSD with 340 GB free, or 135 GB with [Alissonerdx's smallest file](docs/weights.md)
-- NVIDIA driver 580 or newer
-- [ComfyUI](https://github.com/comfyanonymous/ComfyUI) 0.50 or newer, with PyTorch for CUDA 12.8 or newer
-
-**The files, in ComfyUI's folder `models`:** MAGI-2 (113 to 318 GB) in `diffusion_models`, the text encoder (18.3 GB) in `text_encoders`, the picture decoder (1.4 GB) in `vae`, the sound decoder (0.6 GB) in `magi2`.\
-*Download* in *Load Model* fetches them all and puts them in place. [Which weights?](docs/weights.md)
+- An NVMe SSD with 340 GB free, or 135 GB for [the smallest weights](docs/weights.md)
+- [ComfyUI](https://www.comfy.org/download) 0.50 or newer, with PyTorch for CUDA 12.8 or newer. On Linux, our installer can install it too
 
 ## Your first clip
 
-**1. Install the nodes.** The installer finds ComfyUI, installs these nodes and offers the weights that fit. It asks before it changes anything.
+**1. Install the nodes.**
 
 - **Windows:** right-click [install_windows.bat](https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/install_windows.bat), choose *Save link as*, and double-click the file.
 - **Linux:**
@@ -31,6 +27,8 @@ curl -fsSLO https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/i
 python3 installer.py
 ```
 
+The installer finds ComfyUI, installs the nodes and offers the weights that fit your SSD: 133 to 338 GB with everything else. It asks before it changes anything. Stopped? Start it again, and it goes on.
+
 Or by hand, in the ComfyUI folder:
 
 ```bash
@@ -39,13 +37,15 @@ git clone https://github.com/mamad8c/ComfyUI-MAGI2-Mamad custom_nodes/ComfyUI-MA
 
 **2. Open the main workflow.** Restart ComfyUI. *MAGI-2 is ready* appears: press *Open it*. At any time: in ComfyUI's menu, *MAGI-2*, *main workflow*. It already holds a prompt.
 
-**3. Press *Download*** in *Load Model*. It fetches all files of the workflow and proposes the best weights that fit your SSD: 133 to 338 GB with everything else. You can stop it or close the page: *Continue* goes on from there.
+With 8 GB on the card: in *Templates*, open *MAGI-2 Faster, 8 steps* instead, and set `width` to 640 and `height` to 368 in *Empty Latent*.
 
-**4. Press *Only shot 1*** in *Empty Latent* for a short first try: 8 of the 30 seconds. Then press Run.
+**3. Press *Download*** in *Load Model*. It fetches what is still missing and puts it in place. You can stop it or close the page: *Continue* goes on from there.
+
+**4. Press *Only shot 1 (8 s)*** in *Empty Latent* for a short first try. Then press Run.
 
 **What you should see.** The sampler [plays the unfinished clip](docs/workflows/text-to-video.md#the-preview) after every step. The finished video appears in *Save Video* and in ComfyUI's folder `output/video`.
 
-Then write [your own prompt](docs/prompts.md) and choose the seconds: [the main workflow](docs/workflows/main.md) makes up to 30 in one go, also with pictures of your people. If a message stops you, look it up in [Troubleshooting](docs/troubleshooting.md).
+**Your own clip:** [write a prompt](docs/prompts.md), choose the seconds, [show your people](docs/workflows/main.md#your-own-people). If a message stops you, look it up in [Troubleshooting](docs/troubleshooting.md).
 
 ## Time
 
@@ -68,50 +68,28 @@ At 12.5 frames per second: 5 seconds are 65 frames. SSD at 6.4 to 10.3 GB/s; a s
 
 Not sure? [Just tell me what to use](docs/workflows.md#just-tell-me-what-to-use). [All workflows](docs/workflows.md) shows every example with a picture.
 
-| Make a clip | |
+| I want | |
 |---|---|
-| up to 30 seconds long, with my people | [The main workflow](docs/workflows/main.md) |
-| in 16 steps, the best quality | [Text to video](docs/workflows/text-to-video.md) |
-| from one sentence | [The prompt is written for you](docs/workflows/idea.md) |
-| that starts or ends with my picture | [Start or end with your picture](docs/workflows/first-picture.md) |
-| of several scenes, one after the other | [Several scenes](docs/workflows/scenes.md) |
-| in which my picture speaks or sings my sound | [With your picture](docs/workflows/your-sound.md#with-your-picture) |
-| with a person, object, place, movement or voice that I show | [References](docs/workflows/references.md) |
-| from a rough 3D scene | [A rough 3D scene becomes a film](docs/workflows/rough-scene.md) |
-| for my own sound | [A video for your sound](docs/workflows/your-sound.md) |
-| in several versions, or from several prompts | [Several clips in one run](docs/workflows/several-clips.md) |
-| of another size, length or number of steps, in the same run | [Clips with different settings](docs/workflows/different-clips.md) |
-
-| Edit a finished clip | |
-|---|---|
-| let it go on | [Continue a clip](docs/workflows/continue.md) |
-| make some seconds again | [Change some seconds](docs/workflows/change-seconds.md) |
-| cleaner detail, or one area changed | [Improve a clip](docs/workflows/improve.md) |
-| join two clips, or make a loop | [Bridge](docs/workflows/bridge.md) |
-| 1920×1088 at 25 fps | [The refiner](docs/workflows/refiner.md) |
-| give it new sound | [New Sound](docs/workflows/new-sound.md) |
-| save it for Discord or for editing | [Save Clip](docs/workflows/save.md) |
-| see several side by side | [Compare clips](docs/workflows/compare.md) |
-
-| Faster or larger | |
-|---|---|
-| half the steps | [8 steps with Alissonerdx's LoRA](docs/workflows/lora-8-steps.md) |
-| more detail | [1280×720](docs/workflows/720p.md) |
-| 30 seconds at 1280×720 | [The main workflow, larger](docs/workflows/30-seconds.md), [the longest clip for your card](docs/your-pc.md#the-longest-clip) |
-| less computing for large clips | [Cheaper attention](docs/workflows/attention.md) |
-| the time before I start | [Time estimate](docs/workflows/time-estimate.md) |
-
-| With other nodes | |
-|---|---|
-| *KSampler*, *SamplerCustomAdvanced* | [ComfyUI's own samplers](docs/workflows/comfyui-samplers.md) |
-| no nodes, a list of prompts overnight | [From the command line](docs/workflows/make-clip.md) |
-| the nodes of Alissonerdx or mesmerlord | [With other MAGI-2 nodes](docs/workflows/other-packs.md) |
+| up to 30 seconds, with my people | [The main workflow](docs/workflows/main.md) |
+| the best quality, in 16 steps | [Text to video](docs/workflows/text-to-video.md) |
+| more detail | [1280×720](docs/workflows/720p.md), [1920×1088 at 25 fps](docs/workflows/refiner.md) |
+| to write only one sentence | [The prompt is written for you](docs/workflows/idea.md) |
+| my photo to move | [Start or end with your picture](docs/workflows/first-picture.md) |
+| my picture to speak or sing my sound | [With your picture](docs/workflows/your-sound.md#with-your-picture) |
+| to show a person, object, place, movement or voice | [References](docs/workflows/references.md) |
+| a film of several scenes | [Several scenes](docs/workflows/scenes.md), [join clips](docs/workflows/join.md) |
+| a finished clip to go on | [Continue a clip](docs/workflows/continue.md) |
+| to repair a finished clip | [Change some seconds](docs/workflows/change-seconds.md), [improve it or one area](docs/workflows/improve.md), [new sound](docs/workflows/new-sound.md) |
+| several clips to choose from | [Several clips in one run](docs/workflows/several-clips.md) |
+| to know the time before I start | [Time estimate](docs/workflows/time-estimate.md) |
+| to use *KSampler* or other MAGI-2 nodes | [ComfyUI's own samplers](docs/workflows/comfyui-samplers.md), [other nodes](docs/workflows/other-packs.md) |
 
 ## Look it up
 
 - [Every setting](docs/reference/settings.md): default, range and effect. In ComfyUI, select a node and press *i*
 - [The report](docs/reference/report.md): what the nodes chose for your clip, and how to choose yourself
 - [Which weights?](docs/weights.md)
+- [Which settings for my PC?](docs/your-pc.md)
 - [FAQ](docs/faq.md)
 - [How it works](docs/reference/how-it-works.md) and [development](docs/reference/development.md)
 - [Changelog](docs/changelog.md) and [roadmap](docs/roadmap.md)

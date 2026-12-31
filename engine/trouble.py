@@ -79,12 +79,15 @@ def clean(text):
     return text
 
 
+OWN_WORDS = re.compile(r"^more$|^list$|subtitle|person|timeline|^files$|prompt|text|words|caption|idea|scene|happens|camera|speech|sounds|style|assistant|address|values|folder|prefix|^names?(_\d+)?$")      # inputs in which people write
+
+
 def _short(name, value, depth=0):
     """A setting as text. Words that the user wrote are only counted."""
     if isinstance(value, os.PathLike):
         value = str(value)
     if isinstance(value, str):
-        if (re.search("prompt|text|words|caption", name.lower()) and name != "text_encoder") or "\n" in value or len(value) > 160:
+        if (OWN_WORDS.search(name.lower()) and name != "text_encoder") or "\n" in value or len(value) > 160:
             return f"({len(value.split())} words)"
         return repr(re.split(r"[/\\]", value)[-1])
     if value is None or isinstance(value, (bool, int, float)):

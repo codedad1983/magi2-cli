@@ -1,6 +1,6 @@
 # Skin and detail from MiniMax H3
 
-Experimental. Your finished MAGI-2 clip goes through another video model once more, with little noise, meant for finer skin, hair and cloth. It comes out at 1344×768 and 25 fps, with the sound of your clip. Needs 42 GB of further files.
+Experimental. MiniMax H3, another video model, goes over your finished clip once more, for finer skin, hair and cloth. The clip comes out at 1344×768 and 25 fps and keeps its sound. Needs 42 GB of further files.
 
 On an RTX 4090, 5 seconds took 2 min 7 s from Run to the finished MP4, and used nearly all of its 24 GB and about 34 GB of RAM.
 
@@ -14,7 +14,7 @@ On an RTX 4090, 5 seconds took 2 min 7 s from Run to the finished MP4, and used 
 4. In the prompt, describe the clip as it should be.
 5. Press Run. Below the new clip, you see old and new side by side.
 
-Without saving first: connect `images` and `audio` of *Decode* in place of *Get Video Components*.
+**Straight after a MAGI-2 clip:** connect `images` and `audio` of *Decode* in place of *Get Video Components*.
 
 ## Keep a face
 

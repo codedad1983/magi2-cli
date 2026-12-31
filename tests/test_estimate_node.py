@@ -388,7 +388,7 @@ def test_a_file_with_one_size():
     """The bits come from the file, not from the quality of the sampler, and typed bits change nothing."""
     old = N._paths, E.one_size
     try:
-        N._paths, E.one_size = lambda names: ("one.safetensors", None), lambda path: {"gb": 125.93, "bits": 2, "slot": 219021312, "pieces": 1, "side_bytes": 0, "levels": None}
+        N._paths, E.one_size = lambda names: ("one.safetensors", None), lambda path, bits=None: {"gb": 125.93, "bits": 2, "slot": 219021312, "pieces": 1, "side_bytes": 0, "levels": None}
         assert N._fixed_bits(("one.safetensors", None)) == "2"
         a = N.answer(graph(), {"clip": {"bits": "2.25", "steps": 6}})
         assert a["clip"]["bits"]["value"] == "2" and a["clip"]["bits"]["from"] == "set by the file" and a["clip"]["bits"]["fixed"]
@@ -491,7 +491,7 @@ def test_kept_prompts():
     K.paths = lambda encoder, prompts, groups, device: asked.append((encoder, prompts)) or [os.path.join(home, str(zlib.crc32(p.encode()))) for p in prompts]
     mm = types.ModuleType("comfy.model_management"); mm.get_torch_device = lambda: "cpu"
     comfy = types.ModuleType("comfy"); comfy.model_management = mm
-    sys.modules.update({"comfy": comfy, "comfy.model_management": mm, "folder_paths": types.SimpleNamespace(get_full_path_or_raise=lambda kind, name: f"/{kind}/{name}")})
+    sys.modules.update({"comfy": comfy, "comfy.model_management": mm, "folder_paths": types.SimpleNamespace(**dict.fromkeys(("get_full_path", "get_full_path_or_raise"), lambda kind, name: f"/{kind}/{name}"))})
     try:
         assert there(graph()) is False and asked == [("/text_encoders/qwen.safetensors", ["A fox jumps over a stream."])]
         open(os.path.join(home, str(zlib.crc32(b"A fox jumps over a stream."))), "w").close()

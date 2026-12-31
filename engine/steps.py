@@ -1,7 +1,7 @@
 """The steps of a clip: the model's own Euler schedule."""
 import torch
 
-from . import cancel as C
+from . import cancel as C, early
 from .layout import SHIFT, SOUND_SHIFT, STEPS, pace
 
 
@@ -23,11 +23,11 @@ def schedule(steps=STEPS, shift=SHIFT, sound_shift=SOUND_SHIFT, sigmas=None, sho
 def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda step, clean: None, begin=None, keep=lambda step, states: None, cancel=None):
     """Clips of one size. Returns the finished video [48, T, H, W] and sound [A, 64] of each. The frames and the sound that a clip was given stay clean,
     at time 0, in every step; all clips have been given the same. Sound that is NaN was not given. `tick` runs after every layer, `after` after every step with the model's current idea
-    of the clips. Clean estimates D = x - t v are kept, not velocities. begin: (step, states) to go on from; keep gets the same before every step but the first."""
+    of the clips. After 'Take it now' (early.py) the clean estimates are the result. Clean estimates D = x - t v are kept, not velocities. begin: (step, states) to go on from; keep gets the same before every step but the first."""
     x, grid, frames, sound = [[clip.video, clip.audio] for clip in clips], clips[0].grid, clips[0].frames, clips[0].sound
     n, soft = 0 if sound is None else len(sound), getattr(clips[0], "soft", 0.)
     ctl = C.active_cancel() if cancel is None else cancel
-    active, start = None, begin[0] if begin else 0
+    active, start, offer = None, begin[0] if begin else 0, early.active()
     heard = None if sound is None else sound.isfinite().all(1)
     own_schedule = frames and (soft or len(frames) == grid[0])       # fixed noise on given frames can hide the generation's noise level
 
@@ -64,7 +64,10 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
             r = level[i + 1] / t[j]
             for state, d in zip(x, clean):
                 state[j] = state[j] * r + d[j] * (1 - r)
+        if offer:
+            offer.heard(i + 1, clean)
         after(i, [d[0] for d in clean])
+        old = x
         if ctl and ctl.requested:
             clips, x, active = C.drop(ctl, clips, x, active, i + 1)
             if not clips:
@@ -72,4 +75,7 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
             rough = [clip.rough if soft else frames for clip in clips]
         if i + 2 < len(levels[0]):
             keep(i + 1, x)
+        if offer and offer.wanted and levels[0][i + 1] > 0:
+            offer.taken = i + 1
+            return [d for state, d in zip(old, clean) if any(state is one for one in x)]
     return x

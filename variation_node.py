@@ -7,7 +7,7 @@ class MAGI2HomeVariation:
     RETURN_NAMES = ("noise",)
     OUTPUT_TOOLTIPS = ("For noise of 'MAGI-2 Home Sampler (Advanced)' or ComfyUI's 'SamplerCustomAdvanced'. Replaces their seed.",)
     FUNCTION = "make"
-    DESCRIPTION = "Makes variations of a clip you like. Enter its seed and leave prompt, size, length and steps as they were."
+    DESCRIPTION = "Makes variations of a clip you like. Enter its seed and leave prompt, size, length and steps as they were. Connect noise of 'MAGI-2 Home Sampler (Advanced)'."
 
     @classmethod
     def INPUT_TYPES(cls):

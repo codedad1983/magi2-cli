@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +33,13 @@ def make_loader(typical, ram_units, card_units=0):
     return loader
 
 
+def keep(loader, head, region, need):
+    """Loader._keep() with (expert, piece) instead of numbers."""
+    asked = np.zeros(3 * EXPERTS, dtype=bool)
+    asked[[256 * p + e for e, p in need]] = True
+    return tuple([(q % 256, q // 256) for q in part.tolist()] for part in loader._keep(head, region, asked))
+
+
 def pieces_for(*pieces):
     return [(e, p) for p in pieces for e in range(EXPERTS)]
 
@@ -43,8 +51,8 @@ def room_units(loader):
 class HeadRoomTests(unittest.TestCase):
     def assert_retained(self, loader, head, need):
         region = loader.regions[head]
-        self.assertEqual(loader._keep(head, region, need), (need, []), f"head {head}")
-        self.assertEqual(loader._keep(head, region, need), ([], []), f"head {head}")
+        self.assertEqual(keep(loader, head, region, need), (need, []), f"head {head}")
+        self.assertEqual(keep(loader, head, region, need), ([], []), f"head {head}")
 
     def test_exact_two_bit_floor(self):
         loader = make_loader(TWO_BIT_ROOMS, ram_units=1024)
@@ -87,7 +95,7 @@ class HeadRoomTests(unittest.TestCase):
 
         self.assertEqual(room_units(loader), [384, 640])
         need = pieces_for(1)
-        self.assertEqual(loader._keep(0, loader.regions[0], need), (need[:192], need[192:]))
+        self.assertEqual(keep(loader, 0, loader.regions[0], need), (need[:192], need[192:]))
         self.assert_retained(loader, 1, need)
 
     def test_floor_change_reassigns_rooms_at_the_same_budget(self):
@@ -127,7 +135,7 @@ class HeadRoomTests(unittest.TestCase):
         self.assertEqual(room_units(loader), [544, 608])
         need = pieces_for(1) + [(e, 2) for e in range(64)]
         for head, kept in enumerate((272, 304)):
-            self.assertEqual(loader._keep(head, loader.regions[head], need), (need[:kept], need[kept:]))
+            self.assertEqual(keep(loader, head, loader.regions[head], need), (need[:kept], need[kept:]))
 
     def test_head_arena_and_card_bounds(self):
         for ram_units, expected in ((1001, [501, 500]), (2500, [1024, 1024])):

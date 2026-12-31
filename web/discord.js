@@ -6,7 +6,7 @@ import { say } from "./words.js";
 function summary(text) {
   const version = /^ComfyUI-MAGI2-Mamad (\d{1,3}\.\d{1,3}\.\d{1,3})$/m.exec(text);
   const gpu = /^GPU: ((?:(?:RTX|GTX) (?:PRO |A)?\d{3,4}(?: Ti)?(?: SUPER)?(?: Laptop)?|[ABHLT]\d{1,3}S?|unknown)(?: \(\d{1,4}(?:\.\d)? GB\))?)\. Weights: /m.exec(text);
-  const pc = /\. Weights: (1-2-4 bit|4 bit|QTIP 2 bit|QTIP 1\.5 Mix|fixed)\. Attention: (full|mamad|sol|spark|spark adaptive|unknown)\. LoRA: (unknown|off|-?\d{1,3}(?:\.\d{1,3})?(?:, -?\d{1,3}(?:\.\d{1,3})?)*)\.$/m.exec(text);
+  const pc = /\. Weights: (1-2-4 bit|4 bit|QTIP 2 bit|QTIP 1\.5 Mix|fixed)\. Attention: (full|mamad|sol|spark|spark adaptive|flash \(exact\)|sageattention [23] \([48]-bit\)|kitchen \(8-bit\)|unknown)\. LoRA: (unknown|off|-?\d{1,3}(?:\.\d{1,3})?(?:, -?\d{1,3}(?:\.\d{1,3})?)*)\.$/m.exec(text);
   const ram = /^RAM: (\d{1,6}\.\d) GB, (limit of this container|all of this PC)\./m.exec(text);
   const disk = /^SSD: (\d{1,4}\.\d) GB\/s \((set by you|measured)/m.exec(text);
   const size = /(?:^|: |then )(\d{1,5}) x (\d{1,5}), (\d{1,7}) frames computed, at (\d{1,3}(?:\.\d{1,3})?) per second,/m.exec(text);
@@ -176,7 +176,7 @@ function guessed(film) {                                              // older c
   const quality = all(/^MAGI2HomeQuality$/, x => ["Fast", "Good", "Best"].includes(x.quality) && x.quality);
   const lora = all(/^MAGI2HomeLoadLoRA(Model)?$/, x => typeof x.strength_model === "number" && x.strength_model && Math.abs(x.strength_model) <= 100 &&
     `${/(?:^|[\\/])magi2_dmd2_(v\d{1,2})(?!\d)/.exec(String(x.lora_name))?.[1] ?? ""} ${+x.strength_model.toFixed(3)}`.trim());
-  const attention = all(/^MAGI2HomeAttention$/, x => ["full", "mamad 0.7", "mamad", "sol", "spark", "spark adaptive"].includes(x.method) && x.method);
+  const attention = all(/^MAGI2HomeAttention$/, x => ["full", "mamad 0.7", "mamad", "sol", "spark", "spark adaptive", "flash (exact)", "sageattention 2 (8-bit)", "sageattention 3 (4-bit)", "kitchen (8-bit)"].includes(x.method) && x.method);
   const small = all(/^MAGI2HomeSmallSteps$/, x => plain(x.small_steps, 1000));
   const seconds = plain(film.seconds, 1e5, 1), fps = film.frames && plain(film.frames / film.seconds, 1000, 2);
   return [

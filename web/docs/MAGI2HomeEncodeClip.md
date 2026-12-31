@@ -1,4 +1,4 @@
-Turns a finished video, from any model or camera, into samples for *Refiner*. *Decode* gives its sound back unchanged.
+Prepares a finished video, from any model or camera, for *Refiner*. *Decode* gives its sound back unchanged.
 
 - **`video`** (wire): from *Load Video* or *Create Video*
 - **`vae`** (wire): `wan2.2_vae.safetensors`

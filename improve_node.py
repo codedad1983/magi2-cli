@@ -95,7 +95,7 @@ class MAGI2HomeImprove:
         many = lambda some: NestedTensor([x.repeat(batch_size, *[1] * (x.ndim - 1)) for x in some])
         change = f"{old[0]} x {old[1]}" + ("" if (W, H) == old else f" -> {W} x {H}")
         part = "" if area is None else f", {masks[0].mean().item():.0%} of the picture"
-        line = f"Improves a clip of {n / fps:.2f} s, {change}, {fps:g} frames per second{part}. Its sound {'is made anew' if sound == NEW else 'stays silent' if silent else 'stays'}."
+        line = getattr(video, "line", None) or f"Improves a clip of {n / fps:.2f} s, {change}, {fps:g} frames per second{part}. Its sound {'is made anew' if sound == NEW else 'stays silent' if silent else 'stays'}."
         say(line)
         out = {"samples": many([clip, voice]), "noise_mask": many(masks), "magi2_still": still, "magi2_lead": 0, NOTES: [*notes, line],
                continued.AFTER: first,                               # with the noise that a clip was made from, the model exaggerates every detail

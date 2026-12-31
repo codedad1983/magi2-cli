@@ -1,6 +1,9 @@
 """ComfyUI nodes that run the full MAGI-2 on one home PC."""
 if __package__:                                     # ComfyUI imports a package; the tests import the engine directly
     import logging
+    from .engine.versions import notice
+    if _old := notice():
+        logging.getLogger("MAGI-2 Home").warning("%s", _old)
     from . import attention_node, nodes, prompt_node, small_node
     from .engine import inputs
     from .engine.report import VERSION
@@ -46,10 +49,11 @@ if __package__:                                     # ComfyUI imports a package;
         logging.getLogger("MAGI-2 Home").warning("Errors will come without the block for a report: %r", e)
     try:
         from execution import PromptQueue
-        from .engine.give_back import watch as watch_buttons
+        from .engine.give_back import watch as watch_buttons, watch_runs as watch_others
         watch_buttons(PromptQueue)
+        watch_others(PromptQueue)
     except Exception as e:                          # clips are made without it
-        logging.getLogger("MAGI-2 Home").warning("ComfyUI's button 'Unload Models' will not give back our RAM: %r", e)
+        logging.getLogger("MAGI-2 Home").warning("Our RAM will not go back to other workflows, or with ComfyUI's button 'Unload Models': %r", e)
     try:
         from execution import PromptQueue
         from .engine.shown import watch as watch_runs
@@ -67,6 +71,14 @@ if __package__:                                     # ComfyUI imports a package;
         drives.restore()
     except Exception as e:                          # only files on another drive would be missing
         logging.getLogger("MAGI-2 Home").warning("The folder on another drive is not in ComfyUI's list: %r", e)
+    try:
+        from .engine import anywhere
+        anywhere.join()
+        from server import PromptServer
+        if getattr(PromptServer, "instance", None):
+            anywhere.routes(PromptServer.instance, nodes.listed, nodes.why_not)
+    except Exception as e:                          # only files that were added by their path would be missing
+        logging.getLogger("MAGI-2 Home").warning("Files from other folders are not in the lists: %r", e)
     try:
         from server import PromptServer
         from .engine import updates

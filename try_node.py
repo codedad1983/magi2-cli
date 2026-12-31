@@ -4,7 +4,7 @@ import os
 import re
 import uuid
 
-from .engine import try_values as T
+from .engine import system, try_values as T
 
 log = logging.getLogger("MAGI-2 Home")
 _wrong = {}                                                          # text of a node -> what is wrong with it, from the last Run
@@ -140,8 +140,7 @@ class MAGI2HomeTryKeep:
         try:
             write(path, frames(), (w, h), film.fps, sound)
         except BaseException:
-            if os.path.exists(path):
-                os.remove(path)
+            system.remove(path)
             raise
         _written.setdefault(me, set()).add(path)
         return {"ui": {"images": [show(".mp4")], "animated": (True,)}, "result": (InputImpl.VideoFromFile(path),)}

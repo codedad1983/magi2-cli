@@ -122,7 +122,10 @@ range.toggle();
 assert.equal(range.video.paused, false);
 range.video.currentTime = 4.995; ctx.frame();
 assert.equal(range.video.currentTime, 2.5);                                 // again and again
-range.toggle();
+range.box.offsetParent = {}; range.look(); assert.equal(range.video.paused, false);
+range.box.offsetParent = null; range.look();                                // another graph is open: nobody sees the clip, and could stop it
+assert.equal(range.video.paused, true);
+range.toggle(); range.toggle();
 assert.equal(range.video.paused, true);
 range.video.dispatchEvent(new Event("error"));
 assert.match(range.text.textContent, /can't show this clip/);

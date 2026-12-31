@@ -20,6 +20,13 @@ log = logging.getLogger("MAGI-2 Home")
 ROOM = 600                                                            # bytes per large pixel that the network for pictures takes for one picture
 BEHIND = 454e3, 150e3                                                 # numbers per latent pixel that the VAE's decoder and encoder keep from the pictures before
 TOGETHER = 8                                                          # pictures enlarged at once
+# How far the mean of each latent channel of the model's clean idea moves when the width doubles, the same scene and seed: counted from 22 pairs of its own ideas at two sizes
+LIGHT = (
+    -0.2966, -0.0507, -0.2442, -0.2229, -0.2836, 0.0443, 0.1089, 0.0821, -0.1535, -0.1589, 0.2361, 0.1017,
+    0.3892, 0.2529, -0.0598, -0.1219, -0.1121, -0.1537, -0.1999, 0.3749, 0.1335, -0.0599, -0.0627, 0.2585,
+    -0.1723, -0.0468, 0.3428, 0.4150, 0.0751, 0.1720, -0.2061, -0.0512, 0.1254, 0.0310, -0.0636, 0.0767,
+    -0.1043, -0.0082, -0.1303, -0.0351, 0.1565, 0.1072, 0.1455, -0.1437, 0.3436, -0.0810, -0.1860, -0.0919,
+)
 
 
 @dataclass(frozen=True)
@@ -33,6 +40,7 @@ class Choice:
     spare: tuple = field(default=(), compare=False, repr=False)
     detail: float = 0.                                               # the share of our crisp network v1 (its file: crisp) in what the chosen one makes
     crisp: str = field(default=None, compare=False, repr=False)
+    light: float = 0.                                                # above 0: how far the mean of every channel goes to where the model has it at the larger size, see lit()
 
 
 def _spare(choice):
@@ -47,6 +55,14 @@ def _spare(choice):
         if kind == "latents" or kind == "between" and has_layers(choice.vae):
             return path, kind
     return None, None
+
+
+def lit(out, clean, grows, light):
+    """The enlarged clean idea with light and colour where the model has them at this size. An upscaler, or the way through pixels, shifts the mean of each channel; the model shifts it too, by LIGHT per doubling.
+    out, clean: [48, T, H, W], before and after. grows: how many times wider. light: how far from the upscaler's own means (0) to those of the model (1). After few steps 1 is best, after most of them 0.3."""
+    mean = lambda x: x.float().mean((1, 2, 3))
+    whole = mean(clean).to(out.device) + math.log2(grows) * torch.tensor(LIGHT, device=out.device)
+    return out + light * (whole - mean(out)).to(out.dtype)[:, None, None, None]
 
 
 def size_for(width, height, scale):
@@ -316,12 +332,19 @@ class Small:
         self.way = "in the latents" if own else "through the pictures"
         self.way += f", {os.path.basename(choice.network)}" if choice.network and not choice.enlarge and (for_pictures or own) and not (for_pictures and own) else ""
         self.way += f", detail {self.detail:g}" if self.detail else ""
+        self.light = choice.light
+        self.way += f", light {self.light:g}" if self.light else ""
         self.gb = 4. if layers else 2. if own else card_gb(choice.vae, T, self.grid[1:], self.full)
         self.rest = lambda: None if own and not layers or choice.vae is None else leave_card(choice.vae)
 
     def chain(self):
         """All small sizes of the clip, the first one first."""
         return [*(self.before.chain() if self.before else ()), self]
+
+    def still(self):
+        """Given frames, a first picture or the clip before, keep their own light. So `light` does nothing beside them, at no size, and nothing jumps where they meet."""
+        for one in self.chain():
+            one.way, one.light = one.way.removesuffix(f", light {one.light:g}"), 0.
 
     def finish(self, clean):
         """The clean idea [48, T, h, w] -> the same at the clip's own size, an ordinary tensor."""
@@ -330,6 +353,8 @@ class Small:
             out = self.enlarge(clean, *self.full)
             if self.detail:                                                                     # one network after the other: no more memory than for one
                 out = out + self.detail * (self.crisp(clean, *self.full).to(out) - out) if self.detail < 1 else self.crisp(clean, *self.full)
+            if self.light:
+                out = lit(out, clean, self.full[1] / self.grid[2], self.light)
         log.info("Enlarged in %.1f s: %s", time.perf_counter() - began, self.way)
         if out.shape[-3:] != (self.grid[0], *self.full):
             raise RuntimeError(f"The enlarged clip has the shape {tuple(out.shape)}, not {(48, self.grid[0], *self.full)}.")
@@ -426,6 +451,8 @@ def for_clips(choices, noise, clean, levels, sounds, frames, shifts, device, che
                 one.states.append((x if start == 1 or clean is None else start * x + (1 - start) * shrink(choice.vae, clean[b], h, w, False, check), sounds[b]))
         if choice.vae is not None and (frames or start != 1 and clean is not None):
             leave_card(choice.vae)
+    if small and frames:
+        small.still()
     return small
 
 

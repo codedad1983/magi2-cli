@@ -8,10 +8,12 @@ import time
 from functools import partial
 from pathlib import Path
 
-from .engine import actual, download
+from .engine import actual, anywhere, download
 from .engine.layout import STILL
 from .engine.alisson import SOUND_FILES, TEXT_TYPES, Samples, Text, carried, clips, frame_size, is_theirs, own_encoder, references_wire
+from .engine.labels import CONVERT, CONVERT_TOOLTIP
 from .engine.sound_finish import MAX_TREBLE_DB
+from .prompt_node import rendered
 
 log = logging.getLogger("MAGI-2 Home")
 HERE = Path(__file__).parent
@@ -38,16 +40,16 @@ def _roots():
 # ---- finding the files. ComfyUI asks for the lists at its start, at every refresh and several times before a run, and a folder may lie on a slow or dead network drive
 
 WAIT, FRESH = 2., 1.                                                 # seconds that a folder gets for its answer, and for which the answer counts as new
-EXPERTS, PART = re.compile(r"1-2-4bit|experts_1bit|magi2.*(qtip|w4a8)"), re.compile(r"-\d+-of-\d+\.safetensors$")
+EXPERTS, PART = re.compile(r"1-2-4bit|experts_1bit|magi2.*(qtip|w[3-6]a8|e8p)"), re.compile(r"-\d+-of-\d+\.safetensors$")
 ENTROPACK = re.compile(r"entropack_\d+(?:\.\d+)?b_unified\.safetensors")
-FOLDER, INDEX = re.compile("magi|qtip|w4a8|entropack|expert|trunk"), "model.safetensors.index.json"         # names of subfolders that we open ourselves; ComfyUI's list covers the others
+FOLDER, INDEX = re.compile("magi|qtip|w4a8|entropack|expert|trunk|^lf_"), "model.safetensors.index.json"         # names of subfolders that we open ourselves; ComfyUI's list covers the others
 _lock, _known, _asked, _warned = threading.Lock(), {}, {}, set()     # what -> (when, last answer), what -> (thread, since) as long as it has not answered
-_listings, _there, _models, _faults, _fitting = {}, set(), {}, {}, [None, None]
+_listings, _there, _models, _faults, _since, _fitting = {}, set(), {}, {}, {}, [None, None]
 
 
-def _ask(questions):
+def _ask(questions, wait=None):
     """The answers to {what: question}, all asked at the same time. Each has a thread of its own, because a dead network drive can hold it for minutes. One that takes
-    longer than WAIT or fails leaves its last answer, None if there is none. Its late answer counts as soon as it comes; until then nobody waits for it again."""
+    longer than WAIT (or `wait`) or fails leaves its last answer, None if there is none. Its late answer counts as soon as it comes; until then nobody waits for it again."""
     def warn(what, why):
         if what not in _warned:
             _warned.add(what)
@@ -70,11 +72,15 @@ def _ask(questions):
                 _asked[what] = thread, time.monotonic()
                 thread.start()
         waiting = {what: _asked[what] for what in questions if what in _asked}
+    wait = WAIT if wait is None else wait
     for what, (thread, since) in waiting.items():
-        thread.join(max(0, since + WAIT - time.monotonic()))
-        if thread.is_alive():
-            warn(what, f"has not answered within {WAIT:g} s")
+        thread.join(max(0, since + wait - time.monotonic()))
+        if wait and thread.is_alive():
+            warn(what, f"has not answered within {wait:g} s")
     return [_known.get(what, (0, None))[1] for what in questions]
+
+
+anywhere.ask, anywhere.forget = _ask, _known.pop
 
 
 def _listing(folder):
@@ -126,8 +132,9 @@ def _kinds(name):
     name = name.lower()
     if not name.endswith(".safetensors"):
         return []
-    experts = (EXPERTS.search(name) or ENTROPACK.fullmatch(name)) and not PART.search(name)
-    return [kind for kind, fits in (("experts", experts), ("trunk", "trunk" in name)) if fits]
+    rest = "lf_non_moe" in name                                       # LatentFlow's file with everything but the experts
+    experts = (EXPERTS.search(name) or ENTROPACK.fullmatch(name)) and not PART.search(name) and not rest
+    return [kind for kind, fits in (("experts", experts), ("trunk", "trunk" in name or rest)) if fits]
 
 
 def _holds_model(folder):
@@ -135,6 +142,10 @@ def _holds_model(folder):
     names = _inside(folder)
     if "planes.bin" in names and "index.json" in names:
         return True
+    from .engine.latentflow import is_latentflow
+    if any(name.startswith("lf_experts") for name in names) or INDEX in names:
+        if is_latentflow(folder):
+            return True
     if INDEX not in names:
         return False
     if _models.get(folder) is names:
@@ -192,7 +203,8 @@ def _questions():
     """For _ask(): ComfyUI's list, models/magi2 and models/diffusion_models. The folders are asked themselves too, so that one dead drive does not hide the others."""
     import folder_paths
     folders = {**{str(Path(p)): False for p in folder_paths.get_folder_paths("diffusion_models")}, **{str(p): True for p in _roots()}}
-    return {"ComfyUI's list of diffusion_models": _from_comfyui, **{folder: partial(_look, folder, every) for folder, every in sorted(folders.items(), key=lambda f: not f[1])}}
+    return {"ComfyUI's list of diffusion_models": _from_comfyui, **{folder: partial(_look, folder, every) for folder, every in sorted(folders.items(), key=lambda f: not f[1])},
+            **anywhere.questions("experts", "trunk")}                # files that were added by their full path
 
 
 def _plain(name):
@@ -216,7 +228,7 @@ def _names(kind):
 def _fixed_weights(path):
     """True for a discovered fixed-weight model such as QTIP, W4A8 or ConvRot."""
     name = path.name.lower()
-    return bool(re.search("qtip|w4a8", name) or ENTROPACK.fullmatch(name)) if name.endswith(".safetensors") else not (path / "planes.bin").is_file()
+    return bool(re.search("qtip|w[3-6]a8|e8p", name) or ENTROPACK.fullmatch(name)) if name.endswith(".safetensors") else not (path / "planes.bin").is_file()
 
 
 def _fault(name, path):
@@ -241,21 +253,36 @@ def _fault(name, path):
     return why
 
 
+def why_not(kind, name, path):
+    """For anywhere.add()."""
+    return _fault(name, Path(path)) if kind == "experts" else ""
+
+
 def _best(found):
-    """(the name that auto takes, the names it skipped). This pack's models come first, followed by fixed-weight models in size order."""
+    """(the name that auto takes, the names it skipped). This pack's models come first, followed by fixed-weight models in size order. Those that run since 2.9.0 come last: an old workflow keeps its model."""
+    from .engine.one_size import is_since_290
     def size(name):
         path = found[name]
         try:
+            from .engine.latentflow import is_latentflow
+            if is_latentflow(path):                                      # its planes lie deeper, and it is taken only if nothing else is there
+                return float("inf")
             return sum(e.stat().st_size for e in os.scandir(path)) if path.is_dir() else path.stat().st_size
         except OSError:
             return float("inf")
+
+    def order(name):
+        path, big = found[name], size(name)
+        if _since.get(path, (None,))[0] != big:                      # its headers are read once
+            _since[path] = big, is_since_290(path)
+        return _since[path][1], big
 
     if len(found) < 2:
         return next(iter(found), None), []
     left = []
     for fixed in (False, True):
         some = [name for name in found if _fixed_weights(found[name]) == fixed]
-        for name in sorted(some, key=size) if fixed else some:
+        for name in sorted(some, key=order) if fixed else some:
             if not _fault(name, found[name]):
                 return name, left
             left.append(name)
@@ -287,7 +314,7 @@ def _path(kind, name):
         where = next((p for p in folders if Path(p).name == "diffusion_models"), folders[0])
         others = ", with the two 2-bit files," if "experts_1bit" in name.lower() else ""
         late = "".join(f" {what} has not answered yet: if the file is there, try again in a moment." for what in _questions() if what in _asked)
-        source = THEIRS if re.search("qtip|w4a8|entropack", name.lower()) else DOWNLOAD
+        source = THEIRS if re.search("qtip|w4a8|entropack|lf_", name.lower()) else DOWNLOAD
         if kind == "experts" and _plain(name).rsplit("/", 1)[-1].lower() == CONVROT_NAME.lower():
             source = CONVROT_DOWNLOAD
         if found:
@@ -301,14 +328,16 @@ def _sources(name, path):
     import folder_paths
     from .engine.entropack import is_entropack
     from .engine.files import SafeFile
-    from .engine.one_size import is_one
+    from .engine.one_size import is_older, is_one
     from .engine.pieces import is_whole, partners
     if is_entropack(path):
         return [str(path)] * 3
     if path.is_dir():
-        return [str(path)] * 3 if is_one(path) else path
+        from .engine.latentflow import is_latentflow
+        return [str(path)] * 3 if is_one(path) or is_latentflow(path) else path
     try:
-        if is_one(path) or is_whole(SafeFile(path)):
+        from .engine.latentflow import is_latentflow
+        if is_one(path) or is_older(path) or is_latentflow(path) or is_whole(SafeFile(path)):
             return [str(path)] * 3
     except Exception as e:                                           # also a file of a few bytes
         raise RuntimeError(f"{path} cannot be read as a safetensors file: {e}. Download it again.") from None
@@ -328,6 +357,8 @@ def _part(name, what):
         for file in SOUND_FILES if name == SOUND_FILES[0] else (name,):
             if (root / file).is_file():
                 return root / file
+    for path in anywhere.found("sound").values() if name == SOUND_FILES[0] else ():
+        return Path(path)
     raise FileNotFoundError(f"{name} was not found: it {what}. {PRESS}download {download.link(download.FILES['sound'])} (0.6 GB) and save it as {_roots()[-1] / name}.")
 
 
@@ -376,8 +407,25 @@ def _texts():
     """The text encoder's files that fit, the one we use first."""
     import folder_paths
     listed, = _ask({"ComfyUI's list of text_encoders": lambda: folder_paths.get_filename_list("text_encoders")})
-    names = [n for n in listed or () if "qwen3.5" in n.lower() and "27b" in n.lower() and n.endswith(".safetensors")]
-    return sorted(names, key=lambda n: ("w4a8" not in n.lower(), n)) or [QWEN]
+    from .engine.text_formats import SHARD
+    more = _more_texts()                                                                           # a folder with parts is one entry, not one for each of its files
+    names = [n for n in listed or () if "qwen3.5" in n.lower() and "27b" in n.lower() and n.endswith(".safetensors") and not SHARD.search(n) and _plain(n).rpartition("/")[0] + "/" not in more]
+    return [*sorted(names, key=lambda n: ("w4a8" not in n.lower(), n)), *(n for n in more if n not in names)] or [QWEN]
+
+
+def _more_texts():
+    """name -> path of the text encoders that ComfyUI's list leaves out, GGUF and folders with parts, and of those that were added by their full path. Their header says what they are."""
+    import folder_paths
+    from .engine import text_formats
+
+    more, = _ask({"The folder of the text encoders": lambda: text_formats.found([*folder_paths.get_folder_paths("text_encoders"), *map(str, _roots())])})
+    return {**anywhere.found("text_encoders"), **(more or {})}
+
+
+def _text_path(name):
+    """The path of a text encoder in the list, or None."""
+    import folder_paths
+    return folder_paths.get_full_path("text_encoders", name) or next((path for other, path in _more_texts().items() if _plain(other) == _plain(name)), None)
 
 
 def _places(kind):
@@ -401,18 +449,34 @@ def installed():
         elif "empty parts" in _faults.get(file, ("", ""))[1]:
             broken.add(str(file))
     listed, = _ask({"ComfyUI's list of vae": lambda: folder_paths.get_filename_list("vae")})
-    if any(download.whole(path("text_encoders", name), download.FILES["text"].size) for name in _texts()):
+    if any(download.whole(path("text_encoders", name), download.FILES["text"].size) for name in _texts()) or _more_texts():
         have.add("text")
-    if any(download.whole(path("vae", name), download.FILES["vae"].size) for name in listed or () if re.search(r"wan.?2[._]2.*vae", Path(_plain(name)).name.lower())):
+    if any(download.whole(path("vae", name), download.FILES["vae"].size) for name in listed or () if re.search(r"wan.?2[._]2.*vae", Path(_plain(name)).name.lower())) or anywhere.found("vae"):
         have.add("vae")
     try:
         if download.whole(_part(SOUND_FILES[0], ""), download.FILES["sound"].size):
             have.add("sound")
     except FileNotFoundError:
         pass
-    if any(Path(_plain(name)).name == download.FILES["lora"].name for name in _loras()):
+    loras = _loras()                                                 # also those in models/magi2/loras, which ComfyUI doesn't know
+    if any(Path(_plain(name)).name == download.FILES["lora"].name and download.whole(loras.get(name) or "", download.FILES["lora"].size) for name in loras):
         have.add("lora")
-    return dict(have=have, broken=broken, folders={**{kind: _places(kind) for kind in ("diffusion_models", "text_encoders", "vae", "loras")}, "magi2": [str(p) for p in reversed(_roots())]})
+    from .engine.preview import tiny_decoder
+    if tiny_decoder():
+        have.add("preview")
+    return dict(have=have, broken=broken, folders={**{kind: _places(kind) for kind in ("diffusion_models", "text_encoders", "vae", "loras", "vae_approx")}, "magi2": [str(p) for p in reversed(_roots())]})
+
+
+def listed(kind):
+    """For anywhere.add(): name -> path, or None, of the list in which a file of this kind stands."""
+    import folder_paths
+    folder = anywhere.KINDS[kind][1]
+    if kind in ("experts", "trunk"):
+        return _found(kind)
+    try:
+        return {name: folder_paths.get_full_path(folder, name) for name in folder_paths.get_filename_list(folder)} if folder else {}
+    except KeyError:                                                 # an older ComfyUI without this folder
+        return {}
 
 
 DIRECT_BYTES = 2_000_000_000                     # text encoder (~1 GB plus references) or audio VAE, outside load_models_gpu
@@ -433,26 +497,40 @@ def _empty_card(direct=True):
     return mm
 
 
-def encode_prompts(text_encoder, prompts, node_id=None, references=None, keep=True):
-    """[tokens, 5120] of every prompt. All go through the text encoder in one pass, each with the same references. keep: those that were encoded before come from the disk, see engine/kept_texts.py."""
+def encode_prompts(text_encoder, prompts, node_id=None, references=None, keep=True, convert="off", clip=None):
+    """[tokens, 5120] of every prompt. All go through the text encoder in one pass, each with the same references. keep: those that were encoded before come from the disk, see engine/kept_texts.py. convert: engine/labels.py. clip: from ComfyUI's Load CLIP, instead of the file."""
     import folder_paths
     from comfy.utils import ProgressBar
-    from .engine import kept_texts, report, references as R
-    from .engine.text import IMAGE, _size, encode
+    from .engine import kept_texts, labels, report, references as R
+    from .engine.text import IMAGE, _size, encode, encode_clip
     from .engine.settings import not_tested
     from .engine.take import written
     start, bundle = time.time(), R.Bundle() if references is None else R.bundle(references)
-    groups, missing = bundle.groups, {}
+    groups = bundle.groups
     R.check(groups)
-    prompts = [R.translated(written(p, bundle), bundle, missing.setdefault) if isinstance(p, str) else p for p in prompts]
+    prompts = [p.encode("utf-16", "surrogatepass").decode("utf-16", "replace") if isinstance(p, str) else p for p in prompts]       # half an emoji, from a text that was cut, would stop the tokenizer
+    missing = dict.fromkeys(name for p in prompts if isinstance(p, str) for name in labels.lost(p, [g.kind for g in groups], bundle.shown))
     if missing:
-        not_tested(f"The prompt names {', '.join(missing)}, but nothing is connected there.")
+        not_tested(f"The prompt names {', '.join(missing)}, but nothing is connected there." + ("" if groups else " Pictures, videos and sounds go into 'references' of 'MAGI-2 Home Text Encode'."))
+    known = (lambda p: R.translated(labels.names(p), bundle, labels.OWN_REF)) if convert == "auto" and groups else lambda p: R.translated(p, bundle)
+    prompts = [known(written(p, bundle)) if isinstance(p, str) else p for p in prompts]      # a list: tokens
     smaller = [f"ref_{i} at {w} x {h} instead of {g.image.shape[1]} x {g.image.shape[0]}" for i, g in zip(bundle.numbers(), groups) if g.kind == "image" for w, h in [_size(1, g.image.shape[1], g.image.shape[0], *IMAGE)]
                if w * h < .9 * g.image.shape[0] * g.image.shape[1]]                 # not for the few pixels of rounding
     if smaller:
         _say(node_id)(f"Reference pictures: {sum(g.kind == 'image' for g in groups)}. The text encoder sees {', '.join(smaller)}.")
     from comfy import model_management as mm
-    path, bar = folder_paths.get_full_path_or_raise("text_encoders", text_encoder), ProgressBar(1, node_id=node_id)
+    from .engine.official import Clip
+    ours = isinstance(clip, Clip)                                                                  # the clip of our own loader for ComfyUI's samplers
+    path, bar = clip.path if ours else _text_path(text_encoder), ProgressBar(1, node_id=node_id)
+    if clip is not None and not ours:
+        try:
+            texts = encode_clip(clip, prompts, mm.throw_exception_if_processing_interrupted, lambda done, total: bar.update_absolute(done, total), groups)
+            report.parts["text_seconds"] = None
+            return texts
+        finally:
+            mm.soft_empty_cache()
+    if path is None:
+        raise FileNotFoundError(f"The text encoder {text_encoder} was not found. Choose another one, or refresh the page.")
 
     def make(some):
         _empty_card()
@@ -513,7 +591,7 @@ def _say(node_id):
 
 
 def _is_picture(frame):
-    return frame is not None and frame.shape[-1] in (3, 4) and not (frame.shape[0] == 48 and frame.shape[1] == 1)
+    return frame is not None and len(frame.shape) == 4 and frame.shape[-1] in (1, 2, 3, 4) and not (frame.shape[0] == 48 and frame.shape[1] == 1)
 
 
 def _samples(samples):
@@ -548,19 +626,19 @@ class MAGI2HomeLoadModel:
     CATEGORY = "MAGI-2 Home"
     RETURN_TYPES = ("MAGI2_HOME_MODEL",)
     RETURN_NAMES = ("model",)
-    OUTPUT_TOOLTIPS = ("For 'MAGI-2 Home Sampler', which loads it.",)
+    OUTPUT_TOOLTIPS = ("For a sampler, or a node in between, such as 'MAGI-2 Home Load LoRA'.",)
     FUNCTION = "load"
-    DESCRIPTION = "Chooses the files and the memory for the full MAGI-2."
+    DESCRIPTION = "Chooses the MAGI-2 weights, and how much RAM and card memory they may use. If files are missing, press Download."
 
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "experts": (*_names("experts"), {"default": AUTO, "display_name": "model", "tooltip": f"The weights. auto takes the ones made for these nodes, otherwise the smallest installed, because they are read fastest. Smaller files are faster, larger ones more precise. Weights in several files: choose the 1-bit file, or the folder of {CONVROT_NAME}."}),
+            "experts": (*_names("experts"), {"default": AUTO, "display_name": "model", "tooltip": f"The weights of MAGI-2. auto: the file made for these nodes, otherwise the smallest one installed. Smaller files are read faster, larger ones are more precise. Weights in several files: choose the 1-bit file, or the folder of {CONVROT_NAME} or lf_progressive."}),
             "trunk": (*_names("trunk"), {"default": AUTO, "advanced": True, "tooltip": "The 4% of the model that every step uses in full. auto finds it. Only choose a file for weights that come without it."}),
             "ram_gb": ("INT", {"display_name": "ram_gb (0: auto)", "default": 0, "min": 0, "max": 10000, "tooltip": "GB of RAM that hold weights, so that less is read from the SSD. More is faster. 0: all that is free, minus room for the rest of the PC. Lower it if other programs run out of RAM."}),
             "trunk_layers": ("INT", {"display_name": "trunk_layers (-1: auto)", "default": -1, "min": -1, "max": 40, "advanced": True, "tooltip": "How many of the trunk's 40 layers stay on the card; the others wait in RAM. Fewer: room for larger clips, slower steps. -1: as many as fit."}),
         }, "optional": {
-            "card_gb": ("FLOAT", {"display_name": "card_gb (-1: auto)", "default": -1.0, "min": -1.0, "max": 10000.0, "step": 0.5, "advanced": True, "tooltip": "GB of the card for weights that stay there. More is faster, too much stops the clip with an error. -1: what is left beside everything else."}),
+            "card_gb": ("FLOAT", {"display_name": "card_gb (-1: auto)", "default": -1.0, "min": -1.0, "max": 10000.0, "step": 0.5, "advanced": True, "tooltip": "GB of the card for weights that stay there. More is faster, too much can stop the clip with an error. -1: what is left beside everything else."}),
             "ssd_gb_s": ("FLOAT", {"display_name": "ssd_gb_s (0: auto)", "default": 0.0, "min": 0.0, "max": 100.0, "step": 0.1, "advanced": True, "tooltip": "How fast the SSD reads, in GB/s. Only used to plan the clip. 0: measured once, in 1.5 seconds."}),
             "read_ahead": (["auto", "on", "off"], {"default": "auto", "advanced": True, "tooltip": "Start reading the weights while the prompt is encoded, so the first step begins sooner. auto: only if the RAM is enough for both. on with little RAM makes the start slower."}),
             "retries": ("INT", {"default": 3, "min": 0, "max": 100, "advanced": True, "tooltip": "If the card's memory runs out, the clip goes on by itself, with 2.5 GB less for weights. This is how many times it may do so. Finished steps are kept."}),
@@ -568,11 +646,11 @@ class MAGI2HomeLoadModel:
             "self_test": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Checks once that the card computes correctly, and again after a new driver, card, PyTorch or version of these nodes. Up to 30 s."}),
             "keep_timings": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Remembers size, settings and times of each clip, so the time estimate gets better. No prompt, no file names; it stays on this PC, in user/magi2_home/runs.jsonl."}),
             "keep_free_gb": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 10000.0, "step": 0.25, "advanced": True, "tooltip": "GB of the card that stay free for the screen and other programs. Raise it if a clip stops because the card's memory ran out. More is a little slower."}),
-            "min_bits": (["auto", "1", "2", "4"], {"default": "auto", "advanced": True, "tooltip": "The least precision that any part of the model may get, in bits per weight. Higher: cleaner details, more to read, slower. auto: 1, or 2 with a LoRA and fewer than 10 steps. "
+            "min_bits": (["auto", "1", "2", "4"], {"default": "auto", "advanced": True, "tooltip": "The fewest bits per weight that any part of the model may get. Higher: cleaner details, slower. auto: 1, or 2 with a LoRA and fewer than 10 steps. "
                                                                                      "Only for weights with 1, 2 and 4 bits."}),
             "piece_tokens": ("INT", {"display_name": "piece_tokens (0: auto)", "default": 0, "min": -1, "max": 10000000, "advanced": True, "tooltip": "How much of the clip the card computes at once, in tokens: 5 s at 896 x 512 has about 30,000. Smaller needs less of the card and takes longer; the clip stays the same. 0: the whole clip if it fits, otherwise pieces. -1: always the whole clip."}),
             "waiting_tokens": ("INT", {"display_name": "waiting_tokens (-1: auto)", "default": -1, "min": -1, "max": 10000000, "advanced": True, "tooltip": "Only used with piece_tokens above 0. While the card computes one piece of the clip, the others can wait in RAM: this is how many tokens may do so, 49 KB each. More frees more of the card and takes longer. -1: as many as needed."}),
-            "trunk_from_ssd": (["auto", "off"], {"default": "auto", "advanced": True, "tooltip": "auto: layers that fit neither on the card nor in RAM are read from the SSD in every step. Slower, but the clip runs with little RAM and stays the same."}),
+            "trunk_from_ssd": (["auto", "off"], {"default": "auto", "advanced": True, "tooltip": "For PCs with little RAM. auto: layers that fit neither on the card nor in RAM are read from the SSD in every step, which is slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close."}),
             "keep_ram": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Keeps the weights in RAM, so the next clip starts sooner. Off: other programs get the RAM back after every clip. ComfyUI's 'Unload Models' does that too."}),
             "resume": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "After a cancel, a crash or a restart, the next Run with the same settings and seed goes on after the last finished step. The step is kept in magi2_home/resume in ComfyUI's user folder until the clip is done, at most a week."}),
         }}
@@ -647,9 +725,9 @@ def _loras():
     return result
 
 
-def _with_lora(loras, lora_name, strength_model, skip_layers="", first_step=1, last_step=10000, sound_strength="same"):
-    """The list of LoRAs with one more."""
-    from .engine.lora import check, spec_of
+def _with_lora(loras, lora_name, strength_model, skip_layers="", first_step=1, last_step=10000, sound_strength="same", start_percent=0., end_percent=1.):
+    """The list of LoRAs with one more. A file with several sets gives one entry for each."""
+    from .engine.lora import check, specs_of
     path = _loras().get(lora_name)
     if path is None:
         raise FileNotFoundError(NO_LORA.format(lora_name))
@@ -657,7 +735,7 @@ def _with_lora(loras, lora_name, strength_model, skip_layers="", first_step=1, l
     steps = dict(first=int(first_step)) if first_step > 1 else {}
     if last_step < 10000:
         steps["last"] = int(last_step)
-    return [*loras, spec_of(path, strength_model, sound_strength, skip_layers, **steps)]
+    return [*loras, *specs_of(path, strength_model, sound_strength, skip_layers, float(start_percent), float(end_percent), **steps)]
 
 
 class MAGI2HomeLoadLoRA:
@@ -682,6 +760,8 @@ class MAGI2HomeLoadLoRA:
             "last_step": ("INT", {"advanced": True, "default": 10000, "min": 1, "max": 10000, "tooltip": "The LoRA works up to this step. The steps after it run without it. 10000: to the end."}),
             "sound_strength": ("STRING", {"advanced": True, "default": "same", "tooltip": "How strongly the LoRA changes the sound: voices, noises, music. same: as strength_model. "
                                           "Or a number of its own: to soften only the picture, lower strength_model and write here the number it had before."}),
+            "start_percent": ("FLOAT", {"advanced": True, "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.001, "tooltip": "Where in the steps the LoRA begins, for any number of steps. 0: at the first step. 0.75: at step 4 of 4, or 7 of 8. The steps keep their length, unlike with first_step."}),
+            "end_percent": ("FLOAT", {"advanced": True, "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.001, "tooltip": "Where in the steps the LoRA ends. 1: after the last one. 0.75: after step 3 of 4, or 6 of 8. For two LoRAs in turn, give the second one this number as start_percent."}),
         }}
 
     @classmethod
@@ -694,37 +774,44 @@ class MAGI2HomeLoadLoRA:
             return str(e)
         return lora_name is None or lora_name in _loras() or NO_LORA.format(lora_name)
 
-    def load(self, model, lora_name, strength_model, skip_layers="", first_step=1, last_step=10000, sound_strength="same"):
-        return (dict(model, loras=_with_lora(model.get("loras", ()), lora_name, strength_model, skip_layers, first_step, last_step, sound_strength)),)
+    def load(self, model, lora_name, strength_model, skip_layers="", first_step=1, last_step=10000, sound_strength="same", start_percent=0., end_percent=1.):
+        return (dict(model, loras=_with_lora(model.get("loras", ()), lora_name, strength_model, skip_layers, first_step, last_step, sound_strength, start_percent, end_percent)),)
+
+
+CLIP_WIRE = "Another Qwen3.5-27B, opened by ComfyUI's 'Load CLIP', also with a LoRA. It takes the place of text_encoder. ComfyUI keeps up to 18 GB of it in RAM. Without this wire, one layer at a time is read."
 
 
 class MAGI2HomeTextEncode:
     CATEGORY = "MAGI-2 Home"
     RETURN_TYPES = (TEXT_TYPES,)
     RETURN_NAMES = ("text",)
-    OUTPUT_TOOLTIPS = ("The encoded prompt, for the samplers of all three MAGI-2 packs.",)
+    OUTPUT_TOOLTIPS = ("The encoded prompt, for 'positive' of a sampler. It also fits the samplers of other MAGI-2 packs.",)
     FUNCTION = "encode"
-    DESCRIPTION = "Encodes the prompt with Qwen3.5-27B, one layer at a time: about 1 GB of the card, almost no RAM."
+    DESCRIPTION = "Write your prompt here. The text encoder Qwen3.5-27B turns it into what MAGI-2 reads, with about 1 GB of the card and almost no RAM."
 
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "text_encoder": (_texts(), {"tooltip": "Qwen3.5-27B, from models/text_encoders."}),
-            "prompt": ("STRING", {"multiline": True, "dynamicPrompts": True, "tooltip": "What happens, one thing after the other. What the camera does. What one hears. References are called ref_1, ref_2, or @Image1, @Video1, @Audio1. The node 'MAGI-2 Home Prompt' writes it from single fields, or from an assistant's answer."}),
+            "text_encoder": (_texts(), {"tooltip": "Qwen3.5-27B, which reads the prompt for MAGI-2. From models/text_encoders or models/magi2: one file (ComfyUI's W4A8, GGUF) or the folder with its parts (BF16, FP8, AWQ, GPTQ)."}),
+            "prompt": ("STRING", {"multiline": True, "dynamicPrompts": True, "tooltip": "What happens, one thing after the other, what the camera does and what one hears. Put speech in quotation marks. References are called ref_1, ref_2, or @Image1, @Video1, @Audio1. 'MAGI-2 Home Prompt' helps you write it."}),
         }, "optional": {
             "references": ("MAGI2_REFERENCES,MAGI2_REF_SPEC", {"tooltip": "The pictures, videos and sounds that the prompt names. Connect them to 'MAGI-2 Home Encode References' too."}),
-            "keep": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Keep the encoded prompt in magi2_home/texts in ComfyUI's user folder: after a restart, the same prompt is there at once. At most 300 MB in all. Your words are not stored, only the numbers that the text encoder made from them."}),
+            "keep": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Keep the encoded prompt, and the encoded pictures, videos and sounds of the workflow, in magi2_home in ComfyUI's user folder: after a restart they are there at once. At most 1.3 GB in all. Your words are not stored, but a picture can be made again from its file, so pictures, videos and sounds go after 7 days unused. off: nothing of this workflow is kept."}),
+            "clip": ("CLIP", {"tooltip": CLIP_WIRE}),
+            "convert": (list(CONVERT), {"default": "auto", "advanced": True, "tooltip": CONVERT_TOOLTIP}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
 
     @classmethod
-    def VALIDATE_INPUTS(cls, text_encoder):
+    def VALIDATE_INPUTS(cls, text_encoder, clip=False):
         import folder_paths
-        if folder_paths.get_full_path("text_encoders", text_encoder) is None:
+        if clip is False and _text_path(text_encoder) is None:                       # ComfyUI gives None for a connected wire
             return f"{text_encoder} was not found. {PRESS}download it{SIZES.get(text_encoder, '')} from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI and put it in {folder_paths.get_folder_paths('text_encoders')[0]}, then refresh the page."
         return True
 
-    def encode(self, text_encoder, prompt, references=None, node_id=None, keep=True):
-        return (Text.of(conditioning(encode_prompts(text_encoder, [prompt], node_id, references, keep)), [prompt]),)
+    def encode(self, text_encoder, prompt, references=None, node_id=None, keep=True, convert="off", clip=None):       # off: a workflow from before 2.9.0
+        prompts = getattr(prompt, "several", None) or [prompt]       # 'Scenes' sends one for each still
+        prompts = [rendered(p) for p in prompts] if convert == "auto" else prompts
+        return (Text.of(conditioning(encode_prompts(text_encoder, prompts, node_id, references, keep, convert, clip)), prompts),)
 
 
 class MAGI2HomeSampler:
@@ -735,21 +822,21 @@ class MAGI2HomeSampler:
     OUTPUT_TOOLTIPS = ("The video alone, for ComfyUI's own latent nodes and 'VAE Decode' with the Wan 2.2 VAE.", "Video and sound, for 'MAGI-2 Home Decode'.",
                        "What every step read and how long it took, what was chosen automatically, and which setting changes it. Connect 'Preview as Text'.")
     FUNCTION = "sample"
-    DESCRIPTION = "Generates video and sound together from a text, and from a first picture if you connect one."
+    DESCRIPTION = "The sampler of version 1, for workflows saved with it. For new ones, use 'MAGI-2 Home Empty Latent' and 'MAGI-2 Home Sampler'."
 
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
             "model": ("MAGI2_HOME_MODEL",),
             "text": ("CONDITIONING,MAGI2_TEXT,MAGI2_COND", {"lazy": True}),       # see check_lazy_status
-            "width": ("INT", {"default": 896, "min": 16, "max": 16384, "step": 16, "tooltip": "In pixels, in steps of 16. 896 x 512 is a good start. Larger shows more detail, takes longer and needs more memory."}),
+            "width": ("INT", {"default": 896, "min": 16, "max": 16384, "step": 16, "tooltip": "In pixels, in steps of 16. 896 x 512 is a good start. Larger: more detail, more time and more of the card's memory."}),
             "height": ("INT", {"default": 512, "min": 16, "max": 16384, "step": 16}),
-            "seconds": ("FLOAT", {"default": 5.0, "min": 0.0, "max": 3600.0, "step": 0.1, "tooltip": "Length of the clip, rounded up to what the model can make. Longer takes longer and needs more memory. 0: one still picture, without sound."}),
+            "seconds": ("FLOAT", {"default": 5.0, "min": 0.0, "max": 3600.0, "step": 0.1, "tooltip": "Length of the clip, rounded up to what the model can make. Longer: more time and more of the card's memory. 0: one still picture, without sound."}),
             "fps": ("FLOAT", {"default": 12.5, "min": 0.01, "max": 1000.0, "step": 0.05, "round": 0.001, "tooltip": "Frames per second. The model was made for 12.5 and 25. 25 moves more smoothly and takes longer."}),
             "steps": ("INT", {"default": 16, "min": 1, "max": 10000, "tooltip": "More steps: cleaner picture and movements, and proportionally more time. 16 is what the model is made for; 8 with a LoRA for few steps. Not used if sigmas is connected."}),
             "seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True, "tooltip": SEED}),
-            "quality": (["fast", "balanced", "best"], {"default": "balanced", "tooltip": "How precisely the model is read, in bits per weight. More precise: cleaner details, slower. fast: 1.4. "
-                                                                                        "balanced: 1.58. best: 2.25, reads 40% more from the SSD. Changes nothing for weights with fixed bits, such as QTIP."}),
+            "quality": (["fast", "balanced", "best"], {"default": "balanced", "tooltip": "How many bits per weight the model uses. More: cleaner details, slower. fast: 1.4. "
+                                                                                        "balanced: 1.58. best: 2.25, reads 40% more from the SSD. Weights with fixed bits, such as QTIP, stay as they are."}),
             "bits": ("STRING", {"default": "auto", "advanced": True, "tooltip": "Your own precision instead of quality: a number from 1 to 4, or a plan for all steps such as 1*1+2.25*15. More: cleaner and slower. auto: as quality says. "
                                                                        "rise: more than quality where the SSD is fast enough; the same seed then gives another clip on another PC."}),
             "video_shift": ("FLOAT", {"default": 7.0, "min": 0.01, "max": 1000.0, "step": 0.1, "advanced": True, "tooltip": "Higher: more of the steps go into composition and movement, fewer into fine detail. Costs no time."}),
@@ -857,9 +944,13 @@ class MAGI2HomeSampler:
             raise ValueError(NEEDS_VAE)
         if first_frame is not None and (first_frame.shape[-1] not in (3, 4) or tuple(first_frame.shape[:2]) == (48, 1)):
             frame_size("first_frame", first_frame, settings["width"], settings["height"])
+        ours = own_encoder(graph, node_id)
+        if ours:
+            from .engine.text import words_ahead
+            words_ahead()
         session, settings = self._begin(node_id=node_id, **settings)
         from .engine.settings import TEXT_FILE, TEXT_OWN
-        session.prepare(**settings, check=mm.throw_exception_if_processing_interrupted, text_gb=TEXT_OWN if own_encoder(graph, node_id) else TEXT_FILE)
+        session.prepare(**settings, check=mm.throw_exception_if_processing_interrupted, text_gb=TEXT_OWN if ours else TEXT_FILE)
         return ["text"]
 
     def sample(self, *args, **settings):
@@ -898,9 +989,10 @@ class MAGI2HomeSampler:
             if clean is not None and done < total:
                 player.show(clean if isinstance(clean, list) else [clean], settings["fps"])
 
+        from .engine import early
         from .engine.preview import Player
         with actual.timed(node_id):
-            with Player(node_id) as player:
+            with early.offer(len(settings["levels"][0]) - 1), Player(node_id) as player:
                 video, sound = session.run(text, seed=seed, frames=frames, check=check, progress=progress, **({"small": small} if small else {}), **settings)
             mm.soft_empty_cache()
             stats = HERE / "engine" / "audio_latent_stats.safetensors"
@@ -914,16 +1006,19 @@ class MAGI2HomeDecode:
     OUTPUT_TOOLTIPS = ("The frames.", "The sound, as long as the frames. Your own sound from guide_audio comes back unchanged with the sound options off.", "Frames per second.")
     FUNCTION = "decode"
     INPUT_IS_LIST, OUTPUT_IS_LIST = True, (True, True, True)           # the nodes after this one run once for every clip
-    DESCRIPTION = "Decodes video and sound. Connect all three outputs to 'Create Video'. Several clips become several videos."
+    DESCRIPTION = "Turns what the sampler made into pictures and sound. Connect all three outputs to 'Create Video'. Several clips become several videos."
 
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {"samples": ("MAGI2_SAMPLES,LATENT", {"tooltip": "Video and sound from the sampler. Either of its outputs fits."}), "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE: wan2.2_vae.safetensors."})},
                 "optional": {"video": (["all", *map(str, range(1, 101))], {"default": "all", "advanced": True, "tooltip": "If the sampler made several videos: which one to decode. all: every one, each as its own video."}),
                              "drop_last_frames": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "The model makes a few more frames than you asked for, which nearly stand still. On: they are removed, with their sound. Off: they stay."}),
-                             "treble_db": ("FLOAT", {"default": 0.0, "min": 0.0, "max": MAX_TREBLE_DB, "step": 0.5, "tooltip": "Try 3 dB for a dull voice. 0 leaves the treble unchanged."}),
+                             "treble_db": ("FLOAT", {"default": 0.0, "min": 0.0, "max": MAX_TREBLE_DB, "step": 0.5, "tooltip": "More treble, in dB. Try 3 for a dull voice. 0: unchanged."}),
                              "even_loudness": ("BOOLEAN", {"default": False, "tooltip": "Gently lifts quiet sounds and lowers loud ones."}),
-                             "decoding": (["auto", "fast", "same as before"], {"default": "auto", "advanced": True, "tooltip": "auto: faster on RTX 50, with nearly the same picture. fast: also on RTX 30 and 40. same as before: ComfyUI's own way."})}}
+                             "decoding": (["auto", "fast", "same as before"], {"default": "auto", "advanced": True, "tooltip": "auto: faster on RTX 50, with nearly the same picture. fast: also on RTX 30 and 40. same as before: ComfyUI's own way."}),
+                             "clean_cuts": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Where one shot changes to the next, up to 7 pictures can show both over each other. On: where that is clear, the nearest clean picture takes their place. Off keeps short dissolves."}),
+                             "tile_size": ("INT", {"display_name": "tile_size (0: auto)", "default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "The most pixels on each side that are decoded at once. Smaller needs less of the card and takes longer. 0: the whole picture if the card has room, otherwise tiles."})},
+                "hidden": {"graph": "PROMPT", "me": "UNIQUE_ID"}}
 
     @classmethod
     def VALIDATE_INPUTS(cls):
@@ -933,7 +1028,9 @@ class MAGI2HomeDecode:
             return str(e)
         return True
 
-    def decode(self, samples, vae, video=("all",), drop_last_frames=(True,), treble_db=(0.0,), even_loudness=(False,), decoding=("same as before",)):
+    def decode(self, samples, vae, video=("all",), drop_last_frames=(True,), treble_db=(0.0,), even_loudness=(False,), decoding=("same as before",), clean_cuts=(False,), tile_size=(0,), graph=(None,), me=(None,)):
+        self._cuts = _say(me[0]) if clean_cuts[0] else None
+        from .engine import film
         from .engine.settings import changed
         clip, clips = 0 if video[0] == "all" else int(video[0]), [c for s in samples for c in _samples(s)]
         if clip > len(clips):
@@ -946,8 +1043,9 @@ class MAGI2HomeDecode:
         output = []
         for one in clips if clip == 0 else [clips[clip - 1]]:
             from .engine.fast_vae import way
-            with way(decoding[0]):
-                images, audio, fps = self._decode(one, vae[0], trim)
+            from .engine.frames import tile_size as tiles
+            with way(decoding[0]), tiles(tile_size[0]):
+                images, audio, fps = self._decode(one, vae[0], trim, *([decoding[0]] if not tile_size[0] and film.straight(graph[0], me[0]) else []))
             if treble or even:
                 from .engine.sound_finish import finish
                 rate = audio["sample_rate"]
@@ -959,17 +1057,20 @@ class MAGI2HomeDecode:
     def _sound_start(self, samples, rate, drop_last_frames):
         return 0
 
-    def _decode(self, samples, vae, drop_last_frames):
+    _cuts = None                                                     # says how many cuts were cleaned. None: they stay as they are
+
+    def _decode(self, samples, vae, drop_last_frames, later=None):
         from .engine.loader import fewer_threads
         with fewer_threads():
-            return self._decode_one(samples, vae, drop_last_frames)
+            return self._decode_one(samples, vae, drop_last_frames, later)
 
-    def _decode_one(self, samples, vae, drop_last_frames):
+    def _decode_one(self, samples, vae, drop_last_frames, later=None):
+        """later: the setting `decoding`, if 'Save Clip' takes the pictures out of the decoder itself. Then only the sound is decoded here."""
         import torch
         from comfy.latent_formats import Wan22
         from comfy.utils import ProgressBar
         from .engine.ear_vae import decode
-        from .engine import frames, inputs, report
+        from .engine import cuts, frames, inputs, report
         from .engine.rescue import Rescue
         from .engine.settings import free_ram_gb
         from .engine.soft_limit import limit
@@ -979,32 +1080,99 @@ class MAGI2HomeDecode:
         file, mm = None if picture else _part("ear_vae.pyt", "makes the sound"), _empty_card(direct=False)
         if getattr(vae, "latent_channels", 48) != 48:
             raise ValueError(WRONG_VAE)
-        bar, least = ProgressBar(1), video.shape[1] * 4 * video.shape[2] * video.shape[3] * 256 * 3 * 2 / 1e9            # GB of the frames with 16 bits
-        with Rescue(samples, risky=least > .8 * free_ram_gb()):
-            images, how = frames.decode(vae, Wan22().process_out(video.float()[None]), mm.throw_exception_if_processing_interrupted, lambda done, total: bar.update_absolute(done, total))
+        stop, least = mm.throw_exception_if_processing_interrupted, video.shape[1] * 4 * video.shape[2] * video.shape[3] * 256 * 3 * 2 / 1e9            # GB of the frames with 16 bits
+        latent = lambda: Wan22().process_out(video.float()[None])
+        count, h, w = 4 * video.shape[1] - 3, 16 * video.shape[2], 16 * video.shape[3]
+        first, last = (samples.lead, max(samples.lead + 1, count - samples.still)) if drop_last_frames else (0, count)
+        if later and (picture or drop_last_frames and samples.blended or not frames.fits_here(vae, latent())):
+            later = None
+
+        say = self._cuts
+
+        def cleaned(count):
+            if count:
+                say(cuts.said(count))
+
+        def took(seconds, shape=(count, h, w)):
+            if report.parts["file"]:
+                try:
+                    report.keep(dict(part="decode", width=shape[2], height=shape[1], frames=shape[0], decode_seconds=seconds), report.parts["file"], card=torch.cuda.get_device_name())
+                except (OSError, RuntimeError, AssertionError) as e:
+                    log.warning("The time of decoding could not be written to %s: %s", report.parts["file"], e)
+
+        def pictures():
+            bar = ProgressBar(1)
+            images, how = frames.decode(vae, latent(), stop, lambda done, total: bar.update_absolute(done, total))
             if how:
                 log.info("Decode: %s", how)
+            return images
+
+        def trimmed(images):
+            if drop_last_frames:
+                if samples.blended:                                 # a clip made with 2.2.0 and a last picture: of its four frames, the first is blended with the clip, the last is the picture itself
+                    images[-4] = images[-1]
+                images = images[samples.lead:max(samples.lead + 1, len(images) - samples.still)]    # after decoding: with one latent less, the frames before would change too
+            if say:
+                cleaned(cuts.clean(images))
+            return images
+
+        with Rescue(samples, risky=not later and least > .8 * free_ram_gb()):
+            images = None if later else pictures()
             _empty_card(direct=not picture)
             try:
                 with torch.inference_mode():
-                    wave = torch.zeros(1, 2, round(44100 / fps)) if picture else decode(file, stats, sound, mm.get_torch_device(), interrupt=mm.throw_exception_if_processing_interrupted)
+                    wave = torch.zeros(1, 2, round(44100 / fps)) if picture else decode(file, stats, sound, mm.get_torch_device(), interrupt=stop)
             finally:
                 mm.soft_empty_cache()
-        if report.parts["file"]:
-            try:
-                report.keep(dict(part="decode", width=images.shape[2], height=images.shape[1], frames=len(images), decode_seconds=time.time() - start), report.parts["file"],
-                            card=torch.cuda.get_device_name())
-            except (OSError, RuntimeError, AssertionError) as e:
-                log.warning("The time of decoding could not be written to %s: %s", report.parts["file"], e)
-        if drop_last_frames:
-            if samples.blended:                                     # a clip made with 2.2.0 and a last picture: of its four frames, the first is blended with the clip, the last is the picture itself
-                images[-4] = images[-1]
-            images = images[samples.lead:max(samples.lead + 1, len(images) - samples.still)]    # after decoding: with one latent less, the frames before would change too
-        start = samples.lead / fps if drop_last_frames else 0
+        spent = time.time() - start
+        if later:
+            images = self._later(samples, vae, later, (last - first, h, w, 3), first, last, latent, lambda: trimmed(pictures()), stop, least, lambda seconds: took(spent + seconds), cleaned if say else None)
+        else:
+            took(spent, images.shape)
+            images = trimmed(images)
+        start = first / fps
         wave = limit(wave, 44100)
         wave, rate = inputs.own_sound(None if picture else samples.own, sound, wave, start + len(images) / fps)
         start = round(start * rate)
         return images, {"waveform": wave[..., start:start + round(len(images) * rate / fps)], "sample_rate": rate}, fps
+
+    def _later(self, samples, vae, decoding, shape, first, last, latent, usual, stop, least, took, cleaned):
+        """The pictures of this clip as a film.Later: for 'Save Clip' in pieces, for everybody else as always."""
+        import torch
+        from comfy.utils import ProgressBar
+        from .engine import cuts, film, frames
+        from .engine.fast_vae import way
+        from .engine.loader import fewer_threads
+        from .engine.rescue import Rescue
+        from .engine.settings import free_ram_gb
+
+        def whole():
+            start = time.time()
+            with way(decoding), torch.inference_mode(), fewer_threads(), Rescue(samples, risky=least > .8 * free_ram_gb()):
+                _empty_card(direct=False)
+                images = usual()
+            took(time.time() - start)
+            return images
+
+        def pieces(deep):
+            _empty_card(direct=False)
+            bar, spent = ProgressBar(1), 0.
+            with way(decoding):
+                some = frames.pieces(vae, latent(), deep, first, last, stop, lambda done, total: bar.update_absolute(done, total))
+            try:
+                while True:
+                    start = time.time()
+                    try:
+                        with way(decoding):
+                            piece = next(some)
+                    except StopIteration:
+                        break
+                    spent += time.time() - start
+                    yield piece
+                took(spent)
+            finally:
+                some.close()
+        return film.Later(shape, whole, (lambda deep: cuts.stream(pieces(deep), cleaned)) if cleaned else pieces)
 
 
 from .engine.rescue import MAGI2HomeLoadLatent  # noqa: E402

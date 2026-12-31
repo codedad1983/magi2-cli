@@ -4,6 +4,7 @@ Trunk holds the layers in RAM and stays for the next clip. Shuttle brings them, 
 beside the card's work on a stream of their own, so they cost next to nothing as long as a layer takes longer than its copy.
 
 Where the RAM is too small as well, Feed reads some of them from the SSD in every step, two ahead, through two places in locked RAM."""
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import torch
@@ -80,6 +81,13 @@ class Feed:
             close_file(self.file)
         self.memory.close()
         self.thread = self.file = None
+
+    def __del__(self):                                            # ComfyUI dropped the node: the file must not stay open
+        if getattr(self, "file", None) is not None and not sys.is_finalizing():
+            try:
+                self.close()
+            except Exception:
+                pass
 
     def _read(self, i, place, copied, part=2 << 20):
         """copied: the event after which the card no longer needs what was in this place."""

@@ -79,6 +79,7 @@ class Sound(unittest.TestCase):
         bar = SimpleNamespace(update_absolute=lambda done, total: None)
         mods = {
             "comfy": SimpleNamespace(model_management=self.mm),
+            "comfy.model_management": self.mm,
             "comfy.utils": SimpleNamespace(ProgressBar=lambda *a, **k: bar),
             "comfy.latent_formats": SimpleNamespace(Wan22=lambda: SimpleNamespace(process_in=lambda z: z * 2)),
             "folder_paths": SimpleNamespace(get_user_directory=lambda: "."),

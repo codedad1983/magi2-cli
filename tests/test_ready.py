@@ -89,6 +89,12 @@ put(half, int8); assert offer("refiner", "auto") == offer("refiner", "magi2_refi
 fails(lambda: R._model("magi2_refiner/" + bf16.name), bf16.name, "Press Download"); fails(lambda: R._model("my_magi2_refiner.safetensors"), "Choose another file")
 assert offer("refiner", "auto", bf16.name) == [place(bf16), place(lora)]
 mine = put(models / "magi2/loras" / lora.sub / lora.name, lora); assert offer("refiner", "auto") == [] and R._lora() == str(mine) and R.MAGI2HomeRefiner.VALIDATE_INPUTS("auto") is True
+mine.unlink(); fails(R._lora, lora.name)
+other = put(models / "magi2_adapters" / lora.sub / lora.name, lora); assert offer("refiner", "auto") == [] and R._lora() == str(other)      # where the setup of darkshark's pack puts it, without that pack
+kinds["magi2_adapters"] = [models / "elsewhere"]; far = put(models / "elsewhere" / lora.sub / lora.name, lora); assert R._lora() == str(far)      # and with it, on another drive
+del kinds["magi2_adapters"]
+own = put(models / "loras/refiner_mine/adapters.pt", lora, .1); assert list(R._loras())[-1] == "refiner_mine/adapters.pt" and R._lora() == str(other) and R._lora("refiner_mine\\adapters.pt") == R._lora("sub/refiner_mine/adapters.pt") == str(own)      # one of the user's
+fails(lambda: R._lora("gone/adapters.pt"), "gone/adapters.pt", "Choose another LoRA"); assert "Choose another LoRA" in R.MAGI2HomeRefiner.VALIDATE_INPUTS("auto", "gone/adapters.pt"); own.unlink()
 best = put(models / bf16.kind / bf16.sub / bf16.name, bf16); assert R._model("auto") == str(best) and offer("refiner", "auto", "magi2_refiner\\" + bf16.name) == []
 net, old, lbh, first = D.UPSCALER["upscaler_ours"], D.UPSCALER["upscaler_v2"], D.UPSCALER["upscaler_lbh"], [S.OWN, "pixels"]
 assert S._upscalers() == [net.name, old.name, lbh.name, *first] and offer("upscaler") == offer("upscaler", *first, "", "x.safetensors") == [] and offer("upscaler", "pixels", net.name) == [place(net)] and offer("upscaler", lbh.name, net.name) == [place(net), place(lbh)]
@@ -118,5 +124,11 @@ assert small.set({}, None, 4, .75, "pixels")[0] == small.set({}, None, 4, .75, "
 real = S.INSIDE
 for S.INSIDE, word in ((str(models / "gone"), "missing"), (str(other), "damaged")): assert network(S.OWN) is None and word in " ".join(G.told())
 S.INSIDE = real
+drives, added = importlib.import_module("magi2_pack.engine.drives"), []
+vars(sys.modules["folder_paths"]).update(get_user_directory=lambda: str(models / "user"), add_model_folder_path=lambda kind, path: added.append((kind, path)))
+drives.restore(); assert not added
+(models / "magi2").mkdir(exist_ok=True); (models / "drive").mkdir()
+(models / "magi2/location.txt").write_text(f"{models / 'drive'}\n\nnot/a/whole/path\n{models / 'unplugged'}\n", encoding="utf-8")
+drives.restore(); assert {path for _, path in added} == {str(models / "drive" / kind) for kind in drives.KINDS}, added      # the other drive of darkshark's setup
 import shutil; shutil.rmtree(models)
 print("'Refiner' and 'Small Steps' offer their own files, and find them in other places")

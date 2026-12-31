@@ -11,7 +11,9 @@ const MAIN = BUTTON + "border:0;color:#fff;background:var(--primary-background,#
 const CLOSE = BUTTON + "border:0;padding:0 5px;margin-left:auto;background:none;color:inherit";
 
 export class Row {
-  constructor(node, name) {
+  /** quiet: always there, so without a blue button and without × */
+  constructor(node, name, quiet = false) {
+    this.quiet = quiet;
     this.node = node;
     this.name = name;
     this.box = el("div", "display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--input-text,#ddd);font:12px system-ui");
@@ -33,8 +35,8 @@ export class Row {
     if (words === this.words) return;                                // also when closed with its ×: it comes back when it has something else to say
     this.words = words;
     this.box.replaceChildren(...text ? [el("span", "", { textContent: text }),
-      ...choices.map(([name, , title], i) => el("button", i ? OTHER : MAIN, { type: "button", textContent: name, title: title ?? "", onclick: () => this.choices[i][1]() })),
-      el("button", CLOSE, { type: "button", textContent: "×", title: say("Close"), ariaLabel: say("Close"), onclick: () => this.show(false) })] : []);
+      ...choices.map(([name, , title], i) => el("button", i || this.quiet ? OTHER : MAIN, { type: "button", textContent: name, title: title ?? "", onclick: () => this.choices[i][1]() })),
+      ...this.quiet ? [] : [el("button", CLOSE, { type: "button", textContent: "×", title: say("Close"), ariaLabel: say("Close"), onclick: () => this.show(false) })]] : []);
     this.show(!!text);
   }
 

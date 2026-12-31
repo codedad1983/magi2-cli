@@ -116,7 +116,8 @@ def check_experts(source):
     try:
         return read_index(source)
     except (ValueError, KeyError, TypeError, AttributeError) as e:
-        raise SetupError(str(e) if type(e) is ValueError else f"The description of the experts in {source} cannot be read ({e!r}). Download it again.") from None
+        why = str(e) if type(e) is ValueError else repr(e)
+        raise SetupError(why if type(e) is ValueError and re.search("download|choose", why, re.I) else f"The weights in {source} cannot be read: {why.rstrip('.')}. Download them again, or choose another model in 'Load Model'.") from None
 
 
 OTHERS = re.compile(r"(codes|scale|mix|table|error)_[124]bit$|^padding$")          # in the file with the whole model: not the trunk's
@@ -133,6 +134,9 @@ def check_trunk(path):
         if entropack.is_entropack(path):
             from .entropack_trunk import Trunk
             return Trunk(path)
+        from . import latentflow
+        if other := latentflow.trunk_of(path):
+            return latentflow.Trunk(other)
         if one_size.is_one(path):
             return one_size.OneSizeTrunk(path)
     except ValueError as e:

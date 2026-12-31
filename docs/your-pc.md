@@ -1,10 +1,35 @@
-# Your PC
+# Which settings for my PC?
 
-The nodes adapt to your card, RAM and SSD: change nothing for your first clip. [Time Estimate](workflows/time-estimate.md) calculates the time for your PC.
+Leave the settings as they are: the nodes adapt to your card, RAM and SSD. You choose the workflow and the size, by your card.
+
+## What to take
+
+| Card memory | Workflow | Longest clip, with 32 GB of RAM ¹ |
+|---|---|---|
+| 8 GB | [8 steps](workflows/lora-8-steps.md), with `width` 640 and `height` 368 in *Empty Latent* | 12 seconds |
+| 12 GB | [The main workflow](workflows/main.md), or [1280×720](workflows/720p.md) | 44 seconds at 896×512, 21 at 1280×720 |
+| 16 GB | the same | 60 seconds at 896×512, 32 at 1280×720 |
+| 24 GB | the same | 60 seconds at 896×512, 43 at 1280×720 |
+| 32 GB | the same | 60 seconds at 896×512, 53 at 1280×720 |
+
+¹ Calculated, at 12.5 frames per second, if other programs use little of the card and the RAM. [More RAM and sizes](#the-longest-clip)
+
+The rest of your PC:
+
+| You have | What to do |
+|---|---|
+| 16 or 24 GB of RAM | Close the browser and other large programs. [More](#less-than-32-gb-of-ram) |
+| a slow SSD: the [report](reference/report.md) shows how long the card waited for it | Take 8 steps, or make several clips in one run. [More](#a-slow-ssd) |
+| less than 318 GB free on the SSD | Press *Download* in *Load Model*: it proposes the best weights for which there is room. [Which weights?](weights.md) |
+| a card with 8 GB | Close other programs that use the card before you press Run. If they take 1.5 GB, no clip fits, by calculation |
+| a card with up to 20 GB | Keep `trunk_layers` in *Load Model* at -1. Layers that do not fit on the card then wait in RAM |
+| a card with 48 GB or more | *Load Model* moves ComfyUI's other models off the card before each clip. If they fit beside MAGI-2, switch off `unload_models`, and they need not load again |
+
+**The time on your PC:** [Time Estimate](workflows/time-estimate.md) calculates it before you press Run. [*Choose Quality*](workflows/text-to-video.md#fast-good-or-best) shows it for Fast, Good and Best.
 
 ## Your card
 
-5 seconds of video, from Run to the finished MP4:
+How long 5 seconds of video took, from Run to the finished MP4:
 
 | Card memory | Card | RAM | 640×368, 8 steps | 896×512, 16 steps | 1280×720, 16 steps |
 |---|---|---|---|---|---|
@@ -14,30 +39,13 @@ The nodes adapt to your card, RAM and SSD: change nothing for your first clip. [
 | 20 GB | RTX 4000 Ada | 71 GB | — | 9 min 26 s | 23 min 3 s |
 | 24 GB | RTX PRO 4000 | 24 GB | — | 5 min 54 s | 16 min 6 s |
 | 24 GB | RTX 4090 | 61 GB | — | 3 min 45 s | 7 min 43 s |
+| 24 GB | RTX 5090 ¹ | 32 GB | — | 2 min 11 s | 5 min 15 s |
 | 32 GB | RTX 5090 | 60 GB | — | 2 min 4 s | — |
 | 48 GB | A40 | 50 GB | — | 8 min 11 s | — |
 
 ¹ Limited to this memory. A slower card takes longer.
 
-All with an SSD at 6.4 GB/s or more. With [8 steps](workflows/lora-8-steps.md), 896×512 took 1 min 24 s instead of 2 min 4 s on the RTX 5090. [All times](results.md#clips)
-
-### What to take
-
-| Card memory | Workflow | Up to, with 32 GB of RAM ² |
-|---|---|---|
-| 8 GB | [8 steps](workflows/lora-8-steps.md), set to 640×368 | 5 seconds |
-| 12 GB | [The main workflow](workflows/main.md), or [1280×720](workflows/720p.md) | 44 seconds at 896×512, 21 at 1280×720 |
-| 16 GB | the same | 60 seconds at 896×512, 32 at 1280×720 |
-| 24 GB | the same | 60 seconds at 896×512, 44 at 1280×720 |
-| 32 GB | the same | 60 seconds at 896×512, 54 at 1280×720 |
-
-² At 12.5 frames per second. From 12 GB on by calculation, for longer clips see the time first. [More RAM and sizes](#the-longest-clip)
-
-Which weights you take depends on your SSD, not on your card: *Download* proposes the best that fit. [*Choose Quality*](workflows/text-to-video.md#fast-good-or-best) shows how long your clip takes with Fast, Good and Best.
-
-- **8 GB:** close other programs that use the card before you press Run.
-- **Up to 20 GB:** keep `trunk_layers` in *Load Model* at -1. Layers that do not fit on the card then wait in RAM.
-- **48 GB and more:** *Load Model* moves ComfyUI's other models off the card before each clip. If they fit beside MAGI-2, switch off `unload_models`, and they need not load again.
+All with an SSD at 6.4 GB/s or more, a [slower one](#a-slow-ssd) takes longer. With [8 steps](workflows/lora-8-steps.md), 896×512 took 1 min 24 s instead of 2 min 4 s on the RTX 5090 with 32 GB. 1280×720 in [8 steps, the first ones smaller](workflows/720p.md#faster), took 2 min 1 s there. [All times](results.md#clips)
 
 ## Less than 32 GB of RAM
 
@@ -48,14 +56,15 @@ Which weights you take depends on your SSD, not on your card: *Download* propose
 
 ## A slow SSD
 
-Every step reads 80 to 90 GB of experts with 32 GB of RAM, so on a fast card the SSD sets the pace. The same RTX 5090, limited to 24 GB, took 2 min 11 s with an SSD at 11.4 GB/s and 6 min 56 s at 3.5 GB/s.
+With 32 GB of RAM, every step reads 80 to 90 GB of experts, the parts of the model that it needs. So on a fast card, the SSD sets the pace: the same RTX 5090, limited to 24 GB, took 2 min 11 s with an SSD at 11.4 GB/s and 6 min 56 s at 3.5 GB/s, for 5 seconds at 896×512 in 16 steps.
 
-What helps, best first:
+What helps:
 
 1. Look in the BIOS whether the slot of your NVMe SSD runs at x4. It costs nothing, and raised 1.7 GB/s to 3.3 on one PC with an RTX 5090.
 2. Move `magi2_1-2-4bit.safetensors` to your fastest SSD and leave a link in `models/diffusion_models`.
-3. Make [several clips in one run](workflows/several-clips.md). They share the reading: four took 2 min 11 s each at 3.5 GB/s.
-4. Add RAM. It holds experts, so fewer are read.
+3. Take [8 steps](workflows/lora-8-steps.md) instead of 16. The clip reads less in all.
+4. Make [several clips in one run](workflows/several-clips.md). They share the reading: four took 2 min 11 s each at 3.5 GB/s.
+5. Add RAM. It holds experts, so fewer are read.
 
 **If the GB/s in the log fall during a clip,** the SSD is too hot. A heat sink helps. So does a copy of the weights on a second SSD: the nodes then read from both. Switch it on once, with ComfyUI's Python in the folder of these nodes: `python engine/replicas.py FILE COPY`.
 
@@ -63,24 +72,25 @@ A smaller picture hardly helps, because the same experts are read.
 
 ## The longest clip
 
-Calculated: seconds at 12.5 frames per second, if other programs use little of the card and the RAM. At 25 frames per second, expect about half.
+Calculated: seconds at 12.5 frames per second, if other programs use 0.5 GB of the card and 4 GB of RAM. At 25 frames per second, expect about half.
 
 | Card | RAM | 1280×720 | 896×512 | 640×368 |
 |---|---|---|---|---|
-| 8 GB | 16 GB or more | — | 2 | 4 ² |
+| 8 GB | 16 GB | 1 | 4 | 9 |
+| 8 GB | 32 GB | 2 | 6 | 12 |
 | 12 GB | 16 GB | 6 | 12 | 25 |
-| 12 GB | 32 GB or more | 21 | 44 | 60 ¹ |
-| 16 GB | 16 GB | 11 | 24 | 47 |
+| 12 GB | 32 GB | 21 | 44 | 60 ¹ |
+| 16 GB | 16 GB | 11 | 23 | 46 |
 | 16 GB | 32 GB | 32 | 60 ¹ | 60 ¹ |
-| 16 GB | 64 GB | 42 | 60 ¹ | 60 ¹ |
-| 24 GB | 16 GB | 22 | 46 | 60 ¹ |
-| 24 GB | 32 GB | 44 | 60 ¹ | 60 ¹ |
+| 16 GB | 64 GB | 41 | 60 ¹ | 60 ¹ |
+| 24 GB | 16 GB | 22 | 44 | 60 ¹ |
+| 24 GB | 32 GB | 43 | 60 ¹ | 60 ¹ |
 | 24 GB | 64 GB | 60 ¹ | 60 ¹ | 60 ¹ |
-| 32 GB | 16 GB | 33 | 60 ¹ | 60 ¹ |
-| 32 GB | 32 GB | 54 | 60 ¹ | 60 ¹ |
+| 32 GB | 16 GB | 32 | 60 ¹ | 60 ¹ |
+| 32 GB | 32 GB | 53 | 60 ¹ | 60 ¹ |
 | 32 GB | 64 GB | 60 ¹ | 60 ¹ | 60 ¹ |
 
-¹ Or more. ² 5 seconds [worked](#your-card) with 32 GB of RAM.
+¹ Or more.
 
 **A clip that fits can still take more than an hour.** 16 steps of 30 seconds at 1280×720 take about 83 minutes on an RTX 5090, by calculation. [The workflow for 30 seconds](workflows/30-seconds.md) took 10 min 39 s.
 

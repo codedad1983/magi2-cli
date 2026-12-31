@@ -3,7 +3,7 @@
 python tests/test_workflows.py                    workflows against the list
 python tests/test_workflows.py COMFYUI            and the list against the nodes, loaded by the ComfyUI in this folder
 python tests/test_workflows.py COMFYUI 2.7.0      after a change: adds what is new to the list, as new in 2.7.0, and writes the needed version into the notes"""
-import json, re, sys
+import inspect, json, re, sys
 from pathlib import Path
 
 ROOT, OURS = Path(__file__).resolve().parent.parent, "MAGI2Home"
@@ -13,8 +13,8 @@ COMFYUIS = "sampler_name", "scheduler"                                # their ch
 number = lambda version: tuple(map(int, version.split(".")))
 
 
-def from_comfyui(folder):
-    """Node -> its inputs and choices, as "name" and "name=choice", from the real ComfyUI. Names of files are left out: they depend on the PC."""
+def loaded(folder):
+    """Our nodes, loaded by the real ComfyUI"""
     import asyncio, logging, os, tempfile
     base = Path(tempfile.mkdtemp())
     for name in ("custom_nodes", "input", "output", "temp", "user", "models"):
@@ -27,16 +27,69 @@ def from_comfyui(folder):
     from app.assets.manager import default_asset_manager
     server.PromptServer(loop, default_asset_manager()); logging.disable(logging.CRITICAL)
     loop.run_until_complete(nodes.init_extra_nodes(init_custom_nodes=True, init_api_nodes=False))
-    result = {}
-    for node, c in nodes.NODE_CLASS_MAPPINGS.items():
-        if node.startswith(OURS):
-            result[node] = names = []
-            for part in ("required", "optional"):
-                for name, (kind, *more) in (c.INPUT_TYPES().get(part) or {}).items():
-                    choices = kind if isinstance(kind, (list, tuple)) else more[0].get("options", ()) if kind == "COMBO" else ()
-                    names += [name, *(f"{name}={x}" for x in choices if name not in COMFYUIS and not re.search(r"\.[a-z]\w+$", str(x)))]
+    result = {node: c for node, c in nodes.NODE_CLASS_MAPPINGS.items() if node.startswith(OURS)}
     assert len(result) > 15, f"only {len(result)} nodes were loaded"
     return result
+
+
+def described(ours):
+    """Node -> its inputs and choices, as "name" and "name=choice". Names of files are left out: they depend on the PC."""
+    result = {}
+    for node, c in ours.items():
+        result[node] = names = []
+        for part in ("required", "optional"):
+            for name, (kind, *more) in (c.INPUT_TYPES().get(part) or {}).items():
+                choices = kind if isinstance(kind, (list, tuple)) else more[0].get("options", ()) if kind == "COMBO" else ()
+                names += [name, *(f"{name}={x}" for x in choices if name not in COMFYUIS and not re.search(r"\.[a-z]\w+$", str(x)))]
+    return result
+
+
+# Inputs that came later than their node: the value with which an older workflow gives the same clip, if it isn't 0, off or empty
+SAME = {"upscaler": "pixels", "detail": "all", "leave_out": .5, "scenes": 1, "first_step": 1, "last_step": 10000, "sound_strength": "same", "keep": True, "keep_ram": True, "resume": True,
+        "trunk_from_ssd": "auto", "waiting_tokens": -1, "show_settings": "off", "memory_until": 1, "end_percent": 1., "decoding": "same as before", "convert": "off", "format": "our nodes", "one_step_lora": "auto", "refine": True, "where": "after", "also": "nothing",
+        **dict.fromkeys(("shot", "camera_moves", "light", "look", "sound"), "as written")}
+SAME["encoder"] = "processor"                                               # of Save Clip, since 2.9.0
+ANNOUNCED = {"memory_noise": .08}                                     # changes older clips on purpose, says the changelog of 2.8.1
+UNUSED = {"stills_each", "still_words"}                               # mean nothing until stills_first is switched on, which is off
+FILLED = {"MAGI2HomeSmallSteps.upscaler": ("pixels", None), **{f"MAGI2HomeTextEncode{x}.convert": ("off", "off") for x in ("", "Several")}}           # page: web/download.js, in a workflow from before 2.7.0; web/continued.js, if one of its texts would change. API: small_node.py takes None as pixels
+
+
+def as_before(ours, since):
+    """What would change a workflow of an earlier version, from tests/inputs.json: a page saves the values of a node as a row without names, so a new input stands behind all older ones.
+    What the old file lacks gets the default of the page or what web/continued.js fills in, and in a file for the API the default of the function. Both must be the way it was."""
+    filled = dict(re.findall(r'(\w+): ("[^"]*"|[\d.]+|true|false)', re.search(r"const BEFORE = \{(.*?)\}", (ROOT / "web/continued.js").read_text("utf-8"))[1]))
+    pages = re.search(r"!\[(.*?)\]\.includes\(node\.comfyClass\)", (ROOT / "web/continued.js").read_text("utf-8"))[1]
+    for node, known in since.items():
+        if node not in ours:
+            yield f"{node} is gone: workflows that have it cannot run"
+            continue
+        c, row = ours[node], []
+        inputs = {name: (part, kind, more[0] if more else {}) for part, some in c.INPUT_TYPES().items() if part in ("required", "optional") for name, (kind, *more) in some.items()}
+        yield from (f"{node}.{x} is gone: workflows that have it cannot run" for x in known if x and "=" not in x and x not in inputs)
+        given = {name: p.default for name, p in inspect.signature(getattr(c, "execute", None) or getattr(c, c.FUNCTION)).parameters.items()}
+        for name, (part, kind, options) in inputs.items():
+            choices = kind if isinstance(kind, (list, tuple)) else options.get("options", ()) if kind == "COMBO" else ()
+            if choices and name not in COMFYUIS:
+                yield from (f"{node}.{x} is gone: workflows that have it cannot run" for x in known if x.startswith(name + "=") and x not in {f"{name}={y}" for y in choices})
+            version, widget = known.get(name, "the next one"), choices or kind in ("INT", "FLOAT", "STRING", "BOOLEAN", "COMFY_DYNAMICCOMBO_V3") and not options.get("forceInput")
+            row += [name] if widget else []
+            if version == known[""]:
+                continue
+            if part == "required":
+                yield f"{node}.{name} is new and required: files for the API from before {version} cannot run"
+                continue
+            if not widget or kind == "COMFY_DYNAMICCOMBO_V3" or name in UNUSED:
+                continue
+            page, api = options.get("default", choices[0] if choices else None), given.get(name)
+            page, api = json.loads(filled[name]) if name in filled and node in pages else page, api[0] if isinstance(api, tuple) else api
+            if f"{node}.{name}" in FILLED:
+                page, api = FILLED[f"{node}.{name}"][0], SAME[name] if api is FILLED[f"{node}.{name}"][1] else api
+            for where, value in (("on the page", page), ("in a file for the API", api)):
+                if value and value not in (SAME.get(name), ANNOUNCED.get(name)):
+                    yield f"{node}.{name}: a workflow from before {version} gets {value!r} {where}. Fill in the old way (BEFORE in web/continued.js, the default of the function), or add {value!r} to SAME above if the clip stays the same"
+        then = [x for x in known if x in row]                         # in the order in which they came
+        if row[:len(then)] != then:
+            yield f"{node}: its values were saved in the order {', '.join(then)}, but now it reads them as {', '.join(row)}"
 
 
 def flows():
@@ -89,7 +142,7 @@ def twins(flow, api):
     return wrong
 
 
-LATER = {}                                                            # an example whose note speaks of buttons that came later than its nodes: name -> version
+LATER = {"magi2_home_main": "2.9.0"}                                                            # an example whose note speaks of buttons that came later than its nodes: name -> version
 SAVED = {"MAGI2HomeContinue": 14, "MAGI2HomeScenes": 17, "MAGI2HomeDecode": 5}          # values of the nodes in web/continued.js when they are saved today
 
 
@@ -102,8 +155,9 @@ def old_ways():
                 yield f"{path.name}: {x['type']} has {len(x['widgets_values'])} of {SAVED[x['type']]} values and gets the old way"
 
 
-def check(real=None):
+def check(real=None, ours=None):
     since, wrong = read_list(), [*old_ways()]
+    wrong += as_before(ours, since) if ours else []
     for node, names in (real or {}).items():
         new = [x for x in names if x not in since.get(node, {})]
         wrong += [f"{node}: {', '.join(new)} not in tests/inputs.json. Run this test with ComfyUI's folder and the number of the next version"] if new else []
@@ -144,9 +198,10 @@ def write(real, version):
 
 if __name__ == "__main__":
     folder, version = [*sys.argv[1:], None, None][:2]                 # ComfyUI gets arguments of its own
-    real = from_comfyui(str(Path(folder).resolve())) if folder else None
+    ours = loaded(str(Path(folder).resolve())) if folder else None
+    real = described(ours) if ours else None
     if version:
         write(real, version)
-    wrong = check(real)
+    wrong = check(real, ours)
     print("\n".join(wrong) or "all right")
     sys.exit(bool(wrong))

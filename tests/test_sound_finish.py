@@ -116,7 +116,7 @@ class DecodeSoundTests(unittest.TestCase):
 
     def test_workflow_defaults_batch_and_trim(self):
         optional = self.decoder.INPUT_TYPES()["optional"]
-        self.assertEqual(list(optional), ["video", "drop_last_frames", "treble_db", "even_loudness"])
+        self.assertEqual(list(optional), ["video", "drop_last_frames", "treble_db", "even_loudness", "decoding", "clean_cuts", "tile_size"])
         self.assertEqual(optional["treble_db"][1]["default"], 0)
         self.assertIs(optional["even_loudness"][1]["default"], False)
         clip = Samples.of(self.latent, self.sound, self.fps, self.wave, still=2, lead=1)

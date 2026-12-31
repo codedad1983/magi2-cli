@@ -36,6 +36,8 @@ HEARD = [
     "The speed of this card is only calculated, not measured, so this is a rough guess.", "Measure this PC for a better one.",
     "This clip needs a way of computing that saves memory.", "Its time is only calculated, not measured.",
     "The time of Mamad-Attn is only calculated here, not measured.", "The time with small steps is only calculated, not measured.",
+    "{0} GB of RAM", "An SSD that reads {0} GB/s", "A second SSD as fast as yours, with a copy of the weights", "Weights: 1, 2 and 4 bits", "Weights: QTIP Mix, 1.58 bits", "Weights: QTIP, 2 bits",
+    "Close other programs that use the card", "More RAM", "More RAM, as long as ram_gb sets a limit", "A faster or second SSD", "Another card", "Other weights",
     "Your idea in one sentence, in any language", "The written prompt appears here.", "You can change it.",
     "One name per line", "A folder of clips", "Prompt {0}: what happens in clip {1}\nOr paste a whole list of prompts here.", "Prompt {0}: what happens in clip {1}",
 ]
@@ -90,7 +92,14 @@ def said(code):
 
 
 def texts(web=WEB):
-    return list(dict.fromkeys(t for file in sorted(web.glob("*.js")) if file.name != "words.js" for t in said(file.read_text(encoding="utf-8"))) | dict.fromkeys(HEARD))
+    return list(dict.fromkeys(t for file in sorted(web.glob("*.js")) if file.name != "words.js" for t in said(file.read_text(encoding="utf-8"))) | dict.fromkeys(HEARD) | dict.fromkeys(converted(web)))
+
+
+def converted(web=WEB):
+    """What web/convert_core.js and the tables of other packs' nodes say in the note of a changed workflow."""
+    code = (web / "convert_core.js").read_text(encoding="utf-8")
+    nodes = [n for file in sorted(web.glob("convert_*.json")) for n in json.loads(file.read_text(encoding="utf-8"))["nodes"].values()]
+    return [json.loads(t) for t in re.findall(r'"(?:[^"\\]|\\.)*"', "".join(re.findall(r"this\.say\(node, ([^;]*)\);", code))) if " " in t] + [t for n in nodes for t in (*n.get("say", ()), *(x["say"] for x in n.get("lost", ())))]
 
 
 def unsaid(web=WEB):
@@ -106,7 +115,7 @@ def read(language):
 
 # ---- the notes and group titles of the example workflows
 
-VALUES = re.compile(r"https?://[^\s)]+|\b\d\.\d\.\d\b")            # links and versions, as in web/notes.js
+VALUES = re.compile(r"https?://[^\s)]+|\b\d+\.\d+\.\d+\b")            # links and versions, as in web/notes.js
 NOTES = WORDS / "notes"
 
 

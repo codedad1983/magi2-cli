@@ -1,0 +1,61 @@
+{
+ "1": {
+  "class_type": "LoadVideo",
+  "inputs": {
+   "file": "clip.mp4"
+  },
+  "_meta": {
+   "title": "Your clip"
+  }
+ },
+ "2": {
+  "class_type": "LoadAudio",
+  "inputs": {
+   "audio": "sound.wav"
+  },
+  "_meta": {
+   "title": "Your music, noises or voice"
+  }
+ },
+ "3": {
+  "class_type": "MAGI2HomeMixSound",
+  "inputs": {
+   "video": [
+    "1",
+    0
+   ],
+   "add": [
+    "2",
+    0
+   ],
+   "added_is": "music",
+   "volume_db": 0.0,
+   "lower_under_voice": 10.0,
+   "start": 0.0,
+   "if_shorter": "repeat",
+   "fade_in": 0.3,
+   "fade_out": 1.5,
+   "keep_from_clip": "all",
+   "loudness": -14.0
+  },
+  "_meta": {
+   "title": "MAGI-2 Home Mix Sound"
+  }
+ },
+ "4": {
+  "class_type": "SaveVideo",
+  "inputs": {
+   "video": [
+    "3",
+    0
+   ],
+   "filename_prefix": "video/MAGI-2",
+   "format": "mp4",
+   "codec": "auto",
+   "format.codec": "auto"
+  },
+  "_meta": {
+   "title": "Save Video"
+  }
+ }
+}

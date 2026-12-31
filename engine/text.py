@@ -7,6 +7,8 @@
 ComfyUI's node Load CLIP can load the same file, but keeps up to 18 GB of it in RAM, where the experts wait. Here one layer is on the card at a time."""
 import contextlib
 import math
+import os
+import threading
 
 import numpy as np
 import torch
@@ -127,9 +129,63 @@ def _qwen():
         raise TextError(f"This ComfyUI does not know Qwen3.5-27B ({e}). Update ComfyUI: this node was made with version 0.50.") from e
 
 
+_lock, _made = threading.Lock(), []
+
+
+def words():
+    """Qwen's tokenizer. Making it takes the processor half a second to a second, so it stays (0.1 GB of RAM). It may be asked for ahead, from another thread."""
+    with _lock:
+        if not _made:
+            _made.append(_qwen()[0].Qwen35Tokenizer(embedding_size=WIDTH, embedding_key=MODEL).tokenizer)
+        return _made[0]
+
+
+def words_ahead():
+    """Begins to make it, while the memory for the clip is looked at."""
+    def make():
+        try:
+            words()
+        except Exception:                                    # encode() tries again and says what is wrong
+            pass
+    if not _made:
+        threading.Thread(target=make, daemon=True, name="MAGI-2 words").start()
+
+
 def _check(file, keys):
     if TABLE not in keys or file.at[TABLE][1][1] != WIDTH or not file.complete or f"{ROOT}layers.{LAYERS - 1}.input_layernorm.weight" not in keys:
         raise TextError(f"{file.path} is incomplete or not Qwen3.5-27B in the form that ComfyUI reads. Download qwen3.5_27b_w4a8_int.safetensors again from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI.")
+
+
+@torch.no_grad()
+def encode_clip(clip, prompts, check=lambda: None, progress=lambda done, total: None, groups=()):
+    """encode() for a list of prompts, with the Qwen3.5-27B that ComfyUI's 'Load CLIP' has opened. ComfyUI decides where its layers lie, and a LoRA on it counts."""
+    qwen, _ = _qwen()
+    from comfy import model_management as mm
+    stage = getattr(clip, "cond_stage_model", None)
+    model = getattr(getattr(stage, str(getattr(stage, "clip", "")), None), "transformer", None)
+    if getattr(model, "model_type", "") != MODEL:
+        raise TextError("The connected CLIP is not Qwen3.5-27B. Choose qwen3.5_27b_w4a8_int.safetensors in 'Load CLIP', or take the wire away.")
+    tokenizer = qwen.Qwen35Tokenizer(embedding_size=WIDTH, embedding_key=MODEL).tokenizer
+    asked = [(p, 0, []) if isinstance(p, list) else request(tokenizer, p, groups) for p in prompts]
+    clip = clip.clone()
+    stage.reset_clip_options()
+    clip.load_model()
+    device, body, result, looked = clip.patcher.load_device, model.model, [], {}
+    with mm.cuda_device_context(device):
+        for i, (ids, start, places) in enumerate(asked):
+            check()
+            x = body.embed_tokens(torch.tensor([ids], device=device), out_dtype=torch.float32)
+            for n, (first, patches, grid) in enumerate(places):       # the same pictures in all prompts
+                if n not in looked:
+                    looked[n] = model.visual(patches.to(device), grid.to(device)).cpu()
+                x[0, first:first + len(looked[n])] = looked[n].to(x)
+            rope = body.compute_freqs_cis(positions(len(ids), places).to(device) if places else torch.arange(len(ids), device=device)[None], device)
+            _, x, *_ = body(None, embeds=x, freqs_cis=rope, intermediate_output=LAYERS - 1, final_layer_norm_intermediate=False)
+            result.append(x[0, start:].float().cpu())
+            progress(i + 1, len(asked))
+    if not all(x.isfinite().all() for x in result):
+        raise TextError("The connected CLIP gave values that are not numbers. Load it in another precision, or take the wire away.")
+    return [x.bfloat16() for x in result]
 
 
 @torch.inference_mode(False)                                      # the reader's threads must write into these tensors
@@ -139,12 +195,17 @@ def encode(path, prompt, device, check=lambda: None, progress=lambda done, total
     """[tokens, 5120] on the CPU. Needs about 1 GB of the card and next to no RAM, and more for large references. A list of prompts gives a list, for one
     reading of the file. groups: those of a bundle of references.py, for all prompts."""
     prompts = prompt if isinstance(prompt, list) else [prompt]
+    from . import text_formats
     from .files import SafeFile, check_full
     qwen, ops = _qwen()
-    device, dtype, file = torch.device(device), torch.bfloat16, SafeFile(path)
+    device, dtype, usual = torch.device(device), torch.bfloat16, not text_formats.special(path)
+    file = SafeFile(path) if usual else text_formats.Encoder(path)          # both are used in the same way
     _check(file, file.at)
-    check_full(path, {key: place[2:] for key, place in file.at.items() if key.startswith(ROOT)})
-    tokenizer = qwen.Qwen35Tokenizer(embedding_size=WIDTH, embedding_key=MODEL).tokenizer
+    if usual:
+        check_full(path, {key: place[2:] for key, place in file.at.items() if key.startswith(ROOT)})
+    else:
+        file.check_full()
+    tokenizer = words()
     asked = [(p, 0, []) if isinstance(p, list) else request(tokenizer, p, groups) for p in prompts]       # a list: tokens with their frame
     row = {i: file.row(TABLE, i).float() * (file.row(TABLE + "_scale", i).float() if TABLE + "_scale" in file.at else 1) for i in {i for ids, *_ in asked for i in ids}}       # only the rows in use
     states = [torch.stack([row[i] for i in ids])[None].to(device) for ids, *_ in asked]
@@ -162,17 +223,20 @@ def encode(path, prompt, device, check=lambda: None, progress=lambda done, total
 
     kept = lambda names: [key for _, key in names if not key.endswith("comfy_quant")]
 
-    def fill(module, names, where, weights):
+    def fill(module, names, where, weights, file=file):
         read = lambda key: (file if key.endswith("comfy_quant") else weights).tensor(key)                                             # ComfyUI wants the formats in RAM
         missing = module.load_state_dict({name: read(key) for name, key in names}, strict=False, assign=True).missing_keys
         if missing:
-            raise TextError(f"The text encoder's file lacks {missing[0]} in {where}. Download qwen3.5_27b_w4a8_int.safetensors again.")
+            raise TextError(f"The text encoder's file lacks {missing[0]} in {where}. Download {os.path.basename(str(path).rstrip('/'))} again.")
         return module.eval()
 
     if any(places for *_, places in asked):
         shape = {**qwen.QWEN35_VISION_DEFAULTS, **qwen.QWEN35_MODELS[MODEL]["vision"], "out_hidden_size": WIDTH}
-        seen = [(key[len(EYES):], key) for key in file.at if key.startswith(EYES)]
-        eyes = fill(qwen.Qwen35VisionModel(shape, device=device, dtype=dtype, ops=kinds), seen, "the vision part", file.load(device, check, block=32 << 20, keys=kept(seen)))
+        looks = file if any(key.startswith(EYES) for key in file.at) else text_formats.with_eyes(path)
+        if looks is None:
+            raise TextError(f"{path} cannot look at reference pictures and videos. Put the file mmproj-F16.gguf from the same page beside it, or choose qwen3.5_27b_w4a8_int.safetensors.")
+        seen = [(key[len(EYES):], key) for key in looks.at if key.startswith(EYES)]
+        eyes = fill(qwen.Qwen35VisionModel(shape, device=device, dtype=dtype, ops=kinds), seen, "the vision part", looks.load(device, check, block=32 << 20, keys=kept(seen)), looks)
         for every in zip(*(places for *_, places in asked)):       # the same picture in all prompts
             check()
             made = eyes(every[0][1].to(device), every[0][2].to(device))

@@ -15,11 +15,13 @@ py -3 -c "" >nul 2>nul && set "PY=py"
 if defined PY goto found
 python -c "" >nul 2>nul && set "PY=python"
 if defined PY goto found
-echo ComfyUI was not found. Drag the folder that holds python_embeded into this window and press Enter.
+echo ComfyUI was not found. Drag its folder into this window and press Enter.
 set /p "AT=> "
 if not defined AT goto none
 set "AT=%AT:"=%"
 if exist "%AT%\python_embeded\python.exe" set "PY=%AT%\python_embeded\python.exe"
+if defined PY goto found
+for %%P in ("%AT%\.venv\Scripts" "%AT%\venv\Scripts" "%AT%\env\Scripts" "%AT%\ComfyUI\.venv\Scripts" "%AT%\ComfyUI\venv\Scripts") do if not defined PY if exist "%%~P\python.exe" set "PY=%%~P\python.exe"
 if defined PY goto found
 if exist "%AT%\..\python_embeded\python.exe" set "PY=%AT%\..\python_embeded\python.exe"
 if defined PY goto found

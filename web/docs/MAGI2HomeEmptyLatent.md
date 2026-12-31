@@ -1,11 +1,11 @@
-Size, length and number of clips. The latent holds video and sound and fits our samplers and ComfyUI's own.
+Size, length and number of clips, for our samplers and ComfyUI's own. It can also take a first picture, a last picture and a sound of your own.
 
 - **`shape`, `size`**: fill in `width` and `height`. *custom*: numbers of your own. *as first_frame*, once a picture is connected there: its shape
 - **`width`, `height`** (default 896, 512): the size, in steps of 16. *Time Estimate* shows what a size costs
 - **`seconds`** (default 5): the length, rounded up to the next one possible. 0: one still picture, without sound
 - **`frames`** (advanced, default 0): the clip gets exactly this many frames, and `seconds` does not count. 0: `seconds` counts. 1: one still picture. Our *Decode* cuts to this number, ComfyUI's *VAE Decode* does not. With a first and a last picture, the clip can end up to three frames before the last one
 - **`fps`** (default 12.5): frames per second. The model was made for 12.5 and 25. More take longer
-- **`batch_size`** (advanced, default 1): several clips: one prompt with `seed`, `seed` + 1 and so on, or one prompt per clip. With euler and cfg 1 they share the reading from the SSD; with other samplers or cfg above 1 they are computed one after the other. Each further clip takes 2.84 GB of card memory. What doesn't fit runs in the next round. All clips get the same picture and sound
+- **`batch_size`** (advanced, default 1): several clips: one prompt with `seed`, `seed` + 1 and so on, or one prompt per clip. With euler and cfg 1 they share the reading from the SSD; with other samplers or cfg above 1 they are computed one after the other. Each further clip takes 2.84 GB of the card's memory at 896×512. What doesn't fit runs in the next round. All clips get the same picture and sound
 - **`first_frame`** (wire): the clip starts with this picture. The contrast can come out harder than from text alone, and in a crowd, a similar person can appear twice
 - **`last_frame`** (wire): the clip ends just before this picture, so another clip can start from it. Experimental: the model was not made for it. It works better together with `first_frame`
 - **`frame_fit`** (advanced, default crop): a picture of another shape: crop, pad or stretch

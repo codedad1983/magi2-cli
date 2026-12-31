@@ -79,6 +79,18 @@ assert.deepEqual(said(sampler, missing("positive"), missing("model")), ["Connect
 decode.inputs[1].link = null; a = said(decode, missing("vae")); assert.equal(a[0], "Connect vae."); press(a, "Connect Load VAE"); assert.ok(decode.inputs[1].link);
 sampler.widgets.at(-1).box.children[0].children[1].onclick(); assert.equal(value("height"), 496); assert.deepEqual(buttons(), ["Done.", "Run", "×"]);      // repaired: Run comes next
 assert.deepEqual(names(advice(sampler, "This sampler needs an NVIDIA card. ComfyUI is running without one.")), ["Without a card"]);
-assert.equal(advice(sampler, "The file is broken. Get a new one from there.")[0], "The file is broken."); a = advice(sampler, "It broke somewhere.\nTry this."); assert.deepEqual(names(a), ["Run again", "Whole message"]);
+assert.deepEqual([...advice(sampler, "The file is broken. Get a new one from there.").slice(0, 1), ...names(advice(sampler, "The file is broken. Get a new one from there."))], ["The file is broken. Get a new one from there.", "Run again"]);      // short: what to do stands there at once
+assert.equal(advice(sampler, "The file is broken. " + "word ".repeat(50))[0], "The file is broken.");
+{
+  const lora = node(20, "MAGI2HomeLoadLoRA", { strength_model: .8 }, []), trunk = node(21, "MAGI2HomeLoadModel", { trunk: "x" }), alone = node(22, "MAGI2HomeReferences"), before = graph.nodes, wires = graph.links;
+  graph.nodes = [trunk, lora, node(23, "MAGI2HomeKSampler", {}, [["model", 1]])]; graph.links = { 1: { origin_id: 20 } };
+  a = advice(graph.nodes[2], "Step 3 gave values that are not numbers. Lower the strength of the LoRA. Without a LoRA, undo any overclocking."); assert.deepEqual(names(a), ["Set the LoRA's strength to 0.6", "Run again"]); press(a, "Set the LoRA's strength to 0.6"); assert.equal(lora.widgets[0].value, .6);
+  assert.deepEqual(names(advice(trunk, "Pass 3 gave values that are not numbers. Lower the strength of the LoRA.")), ["Run again"]);
+  assert.match(advice(trunk, "The text encoder gave values that are not numbers. Download its file again.")[0], /Download its file again/);
+  a = advice(lora, "The trunk file /x/y is missing. Set trunk to auto in Load Model."); press(a, "Set trunk to auto"); assert.equal(trunk.widgets[0].value, "auto");
+  a = advice(alone, "Connect an image, a video or a sound, or bypass this node (Ctrl+B)."); press(a, "Bypass this node"); assert.equal(alone.mode, 4);
+  a = advice(lora, "/x/a.safetensors is incomplete: 3.0 of 18.3 GB. Download it again."); press(a, "Go to Load Model"); assert.equal(shown, trunk);
+  graph.nodes = before; graph.links = wires;
+} a = advice(sampler, "It broke somewhere.\nTry this."); assert.deepEqual(names(a), ["Run again", "Whole message"]);
 assert.equal(advice(sampler, "word ".repeat(60))[0].length <= 110, true);
 console.log("ok");

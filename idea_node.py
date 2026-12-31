@@ -61,7 +61,7 @@ class MAGI2HomeIdea:
     OUTPUT_TOOLTIPS = ("The written prompt. Connect it to 'prompt' of 'MAGI-2 Home Text Encode'.",)
     OUTPUT_NODE = True                                               # so that it can run without the clip
     FUNCTION = "write"
-    DESCRIPTION = "Writes a long, exact prompt from one sentence, on your PC. The file that reads the prompts writes it too, so nothing has to be downloaded. The prompt appears in the node, where you can change it."
+    DESCRIPTION = "Writes a long, exact prompt from one sentence, on your PC. On a card with 24 GB or more, the text encoder writes it, so nothing has to be downloaded. The prompt appears in the node, where you can change it."
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -71,7 +71,7 @@ class MAGI2HomeIdea:
             "seed": ("INT", {"default": 0, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": False, "tooltip": "Another number gives another prompt for the same idea."}),
             "prompt": ("STRING", {"multiline": True, "default": "", "dynamicPrompts": False, "placeholder": "The written prompt appears here. You can change it.", "tooltip": "What you change here stays when you change a setting. A new idea or the button below writes a new one. An empty box gets the written prompt back."}),
         }, "optional": {
-            "picture": ("IMAGE", {"tooltip": "The writer looks at it."}),
+            "picture": ("IMAGE", {"tooltip": "The writer looks at it. Say in picture_is what it is for."}),
             "picture_is": ([FIRST, REFERENCE, LOOK], {"default": FIRST, "tooltip": "first picture: the clip begins with it. ref_1: a reference, several pictures are ref_1, ref_2 … only for the idea: MAGI-2 doesn't get it, so the prompt describes it. Connect the picture to MAGI-2 as well, except for the last."}),
             "writer": ([AUTO, PROGRAM, *_files()], {"default": AUTO, "advanced": True, "tooltip": "auto: Qwen3.5-27B, which reads the prompts of MAGI-2 too, if the card has 24 GB or more. On a smaller card the largest Qwen3.5 or Gemma 4 in models/text_encoders that fits. "
                                                                                                    "Or a model in Ollama or LM Studio. The writer leaves the card before the clip starts."}),
@@ -113,7 +113,7 @@ class MAGI2HomeIdea:
         else:
             name = _choose(_paths()[0]) if writer == AUTO else writer
             if name is None:
-                raise I.IdeaError("No file in models/text_encoders can write. Press Download in 'MAGI-2 Home Load Model': it fetches Qwen3.5-27B, which 'MAGI-2 Home Text Encode' needs too.")
+                raise I.IdeaError("No file in models/text_encoders can write. " + ("Press Download in 'MAGI-2 Home Load Model': it fetches Qwen3.5-27B, which 'MAGI-2 Home Text Encode' needs too." if _card() >= I.LARGE else "Press Download in 'MAGI-2 Home Idea'."))
             log.info("Idea: %s writes the prompt.", I.leaf(name))
             answer = I.write(folder_paths.get_full_path_or_raise("text_encoders", name), text, pictures, seed, temperature, most)
         log.info("Idea: written in %.0f s.", time.time() - start)

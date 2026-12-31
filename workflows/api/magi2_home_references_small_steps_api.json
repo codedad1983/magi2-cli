@@ -137,7 +137,8 @@
       ],
       "video": "all",
       "drop_last_frames": true,
-      "decoding": "auto"
+      "decoding": "auto",
+      "clean_cuts": true
     },
     "_meta": {
       "title": "MAGI-2 Home Decode"
@@ -216,7 +217,9 @@
       ],
       "small_steps": 1,
       "scale": 0.5,
-      "upscaler": "wan2.2_latent_upscaler_v1_mamad8.safetensors"
+      "upscaler": "wan2.2_latent_upscaler_v1_mamad8.safetensors",
+      "detail": 0.0,
+      "light": 1.0
     },
     "_meta": {
       "title": "MAGI-2 Home Small Steps"
@@ -236,7 +239,8 @@
       "small_steps": 6,
       "scale": 0.75,
       "upscaler": "wan2.2_latent_upscaler_v2_mamad8.safetensors",
-      "detail": 0.3
+      "detail": 0.3,
+      "light": 0.3
     },
     "_meta": {
       "title": "MAGI-2 Home Small Steps"

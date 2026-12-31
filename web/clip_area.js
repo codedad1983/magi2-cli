@@ -2,6 +2,7 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { address, clipAt, kind, linkOf, origin, remember, slotOf, write } from "./clip_source.js";
+import { here } from "./graph.js";
 import { say } from "./words.js";
 
 const NOTE = "magi2_frame";                                              // in the properties of our 'Load Image': { frame, second, file, node }, what it shows and for whom
@@ -168,8 +169,8 @@ app.registerExtension({
   },
   setup() {
     setInterval(() => {
-      for (const [node, button] of buttons) {
-        const text = node.graph && caption(node);
+      for (const [node, button] of here(buttons)) {
+        const text = caption(node);
         if (text && text !== button.label) { button.label = text; node.setDirtyCanvas?.(true, true); }
       }
     }, 500);

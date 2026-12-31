@@ -45,6 +45,12 @@ list.remove(0); assert.deepEqual(texts(), ["b", "c"]); assert.deepEqual(wires(),
 press("Undo"); assert.deepEqual(texts(), ["a", "b", "c"]); assert.deepEqual(wires(), [null, 7, 8]);
 list.arrange([{ text: "" }, { text: "" }]); assert.deepEqual(wires(), [null, null]);
 
+// inside a block, a wire from its edge moves with its box too
+graph.inputs = [{}, { connect(input, to) { assert.equal(to, node); links[++last] = { origin_id: -10, origin_slot: 1, target_id: to.id }; input.link = last; } }];
+list.arrange([{ text: "a" }, { text: "b" }, { text: "" }]); graph.inputs[1].connect(node.inputs[2], node); assert.deepEqual(wires(), [null, null, -10]);
+list.remove(0); assert.deepEqual(wires(), [null, -10]); press("Undo"); assert.deepEqual(wires(), [null, null, -10]);
+list.arrange([{ text: "" }, { text: "" }]); assert.deepEqual(wires(), [null, null]);
+
 paste(0, "Prompt 1: A dog.\nPrompt 2: A kite.\nPrompt 3: A child."); assert.deepEqual(texts(), ["A dog.", "A kite.", "A child."]);      // the empty box is used up
 press("Back to one"); assert.equal(count, "2"); assert.match(texts()[0], /^Prompt 1/);
 paste(0, "1. A dog digs.\n2. A kite falls."); assert.equal(count, "2"); assert.match(texts()[0], /^1\. A dog/);                       // asks

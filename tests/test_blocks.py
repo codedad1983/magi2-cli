@@ -136,7 +136,7 @@ def clip(name, title, says, words, picture=False):
 
 
 def go_on():
-    s = frame("continue_lora_8_steps", "MAGI-2 Continue Clip", "Adds seconds to a finished clip, with its movement, light and voice. Out comes the whole clip.", ["continue", "extend", "longer video"],
+    s = frame("continue_lora_8_steps", "MAGI-2 Continue Clip", "Adds seconds to a finished clip, with its movement, light and voice. Out comes the whole clip: connect it to 'Save Video'.", ["continue", "extend", "longer video"],
               "The scene goes on, with the same people, the same place and the same light. Audio: the sounds of the place go on.")
     node = s.one(HOME + "Continue")
     s.outside("clip", "VIDEO", node, "video")
@@ -147,7 +147,7 @@ def go_on():
 
 
 def improve():
-    s = frame("improve", "MAGI-2 Improve Clip", "Gives a finished clip cleaner detail and enlarges it if you like. With a mask, only that area changes.", ["improve", "video to video", "v2v", "inpaint", "upscale"],
+    s = frame("improve", "MAGI-2 Improve Clip", "Gives a finished clip cleaner detail and enlarges it if you like. With a mask in area, only that area changes. Connect video to 'Save Video'.", ["improve", "video to video", "v2v", "inpaint", "upscale"],
               "The same scene, with clear, natural faces, fine textures and clean edges.")
     node = s.one(HOME + "Improve")
     s.outside("clip", "VIDEO", node, "video")
@@ -160,7 +160,7 @@ def improve():
 
 
 def references():
-    s = frame("references", "MAGI-2 References", "Makes a video with the person, movement or voice from your pictures, videos and sounds. Call them ref_1, ref_2 and ref_3 in the prompt.", ["reference", "character", "motion transfer", "voice"],
+    s = frame("references", "MAGI-2 References", "Makes a clip with the person, movement or voice from your pictures, videos and sounds. Call them ref_1, ref_2 and ref_3 in the prompt. Connect video to 'Save Video'.", ["reference", "character", "motion transfer", "voice"],
               "The person in ref_1 walks through a sunny park and smiles at the camera, which moves along. Audio: footsteps on gravel, birds.")
     node = s.one(HOME + "References")
     for name in ("ref_1", "ref_2", "ref_3"):
@@ -171,7 +171,7 @@ def references():
 
 
 def refine():
-    s = Block("refiner", "MAGI-2 Refine", "Makes a finished video about twice as large, with twice the frames: 896 x 512 at 12.5 fps becomes 1920 x 1088 at 25 fps. Its sound stays.", ["upscale", "refiner", "enlarge", "25 fps"])
+    s = Block("refiner", "MAGI-2 Refine", "Makes a finished clip about twice as large, with twice the frames: 896 x 512 at 12.5 fps becomes 1920 x 1088 at 25 fps. Its sound stays. In the prompt, say what the clip shows. Connect video to 'Save Video'.", ["upscale", "refiner", "enlarge", "25 fps"])
     s.drop("SaveVideo", "PreviewAny", *(HOME + k for k in ("LoadLoRA", "LoadModel", "EmptyLatent", "KSampler")))
     text, vae, big, back, video = (s.one(k) for k in (HOME + "TextEncode", "VAELoader", HOME + "Refiner", HOME + "Decode", "CreateVideo"))
     old = s.add(HOME + "EncodeClip", [60, 440], [400, 100], [("video", "VIDEO"), ("vae", "VAE")], [("samples", "MAGI2_SAMPLES")], [12.5, 0, 0])
@@ -189,8 +189,8 @@ def refine():
 
 
 def blocks():
-    return [clip("lora_8_steps", "MAGI-2 Text to Video", "Makes a video with sound from your prompt.", ["t2v", "text to video", "video with sound"]),
-            clip("first_frame", "MAGI-2 Picture to Video", "Makes a video with sound that starts with your picture.", ["i2v", "image to video", "first frame"], picture=True),
+    return [clip("lora_8_steps", "MAGI-2 Text to Video", "Makes a clip with sound from your prompt. Connect video to 'Save Video'.", ["t2v", "text to video", "video with sound"]),
+            clip("first_frame", "MAGI-2 Picture to Video", "Makes a clip with sound that starts with your picture. Connect video to 'Save Video'.", ["i2v", "image to video", "first frame"], picture=True),
             go_on(), improve(), references(), refine()]
 
 

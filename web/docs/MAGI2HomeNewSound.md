@@ -7,7 +7,7 @@ Makes new speech and noises for a finished video. The model sees a small copy of
 - **`seed`**: another number gives another sound
 - **`steps`** (default 16): more take longer
 - **`ref_latents`** (wire): from *Encode References*, for a voice of your choice
-- **`fps`** (default 12.5): only for a video that comes as pictures. Connect `fps` of *Decode*
-- **`longest_side`** (advanced, default 448): size of the pictures that the model sees. Lower needs less memory
-- **`model_fps`** (advanced, default 12.5): how many pictures per second it sees. 25 is for fast action and takes longer
+- **`fps`** (default 12.5): only for a video that comes as frames. Connect `fps` of *Decode*
+- **`longest_side`** (advanced, default 448): the longer side, in pixels, of the pictures that the model sees. Lower needs less memory
+- **`model_fps`** (advanced, default 12.5): frames per second that it sees. 25: for fast action, takes longer
 - **`quality`** (advanced, default balanced): as in *Sampler*

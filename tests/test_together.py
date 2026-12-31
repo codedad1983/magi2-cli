@@ -291,20 +291,23 @@ def load(specs, *a):
 kept, T.lora.load, T.lora.size_gb = (T.lora.load, T.lora.size_gb), load, lambda specs, *a: .1 * len(specs)
 jobs.update(strong=lambda home: euler(home, 0, B(1.8, 3), **with_lora(.3, (2, 5))), weak=lambda home: euler(home, 0, B(1.8, 3), **with_lora(.1, (5, 7))),
             zero=lambda home: euler(home, 0, B(1.8, 3), **with_lora(0, (5, 7))), other_sampler=lambda home: second_order(home, 1, B(1.8, 4)))
-for name in ("strong", "weak", "other_sampler"):
+turns = [dict(with_lora(.3, (2, 5))["loras"][0], noise=(1., .9)), dict(with_lora(.1, (5, 7))["loras"][0], noise=(.9, 0.))]          # one hands over to the other on the way
+jobs.update(turns=lambda home: euler(home, 0, B(1.8, 3), loras=turns))
+for name in ("strong", "weak", "other_sampler", "turns"):
     truth[name] = alone(name)
     for layer in layers.values():
         layer.lora = {}
 truth["zero"] = truth["moose"]
+assert not equal([truth["turns"]], ["weak"]) and not equal([truth["turns"]], ["strong"])
 assert not equal([truth["strong"]], ["weak"]) and not equal([truth["strong"]], ["moose"])
-for names in (["strong", "weak"], ["moose", "strong", "other_sampler", "weak"], ["strong", "strong"], ["zero", "moose"], ["weak", "station", "zero"]):
+for names in (["strong", "weak"], ["moose", "strong", "other_sampler", "weak"], ["strong", "strong"], ["turns", "strong"], ["weak", "turns", "moose"], ["zero", "moose"], ["weak", "station", "zero"]):
     assert equal(together(names)[0], names), names
     if names != ["strong", "strong"]:
         assert not any(layer.lora for layer in layers.values()), "a clip's LoRA stayed on the model"
     for layer in layers.values():
         layer.lora = {}
 T.lora.load, T.lora.size_gb = kept
-print("other LoRAs and strengths, or none, for every clip of a run: as alone")
+print("other LoRAs and strengths, in turn, or none, for every clip of a run: as alone")
 
 # the first ends early, and the two others would need more card memory together than was planned: they must run one after the other
 clips, passes = [30000, 110000, 110000], [32, 16, 16]

@@ -6,6 +6,14 @@ Times are from Run to the finished MP4, with a fast SSD. Drop the workflow into 
 
 Generated with MAGI-2 (AI). Not made or endorsed by Sand.ai.
 
+## Neighbours' Summer Games, 30 seconds
+
+[![Four neighbours blow soap bubbles, race on office chairs and catch a rubber duck as big as an armchair](summer_games.webp)](summer_games.mp4)
+
+720×512, 30 s in one go, 8 steps with [Alissonerdx's LoRA](../docs/workflows/lora-8-steps.md), seed 42, weights `magi2_qtip_15_mix`. RTX 5090, 31 GB of RAM: **5 min**
+
+**Workflow:** [the main workflow](../docs/workflows/main.md). It opens with this prompt
+
 ## Moose at 1280×720
 
 [![A woman whispers to the camera while a moose walks past behind her](moose_720p.webp)](moose_720p.mp4)
@@ -71,7 +79,7 @@ The woman stands up, and she and the dog run towards the camera, laughing and ba
 
 1280×720, 30 s in one go, 8 steps with [Alissonerdx's LoRA](../docs/workflows/lora-8-steps.md), Mamad-Attn, seed 42. RTX 5090, 94 GB of RAM: **10 min 39 s**
 
-**Workflow:** [backrooms.json](backrooms.json), with [the prompt](../docs/prompts.md#four-scenes-in-30-seconds)
+**Workflow:** [backrooms.json](backrooms.json), with [the prompt](../docs/prompts.md#four-shots-in-30-seconds)
 
 ## Chess
 

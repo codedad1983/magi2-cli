@@ -5,6 +5,8 @@
     QTIP         codes [E, R, K / 4], 2 bits, a scale per 64 weights, a scale per row, a trellis table [1024, 2]
     QTIP Mix     the same scales and table, with codes [E, R, 3 * K / 16] for the layers in 1.5 bits
 
+Further forms: forms.py.
+
 One file or a folder with parts. Both hold the whole model, with the trunk in 4 bits. The weights are rotated as ours are, so the card makes
 INT8 weights of them while it reads, and nothing is written. Every step reads every expert: there is nothing to choose, and no 1-bit first step.
 An expert's pieces need not start at whole pages of the SSD. The loader reads the pages around them, and the copies to the card leave the rest behind."""
@@ -15,13 +17,14 @@ import threading
 
 import torch
 
+from . import forms
 from .files import SafeFile, Tensors, check_full
 from .loader import CARD_SLOTS, UNIT, Loader
 from .pieces import FILE, PAGE
 
 LAYERS_WITH = range(2, 38)
 MATRICES = (("W_gate_up", 4096, 512), ("W_down", 512, 2048))
-PART, TABLE = 1 << 20, 8192                                              # one read; room for a table
+PART, TABLE = 4 << 20, 8192                                              # one read: 5.1 GB/s on an NVMe SSD that gave 3.6 with 1 MB; room for a table
 # Bytes per weight -> bits, weights per scale, table name and shape.
 FORMS = {(1, 2): (4., 16, "weight_codebook", [16]),
          (1, 4): (2., 64, "weight_codebook_qtip", [1024, 2]),
@@ -100,9 +103,25 @@ def is_one(path):
         for p in parts(path):
             if os.path.isfile(p):
                 f = SafeFile(p)
-                if name + ".weight_s_rel" in f.at or _convrot(f, name):
+                if name + ".weight_s_rel" in f.at or _convrot(f, name) or forms.is_form(f):
                     return True
         return False
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def is_since_290(path):
+    """True for a form of forms.py, which 2.8.8 could not run."""
+    try:
+        return any(forms.is_form(SafeFile(p)) for p in parts(path) if os.path.isfile(p))
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def is_older(path):
+    """True for a file or folder of MAGI-2-preview."""
+    try:
+        return any(forms.is_older(SafeFile(p)) for p in parts(path) if os.path.isfile(p))
     except (OSError, ValueError, KeyError):
         return False
 
@@ -116,8 +135,10 @@ def read_index(path):
         gb, bits   what a step reads, and the bits per weight"""
     file = Files(path)
     for part in file.parts:
-        check_full(part.path, {key: part.at[key][2:] for key in (_name(layer, w, "weight") for layer in LAYERS_WITH for w, *_ in MATRICES) if key in part.at})
-    segments, forms, codes, weights = [], [], 0, 0
+        check_full(part.path, {key: place[2:] for key, place in part.at.items() if ".moe_mlp.W_" in key and key.endswith(("W_gate_up", "W_down", ".weight", ".weight_idx", ".qweight"))})
+    if forms.is_form(file):
+        return _other_index(path, file)
+    segments, kinds, codes, weights = [], [], 0, 0
     convrot = _name(2, "W_gate_up", "weight_scale") in file.at and _name(2, "W_gate_up", "weight_s_rel") not in file.at
     for layer in LAYERS_WITH:
         places, form = [], []
@@ -145,21 +166,53 @@ def read_index(path):
         if form[0][0] != form[1][0]:
             raise ValueError(f"Layer {layer} has different bit widths for gate/up and down. These nodes cannot read that: choose another model in 'Load Model'.")
         for h in range(16):
-            ram, card, pieces = 0, 0, []
-            for at, size in places:
-                size //= 16
-                start = at + h * size
-                skip = start % PAGE                                         # FILE is a multiple of a page
-                span = -(-(skip + size) // PAGE) * PAGE
-                pieces.append((start - skip, ram, skip, span, card, size))
-                ram, card = ram + span, -(-(card + size) // 256) * 256
-            segments.append(pieces)
-            forms.append(form)
+            segments.append(_segments([(at + h * (size // 16), size // 16) for at, size in places]))
+            kinds.append(form)
+    return _index(path, file, segments, kinds, codes * 8 / weights, convrot=convrot)
+
+
+def _segments(places):
+    """The pieces of a head, (place in the file, bytes) each, as whole pages in RAM and one after the other on the card."""
+    ram, card, pieces = 0, 0, []
+    for start, size in places:
+        skip = start % PAGE                                                 # FILE is a multiple of a page
+        span = -(-(skip + size) // PAGE) * PAGE
+        pieces.append((start - skip, ram, skip, span, card, size))
+        ram, card = ram + span, -(-(card + size) // 256) * 256
+    return pieces
+
+
+def _index(path, file, segments, kinds, bits, **more):
     slot = -(-max(max(p[-1][1] + p[-1][3], p[-1][4] + p[-1][5]) for p in segments) // UNIT) * UNIT
-    bits = round(codes * 8 / weights, 3)
-    files = [f.path for f in file.parts]
-    return dict(name=str(path), files=files, pieces=[slot], slot=slot, side_bytes=2 * TABLE, side=None, folder=None, error={}, levels={f"{bits:g}": [0]}, bits=bits, segments=segments, forms=forms,
-                file=file, convrot=convrot, gb=sum(p[5] for s in segments for p in s) / 1e9, id=str([(p, os.path.getsize(p), os.stat(p).st_mtime_ns) for p in files]))
+    bits, files = round(bits, 3), [f.path for f in file.parts]
+    return {**dict(name=str(path), files=files, pieces=[slot], slot=slot, side_bytes=2 * TABLE, side=None, folder=None, error={}, levels={f"{bits:g}": [0]}, bits=bits, segments=segments, forms=kinds,
+                   file=file, convrot=False, gb=sum(p[5] for s in segments for p in s) / 1e9, id=str([(p, os.path.getsize(p), os.stat(p).st_mtime_ns) for p in files])), **more}
+
+
+def _other_index(path, file):
+    """The index of a file in one of the forms of forms.py. Besides:
+        others    [head] -> the Form of its two matrices
+        tables    [head] -> for each matrix [(begin, end, type, shape)] of its tables in the side block
+        source    the format's name"""
+    segments, kinds, others, tables, total, side_bytes = [], [], [], [], 0, PAGE
+    each = sum(rows * width for _, rows, width in MATRICES)
+    for number in LAYERS_WITH:
+        pair, heads = forms.layer(file, number, _name)
+        at, places = 0, []
+        for form in pair:
+            places.append([])
+            for key in form.keys:
+                dtype, shape, _, n = file.at[key]
+                places[-1].append((at, at + n, dtype, shape))
+                at = -(-(at + n) // 256) * 256
+        bits = sum(form.codes for form in pair) * 8 / each
+        side_bytes, total = max(side_bytes, -(-at // PAGE) * PAGE), total + 16 * bits
+        for head in heads:
+            segments.append(_segments(head))
+            kinds.append([(round(bits, 2), width, None) for _, _, width in MATRICES])
+            others.append(pair)
+            tables.append(places)
+    return _index(path, file, segments, kinds, total / len(segments), side_bytes=side_bytes, others=others, tables=tables, source=forms.NAMES.get(others[0][0].kind, others[0][0].kind))
 
 
 class Region:
@@ -183,6 +236,12 @@ class OneSizeLoader(Loader):
                     f.seek(at % FILE + skip + size // 2)
                     if not any(f.read(PAGE)):
                         raise ValueError(f"{self.index['files'][at // FILE]}: the experts of layer {k // 16 + 2} are missing. Download the file again.")
+        if "others" in self.index:
+            for k in range(0, self.N, 16):
+                for form, places in zip(self.index["others"][k], self.index["tables"][k]):
+                    for key, (a, b, *_) in zip(form.keys, places):
+                        self.side[k:k + 16, a:b] = self.index["file"].tensor(key).contiguous().view(-1).view(torch.uint8)
+            return self._file_tails()
         for k in range(self.N):
             for m, (w, *_) in enumerate(MATRICES):
                 if k % 16 == 0 and self.index["forms"][k][m][2] is not None:
@@ -208,8 +267,12 @@ class OneSizeLoader(Loader):
                 room[n * PAGE:n * PAGE + len(data)] = torch.frombuffer(bytearray(data), dtype=torch.uint8)
                 self.tails.setdefault(k, []).append((room, n * PAGE, len(data), card + first - place))
 
+    def _useful(self):
+        return sum(region.size for region in self.regions.values() if region.there and not region.on_card)
+
     def _share_for(self):
-        if self.shared_for == self.card_bytes:
+        if self.shared_for == self.card_bytes or self.shared_for is not None and self._same_rooms():
+            self.shared_for = self.card_bytes
             return
         for region in self.regions.values():
             region.idle.wait()
@@ -247,7 +310,7 @@ class OneSizeLoader(Loader):
     def warm(self, plan, card_gb, go_on):
         if self.running or self.arena is None:
             return 0
-        self.card_bytes, self.card_start, total = int(card_gb * 1e9) // UNIT * UNIT, CARD_SLOTS * self.slot_bytes, 0
+        self.plan, self.card_bytes, self.card_start, total = plan, int(card_gb * 1e9) // UNIT * UNIT, CARD_SLOTS * self.slot_bytes, 0
         try:
             self._share_for()
             for k, region in sorted(self.regions.items()):
@@ -264,6 +327,8 @@ class OneSizeLoader(Loader):
             self.reads.drain()
             self.regions, self.shared_for = {}, None                        # a read may have failed halfway
             raise
+        finally:
+            self.plan = None
         return total
 
     def _request(self, r, k):
@@ -304,8 +369,11 @@ class OneSizeLoader(Loader):
         k = (key[0] - 2) * 16 + key[1]
         region = self.regions.get(k)
         start = region.start if region and region.on_card else self.held
-        data, side, segments, forms = bank["data"], bank["side"], self.index["segments"][k], self.index["forms"][k]
-        bank["decode"] = lambda: decode(data, start, segments, forms, side)                # must not name `bank`: it would keep itself, and the card's memory, alive
+        data, side, segments, kinds = bank["data"], bank["side"], self.index["segments"][k], self.index["forms"][k]
+        bank["decode"] = lambda: decode(data, start, segments, kinds, side)                # must not name `bank`: it would keep itself, and the card's memory, alive
+        if "others" in self.index:
+            pair, tables = self.index["others"][k], self.index["tables"][k]
+            bank["decode"] = lambda: forms.decode(data, start, segments, pair, side, tables)
         return bank
 
 
@@ -320,19 +388,19 @@ def decode_convrot(gate, gate_scale, down, down_scale):
     return unpack(parts(gate, gate_scale), parts(down, down_scale))
 
 
-def decode(card, start, segments, forms, tables):
+def decode(card, start, segments, kinds, tables):
     """The weights of one head in INT8, as experts.decode_planes gives them."""
     given = []
-    if forms[0][2] is None:
+    if kinds[0][2] is None:
         for m, (_, rows, _) in enumerate(MATRICES):
             codes, row = (card[start + p[4]:start + p[4] + p[5]] for p in segments[2 * m:2 * m + 2])
             given.extend((codes.view(256, rows, -1), row.view(torch.float32).view(256, rows)))
         return decode_convrot(*given)
-    for m, ((_, rows, _), (bits, _, _)) in enumerate(zip(MATRICES, forms)):
+    for m, ((_, rows, _), (bits, _, _)) in enumerate(zip(MATRICES, kinds)):
         codes, scales, row = (card[start + p[4]:start + p[4] + p[5]] for p in segments[3 * m:3 * m + 3])
         table = tables[m * TABLE:(m + 1) * TABLE].view(torch.float32)
         given.append([codes.view(256, rows, -1), scales.view(torch.float8_e4m3fn).view(256, rows, -1), row.view(torch.float32).view(256, rows), table[:16] if bits == 4 else table.view(1024, 2)])
-    gate, down = (f[0] for f in forms)
+    gate, down = (f[0] for f in kinds)
     if gate != down:
         raise ValueError("The two matrices of an expert have different numbers of bits. This version cannot read that: choose another model in Load Model.")
     if gate == 4:
@@ -366,17 +434,23 @@ def signed_int4(packed):
 
 
 class OneSizeTrunk:
-    """The trunk of such a file under the names and in the form of ours: INT8 matrices with a scale per row."""
+    """The trunk of such a file under the names and in the form of ours: INT8 matrices with a scale per row. others: those that forms.py turns into it."""
     PARTS = ("weight", "weight_s_rel", "weight_codebook")
 
     def __init__(self, path):
         from .settings import ZEROS
         self.path, self.file, self.complete, self.at, self.quantised = str(path), Files(path), True, {}, set()
-        self.convrot = set()
+        self.convrot, self.others = set(), {}
         given = {key: place for key, place in self.file.at.items() if ".moe_mlp.W_" not in key and not key.endswith("comfy_quant")}
         for key, (dtype, shape, at, size) in given.items():
             name, _, rest = key.rpartition(".")
-            if rest == "weight" and f"{name}.weight_scale" in given and f"{name}.weight_s_rel" not in given:
+            other = forms.trunk_form(self.file, name)
+            if other:
+                if rest == "weight":
+                    self.others[name] = other
+                    self.at[key] = "I8", other.shape, at, math.prod(other.shape)
+                    self.at[key + "_scale"] = "F32", other.shape[:1], at, 4 * other.shape[0]
+            elif rest == "weight" and f"{name}.weight_scale" in given and f"{name}.weight_s_rel" not in given:
                 _check_convrot(self.file, name, shape)
                 if len(shape) != 2:
                     raise ValueError(f"{name} needs a matrix.")
@@ -395,18 +469,23 @@ class OneSizeTrunk:
             places = {key: place[2:] for key, place in part.at.items() if key in given}
             # Only signed ConvRot stores the unused text rows as zero bytes.
             # QTIP and W4A8 also use I8, but their codebook stores zeros as 0x33.
-            if ZEROS in places and ZEROS.removesuffix(".weight") in self.convrot:
+            if ZEROS in places and (ZEROS.removesuffix(".weight") in self.convrot or ZEROS.removesuffix(".weight") in self.others):
                 at, size = places[ZEROS]
                 places[ZEROS] = at, size * 5 // 6
             check_full(part.path, places)
 
     def _sources(self, key):
         name, _, rest = key.rpartition(".")
+        if name in self.others:
+            return self.others[name].keys
         if name not in self.quantised:
             return [key]
         return [f"{name}.{p}" for p in self.PARTS] if rest == "weight" else [f"{name}.weight_s_channel"]
 
     def _make(self, key, got):
+        name, _, rest = key.rpartition(".")
+        if name in self.others:
+            return forms.trunk_matrix(self.others[name], [got[k] for k in self.others[name].keys])[rest == "weight_scale"]
         if key.endswith(".weight") and key[:-7] in self.convrot:
             return signed_int4(got[key])
         found = [got[s] for s in self._sources(key)]

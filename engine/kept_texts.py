@@ -10,6 +10,7 @@ from pathlib import Path
 
 import torch
 
+from . import system
 from .resume import _feed, _remove, stamp
 
 log = logging.getLogger("MAGI-2 Home")
@@ -35,11 +36,20 @@ def _maker(device):
     return h.hexdigest(), torch.__version__, card, getattr(qwen.optimized_attention_for_device(torch.device(device), mask=True, small_input=True), "__name__", "")
 
 
+def _stamp(encoder):
+    """The usual file as ever. For the others, all their parts and what unpacks them count too."""
+    from . import text_formats
+    if not text_formats.special(encoder):
+        return stamp(encoder)
+    eyes = text_formats.with_eyes(encoder)
+    return [stamp(p) for p in text_formats.files_of(encoder)] + [stamp(getattr(eyes, "path", None)), hashlib.sha256(Path(text_formats.__file__).read_bytes()).hexdigest()]
+
+
 def paths(encoder, prompts, groups, device, where=None):
     """One path per prompt. prompts: texts, or lists of tokens. groups: the references that the encoder sees."""
     where, seen = where or folder(), hashlib.sha256()
     raw = lambda x: None if x is None else torch.from_numpy(x)
-    _feed(seen, [stamp(encoder), _maker(str(device)), [(g.kind, raw(g.image), raw(g.video_frames), g.video_fps) for g in groups]])
+    _feed(seen, [_stamp(encoder), _maker(str(device)), [(g.kind, raw(g.image), raw(g.video_frames), g.video_fps) for g in groups]])
     out = []
     for prompt in prompts:
         h = seen.copy()
@@ -65,30 +75,31 @@ def read(path):
         return None
 
 
-def write(path, text):
+def write(path, text, name="text"):
     from safetensors.torch import save
     os.makedirs(os.path.dirname(path), exist_ok=True)
     part = f"{path}.{os.getpid()}.part"
     try:
-        Path(part).write_bytes(save({"text": text.contiguous()}))
-        os.replace(part, path)
+        Path(part).write_bytes(save({name: text.contiguous()}))
+        system.replace(part, path)
     finally:
         _remove(part)
 
 
-def clean(where):
-    """Removes the files that were not used for the longest time, until the rest is small enough."""
-    files = [(e.stat().st_mtime, e.stat().st_size, e.path) for e in os.scandir(where) if e.name.startswith(START) and e.name.endswith((END, ".part")) and e.is_file(follow_symlinks=False)]
+def clean(where, most=None, start=START, days=None):
+    """Removes the files that were not used for the longest time, until the rest is small enough. days: also all that were not used for so long."""
+    most = MOST if most is None else most
+    files = [(e.stat().st_mtime, e.stat().st_size, e.path) for e in os.scandir(where) if e.name.startswith(start) and e.name.endswith((END, ".part")) and e.is_file(follow_symlinks=False)]
     left = sum(size for _, size, _ in files)
     for date, size, path in sorted(files):
-        if left > MOST or path.endswith(".part") and date < time.time() - 3600:
+        if left > most or path.endswith(".part") and date < time.time() - 3600 or days and date < time.time() - days * 86400:
             left -= size
             _remove(path)
 
 
 def encode(make, encoder, prompts, groups, device, keep=True, where=None):
     """(what make(prompts) gives, how many of them were made). make is asked only for prompts that are not there yet. Whatever goes wrong with the files, the prompts are encoded."""
-    if not keep:
+    if not keep or os.environ.get("MAGI2_KEEP") == "0":
         return make(prompts), len(prompts)
     try:
         files = paths(encoder, prompts, groups, device, where)

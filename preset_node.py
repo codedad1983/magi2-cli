@@ -24,12 +24,12 @@ class MAGI2HomeQuality:
     RETURN_NAMES = ("model", "steps")
     OUTPUT_TOOLTIPS = ("For the sampler.", "For 'steps' of the sampler.")
     FUNCTION = "choose"
-    DESCRIPTION = "Fast, Good or Best, with the time that your clip takes on this PC. Put it between 'Load Model' and the sampler and connect both outputs."
+    DESCRIPTION = "Fast, Good or Best, with the time that your clip takes on this PC. Put it between 'MAGI-2 Home Load Model' and the sampler, and connect both outputs."
 
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "model": ("MAGI2_HOME_MODEL",),
+            "model": ("MAGI2_HOME_MODEL", {"tooltip": "From 'MAGI-2 Home Load Model'."}),
             "quality": (list(preset.CHOICES), {"default": preset.DEFAULT, "tooltip": "Fast: 8 steps, the first 6 smaller. A little softer. Saves time with large clips and slower cards.\nGood: 8 steps at full size.\nBest: 16 steps, the most detail."}),
         }, "optional": {
             "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE, for Fast: it enlarges the clip after the smaller steps."}),

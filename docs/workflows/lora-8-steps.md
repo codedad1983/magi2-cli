@@ -1,6 +1,6 @@
 # 8 steps with Alissonerdx's LoRA
 
-Half the steps: 1 min 24 s instead of 2 min 4 s on an RTX 5090. 16 steps without the LoRA give the better picture.
+Half the steps: 5 seconds at 896×512 take 1 min 24 s instead of 2 min 4 s on an RTX 5090. 16 steps without the LoRA give the better picture.
 
 **In *Templates*:** *MAGI-2 Faster, 8 steps*, or the file `magi2_home_lora_8_steps.json`
 
@@ -11,7 +11,7 @@ Half the steps: 1 min 24 s instead of 2 min 4 s on an RTX 5090. 16 steps without
 
 By hand: put [magi2_dmd2_v3_4-6step_WIP_g0042.safetensors](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/362e27c6d2750dec5cdbe06752180253da6315e7/loras/magi2_dmd2_v3_4-6step_WIP_g0042.safetensors) into `models/loras`.
 
-In a workflow of your own, *MAGI-2 Home Load LoRA* goes between *Load Model* and the sampler.
+In a workflow of your own, *Load LoRA* goes between *Load Model* and the sampler.
 
 ## Settings that matter
 
@@ -21,26 +21,33 @@ In a workflow of your own, *MAGI-2 Home Load LoRA* goes between *Load Model* and
 | `skip_layers` | *Load LoRA* | `0,1`: these layers of the model stay unchanged |
 | `first_step` | *Load LoRA*, advanced | 5: the model makes the first four steps without the LoRA, so the clip keeps the scene of the 16 steps |
 | `steps` | *Sampler* | 8, with *euler*. With fewer, movement and detail suffer |
-| `min_bits` | *Load Model*, advanced | `auto` gives every expert at least 2 bits; with 1, coloured streaks lay over the people. If you type `bits` yourself, set it to 2 |
+| `min_bits` | *Load Model*, advanced | `auto` gives every expert at least 2 bits; with 1, colored streaks lay over the people. If you type `bits` yourself, set it to 2 |
 
 ## Time
 
-5 seconds on an RTX 5090, SSD at 10.2 GB/s:
+5 seconds at 640×368 take less than 2 minutes even with 8 GB of card memory, limited on an RTX 5090. [More cards](../your-pc.md#your-card) · [All times](../results.md#clips)
 
-| Card memory | RAM | Size | Time |
-|---|---|---|---|
-| 32 GB | 60 GB | 896×512 | 1 min 24 s |
-| limited to 16 GB | 32 GB | 640×368 | 1 min 43 s |
-| limited to 12 GB | 32 GB | 640×368 | 1 min 46 s |
-| limited to 8 GB | 32 GB | 640×368 | 1 min 54 s |
-
-[Time estimate](time-estimate.md) calculates it for your PC.
+[*Time Estimate*](time-estimate.md) calculates it for your PC.
 
 [Several clips in one run](several-clips.md) share the reading from the SSD and take less time each.
 
 ## Two LoRAs in turn
 
 `last_step` ends a LoRA early, so two can take turns: one with strength 0.4 up to step 3, the next with 0.8 from step 4.
+
+For any number of steps, use `end_percent` 0.75 in one *Load LoRA* and `start_percent` 0.75 in the next: the change comes at step 4 of 4, 7 of 8 or 13 of 16. The same file twice, with two strengths, works too.
+
+## Several sets in one file
+
+A LoRA file can hold other weights for the first steps than for the last. Load it once: every step gets its set, and the report says which. All sets stay on the card, so the change takes no time.
+
+To make such a file from finished LoRAs, run this in the folder of these nodes:
+
+```
+python engine/lora_sets.py new.safetensors first.safetensors 1-0.79 last.safetensors 0.79-0
+```
+
+The numbers are noise levels, from 1, pure noise, to 0, the finished clip. A set works in the steps that begin between its two numbers. With 4 steps, these begin at 1, 0.955, 0.875 and 0.7, so here `last.safetensors` makes step 4. The top of `engine/lora_sets.py` describes the format.
 
 ## Other LoRAs
 

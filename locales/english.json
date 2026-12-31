@@ -1,13 +1,13 @@
 {
  "MAGI2HomeAttention": {
-  "description": "Experimental. Makes long or large clips faster: the model compares every part of the clip with every other, and this node leaves out the comparisons that matter least. Changes the picture a little, and can change actions. No faster if the PC waits for the SSD in every step. Without this node, or with 'full', nothing is left out.",
+  "description": "Experimental. Makes long or large clips faster: the model compares every part of the clip with every other, and this node leaves out the comparisons that matter least. Changes the picture a little, and can change actions. No faster if the PC waits for the SSD in every step.",
   "inputs": {
    "extra_tokens": "Single tokens that are kept in addition. More: closer to the clip without this node, a little slower.",
    "first_step": "The method starts at this step; the steps before leave nothing out. Lower: faster, but actions can change. 0: automatic.",
    "full_layers": "Layers, 0 to 39, that never leave anything out, such as 0-3,36-39. More: closer to the clip without this node, slower. Empty: none.",
    "keep": "The share of the comparisons that is kept: 0.3 is 30%. Lower: faster, and further from the clip without this node. 0: automatic.",
    "last_step": "The last step with the method; the steps after leave nothing out. Lower: closer to the clip without this node, slower. 10000: to the end.",
-   "method": "Choose the method, the node sets the rest. The report shows what it used.\nfull: nothing left out, as without this node.\nmamad 0.7: experimental, our newest Mamad-Attn, made for this model. RTX 50 for now; clips of more than 5 seconds or computed in pieces use 0.5 by themselves, other cards 0.6. Specks or dark spots: use full.\nmamad: version 0.5, for clips that must stay as they were.\nsol: keeps the comparisons that matter most.\nspark: keeps a fixed share of them, set with keep.\nspark adaptive: like spark, and the clip decides the share.",
+   "method": "Choose the method, the node sets the rest. The report shows what it used.\nfull: nothing left out, as without this node.\nmamad 0.7: experimental, our newest Mamad-Attn, made for this model. RTX 50 for now; clips of more than 5 seconds or computed in pieces use 0.5 by themselves, other cards 0.6. Specks or dark spots: use full.\nmamad: version 0.5, for clips that must stay as they were.\nsol: keeps the comparisons that matter most.\nspark: keeps a fixed share of them, set with keep.\nspark adaptive: like spark, and the clip decides the share.\nThe next four are experimental and leave nothing out, like full. If the package for one is missing, the report gives the command to install it.\nflash (exact): PyTorch's own, in 16 bits.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): from the package SageAttention.\nkitchen (8-bit): from ComfyUI's own package.",
    "tau": "How many comparisons are left out. Higher: faster, and further from the clip without this node. 0: automatic.",
    "tau_noise": "tau at the start of the clip; it rises to tau towards the end. Lower: the start stays closer to the clip without this node, and slower. 0: tau in all steps. -1: automatic."
   }
@@ -18,11 +18,11 @@
    "audio": "The sound of video, if it comes as frames. Beside a video, it replaces the video's own.",
    "batch_size": "Several new parts to choose from.",
    "fps": "For a first clip that comes as frames.",
-   "frame_fit": "If a clip has another shape.",
+   "frame_fit": "For a clip of another shape. crop: fills the picture. pad: black bars. stretch: distorts it.",
    "height": "0: as the first clip.",
-   "match_colors": "The new part begins with the brightness, contrast and colours of the first clip and ends with those of the next.",
+   "match_colors": "The new part begins with the brightness, contrast and colors of the first clip and ends with those of the next.",
    "memory_noise": "A little noise on what the model sees of both clips. 0: none.",
-   "memory_scale": "The size at which it sees that. 0.5: half the width and height.",
+   "memory_scale": "For memory_seconds: the size at which the model sees that part. 0.5: half the width and height.",
    "memory_seconds": "How much of the first clip's end the model sees at a smaller size, picture and sound.",
    "model_fps": "Frames per second that the model makes. 0: 12.5 or 25, whichever is nearer to the first clip's own. The finished clip keeps the first clip's own.",
    "next_audio": "The same for next_video.",
@@ -39,6 +39,33 @@
    "0": "For latent_image of the sampler. 'MAGI-2 Home Decode' then gives the finished clip."
   }
  },
+ "MAGI2HomeCameraMove": {
+  "description": "Experimental. You decide how the camera moves: a picture and a move become a rough video, and the clip follows its camera. Connect rough_video to ref_1 of 'MAGI-2 Home References' and prompt to 'MAGI-2 Home Text Encode'.",
+  "inputs": {
+   "camera_words": "Puts the words for the camera into the prompt. Off: the prompt stays as you wrote it.",
+   "depth": "A depth picture from any depth node: near things then move more than far ones, as they really stand. Without it, the depth is guessed.",
+   "depth_colors": "white is near: bright parts of the depth picture are close to the camera. black is near: the other way round.",
+   "distance": "How far. For pan and orbit, 1 is a turn of 20 degrees, for tilt 14. For handheld: how much it shakes.",
+   "easing": "steady: the same speed from the first to the last frame.",
+   "fps": "Frames per second of the rough video. The model reads a reference video at 12.5.",
+   "handheld": "Adds the small movements of a hand to any move. 0: none.",
+   "handheld_seed": "Another number gives other small movements.",
+   "height": "0: from the width, or the shape of the picture.",
+   "move": "push, pull, slide, crane: the camera travels. pan, tilt: it turns on the spot. orbit: it circles around what stands in the middle.",
+   "move_seconds": "How long the move takes. Shorter is faster, and the camera then stays still. 0: until the end of the clip.",
+   "parallax": "How much more near things move than far ones. 0: all alike, as if the picture were flat.",
+   "picture": "The first moment of the clip. Connect the same picture to first_frame of 'MAGI-2 Home Empty Latent'.",
+   "picture_is": "When the clip shows your picture. at the end: the camera arrives at it. Connect it to last_frame of 'MAGI-2 Home Empty Latent' then.",
+   "prompt": "Your prompt. The words for the camera are put in, before the sounds.",
+   "seconds": "The length of your clip, the same as in 'MAGI-2 Home Empty Latent'. MAGI-2 was made for reference videos of 2 to 30 seconds.",
+   "wait_seconds": "For how long the camera stays still before it moves.",
+   "width": "Only for a clip of another shape than your picture: its width and height. The edges are cut off, as frame_fit 'crop' does. 0: the shape of the picture."
+  },
+  "outputs": {
+   "0": "For ref_1 of 'MAGI-2 Home References', with take on 'camera and cuts'.",
+   "1": "Your prompt with the camera in it, for 'MAGI-2 Home Text Encode'."
+  }
+ },
  "MAGI2HomeChangeSeconds": {
   "description": "Makes a part of a finished clip again. Everything before and after it stays as it is. In the prompt, describe the clip as it shall be.",
   "inputs": {
@@ -48,10 +75,10 @@
    "end": "The second at which it ends. 0: the end of the clip.",
    "fps": "Only for a clip that comes as frames.",
    "height": "0: as the clip.",
-   "match_colors": "Give the new part the brightness, contrast and colours of the clip around it.",
-   "model_fps": "Frames per second that the model makes. 0: as the clip, or half of it above 32. Other values: the nearest that divides the clip's own. The finished clip keeps its own.",
+   "match_colors": "Give the new part the brightness, contrast and colors of the clip around it.",
+   "model_fps": "Frames per second that the model makes. 0: as the clip, at most 32. The nearest that divides the clip's own is taken, and the finished clip keeps its own.",
    "seen_seconds": "How much of the clip the model sees before and after the new part. More takes longer.",
-   "start": "The second at which the new part begins.",
+   "start": "The second at which the new part begins. You can also drag the handles below the clip.",
    "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
    "video": "The clip, from 'Load Video' or 'MAGI-2 Home Decode'.",
    "width": "The size at which the new part is made. 0: as the clip, at most 1280 x 720 in area. The finished clip keeps its own."
@@ -60,14 +87,49 @@
    "0": "For latent_image of the sampler. 'MAGI-2 Home Decode' then gives the whole clip with the new part in it."
   }
  },
+ "MAGI2HomeChangeShape": {
+  "description": "Experimental. Gives a finished clip another shape, such as 9:16 for phones: MAGI-2 paints what is missing around it. In the prompt, describe the whole picture, also what is outside the clip.",
+  "inputs": {
+   "audio": "The sound of a clip that comes as frames. Beside a video, it replaces the video's own.",
+   "batch_size": "Several versions to choose from.",
+   "follow": "With a zoom above 1: what stays in the picture where the sides are cut off. One mask for the whole clip, or one for each frame.",
+   "fps": "Only for a clip that comes as frames.",
+   "height": "0: from the width and shape, or as size says.",
+   "move_x": "Pixels by which the clip moves from its place. Above 0: to the right.",
+   "move_y": "Pixels by which the clip moves from its place. Above 0: down.",
+   "place": "Where the clip lies in the new picture.",
+   "shape": "Width to height of the new clip. 9:16: tall, for phones. 21:9: wide, as in the cinema.",
+   "size": "as the clip: as many pixels as now, so the clip gets smaller in the picture. the clip keeps its size: the picture grows around it, which takes longer.",
+   "soft_edge": "Pixels inside the clip's edge in which old and new blend.",
+   "sound": "keep: the clip's own sound, unchanged; a silent clip stays silent. new: made from the prompt, to fit the picture.",
+   "strength": "How freely the new part is painted. Lower: closer to the clip's blurred edges, from which it begins. 1: from the prompt and the clip alone.",
+   "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
+   "video": "The clip, from 'Load Video' or 'MAGI-2 Home Decode'.",
+   "width": "Your own size instead of size. 0: from the height and shape, or as size says. With width and height, shape has no effect.",
+   "zoom": "1: the whole clip can be seen. Higher: it is larger, its sides are cut off, and less is painted."
+  },
+  "outputs": {
+   "0": "For latent_image of 'MAGI-2 Home Sampler'. Leave its denoise at 1: the strength travels along."
+  }
+ },
+ "MAGI2HomeChoosePicture": {
+  "description": "Shows several pictures and passes on the one you click. The nodes behind it wait until then: click a picture, then press Run again.",
+  "inputs": {
+   "images": "All pictures to choose from, from 'MAGI-2 Home Decode' or any other node.",
+   "number": "The picture that goes on. Click a picture to set it. 0: the nodes behind this one wait until you choose."
+  },
+  "outputs": {
+   "0": "The chosen picture, for 'first_frame' of 'MAGI-2 Home Empty Latent' or 'ref_1' of 'MAGI-2 Home References'."
+  }
+ },
  "MAGI2HomeCompareClips": {
   "description": "Several clips in one video, each with its name. Connect 'Save Video'.",
   "inputs": {
-   "audio": "The sound of clips that come as pictures. Beside videos only, it replaces the sound.",
+   "audio": "The sound of clips that come as frames. Beside videos only, it replaces the sound.",
    "clips": "Videos or pictures. A new slot appears when the last one is connected. Several clips from one 'MAGI-2 Home Decode' need only one slot. Sizes, lengths and frame rates may differ.",
    "columns": "How many clips beside each other, for the layouts auto and grid. 0: auto.",
    "difference_strength": "For 'difference': how much brighter it is shown.",
-   "fps": "Only for clips that come as pictures. Connect 'fps' of 'MAGI-2 Home Decode'.",
+   "fps": "Only for clips that come as frames. Connect 'fps' of 'MAGI-2 Home Decode'.",
    "layout": "auto: as large as possible on a PC and on a phone. moving line: the clips lie on each other, a line moves between them. difference: what each clip has other than the first.",
    "line_seconds": "For 'moving line': how long it takes to both sides and back. 0: it stays in the middle.",
    "name_size": "Size of the names. 0: none.",
@@ -84,38 +146,62 @@
   }
  },
  "MAGI2HomeContinue": {
-  "description": "Experimental. Continues a clip with its movement, light and voice. In the prompt, say what happens next.",
+  "description": "Experimental. Continues a clip with its movement, light and voice, or makes what happened before it: see 'where'. In the prompt, say what happens in the new part.",
   "inputs": {
    "audio": "The sound of a clip that comes as frames. Beside a video, it replaces the video's own.",
    "batch_size": "Several continuations to choose from.",
    "fps": "Only for a clip that comes as frames.",
    "frame_fit": "What happens to the old part if the new size has another shape.",
    "height": "0: as the clip.",
-   "match_colors": "Give the new part the brightness, contrast and colours of the old one, so that nothing jumps where they meet.",
+   "match_colors": "Gives the new part the brightness, contrast and colors of the old one, so that nothing jumps where they meet.",
    "match_detail": "Keeps the fine detail of the new part as strong as in the old one, so that no pattern appears where they meet. 0: off.",
    "memory_noise": "A little noise on what the model sees of the old clip, so that brightness and contrast don't climb in the new part. 0: none. Needs memory_seconds.",
    "memory_scale": "For memory_seconds: the size at which the model sees that part of the clip. 0.5: half the width and height.",
-   "memory_seconds": "How much of the clip the model sees at a smaller size, picture and sound: so movement, voice, light and sharpness go on. More takes longer.",
+   "memory_seconds": "How many seconds of the old clip the model sees and hears, at a smaller size, so that movement, voice and light go on. More takes longer.",
    "memory_until": "For memory_seconds: the part of the steps in which the model sees that part of the clip. 0.5: the first half, which decides movement and light. In all steps (1.0) it copies texture from the small pictures, and patterns appear.",
    "model_fps": "Frames per second that the model makes. 0: 12.5 or 25, whichever is nearer to the clip's own. The finished clip keeps its own.",
    "seconds": "How much to add.",
-   "seen_seconds": "How much of the clip's end the model sees at full size. 0: only the last picture. More lets contrast rise in the new part.",
+   "seen_seconds": "How much of the clip the model sees at full size beside the new part. 0: only the last picture, or the first 8 frames if 'where' is before. Higher: takes longer, and contrast rises in the new part.",
    "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
    "video": "The clip to continue, from 'Load Video' or 'MAGI-2 Home Decode'.",
+   "where": "after: what happens next. before: what happened until then. The new part then comes in front and ends in the clip's first picture.",
    "width": "0: as the clip, at most 1280 x 720 in area. The old part gets this size too."
   },
   "outputs": {
    "0": "For latent_image of the sampler. 'MAGI-2 Home Decode' then gives the old and the new part as one clip."
   }
  },
- "MAGI2HomeDecode": {
-  "description": "Decodes video and sound. Connect all three outputs to 'Create Video'. Several clips become several videos.",
+ "MAGI2HomeCutClip": {
+  "description": "Keeps the good seconds of a clip, makes a loop of them, or changes their speed. Connect 'Save Video'.",
   "inputs": {
+   "audio": "The sound of a clip that comes as frames. Beside a video, it replaces the video's own.",
+   "blend_seconds": "For blend: how long the end passes into the start. It uses the pictures before the start, so the clip may begin that much later.",
+   "end": "The second at which it ends. 0: the end of the clip.",
+   "fps": "Only for a clip that comes as frames. Connect 'fps' of 'MAGI-2 Home Decode'.",
+   "keep_pitch": "For speed: voices and music keep their pitch. Off: like a tape, slower is lower.",
+   "loop": "For a clip that repeats. cut: start and end move to two moments that look alike. blend: the end also passes into the start.",
+   "loop_search": "For loop: how many seconds start and end may move. Higher: a better match, perhaps a shorter clip.",
+   "speed": "0.5: slow motion, half as fast. 2: twice as fast. All frames stay; the frame rate changes.",
+   "start": "The second at which it begins.",
+   "video": "The clip, from 'Load Video' or 'MAGI-2 Home Decode'."
+  },
+  "outputs": {
+   "0": "For 'Save Video' or any node that takes a video.",
+   "1": "The frames, for 'MAGI-2 Home Save Clip'.",
+   "2": "The sound that belongs to them.",
+   "3": "Frames per second at the chosen speed."
+  }
+ },
+ "MAGI2HomeDecode": {
+  "description": "Turns what the sampler made into pictures and sound. Connect all three outputs to 'Create Video'. Several clips become several videos.",
+  "inputs": {
+   "clean_cuts": "Where one shot changes to the next, up to 7 pictures can show both over each other. On: where that is clear, the nearest clean picture takes their place. Off keeps short dissolves.",
    "decoding": "auto: faster on RTX 50, with nearly the same picture. fast: also on RTX 30 and 40. same as before: ComfyUI's own way.",
    "drop_last_frames": "The model makes a few more frames than you asked for, which nearly stand still. On: they are removed, with their sound. Off: they stay.",
    "even_loudness": "Gently lifts quiet sounds and lowers loud ones.",
    "samples": "Video and sound from the sampler. Either of its outputs fits.",
-   "treble_db": "Try 3 dB for a dull voice. 0 leaves the treble unchanged.",
+   "tile_size": "The most pixels on each side that are decoded at once. Smaller needs less of the card and takes longer. 0: the whole picture if the card has room, otherwise tiles.",
+   "treble_db": "More treble, in dB. Try 3 for a dull voice. 0: unchanged.",
    "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
    "video": "If the sampler made several videos: which one to decode. all: every one, each as its own video."
   },
@@ -126,27 +212,28 @@
   }
  },
  "MAGI2HomeEmptyLatent": {
-  "description": "An empty clip with sound, for any sampler. It can hold a first and a last picture and a sound of your own.",
+  "description": "Size and length of the clip, for any sampler. It can also take a first picture, a last picture and a sound of your own.",
   "inputs": {
-   "batch_size": "How many clips: one prompt with seed, seed + 1 and so on, or one prompt for each. Several together take less time per clip if the PC waits for the SSD; with another sampler than euler or cfg above 1, they run one after the other. All get the same pictures and sound.",
+   "batch_size": "How many clips: one prompt with seed, seed + 1 and so on, or one prompt for each. With euler and cfg 1 they share the reading, which saves time on a slow SSD. All get the same pictures and sound.",
    "first_frame": "Experimental. The clip starts with this picture.",
    "fps": "Frames per second. The model was made for 12.5 and 25. 25 moves more smoothly and takes longer.",
-   "frame_fit": "What happens to a first picture of another shape than the clip.",
+   "frame_fit": "For a first or last picture of another shape than the clip. crop: cuts off what is too much. pad: adds black borders. stretch: distorts it.",
    "frames": "The clip gets exactly this many frames, and seconds does not count. 0: seconds counts. 1: one still picture.",
-   "guide_audio": "Experimental: the model was not made for it. This is the clip's sound: 'MAGI-2 Home Decode' gives it back unchanged, and the model makes a video with it. If it is shorter than the clip, the model goes on from there. For a voice to imitate, use 'MAGI-2 Home Reference'.",
-   "last_frame": "Experimental: the model was not made for it. The clip ends just before this picture, so another clip can start from it. It works better together with first_frame.",
-   "seconds": "Length of the clip, rounded up to what the model can make. Longer takes longer and needs more memory. 0: one still picture, without sound.",
+   "guide_audio": "Experimental. Your own sound for the clip: the model makes the video to it, and 'MAGI-2 Home Decode' gives it back unchanged. If it is shorter than the clip, the model makes the rest. For a voice to imitate, use 'MAGI-2 Home Reference'.",
+   "last_frame": "Experimental. The clip ends just before this picture, so another clip can start from it. It works better together with first_frame.",
+   "seconds": "Length of the clip, rounded up to what the model can make. Longer: more time and more of the card's memory. 0: one still picture, without sound.",
    "vae": "The Wan 2.2 VAE. Needed when first_frame or last_frame is a picture.",
-   "width": "In pixels, in steps of 16. 896 x 512 is a good start. Larger shows more detail, takes longer and needs more memory."
+   "width": "In pixels, in steps of 16. 896 x 512 is a good start. Larger: more detail, more time and more of the card's memory."
   },
   "outputs": {
    "0": "Video and sound. 'Separate AV Latent' takes them apart after the sampler."
   }
  },
  "MAGI2HomeEncodeClip": {
-  "description": "Turns a finished video, from any model or camera, into samples for 'MAGI-2 Home Refiner'. Its sound comes back unchanged from 'MAGI-2 Home Decode'.",
+  "description": "Prepares a finished video, from any model or camera, for 'MAGI-2 Home Refiner'. Its sound comes back unchanged from 'MAGI-2 Home Decode'.",
   "inputs": {
    "fps": "The clip is brought to this rate. The refiner doubles it and learned to start from 12.5.",
+   "height": "0: as the clip.",
    "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
    "video": "The clip, for example from 'Load Video' or 'Create Video'.",
    "width": "0: as the clip, at most 1280 x 720 in area."
@@ -156,30 +243,43 @@
   }
  },
  "MAGI2HomeEncodeReferences": {
-  "description": "Encodes the references for the sampler.",
+  "description": "Prepares the references for the sampler. Connect the same references to 'MAGI-2 Home Text Encode'.",
   "inputs": {
-   "detail": "all: every token of the pictures and videos. leave out what looks alike: smooth areas, black borders and what a video repeats. Shorter steps; the clip and the sounds keep every token.",
+   "detail": "all: pictures and videos are used whole. leave out what looks alike: without smooth areas, black borders and what a video repeats, so the steps are shorter. Sounds stay whole.",
    "image_fit": "How a picture gets one of the model's 14 shapes. pad: black around it, as Sand.ai's own code does.",
-   "image_scale": "Size of the reference pictures. 1: about 1 megapixel, 4,096 tokens each. 0.5 has a quarter of the tokens: faster steps, less detail.",
-   "leave_out": "For 'leave out what looks alike': the most that goes, as a share of each picture and video. 0.5 is half of the tokens. Where less looks alike, less goes.",
+   "image_scale": "Size of the reference pictures. 1: about 1 megapixel. 0.5: a quarter of the area, so faster steps and less detail.",
+   "leave_out": "For 'leave out what looks alike': the most that goes, as a share of each picture and video. 0.5: half. Where less looks alike, less goes.",
    "longest_side": "The most pixels on the long side of a video or picture. 0: no limit.",
    "loudest": "How loud a reference sound may be on average, in dB. Louder ones are turned down to it. -31 is Sand.ai's own value. 0: none is turned down.",
+   "references": "From 'MAGI-2 Home References', or from the last 'MAGI-2 Home Reference'.",
    "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
-   "video_fps": "Frames taken from every second of a reference video. 12.5 is what the model was made for. Fewer are faster to compute, but quick movements get lost. Other values work only with 'MAGI-2 Home Sampler'.",
-   "video_scale": "Size of the reference videos. 1: the size the model was made for, at most 896 x 512 pixels in area. 0.5 has a quarter of the tokens: faster steps, less detail. Above 1 is larger."
+   "video_fps": "Frames taken from every second of a reference video. 12.5 is what the model was made for. Fewer are faster to compute, but quick movements get lost. Other values work only with the samplers of these nodes.",
+   "video_scale": "Size of the reference videos. 1: the size the model was made for, at most 896 x 512 pixels in area. 0.5: a quarter of the area, so faster steps and less detail."
   },
   "outputs": {
-   "0": "For 'MAGI-2 Home Sampler'."
+   "0": "For 'ref_latents' of a MAGI-2 Home sampler, or of 'MAGI-2 Home for KSampler'."
+  }
+ },
+ "MAGI2HomeEntroPackMix": {
+  "description": "Experimental. Weights in the size you want, from 114 to 213 GB: every layer comes from one of Alissonerdx's five EntroPack sizes. Press Download, then choose the mix in 'Load Model'. No other node needs this one.",
+  "inputs": {
+   "gb": "How large the weights may be, in GB. Every step reads all of them, from RAM or from the SSD. Smaller is faster, larger more precise. 114 is the least, 213 the most that exists.",
+   "layers": "Your own choice: 2-6:3.4, 33-37:3.4 gives these layers 3.4 bits. The others get the largest size that still fits into gb. Layers: 2 to 37. Sizes: 1.7, 2, 2.3, 3, 3.4. Empty: as more_bits_for says.",
+   "more_bits_for": "outer layers first: the largest size that fits, and what is left goes to the first and last layers. It is a rule of thumb. same for all layers: one size for all layers."
+  },
+  "outputs": {
+   "0": "The size of the mix, and how many bits each layer gets."
   }
  },
  "MAGI2HomeForKSampler": {
-  "description": "MAGI-2 for ComfyUI's own nodes, instead of 'MAGI-2 Home Sampler'.",
+  "description": "Turns MAGI-2 into a MODEL for ComfyUI's own samplers, such as 'KSampler'. They then take the place of 'MAGI-2 Home Sampler'.",
   "inputs": {
    "audio_shift": "For the sound. Higher: more of the steps go into what one hears and when, fewer into fine detail. Costs no time.",
    "bits": "Your own precision instead of quality: a number from 1 to 4, or a plan for all steps such as 1*1+2.25*15. More: cleaner and slower. auto: as quality says. rise: more than quality where the SSD is fast enough; the same seed then gives another clip on another PC.",
-   "quality": "How precisely the model is read, in bits per weight. More precise: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Changes nothing for weights with fixed bits, such as QTIP.",
+   "model": "From 'MAGI-2 Home Load Model' or 'MAGI-2 Home Load LoRA'.",
+   "quality": "How many bits per weight the model uses. More: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Weights with fixed bits, such as QTIP, stay as they are.",
    "ref_latents": "From 'MAGI-2 Home Encode References'. Give 'MAGI-2 Home Text Encode' the same references. All clips of a batch share them.",
-   "text_encoder": "Qwen3.5-27B, from models/text_encoders."
+   "text_encoder": "Qwen3.5-27B, which reads the prompt for MAGI-2. From models/text_encoders or models/magi2: one file (ComfyUI's W4A8, GGUF) or the folder with its parts (BF16, FP8, AWQ, GPTQ)."
   },
   "outputs": {
    "0": "For 'KSampler' and ComfyUI's other samplers. MAGI-2's own settings: 16 steps, cfg 1, euler, simple.",
@@ -188,12 +288,13 @@
   }
  },
  "MAGI2HomeGeneration": {
-  "description": "One clip for 'MAGI-2 Home Run Together', with the inputs of KSampler. Computes nothing by itself.",
+  "description": "One clip for 'MAGI-2 Home Run Together', with the inputs of 'MAGI-2 Home Sampler'. Computes nothing by itself.",
   "inputs": {
    "denoise": "1 makes a new clip. Lower keeps more of the clip in latent_image.",
-   "latent_image": "From 'MAGI-2 Home Empty Latent', or a clip to change with denoise below 1.",
-   "positive": "The encoded prompt.",
-   "quality": "How precisely the model is read, in bits per weight. More precise: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Changes nothing for weights with fixed bits, such as QTIP.",
+   "latent_image": "Size and length of the clip, from 'MAGI-2 Home Empty Latent'. Or a clip to change, with denoise below 1.",
+   "model": "From 'MAGI-2 Home Load Model' or 'MAGI-2 Home Load LoRA'.",
+   "positive": "Your prompt, from 'MAGI-2 Home Text Encode'.",
+   "quality": "How many bits per weight the model uses. More: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Weights with fixed bits, such as QTIP, stay as they are.",
    "ref_latents": "From 'MAGI-2 Home Encode References'. Give 'MAGI-2 Home Text Encode' the same references. All clips of a batch share them.",
    "sampler_name": "How each step is computed. euler is the model's own. Some others, such as heun, take twice as long.",
    "scheduler": "How the noise is spread over the steps. simple is the model's own. Costs no time.",
@@ -205,24 +306,27 @@
   }
  },
  "MAGI2HomeGenerationAdvanced": {
-  "description": "One clip for 'MAGI-2 Home Run Together', with the inputs of KSampler (Advanced). Computes nothing by itself.",
+  "description": "One clip for 'MAGI-2 Home Run Together', with the inputs of 'MAGI-2 Home Sampler (Advanced)'. Computes nothing by itself.",
   "inputs": {
    "add_noise": "enable for a new clip. disable: latent_image comes from a sampler that stopped early and already holds noise.",
    "audio_shift": "For the sound. Higher: more of the steps go into what one hears and when, fewer into fine detail. Costs no time.",
-   "bits": "Your own precision instead of quality: a number from 1 to 4, or a plan for all steps such as 1*1+2.25*15. More: cleaner and slower. auto: as quality says. rise: more than quality where the SSD is fast enough; the same seed then gives another clip on another PC.",
+   "bits": "Your own bits per weight instead of quality: a number from 1 to 4, or a plan for all steps such as 1*1+2.25*15. More: cleaner and slower. auto: as quality says. rise: more than quality where the SSD is fast enough; the same seed then gives another clip on another PC.",
    "cfg": "MAGI-2 was made for 1. Higher follows the prompt more strictly and uses the negative prompt, and takes twice as long.",
-   "latent_image": "From 'MAGI-2 Home Empty Latent', or a clip to change with denoise below 1.",
-   "negative": "Used only when cfg is not 1.",
+   "end_at_step": "Stops after this step, counted from the first. 10000: goes on to the end.",
+   "latent_image": "Size and length of the clip, from 'MAGI-2 Home Empty Latent'. Or a clip to change, with denoise below 1.",
+   "model": "From 'MAGI-2 Home Load Model' or 'MAGI-2 Home Load LoRA'.",
+   "negative": "What you don't want in the clip. Used only when cfg is not 1.",
    "noise": "Your own noise. Replaces noise_seed.",
    "noise_seed": "Another number gives another clip. The same number and settings give the same clip again, with the same card and version of these nodes.",
-   "positive": "The encoded prompt.",
-   "quality": "How precisely the model is read, in bits per weight. More precise: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Changes nothing for weights with fixed bits, such as QTIP.",
+   "positive": "Your prompt, from 'MAGI-2 Home Text Encode'.",
+   "quality": "How many bits per weight the model uses. More: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Weights with fixed bits, such as QTIP, stay as they are.",
    "ref_latents": "From 'MAGI-2 Home Encode References'. Give 'MAGI-2 Home Text Encode' the same references. All clips of a batch share them.",
    "return_with_leftover_noise": "enable: stop at end_at_step and leave the noise in, for the next sampler.",
    "sampler": "Your own sampler. Replaces sampler_name.",
    "sampler_name": "How each step is computed. euler is the model's own. Some others, such as heun, take twice as long.",
    "scheduler": "How the noise is spread over the steps. simple is the model's own. Costs no time.",
    "sigmas": "Your own noise levels, from 1 to 0. Replaces steps and scheduler. The noise levels of the sound follow from yours, so that picture and sound are finished together.",
+   "start_at_step": "How many steps to skip at the beginning. 0: none.",
    "steps": "More steps: cleaner picture and movements, and proportionally more time. 16 is what the model is made for; 8 with a LoRA for few steps.",
    "video_shift": "Higher: more of the steps go into composition and movement, fewer into fine detail. Costs no time."
   },
@@ -231,22 +335,22 @@
   }
  },
  "MAGI2HomeGenerationCustom": {
-  "description": "One clip for 'MAGI-2 Home Run Together', with the inputs of SamplerCustomAdvanced. Computes nothing by itself.",
+  "description": "One clip for 'MAGI-2 Home Run Together', with the inputs of ComfyUI's 'SamplerCustomAdvanced'. Computes nothing by itself.",
   "inputs": {
-   "guider": "With MODEL of 'MAGI-2 Home for KSampler'."
+   "guider": "Made with MODEL of 'MAGI-2 Home for KSampler'."
   },
   "outputs": {
    "0": "For 'MAGI-2 Home Run Together'."
   }
  },
  "MAGI2HomeIdea": {
-  "description": "Writes a long, exact prompt from one sentence, on your PC. The file that reads the prompts writes it too, so nothing has to be downloaded. The prompt appears in the node, where you can change it.",
+  "description": "Writes a long, exact prompt from one sentence, on your PC. On a card with 24 GB or more, the text encoder writes it, so nothing has to be downloaded. The prompt appears in the node, where you can change it.",
   "inputs": {
    "address": "For Ollama or LM Studio. Empty: this PC, with the usual port. Or another PC in your network: its address, a colon and the port, 11434 for Ollama and 1234 for LM Studio.",
    "idea": "In any language. What you name is kept: people, words they say, camera, music, several scenes.",
    "max_tokens": "The longest prompt that it may write. 100 words are about 130 tokens.",
    "model_name": "For Ollama or LM Studio, such as qwen3.5:9b. Empty: the model listed at the top there.",
-   "picture": "The writer looks at it.",
+   "picture": "The writer looks at it. Say in picture_is what it is for.",
    "picture_is": "first picture: the clip begins with it. ref_1: a reference, several pictures are ref_1, ref_2 … only for the idea: MAGI-2 doesn't get it, so the prompt describes it. Connect the picture to MAGI-2 as well, except for the last.",
    "prompt": "What you change here stays when you change a setting. A new idea or the button below writes a new one. An empty box gets the written prompt back.",
    "scenes": "1: one clip. More: a film of this many scenes, each as long as 'seconds'. Connect the output to 'scenes' of 'MAGI-2 Home Scenes'.",
@@ -280,20 +384,20 @@
   }
  },
  "MAGI2HomeJoinClips": {
-  "description": "Clips in a row become one film, from any program. Connect 'Save Video'.",
+  "description": "Joins clips, from any program, into one film. Connect 'Save Video'.",
   "inputs": {
-   "audio": "The sound of clips that come as pictures.",
+   "audio": "The sound of clips that come as frames.",
    "clips": "In the film's order. A new slot appears when the last one is connected. The first clip decides size and frame rate.",
    "cut_end": "Seconds to cut off at the end of each clip. One number: for all clips.",
    "cut_start": "Seconds to cut off at the start of each clip. One number: for all clips.",
    "film_fps": "Frames per second of the film. 0: those of the first clip.",
    "folder": "All videos of this folder, in the order of their names, after the connected clips. A full path, or a folder in ComfyUI's output or input folder.",
-   "fps": "Only for clips that come as pictures. Connect 'fps' of 'MAGI-2 Home Decode'.",
+   "fps": "Only for clips that come as frames. Connect 'fps' of 'MAGI-2 Home Decode'.",
    "frame_fit": "For clips of another shape. pad: black bars. crop: fills the picture.",
    "height": "0: that of the first clip.",
    "quality": "high: plays everywhere. lossless: a large file for further editing.",
    "same_loudness": "All clips as loud as the first one with sound.",
-   "seconds": "Length of the transition. At most half of the shorter clip.",
+   "seconds": "How long a dissolve or through black takes, at most half of the shorter clip. Not used with cut.",
    "sound_fade": "For 'cut': seconds in which one sound passes into the next, against clicks. 0: off.",
    "transition": "dissolve: the clips overlap, so the film gets shorter by each transition.",
    "width": "0: that of the first clip."
@@ -304,18 +408,121 @@
  },
  "MAGI2HomeJoinTexts": {
   "description": "Joins encoded prompts, so that one sampler computes their clips together. A new slot appears when the last one is connected.",
+  "inputs": {
+   "texts.text_1": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_10": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_100": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_11": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_12": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_13": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_14": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_15": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_16": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_17": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_18": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_19": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_2": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_20": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_21": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_22": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_23": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_24": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_25": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_26": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_27": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_28": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_29": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_3": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_30": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_31": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_32": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_33": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_34": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_35": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_36": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_37": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_38": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_39": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_4": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_40": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_41": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_42": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_43": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_44": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_45": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_46": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_47": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_48": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_49": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_5": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_50": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_51": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_52": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_53": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_54": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_55": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_56": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_57": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_58": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_59": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_6": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_60": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_61": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_62": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_63": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_64": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_65": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_66": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_67": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_68": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_69": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_7": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_70": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_71": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_72": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_73": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_74": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_75": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_76": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_77": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_78": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_79": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_8": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_80": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_81": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_82": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_83": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_84": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_85": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_86": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_87": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_88": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_89": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_9": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_90": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_91": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_92": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_93": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_94": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_95": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_96": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_97": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_98": "One prompt, from 'MAGI-2 Home Text Encode'.",
+   "texts.text_99": "One prompt, from 'MAGI-2 Home Text Encode'."
+  },
   "outputs": {
    "0": "All prompts, for one sampler.",
-   "1": "For batch_size of 'MAGI-2 Home Empty Latent', so that every prompt gets its clip."
+   "1": "How many prompts there are. The sampler makes one clip per prompt, also without this wire."
   }
  },
  "MAGI2HomeKSampler": {
-  "description": "Generates video and sound together. Works like KSampler.",
+  "description": "Makes the clip, picture and sound together. Works like ComfyUI's 'KSampler'.",
   "inputs": {
    "denoise": "1 makes a new clip. Lower keeps more of the clip in latent_image.",
-   "latent_image": "From 'MAGI-2 Home Empty Latent', or a clip to change with denoise below 1.",
-   "positive": "The encoded prompt.",
-   "quality": "How precisely the model is read, in bits per weight. More precise: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Changes nothing for weights with fixed bits, such as QTIP.",
+   "latent_image": "Size and length of the clip, from 'MAGI-2 Home Empty Latent'. Or a clip to change, with denoise below 1.",
+   "model": "From 'MAGI-2 Home Load Model' or 'MAGI-2 Home Load LoRA'.",
+   "positive": "Your prompt, from 'MAGI-2 Home Text Encode'.",
+   "quality": "How many bits per weight the model uses. More: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Weights with fixed bits, such as QTIP, stay as they are.",
    "ref_latents": "From 'MAGI-2 Home Encode References'. Give 'MAGI-2 Home Text Encode' the same references. All clips of a batch share them.",
    "sampler_name": "How each step is computed. euler is the model's own. Some others, such as heun, take twice as long.",
    "scheduler": "How the noise is spread over the steps. simple is the model's own. Costs no time.",
@@ -329,24 +536,27 @@
   }
  },
  "MAGI2HomeKSamplerAdvanced": {
-  "description": "Works like KSampler (Advanced), with MAGI-2's own settings beside it.",
+  "description": "Makes the clip, with every setting: those of ComfyUI's 'KSampler (Advanced)' and MAGI-2's own.",
   "inputs": {
    "add_noise": "enable for a new clip. disable: latent_image comes from a sampler that stopped early and already holds noise.",
    "audio_shift": "For the sound. Higher: more of the steps go into what one hears and when, fewer into fine detail. Costs no time.",
-   "bits": "Your own precision instead of quality: a number from 1 to 4, or a plan for all steps such as 1*1+2.25*15. More: cleaner and slower. auto: as quality says. rise: more than quality where the SSD is fast enough; the same seed then gives another clip on another PC.",
+   "bits": "Your own bits per weight instead of quality: a number from 1 to 4, or a plan for all steps such as 1*1+2.25*15. More: cleaner and slower. auto: as quality says. rise: more than quality where the SSD is fast enough; the same seed then gives another clip on another PC.",
    "cfg": "MAGI-2 was made for 1. Higher follows the prompt more strictly and uses the negative prompt, and takes twice as long.",
-   "latent_image": "From 'MAGI-2 Home Empty Latent', or a clip to change with denoise below 1.",
-   "negative": "Used only when cfg is not 1.",
+   "end_at_step": "Stops after this step, counted from the first. 10000: goes on to the end.",
+   "latent_image": "Size and length of the clip, from 'MAGI-2 Home Empty Latent'. Or a clip to change, with denoise below 1.",
+   "model": "From 'MAGI-2 Home Load Model' or 'MAGI-2 Home Load LoRA'.",
+   "negative": "What you don't want in the clip. Used only when cfg is not 1.",
    "noise": "Your own noise. Replaces noise_seed.",
    "noise_seed": "Another number gives another clip. The same number and settings give the same clip again, with the same card and version of these nodes.",
-   "positive": "The encoded prompt.",
-   "quality": "How precisely the model is read, in bits per weight. More precise: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Changes nothing for weights with fixed bits, such as QTIP.",
+   "positive": "Your prompt, from 'MAGI-2 Home Text Encode'.",
+   "quality": "How many bits per weight the model uses. More: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Weights with fixed bits, such as QTIP, stay as they are.",
    "ref_latents": "From 'MAGI-2 Home Encode References'. Give 'MAGI-2 Home Text Encode' the same references. All clips of a batch share them.",
    "return_with_leftover_noise": "enable: stop at end_at_step and leave the noise in, for the next sampler.",
    "sampler": "Your own sampler. Replaces sampler_name.",
    "sampler_name": "How each step is computed. euler is the model's own. Some others, such as heun, take twice as long.",
    "scheduler": "How the noise is spread over the steps. simple is the model's own. Costs no time.",
    "sigmas": "Your own noise levels, from 1 to 0. Replaces steps and scheduler. The noise levels of the sound follow from yours, so that picture and sound are finished together.",
+   "start_at_step": "How many steps to skip at the beginning. 0: none.",
    "steps": "More steps: cleaner picture and movements, and proportionally more time. 16 is what the model is made for; 8 with a LoRA for few steps.",
    "video_shift": "Higher: more of the steps go into composition and movement, fewer into fine detail. Costs no time."
   },
@@ -357,9 +567,9 @@
   }
  },
  "MAGI2HomeLoadLatent": {
-  "description": "Loads clips from 'MAGI-2 Home Save Latent', and those that Decode saved because it failed.",
+  "description": "Loads clips from 'MAGI-2 Home Save Latent', and those that 'MAGI-2 Home Decode' saved because it failed.",
   "inputs": {
-   "file": "From the folder output/latents, the newest first. Clips whose decoding failed come last."
+   "file": "From the folder output/latents, the newest first. Clips whose decoding failed come last, also those of MAGI-2-ComfyUI from output/magi2_saved. A new file appears after pressing R."
   },
   "outputs": {
    "0": "Video and sound, for 'MAGI-2 Home Decode', 'MAGI-2 Home Refiner' and the decoders of other MAGI-2 packs.",
@@ -369,11 +579,13 @@
  "MAGI2HomeLoadLoRA": {
   "description": "Adds a LoRA made for MAGI-2. Connect several in a row to combine them.",
   "inputs": {
+   "end_percent": "Where in the steps the LoRA ends. 1: after the last one. 0.75: after step 3 of 4, or 6 of 8. For two LoRAs in turn, give the second one this number as start_percent.",
    "first_step": "The LoRA works from this step on; the steps before run without it. 1: from the start. Higher: movements and hard cuts stay closer to the model without the LoRA. With the scheduler 'simple', the steps before it are as small as in a clip of 16 steps, and the others share the rest. Costs no time.",
    "last_step": "The LoRA works up to this step. The steps after it run without it. 10000: to the end.",
    "lora_name": "A LoRA made for MAGI-2, from models/loras or models/magi2/loras.",
    "skip_layers": "Layers, 0 to 39, that the LoRA leaves unchanged, such as 0,1 or 0-1,38-39. 38:0.5 gives layer 38 half of the strength. auto: 0 and 1 for Alissonerdx's DMD2 v3 and v4, which gives a cleaner picture, none for other files. Empty: none.",
    "sound_strength": "How strongly the LoRA changes the sound: voices, noises, music. same: as strength_model. Or a number of its own: to soften only the picture, lower strength_model and write here the number it had before.",
+   "start_percent": "Where in the steps the LoRA begins, for any number of steps. 0: at the first step. 0.75: at step 4 of 4, or 7 of 8. The steps keep their length, unlike with first_step.",
    "strength_model": "How strongly the LoRA changes the clip. Lower it if the picture gets harsh. 0 switches it off. Costs no time."
   },
   "outputs": {
@@ -381,13 +593,15 @@
   }
  },
  "MAGI2HomeLoadLoRAModel": {
-  "description": "The same as 'MAGI-2 Home Load LoRA', for the MODEL of 'MAGI-2 Home for KSampler'.",
+  "description": "Adds a LoRA to the MODEL of 'MAGI-2 Home for KSampler'. ComfyUI's own 'Load LoRA' works too; this one can also set layers, steps and sound.",
   "inputs": {
+   "end_percent": "Where in the steps the LoRA ends. 1: after the last one. 0.75: after step 3 of 4, or 6 of 8. For two LoRAs in turn, give the second one this number as start_percent.",
    "first_step": "The LoRA works from this step on; the steps before run without it. 1: from the start. Higher: movements and hard cuts stay closer to the model without the LoRA. With the scheduler 'simple', the steps before it are as small as in a clip of 16 steps, and the others share the rest. Costs no time.",
    "last_step": "The LoRA works up to this step. The steps after it run without it. 10000: to the end.",
    "lora_name": "A LoRA made for MAGI-2, from models/loras or models/magi2/loras.",
    "skip_layers": "Layers, 0 to 39, that the LoRA leaves unchanged, such as 0,1 or 0-1,38-39. 38:0.5 gives layer 38 half of the strength. auto: 0 and 1 for Alissonerdx's DMD2 v3 and v4, which gives a cleaner picture, none for other files. Empty: none.",
    "sound_strength": "How strongly the LoRA changes the sound: voices, noises, music. same: as strength_model. Or a number of its own: to soften only the picture, lower strength_model and write here the number it had before.",
+   "start_percent": "Where in the steps the LoRA begins, for any number of steps. 0: at the first step. 0.75: at step 4 of 4, or 7 of 8. The steps keep their length, unlike with first_step.",
    "strength_model": "How strongly the LoRA changes the clip. Lower it if the picture gets harsh. 0 switches it off. Costs no time."
   },
   "outputs": {
@@ -395,14 +609,14 @@
   }
  },
  "MAGI2HomeLoadModel": {
-  "description": "Chooses the files and the memory for the full MAGI-2.",
+  "description": "Chooses the MAGI-2 weights, and how much RAM and card memory they may use. If files are missing, press Download.",
   "inputs": {
-   "card_gb": "GB of the card for weights that stay there. More is faster, too much stops the clip with an error. -1: what is left beside everything else.",
-   "experts": "The weights. auto takes the ones made for these nodes, otherwise the smallest installed, because they are read fastest. Smaller files are faster, larger ones more precise. Weights in several files: choose the 1-bit file, or the folder of MAGI-2-INT4-ConvRot.",
+   "card_gb": "GB of the card for weights that stay there. More is faster, too much can stop the clip with an error. -1: what is left beside everything else.",
+   "experts": "The weights of MAGI-2. auto: the file made for these nodes, otherwise the smallest one installed. Smaller files are read faster, larger ones are more precise. Weights in several files: choose the 1-bit file, or the folder of MAGI-2-INT4-ConvRot or lf_progressive.",
    "keep_free_gb": "GB of the card that stay free for the screen and other programs. Raise it if a clip stops because the card's memory ran out. More is a little slower.",
    "keep_ram": "Keeps the weights in RAM, so the next clip starts sooner. Off: other programs get the RAM back after every clip. ComfyUI's 'Unload Models' does that too.",
    "keep_timings": "Remembers size, settings and times of each clip, so the time estimate gets better. No prompt, no file names; it stays on this PC, in user/magi2_home/runs.jsonl.",
-   "min_bits": "The least precision that any part of the model may get, in bits per weight. Higher: cleaner details, more to read, slower. auto: 1, or 2 with a LoRA and fewer than 10 steps. Only for weights with 1, 2 and 4 bits.",
+   "min_bits": "The fewest bits per weight that any part of the model may get. Higher: cleaner details, slower. auto: 1, or 2 with a LoRA and fewer than 10 steps. Only for weights with 1, 2 and 4 bits.",
    "piece_tokens": "How much of the clip the card computes at once, in tokens: 5 s at 896 x 512 has about 30,000. Smaller needs less of the card and takes longer; the clip stays the same. 0: the whole clip if it fits, otherwise pieces. -1: always the whole clip.",
    "ram_gb": "GB of RAM that hold weights, so that less is read from the SSD. More is faster. 0: all that is free, minus room for the rest of the PC. Lower it if other programs run out of RAM.",
    "read_ahead": "Start reading the weights while the prompt is encoded, so the first step begins sooner. auto: only if the RAM is enough for both. on with little RAM makes the start slower.",
@@ -411,61 +625,94 @@
    "self_test": "Checks once that the card computes correctly, and again after a new driver, card, PyTorch or version of these nodes. Up to 30 s.",
    "ssd_gb_s": "How fast the SSD reads, in GB/s. Only used to plan the clip. 0: measured once, in 1.5 seconds.",
    "trunk": "The 4% of the model that every step uses in full. auto finds it. Only choose a file for weights that come without it.",
-   "trunk_from_ssd": "auto: layers that fit neither on the card nor in RAM are read from the SSD in every step. Slower, but the clip runs with little RAM and stays the same.",
+   "trunk_from_ssd": "For PCs with little RAM. auto: layers that fit neither on the card nor in RAM are read from the SSD in every step, which is slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close.",
    "trunk_layers": "How many of the trunk's 40 layers stay on the card; the others wait in RAM. Fewer: room for larger clips, slower steps. -1: as many as fit.",
    "unload_models": "Moves ComfyUI's other models off the card before the clip, which makes room. Off: they stay and need no reloading.",
    "waiting_tokens": "Only used with piece_tokens above 0. While the card computes one piece of the clip, the others can wait in RAM: this is how many tokens may do so, 49 KB each. More frees more of the card and takes longer. -1: as many as needed."
   },
   "outputs": {
-   "0": "For 'MAGI-2 Home Sampler', which loads it."
+   "0": "For a sampler, or a node in between, such as 'MAGI-2 Home Load LoRA'."
+  }
+ },
+ "MAGI2HomeMixSound": {
+  "description": "Puts music, noises or a voice under a finished clip. Music gets quieter by itself while somebody speaks. Connect video to 'Save Video'.",
+  "inputs": {
+   "add": "The sound to add, for example from 'Load Audio'. Any length, mono or stereo.",
+   "added_is": "music and noises lie under the clip's voices. voice: the added voice is in front, and the clip gets quieter under it.",
+   "fade_in": "Seconds in which music comes in.",
+   "fade_out": "Seconds in which music goes out at the end.",
+   "if_shorter": "If music or noises are shorter than the clip. repeat: they go on without a gap. once: they end softly. A voice is never repeated.",
+   "keep_from_clip": "What stays of the clip's own sound. only the speech: its noises fade out in the pauses, and whispering can go with them.",
+   "loudness": "Loudness of the whole in LUFS. -14: as on YouTube and most websites. 0: the clip keeps its own.",
+   "lower_under_voice": "By how many dB the sound under a voice goes down while somebody speaks. 0: not at all.",
+   "start": "Second of the clip at which the added sound begins.",
+   "video": "The finished clip: from 'Load Video' or 'Create Video'. Or only its sound: 'audio' from 'MAGI-2 Home Decode'.",
+   "volume_db": "Volume of the added sound. 0: automatic. Higher is louder."
+  },
+  "outputs": {
+   "0": "The clip with its new sound, if a video is connected. For 'Save Video'.",
+   "1": "The new sound: stereo, 44.1 kHz, as long as the clip. For 'Create Video' or 'Preview Audio'."
   }
  },
  "MAGI2HomeNewSound": {
-  "description": "Makes new speech and noises for an existing video. The model sees a small copy of the pictures and ignores the old sound.",
+  "description": "Makes new speech and noises for a finished video. The model sees a small copy of the pictures; the old sound is not used.",
   "inputs": {
-   "fps": "Original frames per second for an IMAGE batch. A VIDEO supplies its own rate.",
-   "longest_side": "Size in pixels of the pictures the model sees. Lower uses less memory.",
-   "model_fps": "Pictures per second shown to the model. 25 sees faster movements and takes longer.",
-   "positive": "From MAGI-2 Home Text Encode. Describe what happens, the noises and the words spoken.",
-   "quality": "How precisely the model is read, in bits per weight. More precise: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Changes nothing for weights with fixed bits, such as QTIP.",
+   "fps": "Only for a video that comes as frames.",
+   "longest_side": "The longer side, in pixels, of the pictures that the model sees. Lower needs less memory.",
+   "model_fps": "Frames per second that the model sees. 25: for fast action, takes longer.",
+   "positive": "From 'MAGI-2 Home Text Encode'. Describe what happens, the noises and the words spoken.",
+   "quality": "How many bits per weight the model uses. More: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Weights with fixed bits, such as QTIP, stay as they are.",
    "ref_latents": "From 'MAGI-2 Home Encode References'. Give 'MAGI-2 Home Text Encode' the same references. All clips of a batch share them.",
-   "seed": "Another number gives another clip. The same number and settings give the same clip again, with the same card and version of these nodes.",
-   "steps": "Steps for the new sound. More steps take longer.",
-   "vae": "wan2.2_vae.safetensors, for reading the pictures.",
-   "video": "From Load Video or the images from Decode. For images connect fps too."
+   "seed": "Another number gives another sound.",
+   "steps": "More steps can sound cleaner and take longer.",
+   "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
+   "video": "From 'Load Video', or images from 'MAGI-2 Home Decode'. With images, connect fps too."
   },
   "outputs": {
-   "0": "Stereo at 44.1 kHz. Connect to Create Video with the original images and fps, or to Preview Audio.",
+   "0": "The new sound. For 'Create Video', with the video's own images and fps, or 'Preview Audio'.",
    "1": "What every step read and how long it took, what was chosen automatically, and which setting changes it. Connect 'Preview as Text'."
   }
  },
- "MAGI2HomePrompt": {
-  "description": "Writes the prompt from single fields, and menus, in the order that suits MAGI-2. Empty fields are left out. Examples fills them with a scene to change. Or takes the answer of an AI assistant.",
+ "MAGI2HomeNightList": {
+  "description": "Experimental. Makes many clips from a list: one prompt per line, or a table from a spreadsheet. Every row uses this workflow and becomes its own file. Press 'Start the list'; it goes on when the page is closed, a row fails or ComfyUI restarts.",
   "inputs": {
-   "camera": "For example: stays still. Or: follows her from behind, at eye level.",
+   "folder": "The folder in ComfyUI's output folder for the clips.",
+   "list": "One prompt per line; for longer ones, a line --- between them. Or a table from a spreadsheet, with names in its first line: prompt, seed, seconds, size, picture, video, sound, name, or any setting of the workflow. An empty cell keeps the workflow's own value.",
+   "together": "So many clips share one Run if only their prompts differ: the weights are read from the SSD once for all of them. Needs more of the card's memory. If a shared Run fails, its clips are made one by one. 1: every clip alone."
+  }
+ },
+ "MAGI2HomeNightNames": {
+  "description": "Part of 'MAGI-2 Home Night List', which adds it by itself."
+ },
+ "MAGI2HomePrompt": {
+  "description": "Writes the prompt from single fields and menus, in the order that suits MAGI-2. Empty fields are left out. Press Examples for a scene to change.",
+  "inputs": {
+   "camera": "What the camera does. For example: stays still. Or: follows her from behind, at eye level.",
    "camera_moves": "How the camera moves. What you wrote in 'camera' comes after it.",
    "from_assistant": "Used instead of all fields above. Takes a finished prompt, or the JSON of Sand.ai's prompt helper.",
    "layout": "sentences: running text. headings: the fields under the headings of Sand.ai's prompt helper, one scene for each paragraph or Shot of what_happens.",
    "light": "The light of the clip.",
    "look": "Film, phone, cartoon and so on. What you wrote in 'style' comes after it.",
-   "music": "none writes 'No music.' into the prompt. For music of your own, choose 'described in sounds' and describe it there.",
+   "music": "none: the prompt says 'No music.' quiet: quiet music in the background. For music of your own, choose 'described in sounds' and describe it there.",
    "scene": "Where it is, the light, and who is there: age, hair, clothes. References are called ref_1, ref_2, or @Image1, @Video1, @Audio1.",
    "shot": "How close the camera is, and from where it looks. as written: only what your text says.",
    "sound": "What one hears in the background, or music. What you wrote in 'sounds' comes after it.",
    "sounds": "What one hears besides the voices.",
    "speech": "One line for each speaker: who (how): the words. Quotation marks are added. About 12 words fit into 5 seconds.",
-   "style": "For example: realistic. Or: hand-drawn cartoon, soft colours.",
+   "style": "How the clip looks. For example: realistic. Or: hand-drawn cartoon, soft colors.",
+   "timeline": "Experimental. What happens, what is said and what the camera does, second by second. The page shows it as blocks. The fields above stay in use.",
    "what_happens": "One thing after the other. About one or two actions fit into 5 seconds. For several scenes, start each one on a new line: Shot 1. …"
   },
   "outputs": {
-   "0": "The finished prompt. Connect it to 'prompt' of 'MAGI-2 Home Text Encode', and 'Preview as Text' to read it."
+   "0": "The finished prompt, for 'prompt' of 'MAGI-2 Home Text Encode'. To read it, connect 'Preview as Text'."
   }
  },
  "MAGI2HomeQuality": {
-  "description": "Fast, Good or Best, with the time that your clip takes on this PC. Put it between 'Load Model' and the sampler and connect both outputs.",
+  "description": "Fast, Good or Best, with the time that your clip takes on this PC. Put it between 'MAGI-2 Home Load Model' and the sampler, and connect both outputs.",
   "inputs": {
    "first_step": "The LoRA works from this step on. The steps before decide the scene without it.",
    "lora_name": "The LoRA for 8 steps. Best uses none.",
+   "model": "From 'MAGI-2 Home Load Model'.",
    "quality": "Fast: 8 steps, the first 6 smaller. A little softer. Saves time with large clips and slower cards.\nGood: 8 steps at full size.\nBest: 16 steps, the most detail.",
    "skip_layers": "Layers, 0 to 39, that the LoRA leaves unchanged.",
    "small_steps": "How many steps, from the first on, are made at three quarters of the size. -1: 6 with Fast, else none. Needs vae.",
@@ -479,26 +726,27 @@
   }
  },
  "MAGI2HomeReference": {
-  "description": "Adds something the clip should follow: a person, an object, a place, a style, a movement or a voice.",
+  "description": "Experimental. Adds something the clip should follow: a person, an object, a place, a style, a movement or a voice. Several of these nodes in a row become ref_1, ref_2 and so on; 'MAGI-2 Home References' takes them all in one node.",
   "inputs": {
-   "audio": "2 to 30 s. Beside a video, it replaces the video's own sound.",
-   "fps": "Only for a video that comes as frames.",
-   "image": "Experimental: face, hair and clothes come through. Hard cuts happen: make several seeds and pick one. Name each picture in the prompt (ref_1, ref_2) and say what to keep. Every picture of a batch is a reference of its own.",
+   "audio": "A voice or another sound, 2 to 30 s. Beside a video, it replaces the video's own sound.",
+   "fps": "Frames per second of a video that comes as frames.",
+   "image": "Name the picture in the prompt, such as ref_1, and say what to keep of it. Hard cuts happen: try several seeds. Every picture of a batch is a reference of its own.",
    "references": "The references before this one.",
    "too_long": "The model was made for at most 30 s of a video or sound. stop: a longer one is used whole, and a notice says so. cut: only its first 30 s are used.",
-   "video": "Experimental: the clip follows the movements, but can lose them after a sudden change of direction. 2 to 30 s. From 'Load Video', or frames with the fps below.",
-   "video_sound": "Also take the sound inside the video."
+   "video": "The clip follows its movements, but can lose them after a sudden change of direction. 2 to 30 s, from 'Load Video', or as frames with the fps below.",
+   "video_sound": "Also use the sound inside the video."
   },
   "outputs": {
    "0": "For the next 'MAGI-2 Home Reference', for 'MAGI-2 Home Text Encode' and for 'MAGI-2 Home Encode References'."
   }
  },
  "MAGI2HomeReferences": {
-  "description": "What the clip should follow: persons, objects, places, styles, movements, voices. One picture, video or sound per input. A new input appears when the last one is connected. Experimental.",
+  "description": "Experimental. What the clip should follow: people, objects, places, styles, movements, voices. One picture, video or sound per slot. A new slot appears when the last one is connected.",
   "inputs": {
-   "detail": "For the pictures and videos of this node. all: every token of the pictures and videos. leave out what looks alike: smooth areas, black borders and what a video repeats. Shorter steps; the clip and the sounds keep every token.",
+   "detail": "For the pictures and videos of this node. all: the model sees everything in them. leave out what looks alike: without smooth areas, black borders and what a video repeats, which makes the steps shorter.",
+   "files": "More pictures, videos and sounds by their path, one per line. Their numbers go on after the connected inputs. A name alone is looked for in ComfyUI's folder input. Clips from 'MAGI-2 Home Save Clip' don't contain full paths; other save nodes write them into the clip's workflow.",
    "fps": "Frames per second of a video that comes as pictures.",
-   "leave_out": "For 'leave out what looks alike': the most that goes, as a share of each picture and video. 0.5 is half of the tokens. The larger number counts, here or in 'MAGI-2 Home Encode References'.",
+   "leave_out": "For 'leave out what looks alike': the most that goes, as a share of each picture and video. 0.5: at most half. The larger number counts, here or in 'MAGI-2 Home Encode References'.",
    "references": "More references, from 'MAGI-2 Home Reference' or another node. Their numbers go on after the references of this node.",
    "refs.ref_1": "A picture, a video or a sound. In the prompt, use the name of the input, such as ref_1, and say what to keep of it.",
    "refs.ref_10": "A picture, a video or a sound. In the prompt, use the name of the input, such as ref_1, and say what to keep of it.",
@@ -622,12 +870,15 @@
   "description": "Makes a finished clip about twice as large, with twice the frames, in one step: 896 x 512 at 12.5 fps becomes 1920 x 1088 at 25 fps. The sound stays. Connect it between the sampler and 'MAGI-2 Home Decode'.",
   "inputs": {
    "noise": "How much is drawn anew. The refiner learned 220. Less stays closer to the clip.",
-   "positive": "The same text as for the sampler.",
+   "one_step_lora": "The LoRA with which one step is enough. auto: the one that Download brings. Others: put them in models/loras, with 'refiner' in the name of the file or folder.",
+   "picture_parts": "In how many overlapping parts the picture is computed. 1: whole. More: less RAM, and fine details can differ a little where parts meet. 0: auto: whole, and at 2560 x 1440 and 3840 x 2160 in parts if the RAM has no room.",
+   "positive": "The same prompt as for the sampler, from 'MAGI-2 Home Text Encode'.",
+   "refine": "Off: the clip passes through unchanged, for quick tries.",
    "refiner": "From models/diffusion_models/magi2_refiner. auto: BF16 if it is there, otherwise INT8.",
    "samples": "Video and sound from the sampler. Either of its outputs fits.",
    "seconds_at_once": "How many seconds of the clip are computed together. 0: auto, the whole clip if the card has room, otherwise parts that overlap.",
    "seed": "Another number gives other fine details. The same number gives the same ones again.",
-   "size": "about 2.1 times: the sizes that the refiner learned, 896 x 512 becomes 1920 x 1088. same size: only twice the frames.",
+   "size": "about 2.1 times: the sizes that the refiner learned, 896 x 512 becomes 1920 x 1088. same size: only twice the frames. 2560 x 1440 and 3840 x 2160, experimental: the clip fills this size and keeps its shape.",
    "text": "plain prompt: the prompt is encoded once more, in the form that the refiner learned. as in the sampler: saves these seconds."
   },
   "outputs": {
@@ -635,32 +886,132 @@
   }
  },
  "MAGI2HomeRunTogether": {
-  "description": "Runs several generations at once. They share the reading of the model, which saves time if the PC waits for the SSD. Every one keeps its own size, length, steps and sampler.",
+  "description": "Makes several clips in one run, each with its own prompt, size, length and steps. They share the reading from the SSD, which saves time on a slow one.",
   "inputs": {
-   "at_once": "How many clips are computed at once. The next one starts when one is finished. 0: the number that is fastest and fits on the card. Your own number is always tried first. If the card's memory runs out, fewer are computed at once.",
-   "generations": "A new slot appears when the last one is connected."
+   "at_once": "How many clips are computed at the same time. 0: automatic, as many as are fastest and fit on the card. Your own number is always tried; if the card's memory runs out, fewer are computed.",
+   "generations": "A new slot appears when the last one is connected.",
+   "generations.generation_1": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_10": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_100": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_11": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_12": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_13": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_14": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_15": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_16": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_17": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_18": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_19": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_2": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_20": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_21": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_22": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_23": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_24": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_25": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_26": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_27": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_28": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_29": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_3": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_30": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_31": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_32": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_33": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_34": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_35": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_36": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_37": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_38": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_39": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_4": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_40": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_41": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_42": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_43": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_44": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_45": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_46": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_47": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_48": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_49": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_5": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_50": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_51": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_52": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_53": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_54": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_55": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_56": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_57": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_58": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_59": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_6": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_60": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_61": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_62": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_63": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_64": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_65": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_66": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_67": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_68": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_69": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_7": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_70": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_71": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_72": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_73": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_74": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_75": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_76": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_77": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_78": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_79": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_8": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_80": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_81": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_82": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_83": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_84": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_85": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_86": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_87": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_88": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_89": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_9": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_90": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_91": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_92": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_93": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_94": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_95": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_96": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_97": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_98": "One clip, from 'MAGI-2 Home Generation'.",
+   "generations.generation_99": "One clip, from 'MAGI-2 Home Generation'."
   },
   "outputs": {
-   "0": "One per clip, in the order of the inputs. One 'MAGI-2 Home Decode' is enough for all. A generation that failed is missing here, and the report says so.",
-   "1": "One line per generation, and what the whole run took. Connect 'Preview as Text'.",
+   "0": "One per clip, in the order of the inputs. One 'MAGI-2 Home Decode' is enough for all. A clip that failed is missing here; the report says why.",
+   "1": "One line per clip, and how long the run took. Connect 'Preview as Text'.",
    "2": "The same clips, for the decoders of other MAGI-2 packs."
   }
  },
  "MAGI2HomeSampler": {
-  "description": "Generates video and sound together from a text, and from a first picture if you connect one.",
+  "description": "The sampler of version 1, for workflows saved with it. For new ones, use 'MAGI-2 Home Empty Latent' and 'MAGI-2 Home Sampler'.",
   "inputs": {
    "audio_shift": "For the sound. Higher: more of the steps go into what one hears and when, fewer into fine detail. Costs no time.",
    "bits": "Your own precision instead of quality: a number from 1 to 4, or a plan for all steps such as 1*1+2.25*15. More: cleaner and slower. auto: as quality says. rise: more than quality where the SSD is fast enough; the same seed then gives another clip on another PC.",
    "first_frame": "Experimental. The clip starts with this picture, cropped to the clip's shape.",
    "fps": "Frames per second. The model was made for 12.5 and 25. 25 moves more smoothly and takes longer.",
-   "quality": "How precisely the model is read, in bits per weight. More precise: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Changes nothing for weights with fixed bits, such as QTIP.",
-   "seconds": "Length of the clip, rounded up to what the model can make. Longer takes longer and needs more memory. 0: one still picture, without sound.",
+   "quality": "How many bits per weight the model uses. More: cleaner details, slower. fast: 1.4. balanced: 1.58. best: 2.25, reads 40% more from the SSD. Weights with fixed bits, such as QTIP, stay as they are.",
+   "seconds": "Length of the clip, rounded up to what the model can make. Longer: more time and more of the card's memory. 0: one still picture, without sound.",
    "seed": "Another number gives another clip. The same number and settings give the same clip again, with the same card and version of these nodes.",
    "sigmas": "Your own noise levels, from 1 to 0, one more than steps. Replaces steps and video_shift.",
    "steps": "More steps: cleaner picture and movements, and proportionally more time. 16 is what the model is made for; 8 with a LoRA for few steps. Not used if sigmas is connected.",
    "vae": "The Wan 2.2 VAE. Needed when first_frame is a picture.",
    "video_shift": "Higher: more of the steps go into composition and movement, fewer into fine detail. Costs no time.",
-   "width": "In pixels, in steps of 16. 896 x 512 is a good start. Larger shows more detail, takes longer and needs more memory."
+   "width": "In pixels, in steps of 16. 896 x 512 is a good start. Larger: more detail, more time and more of the card's memory."
   },
   "outputs": {
    "0": "The video alone, for ComfyUI's own latent nodes and 'VAE Decode' with the Wan 2.2 VAE.",
@@ -669,96 +1020,133 @@
   }
  },
  "MAGI2HomeSaveClip": {
-  "description": "Connect images, audio and fps from Decode. Saves a numbered movie in ComfyUI's output folder. Needs FFmpeg.",
+  "description": "Saves a clip in ComfyUI's output folder, with a number behind its name. Connect images, audio and fps of 'MAGI-2 Home Decode'. Needs FFmpeg.",
   "inputs": {
-   "audio": "Sound from Decode. Leave unconnected for a silent movie.",
-   "codec": "H.264 for sharing, H.265 for smaller files or ProRes for editing.",
-   "filename_prefix": "A name without a folder or extension. A number is added automatically.",
-   "fits_discord": "Find the best H.264 quality under 10 MB. Overrides codec, quality, bit depth and sound. May encode several times.",
-   "fps": "Connect fps from Decode to keep the picture and sound together.",
-   "images": "All frames from Decode, in order.",
-   "keep_workflow": "Embed the workflow and prompt when available. The file then also tells your card, RAM, SSD speed and the time of each step. Turn off before sharing private settings.",
-   "quality": "Higher keeps more detail and makes a larger file.",
+   "also": "A further file beside the clip. GIF: at most 640 pixels wide. WebP: in all colors, at the clip's size. single pictures: a folder of PNG files, without subtitles and settings. sound alone: WAV. None of them holds the workflow.",
+   "audio": "From 'MAGI-2 Home Decode'. Empty: a silent clip.",
+   "codec": "H.264: plays almost everywhere. H.265: smaller files. ProRes: for video editors.",
+   "encoder": "graphics card: Experimental. Its own video encoder writes H.264 or H.265, and the file has another size. If it can't, the processor does it. ProRes and fits_discord always use the processor.",
+   "filename_prefix": "The file's name, without a folder. A number is added.",
+   "fits_discord": "The best H.264 quality under 10 MB. Replaces codec, quality, ten_bit and sound. Takes a little longer.",
+   "fps": "From 'MAGI-2 Home Decode', so that picture and sound stay together.",
+   "images": "From 'MAGI-2 Home Decode'.",
+   "keep_workflow": "The file holds the workflow with your prompt, and tells your card, RAM, SSD speed and the time of each step. Turn off before sharing private settings.",
+   "quality": "Higher: more detail, larger file.",
    "show_settings": "A line below the picture: size, seconds, steps, LoRA strength, attention, card and the time from Run to the finished clip. The picture stays as it is.",
-   "sound": "AAC for sharing, lossless ALAC for editing.",
-   "ten_bit": "Finer gradients. Needs a compatible encoder and player. ProRes always uses 10 bits."
+   "sound": "AAC: for sharing. lossless: for editing, a larger file.",
+   "subtitles": "Drawn into the picture. The text of an SRT file, with its times. Or one subtitle in each line: they then share the length of the clip.",
+   "ten_bit": "Finer gradients, if your player shows them. ProRes always has them.",
+   "while_decoding": "Experimental. The pictures go from the decoder straight into the file, so both happen at once and a long clip needs much less RAM. The pictures are the same. Works if images comes straight from Decode and goes nowhere else."
   }
  },
  "MAGI2HomeSaveLatent": {
   "description": "Saves video and sound as they come from the sampler, in output/latents. 'MAGI-2 Home Load Latent' opens them again: to decode them later or in another way, or to go on from them.",
   "inputs": {
    "filename_prefix": "The file's name. A number is added. With a / it goes into a folder of its own: fox/take.",
+   "format": "our nodes: with everything that our samplers know about the clip, for 'MAGI-2 Home Load Latent'. MAGI-2-ComfyUI: for its node Load Saved Clip, in output/magi2_saved, without the workflow.",
    "keep_workflow": "The file holds the workflow with your prompt: drop it on the page to open it. Turn off before sharing private settings.",
    "samples": "Video and sound from the sampler. Either of its outputs fits. All clips of a batch go into one file."
   }
  },
  "MAGI2HomeSaveScene": {
-  "description": "Keeps the scene and shows the clip with all scenes so far. It lies in output/magi2_scenes.",
+  "description": "Saves the scene in output/magi2_scenes and shows the film so far.",
   "inputs": {
    "audio": "From 'MAGI-2 Home Decode'.",
    "images": "From 'MAGI-2 Home Decode'.",
-   "samples": "From the sampler: keeps the latents of every take too.",
+   "samples": "From the sampler. Also saves the scene undecoded, so that you can decode it again later.",
    "scene": "From 'MAGI-2 Home Scenes'."
   },
   "outputs": {
-   "0": "All scenes so far as one clip."
+   "0": "The film so far."
   }
  },
  "MAGI2HomeScenes": {
-  "description": "Several scenes, one after the other. Each goes on where the last one ends. Every Run makes the next scene.",
+  "description": "Makes a film scene by scene: every Run makes the next one, which goes on where the last one ends.",
   "inputs": {
-   "every_scene": "Stands before the text of every scene, for example how the people look.",
+   "every_scene": "Stands before the prompt of every scene, for example how the people look.",
    "first_frame": "Experimental. The clip starts with this picture.",
-   "first_seed": "Seed of the first scene. The second one gets the next, and so on. Takes made again get others.",
+   "first_seed": "Seed of the first scene. The second one gets the next number, and so on.",
    "fps": "Frames per second. The model was made for 12.5 and 25. 25 moves more smoothly and takes longer.",
+   "guide_audio": "Experimental. The sound of the whole clip, for example a speech or a song: every scene gets its part of it, unchanged. After its end, the model makes the sound. 'MAGI-2 Home Talk' cuts a speech at its pauses.",
    "match_detail": "Keeps the fine detail of the new part as strong as in the old one, so that no pattern appears where they meet. 0: off.",
    "memory_noise": "A little noise on what the model sees of the old clip, so that brightness and contrast don't climb in the new part. 0: none. Needs memory_seconds.",
    "memory_scale": "For memory_seconds: the size at which the model sees that part of the clip. 0.5: half the width and height.",
-   "memory_seconds": "How much of the clip the model sees at a smaller size, picture and sound: so movement, voice, light and sharpness go on. More takes longer.",
+   "memory_seconds": "How many seconds of the old clip the model sees and hears, at a smaller size, so that movement, voice and light go on. More takes longer.",
    "memory_until": "For memory_seconds: the part of the steps in which the model sees that part of the clip. 0.5: the first half, which decides movement and light. In all steps (1.0) it copies texture from the small pictures, and patterns appear.",
-   "name": "The folder in output/magi2_scenes. Another name begins a new clip.",
-   "run": "What the next Run makes. next scene: the first scene that isn't made yet, or whose text, length or seed changed. scene again: one scene once more with another seed; the scenes after it then have to be made again too, and the next Run goes on with them. all scenes: all that 'next scene' would make, one after the other.",
-   "scene": "For 'scene again': which one. 0: the last one made.",
-   "scenes": "A line --- begins the next scene. Say who does what, and name people as they look. A scene can begin with lines such as seconds: 8, seed: 7, take: 1 or cut: yes.",
+   "name": "The folder in output/magi2_scenes. Another name begins a new film.",
+   "run": "What Run makes. next scene: the first one that is missing, or whose prompt, length or seed changed. scene again: one scene once more, with another seed; the next Runs then make the ones after it again too. all scenes: all that are missing, without stopping. still again: more stills of one scene.",
+   "scene": "For 'scene again' and 'still again': which one. 0: the last one made, or the stills of all scenes.",
+   "scenes": "What happens in each scene, with a line --- between two. Describe people by their look, in every scene. A scene can begin with lines such as seconds: 8, seed: 7, take: 1 or cut: yes.",
    "seconds": "Length of a scene that has no 'seconds:' of its own.",
-   "seen_seconds": "How much of the clip's end the model sees at full size. 0: only the last picture. More lets contrast rise in the new part.",
-   "together": "0: one scene after the other, to look at each first. 10: neighbouring scenes of up to 10 s in all are made in one Run, without a join, as far as it fits your PC. Another number is used as you type it. 'scene again' makes all scenes of a Run again.",
+   "seen_seconds": "How much of the clip the model sees at full size beside the new part. 0: only the last picture, or the first 8 frames if 'where' is before. Higher: takes longer, and contrast rises in the new part.",
+   "still_words": "For the stills: stands before the text of the scene. Empty: the text alone.",
+   "stills_each": "For stills_first: how many stills of each scene, to choose from. All stills of a Run share the reading from the SSD. 'still again' makes at least 4 for one scene.",
+   "stills_first": "Experimental. On: the first Run makes still pictures of every scene. Choose from them, then press Run for the clips. Every scene begins with its still, as a new shot.",
+   "together": "0: every scene by itself, so you can look at each one. 10: scenes of up to 10 s in all are made in one Run, without a join, if your PC has room for that. 'scene again' then makes all of them again.",
    "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
-   "width": "In pixels, in steps of 16. 896 x 512 is a good start. Larger shows more detail, takes longer and needs more memory."
+   "width": "In pixels, in steps of 16. 896 x 512 is a good start. Larger: more detail, more time and more of the card's memory."
   },
   "outputs": {
-   "0": "For 'prompt' of Text Encode.",
-   "1": "For 'latent_image' of the sampler.",
-   "2": "For 'seed' of the sampler. Every take has its own.",
-   "3": "For 'Save Scene'."
+   "0": "For prompt of 'MAGI-2 Home Text Encode'.",
+   "1": "For latent_image of the sampler.",
+   "2": "For seed of the sampler. 'scene again' gives another one.",
+   "3": "For 'MAGI-2 Home Save Scene'."
   }
  },
  "MAGI2HomeSmallSteps": {
   "description": "Experimental. Makes the first steps at a smaller size, which is faster. Then the clip is enlarged and finished at its own size. Connect a second one for another size in between.",
   "inputs": {
    "detail": "How crisp the enlarged clip is, with v2. 0: as v2 makes it. 1: as crisp as v1. 0.3 looks closest to a clip made at full size. Needs the file of v1 too.",
+   "light": "How far light and colour go to what MAGI-2 has at this size. 0: as the upscaler makes them. 1: all the way. Higher: further. Best: 1 after the first step, 0.3 later with v2. With a first or last picture, a clip before or a kept area it does nothing.",
    "scale": "Size of the small steps: 0.75 is three quarters of the width and height. Smaller is faster, but below 0.75 fine details suffer.",
    "small_steps": "How many steps, from the first on, are small. More is faster and a little softer. 0: none.",
-   "upscaler": "How the clip grows. The files stay in latent space, about 2 s for 5 s of video at 1280 x 720: choose one, then press Download. pixels and picture upscaler (mamad8) decode the clip, enlarge it and encode it again: about 7 s for 5 s of video at 1280 x 720. The files by mamad8 are ours and run only in our nodes, the other one is LBH's.",
+   "upscaler": "What enlarges the clip after the small steps. The files take about 2 s for 5 s of video at 1280 x 720: choose one, then press Download. pixels and picture upscaler (mamad8) need no download and take about 7 s.",
    "vae": "The Wan 2.2 VAE. It enlarges the clip between the small and the large steps."
   }
  },
- "MAGI2HomeTextEncode": {
-  "description": "Encodes the prompt with Qwen3.5-27B, one layer at a time: about 1 GB of the card, almost no RAM.",
+ "MAGI2HomeTalk": {
+  "description": "Experimental. The person in your picture speaks your recording, or your words. A long recording is cut at its pauses into scenes. Connect 'MAGI-2 Home Scenes'.",
   "inputs": {
-   "keep": "Keep the encoded prompt in magi2_home/texts in ComfyUI's user folder: after a restart, the same prompt is there at once. At most 300 MB in all. Your words are not stored, only the numbers that the text encoder made from them.",
-   "prompt": "What happens, one thing after the other. What the camera does. What one hears. References are called ref_1, ref_2, or @Image1, @Video1, @Audio1. The node 'MAGI-2 Home Prompt' writes it from single fields, or from an assistant's answer.",
-   "references": "The pictures, videos and sounds that the prompt names. Connect them to 'MAGI-2 Home Encode References' too.",
-   "text_encoder": "Qwen3.5-27B, from models/text_encoders."
+   "audio": "A recording of one person who speaks, without music. Not connected: the model speaks your words with a voice of its own.",
+   "longest_scene": "A longer recording is cut at its pauses into scenes of at most this many seconds. Lower: needs less of the card's memory. Without a pause, a scene gets longer, so that no word is cut.",
+   "manner": "How the person speaks: face, gestures and, without a recording, the voice.",
+   "more": "Added to the prompt of every scene. For example: Snow falls behind her.",
+   "person": "Who speaks. With several people in the picture, for example: The woman with the red scarf.",
+   "picture": "The person who speaks, seen from the front. The clip takes the shape of this picture.",
+   "recording": "play the recording: the clip has this sound, unchanged. only use its voice: the voice says the words you typed.",
+   "size": "How large the clip gets, in the shape of your picture. Larger: more detail, takes longer and needs more of the card's memory.",
+   "words": "With a recording: what is said in it. The lips then follow better. Without one: the model speaks these words. A line --- begins the next scene.",
+   "words_per_second": "Without a recording to play: how fast the person speaks, which decides the length. Higher: a shorter clip. 0: automatic, 1.8 to 2.9 by manner."
   },
   "outputs": {
-   "0": "The encoded prompt, for the samplers of all three MAGI-2 packs."
+   "0": "For 'scenes' of 'MAGI-2 Home Scenes'.",
+   "1": "For 'guide_audio' of 'MAGI-2 Home Scenes'. Empty without a recording to play.",
+   "2": "For 'width' of 'MAGI-2 Home Scenes'.",
+   "3": "For 'height' of 'MAGI-2 Home Scenes'.",
+   "4": "For 'MAGI-2 Home Text Encode'. Only with 'only use its voice'.",
+   "5": "For 'ref_latents' of the sampler. Only with 'only use its voice'."
+  }
+ },
+ "MAGI2HomeTextEncode": {
+  "description": "Write your prompt here. The text encoder Qwen3.5-27B turns it into what MAGI-2 reads, with about 1 GB of the card and almost no RAM.",
+  "inputs": {
+   "clip": "Another Qwen3.5-27B, opened by ComfyUI's 'Load CLIP', also with a LoRA. It takes the place of text_encoder. ComfyUI keeps up to 18 GB of it in RAM. Without this wire, one layer at a time is read.",
+   "convert": "auto: names such as <image_1>, [Image 1] or @图片1 become those that MAGI-2 knows, and the JSON of Sand.ai's prompt helper becomes headings. off: only @Image1, @Video1, @Audio1 and @Ref1, as before 2.9.0.",
+   "keep": "Keep the encoded prompt, and the encoded pictures, videos and sounds of the workflow, in magi2_home in ComfyUI's user folder: after a restart they are there at once. At most 1.3 GB in all. Your words are not stored, but a picture can be made again from its file, so pictures, videos and sounds go after 7 days unused. off: nothing of this workflow is kept.",
+   "prompt": "What happens, one thing after the other, what the camera does and what one hears. Put speech in quotation marks. References are called ref_1, ref_2, or @Image1, @Video1, @Audio1. 'MAGI-2 Home Prompt' helps you write it.",
+   "references": "The pictures, videos and sounds that the prompt names. Connect them to 'MAGI-2 Home Encode References' too.",
+   "text_encoder": "Qwen3.5-27B, which reads the prompt for MAGI-2. From models/text_encoders or models/magi2: one file (ComfyUI's W4A8, GGUF) or the folder with its parts (BF16, FP8, AWQ, GPTQ)."
+  },
+  "outputs": {
+   "0": "The encoded prompt, for 'positive' of a sampler. It also fits the samplers of other MAGI-2 packs."
   }
  },
  "MAGI2HomeTextEncodeSeveral": {
-  "description": "One box per clip. The clips are computed together and share the reading of the model. All prompts are encoded in one pass.",
+  "description": "Several prompts, one clip for each. The clips are computed together and share the reading from the SSD.",
   "inputs": {
-   "prompts": "How many prompts there are. On the page, 'Add prompt' and the × of each box set it.",
+   "clip": "Another Qwen3.5-27B, opened by ComfyUI's 'Load CLIP', also with a LoRA. It takes the place of text_encoder. ComfyUI keeps up to 18 GB of it in RAM. Without this wire, one layer at a time is read.",
+   "convert": "auto: names such as <image_1>, [Image 1] or @图片1 become those that MAGI-2 knows, and the JSON of Sand.ai's prompt helper becomes headings. off: only @Image1, @Video1, @Audio1 and @Ref1, as before 2.9.0.",
+   "prompts": "How many prompts there are. 'Add prompt' and the × of each box set it.",
    "prompts.prompt_1": "What happens in clip 1. Not used while a wire is connected here.",
    "prompts.prompt_10": "What happens in clip 10. Not used while a wire is connected here.",
    "prompts.prompt_11": "What happens in clip 11. Not used while a wire is connected here.",
@@ -792,11 +1180,11 @@
    "prompts.prompt_8": "What happens in clip 8. Not used while a wire is connected here.",
    "prompts.prompt_9": "What happens in clip 9. Not used while a wire is connected here.",
    "references": "The pictures, videos and sounds that the prompts speak of, the same for all clips. Connect them to 'MAGI-2 Home Encode References' too.",
-   "text_encoder": "Qwen3.5-27B, from models/text_encoders."
+   "text_encoder": "Qwen3.5-27B, which reads the prompt for MAGI-2. From models/text_encoders or models/magi2: one file (ComfyUI's W4A8, GGUF) or the folder with its parts (BF16, FP8, AWQ, GPTQ)."
   },
   "outputs": {
    "0": "All prompts, for one sampler.",
-   "1": "For batch_size of 'MAGI-2 Home Empty Latent', so that every prompt gets its clip."
+   "1": "How many prompts there are. The sampler makes one clip per prompt, also without this wire."
   }
  },
  "MAGI2HomeTimeEstimate": {
@@ -804,7 +1192,7 @@
   "inputs": {
    "latent_image": "Size, length and clips at once.",
    "model": "The model that the sampler will get, with its LoRA and settings.",
-   "positive": "The encoded prompt. On a PC with much RAM, connect it directly to the sampler instead: the sampler can then start reading the model while the prompt is encoded, and the estimate still reads the prompt."
+   "positive": "The encoded prompt. With much RAM, connect it to the sampler directly instead: the model is then read while the prompt is encoded, and the estimate still finds the prompt."
   },
   "outputs": {
    "0": "The same model, for the sampler.",
@@ -831,7 +1219,7 @@
   }
  },
  "MAGI2HomeVariation": {
-  "description": "Makes variations of a clip you like. Enter its seed and leave prompt, size, length and steps as they were.",
+  "description": "Makes variations of a clip you like. Enter its seed and leave prompt, size, length and steps as they were. Connect noise of 'MAGI-2 Home Sampler (Advanced)'.",
   "inputs": {
    "clip_seed": "The seed of the clip you like.",
    "sound_variation": "The same for the sound. -1: as variation. 0: the sound begins from the same noise. Picture and sound are made together, so each still follows the other.",

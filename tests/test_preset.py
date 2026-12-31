@@ -7,7 +7,7 @@ P, Q = importlib.import_module("magi2_pack.engine.preset"), importlib.import_mod
 L = importlib.import_module("magi2_pack.engine.lora")
 here = {P.LORA: "/x/" + P.LORA}
 Q.nodes._loras = lambda: here
-L.check = lambda path: None
+L.check, L._open = lambda path: None, lambda path: (None, {})
 sys.modules.setdefault("folder_paths", types.SimpleNamespace(models_dir="/x", get_folder_paths=lambda kind: [], get_filename_list=lambda kind: [], folder_names_and_paths={}))
 
 

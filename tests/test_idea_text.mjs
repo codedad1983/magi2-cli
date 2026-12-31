@@ -4,10 +4,12 @@ import assert from "node:assert/strict";
 
 let extension;
 globalThis.api = new EventTarget();
-const root = { id: "w" };
-let sends = [];
-globalThis.app = { graph: root, registerExtension: e => extension = e, queuePrompt: async (at, n, only) => { assert.deepEqual(only, ["13"]); sends.push(node.box.serializeValue()); } };
-let steps = 0; globalThis.say = text => text; globalThis.record = () => steps++;
+const root = { id: "w", nodes: [], getNodeById(id) { return this.nodes.find(n => String(n.id) === String(id)); } };
+let sends = [], run = "13";
+globalThis.app = { graph: root, registerExtension: e => extension = e, queuePrompt: async (at, n, only) => { assert.deepEqual(only, [run]); sends.push(node.box.serializeValue()); } };
+let steps = 0; globalThis.say = text => text; 
+const graph = await import("data:text/javascript," + encodeURIComponent(readFileSync(new URL("../web/graph.js", import.meta.url), "utf-8").replace(/^import .*$/gm, "")));
+Object.assign(globalThis, graph, { record: () => steps++ });
 await import("data:text/javascript," + encodeURIComponent(readFileSync(new URL("../web/idea.js", import.meta.url), "utf-8").replace(/^import .*$/gm, "")));
 
 let before;
@@ -18,7 +20,7 @@ function make(saved) {
     addWidget(type, name, value, callback) { const w = { type, name, value, callback }; this.widgets.push(w); return w; },
     configure(data) { Object.assign(this.properties, structuredClone(data.properties)); for (const w of this.widgets) if (w.name in data.values) w.value = data.values[w.name]; } };
   node.box = node.widgets.find(w => w.name === "prompt");
-  extension.nodeCreated(node); before = node;
+  extension.nodeCreated(node); before = node; root.nodes = [node];
   if (saved) node.configure(saved);
   node.set = (name, value) => { const w = node.widgets.find(w => w.name === name); w.value = value; w.callback?.(value); };
   node.press = () => node.widgets.find(w => w.name === "write").callback();
@@ -52,4 +54,12 @@ node.set("idea", "A bear"); node = make(node.save()); assert.equal(node.box.seri
 steps = 0; wrote("A bear."); assert.equal(node.box.value, "A bear."); assert.equal(steps, 2);                                       // Ctrl+Z brings the old text back
 node.set("idea", "A cat"); node.set("prompt", "A cat, mine."); assert.equal(node.box.serializeValue(), "A cat, mine.");             // the text changed after the idea
 node = make({ properties: { magi2_idea: { text: "Written.", key: "k", asked: "[old]" } }, values: { prompt: "Mine." } }); node.set("idea", "A cat"); assert.equal(node.box.serializeValue(), "Mine.");       // saved before 2.8.6: it stays
+
+// in a block, and in a block in a block: ComfyUI knows the node by its whole way there
+const block = (id, ...nodes) => { const inside = { ...root, id: undefined, nodes }; for (const n of nodes) n.graph = inside; return { id, subgraph: inside, graph: root }; };
+node = make({ properties: {}, values: { prompt: "" } });
+root.nodes = [block(5, block(7, node))]; run = "5:7:13"; sends = [];
+await node.press(); assert.deepEqual(sends, [""]);
+event("executed", { node: "5:8:13", output: { idea_prompt: ["Of another block."], idea_key: ["k"] } }); assert.equal(node.box.value, "");
+event("executed", { node: "5:7:13", output: { idea_prompt: ["Inside."], idea_key: ["k"] } }); assert.equal(node.box.value, "Inside.");
 console.log("all right");

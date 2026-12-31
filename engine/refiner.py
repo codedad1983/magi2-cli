@@ -4,7 +4,8 @@ A small model of its own: 30 layers, width 4096, no experts. The clip's latent i
 looks at the blocks around its own, 5 x 5 x 5 blocks of 8 x 4 x 4 tokens, and at the text, so the time grows with the length of the clip and not with its square.
 
 Every layer is used once per clip, so it comes from the SSD while the one before it is computed, and the weights never wait in RAM. Where the card is too small for the tokens of the whole clip, they
-wait in RAM and the card gets those of one piece after the other. The result is the same.
+wait in RAM and the card gets those of one piece after the other. The result is the same, also at 3840 x 2160. A token can see 2 blocks further with every layer, 60 blocks or 240 tokens after 30, which is
+the whole width of 3840: a part of the picture computed alone can never be exactly the whole. So the picture is cut only where the RAM can't hold its tokens.
 
 The model is by Sand.ai, the LoRA for one step by gc558. How its layers compute follows MAGI-2-ComfyUI by Alissonerdx, backend/refiner.py, written anew here; the converted weights are from there too."""
 import contextlib
@@ -33,6 +34,10 @@ class RefinerError(RuntimeError):
     pass
 
 
+class TooLarge(RefinerError):
+    """The card or the RAM has no room for a part of this size."""
+
+
 # ---- the clip before and after
 
 def levels(noise=NOISE):
@@ -53,6 +58,23 @@ def larger(width, height, exactly_twice=False):
                 return n * up // down
         return round(n * 17 / 128) * 16
     return side(width, width > height), side(height, height > width)
+
+
+def inside(width, height, box):
+    """The size of a clip that fills `box`, upright for an upright clip. Sides that miss it by less than 3 % are stretched: 896 x 512 -> 2560 x 1440."""
+    long, short = max(width, height), min(width, height)
+    scale = min(max(box) / long, min(box) / short)
+    a, b = (most if n * scale > .97 * most else max(1, round(n * scale / 16)) * 16 for n, most in ((long, max(box)), (short, min(box))))
+    return (a, b) if width >= height else (b, a)
+
+
+BOXES = {"2560 x 1440": (2560, 1440), "3840 x 2160": (3840, 2160)}
+SIZES = "about 2.1 times", "2 times", "same size", *BOXES
+
+
+def sized(width, height, choice=SIZES[0]):
+    """The size that comes out for a choice of 'MAGI-2 Home Refiner'."""
+    return (width, height) if choice == SIZES[2] else inside(width, height, BOXES[choice]) if choice in BOXES else larger(width, height, choice == SIZES[1])
 
 
 def start(video, width, height, seed, noise=NOISE):
@@ -202,8 +224,10 @@ def store(x, times, rows, new):
 
 class Work:
     """The tokens of one clip on their way through the layers. tokens: where the video's tokens wait and in which precision, keys: where their keys and values wait, the card or "cpu".
-    columns: how many blocks are computed at once, piece: how many tokens."""
-    def __init__(self, x, text, ends, device, room, tokens, keys, columns=8, piece=4096, check=lambda: None):
+    columns: how many blocks are computed at once, piece: how many tokens. by_rows: the card gets the keys of the rows that are needed now, not of the whole picture.
+    place: (first row, first column, rows, columns of the whole picture) if x is a part of it."""
+    def __init__(self, x, text, ends, device, room, tokens, keys, columns=8, piece=4096, check=lambda: None, by_rows=False, place=None):
+        self.by_rows = by_rows
         self.device, self.columns, self.piece, self.check, self.size = device, columns, piece, check, x.shape[1:]
         t, h, w = self.size
         self.video = room.empty((t, h, w, WIDTH), tokens[1], tokens[0])
@@ -211,8 +235,9 @@ class Work:
             store(self.video, slice(i, i + 1), slice(None), F.linear(x[:, i].movedim(0, -1).to(device).float(), ends["pre_adapter.video_embedder.weight"], ends["pre_adapter.video_embedder.bias"])[None])
         self.text = F.linear(text.to(device).float(), ends["pre_adapter.text_embedder.weight"], ends["pre_adapter.text_embedder.bias"])
         self.k, self.v = (room.empty((t, h, w, SHARED, DIM), torch.bfloat16, keys) for _ in range(2))
-        middle = lambda n: torch.arange(n, device=device) - (n - 1) / 2
-        self.angles = [at.float()[:, None] * ends["pre_adapter.rope.bands"] for at in (torch.arange(t, device=device), middle(h), middle(w))]
+        top, left, high, wide = place or (0, 0, h, w)
+        middle = lambda n, first, whole: torch.arange(n, device=device) + first - (whole - 1) / 2
+        self.angles = [at.float()[:, None] * ends["pre_adapter.rope.bands"] for at in (torch.arange(t, device=device), middle(h, top, high), middle(w, left, wide))]
         self.blocks = [windows(n, b) for n, b in zip(self.size, BLOCK)]
         alike = defaultdict(list)
         for one in self.blocks[2]:                                   # columns with the same number of queries and keys can run together
@@ -249,9 +274,14 @@ class Work:
                     store(x, *at, new)
         text_k, text_v = keys(self.text, for_text)
         for a, b, first, last in self.blocks[0]:
-            near = [x[first:last].to(self.device) for x in (self.k, self.v)]
+            near, held = None if self.by_rows else [x[first:last].to(self.device) for x in (self.k, self.v)], {}
             for c, d, up, down in self.blocks[1]:
                 self.check()
+                if self.by_rows:                                     # rows that this block row shares with the one before are there already
+                    near = None
+                    held = {i: held.get(i) or [fetch(x, slice(first, last), slice(i, min(i + BLOCK[1], down)), self.device) for x in (self.k, self.v)] for i in range(up, down, BLOCK[1])}
+                    near = [torch.cat([one[i] for one in held.values()], 1) for i in range(2)]
+                    up, down = 0, down - up
                 at = slice(a, b), slice(c, d)
                 x = fetch(self.video, *at, self.device)
                 q, gate = ask(x, w, self.angle(*at))
@@ -267,7 +297,7 @@ class Work:
                     del ask_, k, v, got
                 x = x + answer(y, gate, w)
                 store(self.video, *at, self.feed(x, w))
-            del near
+            del near, held
         if self.k.device.type == "cpu" and self.text.is_cuda:
             torch.cuda.synchronize()                                 # the processor picks out the heads, so the card's copies must have arrived
         q, gate = ask(self.text, for_text)                           # the text sees everything
@@ -293,6 +323,8 @@ class Work:
 # ---- the whole step
 
 LONG, LEAST, OVERLAP = 128, 40, 16                                    # latent frames of a part at the most (20 s of 25 fps) and at the least, and what two parts share
+LEARNED = 1920 * 1088 // 256                                          # tokens of the largest picture that ran often. Above it: keys by rows, and the picture in parts
+SHARED_SIDE, EDGE = 16, 4                                             # tokens that two parts of a picture share, and how many of them at a part's inner border don't count
 LAYER, NEAR, SPARE = 2.4e9, 1.2e9, .8e9                               # bytes of the card: a layer as it comes and as it is used, the work at the least, what stays free
 
 
@@ -307,20 +339,33 @@ def most(video, width, height):
     return sum(sizes((2 * video.shape[1] - 1) * plane, plane)) + LAYER + NEAR + SPARE + 5.5e9
 
 
-def ways(tokens, plane, free):
-    """[((where the tokens wait, their precision), where the keys wait, blocks at once, tokens at once)] from the best way that fits to the one that needs least. tokens: of the clip, plane: of one moment."""
+def ways(tokens, plane, free, row=0):
+    """[((where the tokens wait, their precision), where the keys wait, blocks at once, tokens at once)] from the best way that fits to the one that needs least. tokens: of the clip, plane: of one moment, row: of one row."""
     x, kv, near = sizes(tokens, plane)
     some = [(x + kv + near, ("card", torch.float32), "card"), (kv + near, ("cpu", torch.float32), "card"), (near, ("cpu", torch.float32), "cpu")]
+    if row and plane > LEARNED:
+        some.append((2 * sizes(tokens, min(plane, row * BLOCK[1] * (2 * REACH + 1)))[2] + .3e9, ("cpu", torch.float32), "rows"))
     left = [(free - LAYER - NEAR - SPARE - need, *where) for need, *where in some]
     big = lambda room: (32, 16384) if room > 5e9 else (8, 4096)
     fit = [(*where, *big(room)) for room, *where in left if room >= 0]
     return [*fit, (("cpu", torch.float32), "cpu", 2, 2048)]
 
 
-def parts(length, plane, free, ram, most=0):
+def in_ram(tokens, plane, free, row=0):
+    """Bytes of RAM that the best way needs. row 0: without the keys."""
+    (where, _), keys, *_ = ways(tokens, plane, free, row)[0]
+    return 0 if where == "card" else tokens * WIDTH * 4 + (tokens * SHARED * DIM * 4 if row and keys != "card" and plane > LEARNED else 0)
+
+
+def fill(plane, row):
+    """The share of the free RAM that the tokens may take. Where their keys are not counted, it is smaller."""
+    return .8 if row and plane > LEARNED else .6
+
+
+def parts(length, plane, free, ram, most=0, row=0):
     """[(from, to)]: the clip in one, or in parts that share OVERLAP moments. length: of the large clip, in latent frames. free, ram: bytes. most: latent frames of a part, 0: chosen here.
     In one if its tokens fit on the card, or if it is short and the RAM takes them. A long clip is quicker in parts than with its tokens on their way between RAM and card."""
-    fits = lambda n: ways(n * plane, plane, free)[0][0][0] == "card" or n <= LONG and n * plane * WIDTH * 4 < .6 * ram
+    fits = lambda n: ways(n * plane, plane, free)[0][0][0] == "card" or n <= LONG and in_ram(n * plane, plane, free, row) < fill(plane, row) * ram
     if not most and fits(length):
         return [(0, length)]
     steps = range(LONG, LEAST - 1, -BLOCK[0])
@@ -332,16 +377,44 @@ def parts(length, plane, free, ram, most=0):
     return [(a, min(length, a + size)) for a in range(0, length - OVERLAP, size - OVERLAP)]
 
 
-def shares(spans):
-    """The weight of every part for every moment. Where two overlap, one fades out while the other fades in; the outermost moments of a part, which miss their neighbours, count least."""
+def side(size, count, block=BLOCK[1]):
+    """[(from, to)]: one side of the picture in at most `count` parts that share SHARED_SIDE tokens. They begin where a block begins, so every part has the blocks of the whole picture."""
+    if count == 1 or size <= 2 * SHARED_SIDE:
+        return [(0, size)]
+    long = max(2 * SHARED_SIDE, -(-(size + (count - 1) * SHARED_SIDE) // (count * block)) * block)
+    return [(a, min(size, a + long)) for a in range(0, size - SHARED_SIDE, long - SHARED_SIDE)]
+
+
+def cuts(length, h, w, free, ram, most=0, pieces=0):
+    """(moments, rows, columns), each [(from, to)], in which the clip is computed. pieces: parts of the picture, 0: chosen here, as few as card and RAM allow. The picture stays whole up to 1920 x 1088."""
+    layout = 1, 1
+    while True:
+        rows, columns = side(h, layout[0]), side(w, layout[1])
+        high, wide = rows[0][1], columns[0][1]
+        now, plane = (parts(length, high * wide, free, ram, most, wide), rows, columns), high * wide
+        if pieces:
+            if len(rows) * len(columns) >= pieces or max(high, wide) <= 2 * SHARED_SIDE:
+                return now
+        else:
+            tokens = plane * max(b - a for a, b in now[0])
+            fits = in_ram(tokens, plane, free, wide) < fill(plane, wide) * ram and len(ways(tokens, plane, free, wide)) > 1
+            if h * w <= LEARNED or fits or max(high, wide) <= 2 * SHARED_SIDE:
+                return now
+        layout = (layout[0], layout[1] + 1) if wide >= high else (layout[0] + 1, layout[1])
+
+
+def shares(spans, edge=0):
+    """The weight of every part for every moment. Where two overlap, one fades out while the other fades in; the outermost moments of a part, which miss their neighbours, count least.
+    For the sides of a picture as well: there the outermost `edge` tokens don't count at all."""
     result = []
+    fade = lambda n: ((torch.arange(n) + .5 - edge) / (n - 2 * edge)).clamp(0, 1)
     for i, (a, b) in enumerate(spans):
         w = torch.ones(b - a)
         if i:
             n = spans[i - 1][1] - a
-            w[:n] = (torch.arange(n) + .5) / n
+            w[:n] = fade(n)
         if i + 1 < len(spans) and (n := b - spans[i + 1][0]) > 0:
-            w[-n:] = 1 - (torch.arange(n) + .5) / n
+            w[-n:] = 1 - fade(n)
         result.append(w)
     return result
 
@@ -351,12 +424,12 @@ def free_card(device):
 
 
 @torch.inference_mode()
-def predict(x, text, weights, device, way, check=lambda: None, progress=lambda layer: None):
+def predict(x, text, weights, device, way, check=lambda: None, progress=lambda layer: None, place=None):
     """x [48, T, h, w], text [tokens, 5120] -> what the model wants to take away from x."""
     tokens, keys, columns, piece = way
     ends, room = weights.ends(device), Room(device)
     with contextlib.closing(room), contextlib.closing(weights.layers(device, check)) as layers:
-        work = Work(x, text, ends, device, room, (device if tokens[0] == "card" else "cpu", tokens[1]), device if keys == "card" else "cpu", columns, piece, check)
+        work = Work(x, text, ends, device, room, (device if tokens[0] == "card" else "cpu", tokens[1]), device if keys == "card" else "cpu", columns, piece, check, keys == "rows", place)
         for i, layer in enumerate(layers):
             work.layer(layer)
             del layer
@@ -367,30 +440,45 @@ def predict(x, text, weights, device, way, check=lambda: None, progress=lambda l
 
 
 @torch.inference_mode()
-def refine(video, text, weights, width, height, seed, device, noise=NOISE, check=lambda: None, progress=lambda done, total: None, say=log.info, free=None, ram=float("inf"), most=0):
-    """video [48, T, h, w] normalised -> [48, 2T - 1, height / 16, width / 16]. free, ram: bytes of the card and of the RAM that it may take. most: latent frames that are computed together, 0: chosen here."""
-    x = start(video.cpu(), width, height, seed, noise)
-    free, plane = free_card(device) if free is None else free, x[0, 0].numel()
-    spans = parts(x.shape[1], plane, free, ram, most)
+def refine(video, text, weights, width, height, seed, device, noise=NOISE, check=lambda: None, progress=lambda done, total: None, say=log.info, free=None, ram=float("inf"), most=0, pieces=0, large=False):
+    """video [48, T, h, w] normalised -> [48, 2T - 1, height / 16, width / 16]. free, ram: bytes of the card and of the RAM that it may take. most: latent frames that are computed together, pieces: parts of
+    the picture, 0: chosen here if `large`, for the sizes in BOXES. The other sizes keep the plan that they always had, so that a workflow gives the same clip again."""
+    x = start(video.cpu(), width, height, seed, noise)               # noise of the whole picture: its parts get their share of the same
+    free, (t, h, w) = free_card(device) if free is None else free, x.shape[1:]
+    large = large or pieces > 0
+    spans, rows, columns = cuts(t, h, w, free, ram, most, pieces) if large else (parts(t, h * w, free, ram, most), [(0, h)], [(0, w)])
     if len(spans) > 1:
         say(f"The refiner computes this clip in {len(spans)} parts that overlap.")
-    out, total = x.clone(), LAYERS * len(spans)
-    for i, ((a, b), share) in enumerate(zip(spans, shares(spans))):
-        got = _one(x[:, a:b], text, weights, device, free, check, lambda layer: progress(i * LAYERS + layer, total), say)
-        out[:, a:b] -= got * share[:, None, None]
+    if (many := len(rows) * len(columns)) > 1:
+        say(f"The refiner computes the picture in {many} parts that overlap{'' if pieces else ', because the RAM is too small for the whole picture'}.")
+    while True:
+        todo = [(*a, *b, *c) for a in zip(spans, shares(spans)) for b in zip(rows, shares(rows, EDGE)) for c in zip(columns, shares(columns, EDGE))]
+        out, total = x.clone(), LAYERS * len(todo)
+        try:
+            for i, ((a, b), share, (up, down), high, (left, right), wide) in enumerate(todo):
+                got = _one(x[:, a:b, up:down, left:right], text, weights, device, free, check, lambda layer: progress(i * LAYERS + layer, total), say, (up, left, h, w), large)
+                out[:, a:b, up:down, left:right] -= got * share[:, None, None] * high[:, None] * wide
+            break
+        except TooLarge:
+            many = len(rows) * len(columns)
+            smaller = cuts(t, h, w, free, ram, most, many + 1)
+            if len(smaller[1]) * len(smaller[2]) <= many:
+                raise
+            (spans, rows, columns), large = smaller, True
+        say(f"Too little free memory for this part: again with the picture in {len(rows) * len(columns)} parts.")
     if not out.isfinite().all():
         raise RefinerError("The refiner gave values that are not numbers. Download its files again.")
     return out
 
 
-def _one(x, text, weights, device, free, check, progress, say):
-    todo = ways(x[0].numel(), x[0, 0].numel(), free)
+def _one(x, text, weights, device, free, check, progress, say, place=None, large=True):
+    todo = ways(x[0].numel(), x[0, 0].numel(), free, x.shape[3] if large else 0)
     for i, way in enumerate(todo):
         try:
-            return predict(x.to(device), text, weights, device, way, check, progress).float().cpu()
-        except torch.OutOfMemoryError:
+            return predict(x.to(device), text, weights, device, way, check, progress, place).float().cpu()
+        except (torch.OutOfMemoryError, MemoryError):
             if i + 1 == len(todo):
-                raise RefinerError("The card has too little free memory for the refiner. Close other programs that use the card, or refine a smaller clip.") from None
+                raise TooLarge("The card has too little free memory for the refiner. Close other programs that use the card, or refine a smaller clip.") from None
         gc.collect()                                                 # outside of `except`: the error held the tensors
         torch.cuda.empty_cache()
         say("The card is too full for this way: the refiner starts again in smaller pieces.")

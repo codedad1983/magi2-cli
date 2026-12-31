@@ -1,6 +1,6 @@
 """The first steps at a smaller size: the same clip as two parts made by hand, also after the card ran out of memory, when another sampler leads, and with other generations beside it. Without a card.
 python tests/test_small.py FOLDER"""
-import os, sys
+import math, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 
@@ -222,6 +222,13 @@ with tempfile.TemporaryDirectory() as d:                                        
         s = X.Small(X.Choice(2, scale, None, network=path), 2, 4, w, h, X.small_levels(steps.schedule(4, 7.)[0], scale), cpu, 3)
         out = s.finish(torch.randn(48, 3, *s.grid[1:]))
         assert out.shape == (48, 3, h // 16, w // 16) and torch.isfinite(out).all(), (path, out.shape)
+    stretch = lambda x, H, W: torch.nn.functional.interpolate(x, size=(H, W)) * 1.1 + .2       # `light`: the means are what the rule says, for every way to enlarge. This one stands for pixels
+    for name, more, into in (("lbh", dict(network=lbh), None), ("twice", dict(network=twice), None), ("pixels", dict(enlarge=stretch), None), ("plain filter", {}, X.size_for(896, 512, .75))):
+        ask = lambda light: X.Small(X.Choice(1, .5, None, light=light, **more), 1, 4, 896, 512, X.small_levels(steps.schedule(4, 7.)[0], .5), cpu, 3, into=into)
+        mean, plain = lambda x: x.mean((1, 2, 3), keepdim=True), ask(0.); clean = torch.randn(48, 3, *plain.grid[1:]) + torch.randn(48, 1, 1, 1); was = plain.finish(clean); assert "light" not in plain.way
+        for light in (.3, 1., 2.4):
+            s = ask(light); out, want = s.finish(clean), (1 - light) * mean(was) + light * (mean(clean) + math.log2(s.full[1] / s.grid[2]) * torch.tensor(X.LIGHT)[:, None, None, None])
+            assert torch.allclose(mean(out), want, atol=1e-4) and not torch.allclose(mean(was), want, atol=1e-2) and torch.allclose(out - mean(out), was - mean(was), atol=1e-4) and s.way.endswith(f", light {light:g}"), (name, light)      # the picture itself stays
     make = lambda path, scale: X.Small(X.Choice(2, scale, None, network=path), 2, 4, 1280, 720, X.small_levels(steps.schedule(4, 7.)[0], scale), cpu, 3)
     S.told(); s = make(wrong, .5); assert s.network is None and "holds no network" in " ".join(S.told())
     S.told(); s = make(twice, .75); assert s.network is None and s.way == "through the pictures" and "only doubles" in " ".join(S.told()), s.way                                    # pixels, and a note
@@ -231,6 +238,15 @@ with tempfile.TemporaryDirectory() as d:                                        
         s = X.Small(X.Choice(2, scale, None, network=path, spare=(wrong, lbh)), 2, 4, 1280, 720, X.small_levels(steps.schedule(4, 7.)[0], scale), cpu, 3)
         said = " ".join(S.told()); assert s.network == lbh and s.way == "in the latents, lbh.safetensors" and f"lbh.safetensors instead of {os.path.basename(path)}" in said and word in said, (s.way, said)
         assert torch.equal(s.finish(clean := torch.randn(48, 3, *s.grid[1:])), X.Small(X.Choice(2, scale, None, network=lbh), 2, 4, 1280, 720, X.small_levels(steps.schedule(4, 7.)[0], scale), cpu, 3).finish(clean)) and not S.told()
+# `light` with given frames, a first picture or the clip before: nothing is added at any size, so nothing jumps where they meet. The clip is the one with light 0
+mean, keep = lambda x: x.mean((1, 2, 3)), X.shrink
+X.shrink = lambda vae, x, h, w, still, check: torch.nn.functional.interpolate(x, size=(h, w))
+def two(light, given): return X.for_clips([X.Choice(k, scale, None, lambda x, h, w: torch.nn.functional.interpolate(x, size=(h, w)) * 1.2 - .3, light=light) for k, scale in ((1, .5), (3, .75))], torch.randn(1, 48, 5, 32, 48), None, steps.schedule(5), [torch.zeros(4, 64)], given, (7., 3.), cpu).chain()
+for given in ({i: torch.randn(48, 1, 32, 48) for i in (0, 4)}, {}):
+    for one, plain in zip(two(1., given), two(0., given)):
+        clean = torch.randn(48, 5, *one.grid[1:]); out, was = one.finish(clean), plain.finish(clean)
+        assert torch.equal(out, was) and one.way == plain.way and not one.light if given else one.way == plain.way + ", light 1" and torch.allclose(mean(out), mean(clean) + math.log2(one.full[1] / one.grid[2]) * torch.tensor(X.LIGHT), atol=1e-4), (bool(given), one.steps)
+X.shrink = keep
 with tempfile.TemporaryDirectory() as d:                                                    # LBH's network trained further: it looks back, so it has to remember the frames before
     ours, lbh, net, clean = os.path.join(d, "ours.safetensors"), os.path.join(d, "lbh.safetensors"), U.Resizer(more=True, fine=64), torch.randn(48, 9, 6, 9)
     def ask(path, clean=clean, together=4):

@@ -6,6 +6,8 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
+import torch
+
 from .settings import changed, not_tested
 
 STATS = Path(__file__).with_name("audio_latent_stats.safetensors")
@@ -93,7 +95,15 @@ class Samples(tuple):
         video, sound, fps, stats = self
         return dict(video_lat=video, audio_lat=sound, video_lats=[video], audio_lats=[sound], batch_size=1, fps=fps, width=video.shape[-1] * 16, height=video.shape[-2] * 16,
                     model_path=Path(stats), code_dir=Path(stats).parent, recommended_tile_size=512,
-                    magi2_home=dict(still=self.still, lead=self.lead, own=self.own, latents=video.shape[-3]))
+                    magi2_home=dict(still=self.still, lead=self.lead, own=self.own, latents=video.shape[-3]), **self._guide())
+
+    def _guide(self):
+        """The user's own sound as their Decode takes it: at 44100 Hz, from the first frame on."""
+        if self.own and "guide" not in vars(self):
+            from .inputs import _resample
+            wave = _resample(self.own.wave, self.own.rate, 44100).float().expand(2, -1)
+            self.guide = dict(latents=self.own.latent, waveform=torch.nn.functional.pad(wave, (round(self.own.before * 44100), 0)), sample_rate=44100) if self.own.still_in(self[1]) else None
+        return {"guide_audio": self.guide} if self.own and self.guide else {}
 
     def get(self, name, other=None):
         return self._dict().get(name, other)
@@ -123,9 +133,10 @@ def clips(samples):
     if not is_theirs(samples):
         return [samples if isinstance(samples, Samples) else Samples(samples)]
     videos, sounds = samples.get("video_lats") or [samples["video_lat"]], samples.get("audio_lats") or [samples["audio_lat"]]
-    ours, result = samples.get("magi2_home"), []
+    ours, result, guide = samples.get("magi2_home"), [], samples.get("guide_audio")
+    own = Own(guide["waveform"].float().cpu(), int(guide["sample_rate"]), 0., guide["latents"].float().cpu()) if guide else None
     for video, sound in zip(videos, sounds):
-        more = {}
+        more = dict(own=own)
         if ours:                                                     # ours came back from one of their nodes. Their Refiner doubles the frames, also those that our Decode removes
             times = (video.shape[-3] - 1) / max(1, ours["latents"] - 1)
             more = dict(still=round(ours["still"] * times), lead=round(ours["lead"] * times), own=ours["own"])

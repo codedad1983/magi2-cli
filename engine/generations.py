@@ -128,7 +128,7 @@ class MAGI2HomeGeneration(MAGI2HomeKSampler):
     RETURN_TYPES, RETURN_NAMES, OUTPUT_IS_LIST = (KIND,), ("generation",), (False,)
     OUTPUT_TOOLTIPS = ("For 'MAGI-2 Home Run Together'.",)
     FUNCTION = "describe"
-    DESCRIPTION = "One clip for 'MAGI-2 Home Run Together', with the inputs of KSampler. Computes nothing by itself."
+    DESCRIPTION = "One clip for 'MAGI-2 Home Run Together', with the inputs of 'MAGI-2 Home Sampler'. Computes nothing by itself."
     SAMPLER = MAGI2HomeKSampler
 
     def __init__(self):
@@ -144,7 +144,7 @@ class MAGI2HomeGeneration(MAGI2HomeKSampler):
 
 
 class MAGI2HomeGenerationAdvanced(MAGI2HomeGeneration):
-    DESCRIPTION = "One clip for 'MAGI-2 Home Run Together', with the inputs of KSampler (Advanced). Computes nothing by itself."
+    DESCRIPTION = "One clip for 'MAGI-2 Home Run Together', with the inputs of 'MAGI-2 Home Sampler (Advanced)'. Computes nothing by itself."
     SAMPLER = MAGI2HomeKSamplerAdvanced
 
     @classmethod
@@ -155,11 +155,11 @@ class MAGI2HomeGenerationAdvanced(MAGI2HomeGeneration):
 class MAGI2HomeGenerationCustom:
     CATEGORY = "MAGI-2 Home"
     RETURN_TYPES, RETURN_NAMES, OUTPUT_TOOLTIPS, FUNCTION = (KIND,), ("generation",), MAGI2HomeGeneration.OUTPUT_TOOLTIPS, "describe"
-    DESCRIPTION = "One clip for 'MAGI-2 Home Run Together', with the inputs of SamplerCustomAdvanced. Computes nothing by itself."
+    DESCRIPTION = "One clip for 'MAGI-2 Home Run Together', with the inputs of ComfyUI's 'SamplerCustomAdvanced'. Computes nothing by itself."
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"noise": ("NOISE",), "guider": ("GUIDER", {"tooltip": "With MODEL of 'MAGI-2 Home for KSampler'."}), "sampler": ("SAMPLER",), "sigmas": ("SIGMAS",), "latent_image": ("LATENT",)}}
+        return {"required": {"noise": ("NOISE",), "guider": ("GUIDER", {"tooltip": "Made with MODEL of 'MAGI-2 Home for KSampler'."}), "sampler": ("SAMPLER",), "sigmas": ("SIGMAS",), "latent_image": ("LATENT",)}}
 
     def describe(self, **inputs):
         return (CustomGeneration(None, inputs),)
@@ -203,12 +203,12 @@ class MAGI2HomeRunTogether(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="MAGI2HomeRunTogether", display_name="MAGI-2 Home Run Together", category="MAGI-2 Home",
-            description="Runs several generations at once. They share the reading of the model, which saves time if the PC waits for the SSD. Every one keeps its own size, length, steps and sampler.",
-            inputs=[io.Autogrow.Input("generations", template=io.Autogrow.TemplateNames(io.Custom(KIND).Input("generation"), names=[f"generation_{i}" for i in range(1, MOST + 1)], min=1),
+            description="Makes several clips in one run, each with its own prompt, size, length and steps. They share the reading from the SSD, which saves time on a slow one.",
+            inputs=[io.Autogrow.Input("generations", template=io.Autogrow.TemplateNames(io.Custom(KIND).Input("generation", tooltip="One clip, from 'MAGI-2 Home Generation'."), names=[f"generation_{i}" for i in range(1, MOST + 1)], min=1),
                                       tooltip="A new slot appears when the last one is connected."),
-                    io.Int.Input("at_once", default=0, min=0, max=MOST, advanced=True, tooltip="How many clips are computed at once. The next one starts when one is finished. 0: the number that is fastest and fits on the card. Your own number is always tried first. If the card's memory runs out, fewer are computed at once.")],
-            outputs=[io.Latent.Output(display_name="latents", is_output_list=True, tooltip="One per clip, in the order of the inputs. One 'MAGI-2 Home Decode' is enough for all. A generation that failed is missing here, and the report says so."),
-                     io.String.Output(display_name="report", tooltip="One line per generation, and what the whole run took. Connect 'Preview as Text'."),
+                    io.Int.Input("at_once", default=0, min=0, max=MOST, advanced=True, tooltip="How many clips are computed at the same time. 0: automatic, as many as are fastest and fit on the card. Your own number is always tried; if the card's memory runs out, fewer are computed.")],
+            outputs=[io.Latent.Output(display_name="latents", is_output_list=True, tooltip="One per clip, in the order of the inputs. One 'MAGI-2 Home Decode' is enough for all. A clip that failed is missing here; the report says why."),
+                     io.String.Output(display_name="report", tooltip="One line per clip, and how long the run took. Connect 'Preview as Text'."),
                      io.Custom("MAGI2_SAMPLES").Output(display_name="for other MAGI-2 packs", is_output_list=True, tooltip="The same clips, for the decoders of other MAGI-2 packs.")],
             hidden=[io.Hidden.unique_id, io.Hidden.prompt])
 

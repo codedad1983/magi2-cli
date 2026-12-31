@@ -11,7 +11,12 @@ from comfy.latent_formats import Wan22
 from comfy.model_management import InterruptProcessingException
 assert asyncio.run(comfy_nodes.load_custom_node(ROOT)), "the nodes did not load"
 R = sys.modules[comfy_nodes.NODE_CLASS_MAPPINGS["MAGI2HomeLoadLatent"].__module__]
-Samples = importlib.import_module(R.__package__ + ".alisson").Samples
+A = importlib.import_module(R.__package__ + ".alisson"); Samples, Own = A.Samples, A.Own
+
+
+def _held(path):
+    raise PermissionError(13, "held")
+
 
 with tempfile.TemporaryDirectory() as out:
     folder_paths.set_output_directory(out)
@@ -36,13 +41,71 @@ with tempfile.TemporaryDirectory() as out:
     except InterruptProcessingException: pass
     assert R._names()[1] == names                               # nothing is saved when the user stops it
     with R.Rescue(clip, risky=True) as r: assert len(R._names()[1]) == 2 and os.path.isfile(r.path)
+    import safetensors.torch as T
+    def half(tensors, path, **k):
+        write(tensors, path, **k); os.truncate(path, 5000); raise OSError(28, "No space left on device")
+    write, T.save_file = T.save_file, half
+    try:
+        with R.Rescue(clip): raise ValueError("the real error")
+    except ValueError as e: assert str(e) == "the real error"
+    T.save_file = write; assert R._names()[1] == names               # no half clip in the menu
+    real, R.os.remove = os.remove, _held
+    with R.Rescue(clip, risky=True) as r: pass                       # decoding worked: a file that can't be removed changes nothing
+    R.os.remove = real; os.remove(r.path)
     assert R._names()[1] == names
     try:
         with R.Rescue(clip, risky=True): raise ValueError("x")
     except RuntimeError: pass
     assert len(R._names()[1]) == 2 and R._names()[1][0] > names[0]
+    remove = os.remove
+    def held(path): raise PermissionError("held by another program")
+    os.remove = held
+    with R.Rescue(clip, risky=True) as r: pass                       # the decoded clip counts, not the file beside it
+    os.remove = remove; remove(r.path)
+    import safetensors.torch
+    whole_file, before = safetensors.torch.save_file, sorted(os.listdir(os.path.join(out, R.FOLDER)))
+    def half(tensors, path, metadata=None): open(path, "wb").write(bytes(1000)); raise OSError(28, "No space left on device")
+    safetensors.torch.save_file = half
+    try:
+        with R.Rescue(clip): raise ValueError("the real error")
+    except ValueError: pass
+    safetensors.torch.save_file = whole_file
+    assert sorted(os.listdir(os.path.join(out, R.FOLDER))) == before, "half a file stays on the full disk"
     folder_paths.get_save_image_path = lambda *a: (_ for _ in ()).throw(OSError("disk full"))
     try:
         with R.Rescue(clip): raise ValueError("the real error")
     except ValueError as e: assert str(e) == "the real error"
+
+# files of MAGI-2-ComfyUI (Alissonerdx), and a file for them
+N = comfy_nodes.NODE_CLASS_MAPPINGS
+with tempfile.TemporaryDirectory() as out:
+    folder_paths = importlib.reload(folder_paths); folder_paths.set_output_directory(out); os.mkdir(f"{out}/magi2_saved")
+    videos, sounds = [torch.randn(48, 5, 6, 8) for _ in range(2)], [torch.randn(60, 64) for _ in range(2)]
+    theirs = dict(video_lat=videos[0], audio_lat=sounds[0], video_lats=videos, audio_lats=sounds, batch_size=2, fps=12.5, width=128, height=96, model_path={"path": "x"}, code_dir={"path": "x"}, guide_audio=None)
+    torch.save(theirs, f"{out}/magi2_saved/clip_2026-12-30_10-00-00.magi2.pt")
+    torch.save([videos[1], sounds[1], 25.0, {"path": "x"}], f"{out}/magi2_saved/clip_2026-12-30_11-00-00.magi2.pt")
+    names = R.MAGI2HomeLoadLatent.INPUT_TYPES()["required"]["file"][0]
+    assert names == ["magi2_saved/clip_2026-12-30_11-00-00.magi2.pt", "magi2_saved/clip_2026-12-30_10-00-00.magi2.pt"], names
+    clips, latent = R.MAGI2HomeLoadLatent().load(names[1])
+    assert len(clips) == 2 and all(torch.equal(c[0], v) and torch.equal(c[1], s) and c[2] == 12.5 for c, v, s in zip(clips, videos, sounds)) and latent["samples"].unbind()[0].shape == (2, 48, 5, 6, 8)
+    (one,), _ = R.MAGI2HomeLoadLatent().load(names[0])
+    assert torch.equal(one[0], videos[1]) and one[2] == 25
+    N["MAGI2HomeSaveLatent"]().save([latent], ["fox/take"], format=["MAGI-2-ComfyUI"])
+    made, = [n for n in R._names()[1] if "take" in n]
+    data = torch.load(f"{out}/{made}", weights_only=True)
+    assert set(theirs) - {"guide_audio"} <= set(data) and data["batch_size"] == 2 and (data["video_lats"][1] - videos[1]).abs().max() < 1e-5 and data["width"] == 128 and out not in str(data["model_path"])
+    own = Own(torch.randn(1, 8000), 8000, 0., sounds[0][:9])
+    kept = R.load_theirs(os.path.relpath(R.save_theirs([Samples.of(videos[0], sounds[0], 12.5, own=own)], "sound"), out).replace(os.sep, "/"))[0].own
+    assert kept.wave.shape == (2, 44100) and torch.equal(kept.latent, own.latent)
+    N["MAGI2HomeSaveLatent"]().save([latent], ["take"])
+    assert R._names()[1][0].startswith("take"), R._names()
+    # a file that would run code, a broken one, another one
+    class Bad:
+        def __reduce__(self): return os.mkdir, (f"{out}/ran",)
+    torch.save(dict(video_lat=Bad()), f"{out}/magi2_saved/bad.magi2.pt"); open(f"{out}/magi2_saved/cut.magi2.pt", "wb").write(b"PK12"); torch.save(dict(video_lat=torch.zeros(3), audio_lat=torch.zeros(3), fps=1), f"{out}/magi2_saved/other.magi2.pt")
+    for name in ("bad", "cut", "other"):
+        try: R.MAGI2HomeLoadLatent().load(f"magi2_saved/{name}.magi2.pt")
+        except ValueError as e: print(e)
+        else: raise AssertionError(name)
+    assert not os.path.exists(f"{out}/ran")
 print("a failed decoding saves the clip, and it can be loaded again")

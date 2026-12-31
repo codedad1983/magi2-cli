@@ -7,13 +7,13 @@ from dataclasses import dataclass
 
 import torch
 
-from . import ear_vae, references as R
+from . import kept_inputs, references as R
 from .alisson import OWN, Own
 from .continued import AFTER, HALO, bent, match, pieces, size_for, whole
 from .inputs import FADE, NOTES, RATES, STATS, _resample, scaled, wan
 from .report import Changed
 from .settings import SetupError
-from ..nodes import STILL, _empty_card, _part
+from ..nodes import STILL, _part
 
 log = logging.getLogger("MAGI-2 Home")
 BOTH, PICTURE, SOUND = WHAT = "picture and sound", "picture", "sound"
@@ -108,17 +108,13 @@ def hear(wave, first, tokens, before=True, after=True):
     Otherwise it hears the edge, mirrored: so it notices no cut, and no word of the old sound gets through."""
     if tokens <= 0:
         return NONE
-    end, side, mm = first + tokens * 1024, HALO * 1024, _empty_card()
+    end, side = first + tokens * 1024, HALO * 1024
     own = wave[:, max(0, first):max(0, end)]
     own = torch.nn.functional.pad(own, (max(0, -first), end - max(0, first) - own.shape[1] if end > 0 else 0))
     left = (wave[:, first - min(HALO, first // 1024) * 1024:first] if first > 0 else own[:, :0]) if before else own.flip(-1)[:, -side:]
     right = wave[:, max(0, end):max(0, end) + side] if after else own[:, :0]
     right = torch.cat([right, torch.cat([own, right], -1).flip(-1)[:, :side - right.shape[1]]], -1)
-    try:
-        with torch.inference_mode():
-            return ear_vae.encode(_part("ear_vae.pyt", "reads the sound"), STATS, torch.cat([left, own, right], -1), mm.get_torch_device(), interrupt=mm.throw_exception_if_processing_interrupted)[left.shape[1] // 1024:][:tokens].clone()
-    finally:
-        mm.soft_empty_cache()
+    return kept_inputs.sound(_part("ear_vae.pyt", "reads the sound"), STATS, torch.cat([left, own, right], -1))[left.shape[1] // 1024:][:tokens].clone()
 
 
 @dataclass(frozen=True)

@@ -94,7 +94,7 @@
     "outputNode": {
      "id": -20,
      "bounding": [
-      1700,
+      1820,
       110,
       120,
       60
@@ -159,7 +159,7 @@
        13
       ],
       "pos": [
-       1720,
+       1840,
        130
       ]
      }
@@ -175,7 +175,7 @@
       ],
       "size": [
        460,
-       260
+       560
       ],
       "flags": {},
       "order": 0,
@@ -316,8 +316,8 @@
        110
       ],
       "size": [
-       260,
-       100
+       380,
+       175
       ],
       "flags": {},
       "order": 3,
@@ -365,7 +365,9 @@
        true,
        0,
        false,
-       "auto"
+       "auto",
+       true,
+       0
       ]
      },
      {
@@ -376,8 +378,8 @@
        110
       ],
       "size": [
-       260,
-       190
+       380,
+       220
       ],
       "flags": {},
       "order": 4,
@@ -576,12 +578,12 @@
     ],
     "extra": {},
     "category": "MAGI-2 Home",
-    "description": "Makes a finished video about twice as large, with twice the frames: 896 x 512 at 12.5 fps becomes 1920 x 1088 at 25 fps. Its sound stays."
+    "description": "Makes a finished clip about twice as large, with twice the frames: 896 x 512 at 12.5 fps becomes 1920 x 1088 at 25 fps. Its sound stays. In the prompt, say what the clip shows. Connect video to 'Save Video'."
    }
   ]
  },
  "extra": {
-  "BlueprintDescription": "Makes a finished video about twice as large, with twice the frames: 896 x 512 at 12.5 fps becomes 1920 x 1088 at 25 fps. Its sound stays.",
+  "BlueprintDescription": "Makes a finished clip about twice as large, with twice the frames: 896 x 512 at 12.5 fps becomes 1920 x 1088 at 25 fps. Its sound stays. In the prompt, say what the clip shows. Connect video to 'Save Video'.",
   "BlueprintSearchAliases": [
    "upscale",
    "refiner",

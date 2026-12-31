@@ -1,5 +1,69 @@
 # Changelog
 
+## 2.9.0
+
+**New**
+
+- The main workflow fits on one screen: your prompt, the length, *Download*, the time for your PC and the finished clip. One press each adds a person, a voice, a first or last picture or your own sound
+- Every example opens the same way, and can also be used as a simple form without nodes: change from *Graph* to *App* at the top left
+- Workflows made with the nodes of Alissonerdx, darkshark or mesmerlord: one press turns them into ours, and a note lists what is different
+- *Choose Picture*: make several pictures in one Run, click the best one, and the next Run turns it into a clip
+- *Cut Clip*: keep the good seconds of a clip, make a loop of them, or play them slower or faster
+- *Mix Sound*: music, noises or a voice under a finished clip. Music gets quieter while somebody speaks
+- *Take it now* in the sampler ends a clip after the running step and keeps picture and sound. *Make the full clip* goes on from there
+- *Time Estimate* answers "What would help?": your clip's time with more RAM, another SSD, card or weights. One press sets the best values for your PC
+- Use model files from any folder or drive: right-click a node that loads files, *Files from another folder*, and paste the path once
+
+**Experimental**
+
+- *Talk*: one picture and a recording, or a few typed sentences, and the person speaks
+- *Night List*: paste many prompts or a table, press *Start the list*, and find a clip for each in the morning
+- *Camera Move*: choose a picture and a move, such as push in, orbit or crane
+- *Change Shape*: a finished clip becomes tall, square or wide, and MAGI-2 paints what is missing around it
+- *Scenes*: `stills_first` shows still pictures of every scene before it makes the film
+- *Continue Clip*: `where` *before* makes the seconds before your clip
+- *Prompt*: a timeline for what happens, what is said and what the camera does, second by second
+- *Refiner*: 2560×1440 and 3840×2160, in parts if the RAM is small
+- *Load Model* reads twelve more public MAGI-2 files, such as W3A8, NVFP4, INT8 and the original in 16 bits. Also Alissonerdx's LatentFlow. *EntroPack Mix* puts together weights in the size you want
+- *Text Encode* reads Qwen3.5-27B as BF16, FP8, AWQ, GPTQ or GGUF, or takes it from ComfyUI's *Load CLIP*
+- *Save Clip*: `while_decoding` writes the video while it is decoded, `encoder` can use the graphics card's own
+- *Attention*: FlashAttention, SageAttention 2 and 3, and Kitchen
+
+**Better**
+
+- *Small Steps*: with `light` 1 after the first step and 0.3 later, a clip has nearly the light of one made at full size. The examples are set that way, your saved workflows stay as they are
+- *Decode*: where one shot changes to the next, you rarely see both on top of each other any more (`clean_cuts`, on in new nodes and all examples)
+- The main workflow has a new example: four neighbours and their summer games, 30 seconds in one go
+- While a clip runs, a line shows what each step waits for: the SSD, copying or the card
+- Pictures, videos and sounds that you use again are not encoded again, also after a restart. Unused ones go after 7 days; `keep` in *Text Encode* switches it off
+- The first step starts sooner. Another LoRA, size or length no longer reads the weights in RAM again
+- *Decode*: `tile_size` for a card that is nearly full
+- LoRAs from ComfyUI's *Load LoRA* and rgthree's *Power Lora Loader* work with *KSampler*. Before, they changed nothing
+- *Load LoRA*: `start_percent` and `end_percent` limit a LoRA to some of the steps, whatever their number
+- Prompts written for other tools work as they are, with names such as `<image_1>` or `[Image 1]`. Type `@` to choose one of your pictures
+- *Save Clip* also writes a GIF, a WebP, single pictures or the sound alone, and draws subtitles into the picture
+- *References* takes pictures, videos and sounds by their path
+- *Load Latent* opens clips saved by Alissonerdx's nodes, and *Save Latent* writes files for them
+- When something stops a clip, the message says what to do, more often with a button that does it
+- When a workflow without MAGI-2 needs the RAM kept for the next clip, it gets it
+- Windows: your PC stays awake while a clip or a download runs
+- Clearer help in the nodes. README, FAQ and Troubleshooting start with the answer
+- Linux: the installer finds a running ComfyUI wherever it lies, also with conda or uv
+
+**Fixed**
+
+- A rare stop with "KeyError" in the middle of a clip
+- After *Stop* and *Run*: a clip that can't go on from its kept steps starts from the beginning the next time, and the finished clips of that run stay
+- Grey pictures and very long, thin ones stopped the run as first frame, last frame or reference
+- A long reference video filled the RAM. Now its first 30 s are used if it doesn't fit, and the node says so
+- *Copy report* showed short texts that you wrote in *Scenes*, *Idea* and *Prompt*. Now they are only counted
+- A full disk left half files behind. As soon as there is room again, finished steps are kept again
+- Windows: a virus scanner that held a new file for a moment could cost you a clip or a download
+- *Decode* stopped with an error although the clip was finished, when Windows still used the safety copy
+- Downloads begin again less often, and two ComfyUIs no longer download the same file at the same time
+- *Join Clips*: a frame that you cut off could flash up when the clips have different frame rates
+- With several workflows open, the page no longer works in the background for those you don't see
+
 ## 2.8.9
 
 **Better**

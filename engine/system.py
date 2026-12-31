@@ -45,6 +45,7 @@ if WINDOWS:
     _k.VirtualAlloc.argtypes, _k.VirtualAlloc.restype = [_pointer, ctypes.c_size_t, _number, _number], _pointer
     _k.VirtualFree.argtypes = [_pointer, ctypes.c_size_t, _number]
     _k.K32GetPerformanceInfo.argtypes = [_pointer, _number]
+    _k.SetThreadExecutionState.argtypes, _k.SetThreadExecutionState.restype = [_number], _number
 
     class _Overlapped(ctypes.Structure):
         _fields_ = [("Internal", ctypes.c_size_t), ("InternalHigh", ctypes.c_size_t), ("Offset", _number), ("OffsetHigh", _number), ("hEvent", _pointer)]
@@ -63,6 +64,28 @@ def replace(a, b, tries=10, wait=.2):
             if not WINDOWS or not left:
                 raise
             time.sleep(wait)
+
+
+def remove(path, tries=10, wait=.2):
+    """os.remove for a file that is only in the way: if it is gone already or stays held, the work goes on."""
+    for left in range(tries - 1, -1, -1):
+        try:
+            return os.remove(path)
+        except PermissionError:
+            if WINDOWS and left:
+                time.sleep(wait)
+                continue
+            break
+        except OSError:
+            break
+    if os.path.exists(path):
+        logging.getLogger("MAGI-2 Home").info("%s could not be removed.", os.path.basename(path))
+
+
+def awake(on):
+    """Windows counts neither the card's work nor a download as activity, and would send the PC to sleep in the middle. Holds for the calling thread, until it ends or calls again. The screen may go dark."""
+    if WINDOWS:
+        _k.SetThreadExecutionState(0x80000001 if on else 0x80000000)
 
 
 def long(path):
@@ -112,7 +135,7 @@ def open_direct(path):
         return os.open(path, os.O_RDONLY), False
     overlapped, unbuffered = 0x40000000, 0x20000000                              # overlapped: many reads at once on one file
     for flags in (overlapped | unbuffered, overlapped):
-        file = _k.CreateFileW(os.path.abspath(path), 0x80000000, 1 | 4, None, 3, flags, None)
+        file = _k.CreateFileW(long(os.path.abspath(path)), 0x80000000, 1 | 4, None, 3, flags, None)
         if file not in (None, ctypes.c_void_p(-1).value):
             return file, bool(flags & unbuffered)
     raise ctypes.WinError(ctypes.get_last_error(), f"{path} cannot be opened")

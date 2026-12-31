@@ -90,5 +90,6 @@ app.registerExtension({
   setup() {
     setInterval(ask, 500);
     for (const name of ["execution_start", "execution_success", "execution_error", "execution_interrupted"]) api.addEventListener(name, () => { running = name === "execution_start"; });
+    api.addEventListener("status", ({ detail }) => { if (detail?.exec_info?.queue_remaining === 0) running = false; });       // a run that ended with ComfyUI itself never says so
   },
 });

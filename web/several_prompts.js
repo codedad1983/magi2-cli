@@ -56,7 +56,11 @@ class List {
     list.forEach((entry, i) => { if (boxes[i].value !== entry.text) boxes[i].value = entry.text; });
     const moved = list.map((entry, i) => i).filter(i => !same(list[i].from, now[i]?.from));
     for (const i of moved) if (now[i]?.from) node.disconnectInput(this.input(i));
-    for (const i of moved) if (list[i].from) node.graph.getNodeById(list[i].from[0])?.connect(list[i].from[1], node, this.input(i));
+    for (const i of moved) if (list[i].from) {
+      const [id, slot] = list[i].from, k = this.input(i), from = node.graph.getNodeById(id);
+      if (from) from.connect(slot, node, k);
+      else node.graph.inputs?.[slot]?.connect?.(node.inputs[k], node);      // inside a block, from its edge
+    }
     this.say();
     node.graph?.setDirtyCanvas(true, true);
     app.extensionManager?.workflow?.activeWorkflow?.changeTracker?.checkState?.();

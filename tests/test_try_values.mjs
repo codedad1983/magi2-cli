@@ -28,6 +28,10 @@ await tick();
 assert.equal(asked, 1);
 assert.equal(sent[0].me, "20");
 assert.deepEqual(JSON.parse(JSON.stringify(shown.map(s => s[0]))), ["strength_model: 0.4, 0.6", "6 clips, about 24 min"]);
+graph.nodes = [];                                                    // the workflow is closed, and the node was in a block: nobody told it
+for (let i = 0; i < 3; i++) { ctx.Date = { now: () => 1e15 + i * 3e4 }; await tick(); }
+assert.equal(asked, 1);
+graph.nodes = [node]; ctx.Date = Date;
 const say = a => JSON.parse(JSON.stringify(ctx.lines(a)));
 assert.deepEqual(say({ error: "wrong" }), [["wrong", true]]);
 assert.deepEqual(say({ ...reply, clips: 0 })[1], ["6 results"]);

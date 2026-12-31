@@ -63,7 +63,10 @@ def of(vae):
 
 
 def failed(e):
-    """After an error that isn't about memory: ComfyUI's own way from now on."""
+    """After an error: ComfyUI's own way from now on, or for this clip if only the card was full."""
+    from .settings import card_was_full
+    if card_was_full(e):
+        return log.info("The card is too full for the faster decoding, so ComfyUI's own way does it this time: %s", e)
     _broken.append(1)
     log.warning("The faster decoding stopped with an error, so ComfyUI's own way takes over: %s: %s", type(e).__name__, e)
 

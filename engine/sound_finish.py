@@ -89,3 +89,68 @@ def finish(wave, rate, treble_db=0., even_loudness=False, start=0):
 
     out = torch.from_numpy(data).to(wave)
     return torch.cat((wave[..., :start], out), dim=-1) if start else out
+
+
+MOST_LIFT = 24.0  # dB: near silence stays quiet, or its hiss would be as loud as a voice.
+MOST_DIP = 6.0  # dB by which the usual peaks are lowered at most, for the sake of loudness.
+TRUE_PEAK = -2.0  # dB: below the -1 dB of the usual websites, because AAC adds up to 1 dB.
+
+
+def true_peaks(wave, rate, hop):
+    """The highest value between the samples too, as in ITU-R BS.1770: four times the rate, one value for `hop` samples. [channels, samples]"""
+    import numpy as np
+    from scipy.signal import resample_poly
+
+    blocks = -(-wave.shape[-1] // hop)
+    loud = np.zeros(blocks * hop * 4, np.float32)
+    for channel in wave:
+        more = np.abs(resample_poly(channel, 4, 1))
+        np.maximum(loud[:len(more)], more[:len(loud)], out=loud[:len(more)])
+    return loud.reshape(blocks, hop * 4).max(1)
+
+
+def _hold(wave, hop, peaks, rate, top):
+    """All peaks stay below `top`. The gain goes down within 5 ms before a peak and comes back within about 100 ms, the same for all channels."""
+    import numpy as np
+    from scipy.ndimage import convolve1d, minimum_filter1d
+
+    if peaks.max() <= top:
+        return wave
+    need, reach = np.minimum(1, top / np.maximum(peaks, 1e-9)), max(2, round(.005 * rate / hop))
+    low = minimum_filter1d(need, 2 * reach + 3, mode="nearest")
+    back, now = math.exp(-hop / (.1 * rate)), 1.
+    for i, x in enumerate(low):
+        now = min(x, 1 - (1 - now) * back)
+        low[i] = now
+    window = np.hanning(2 * reach + 3)[1:-1]
+    low = convolve1d(low, window / window.sum(), mode="nearest")
+    at = (np.arange(len(low)) + .5) * hop
+    return wave * np.interp(np.arange(wave.shape[-1]), at, low).astype(np.float32)
+
+
+def to_loudness(wave, rate, lufs=-14.0, top=TRUE_PEAK, lift=MOST_LIFT):
+    """[channels, samples] -> the same sound with this loudness (ITU-R BS.1770, as websites measure it), and the loudness it got, or None for silence. No true peak lies above `top` dB.
+    It stays quieter where only flat peaks or raised hiss would get it there."""
+    import numpy as np
+    from .join import loudness
+
+    was = loudness(wave, rate)
+    if was is None:
+        return np.asarray(wave, np.float32), None
+    hop, top = max(1, rate // 1000), 10 ** (top / 20)
+    peaks = true_peaks(wave, rate, hop)
+    parts = peaks[:len(peaks) // 10 * 10].reshape(-1, 10).max(1) if len(peaks) >= 10 else peaks
+    usual = max(float(np.percentile(parts, 99.5)), 1e-9)                                   # one click doesn't keep the whole sound quiet
+    most = min(lift, 20 * math.log10(top / usual) + MOST_DIP)
+    db, best = min(lufs - was, most), None
+    for _ in range(4):
+        gain = np.float32(10 ** (db / 20))
+        best = _hold(wave * gain, hop, peaks * gain, rate, top)
+        now = loudness(best, rate)
+        if now is None or abs(lufs - now) < .05 or db >= most and now < lufs:
+            break
+        db = min(db + lufs - now, most)
+    over = true_peaks(best, rate, hop).max() / top
+    if over > 1:
+        best = best / np.float32(over)
+    return best.astype(np.float32), loudness(best, rate)

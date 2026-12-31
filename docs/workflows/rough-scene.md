@@ -4,6 +4,8 @@
 
 **In *Templates*:** *MAGI-2 A rough 3D scene becomes a film*, or the file `magi2_home_rough_scene.json`
 
+No 3D scene, only a camera move in mind? [Camera Move](camera-move.md) makes the rough video from one picture.
+
 ## Steps
 
 1. In *Rough scene*, choose your video, 2 to 30 seconds long. To try it, use [`samples/rough_scene.mp4`](../../samples/rough_scene.mp4).
@@ -26,6 +28,6 @@
 | *camera and cuts* | framing, camera movement, cuts |
 | *movement* | how a body moves |
 | *person*, *clothes*, *thing*, *place* | what the picture shows, without the rest |
-| *look* | style, colours, light |
+| *look* | style, colors, light |
 | *voice* | the sound of a voice |
 | *as written* | what your own prompt says |

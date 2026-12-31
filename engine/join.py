@@ -13,6 +13,7 @@ HIGH, LOSSLESS = QUALITIES = "high", "lossless"
 FILMS = (".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi", ".gif", ".mpg", ".mpeg", ".ts")
 MOST_GAIN = 12.                                                      # dB: a quiet room is not made as loud as a voice
 PEAK = 10 ** (-1 / 20)
+NO_PICTURES = "One of the clips has no pictures. Choose another file, or check what is connected to 'MAGI-2 Home Join Clips'."
 PART = 1024                                                          # samples in an AAC packet
 
 
@@ -36,6 +37,7 @@ class Place:
     frames: int
     first: int                                                       # frame of the clip that is shown first
     fps: Fraction                                                    # of the clip
+    left: int                                                        # frames of the clip that are shown
     fade_in: int = 0
     fade_out: int = 0
 
@@ -45,7 +47,7 @@ class Place:
 
     def source(self, i, fps):
         """Which frame of the clip stands at frame i of its part"""
-        return self.first + (i if self.fps == fps else math.floor((i + Fraction(1, 2)) * self.fps / fps))
+        return self.first + min(self.left - 1, i if self.fps == fps else math.floor((i + Fraction(1, 2)) * self.fps / fps))          # rounding never shows a frame that was cut off
 
 
 def plan(clips, fps, transition, seconds, starts, ends):
@@ -56,7 +58,7 @@ def plan(clips, fps, transition, seconds, starts, ends):
         left = count - a - b
         if left < 1:
             raise ValueError(f"Clip {i + 1} has {float(count / rate):.2f} s. cut_start and cut_end leave nothing of it.")
-        places.append(Place(0, left if rate == fps else max(1, round(left * fps / rate)), a, rate))
+        places.append(Place(0, left if rate == fps else max(1, round(left * fps / rate)), a, rate, left))
     whole = 0 if transition == CUT else round(Fraction(seconds) * fps)
     for a, b in zip(places, places[1:]):
         room = min(a.frames, b.frames) // 2                           # two transitions of one clip never meet
@@ -218,7 +220,7 @@ class Film:
         self.source, self.window, self.straight = source, window, straight
         with self.open() as box:
             if not box.streams.video:
-                raise ValueError("One of the clips has no pictures.")
+                raise ValueError(NO_PICTURES)
             v = box.streams.video[0]
             self.codec, self.extra, self.base = v.codec.canonical_name, bytes(v.codec_context.extradata or b""), v.time_base
             exact = Fraction(v.average_rate or v.guessed_rate or 25)
@@ -250,7 +252,7 @@ class Film:
                 self.straight = straight and not self.turn
                 break
         if self.look is None or not self.count:
-            raise ValueError("One of the clips has no pictures.")
+            raise ValueError(NO_PICTURES)
         with self.open() as box:
             s = self._voice(box)
             self.rate = int(s.sample_rate) if s is not None else 0
@@ -377,7 +379,7 @@ def film(clips, places, fps, transition, fit):
                     break
                 at, shown = at + 1, new
             if shown is None:
-                raise ValueError("One of the clips has no pictures.")
+                raise ValueError(NO_PICTURES)
             frame = fit(shown)
             left = p.frames - i                                      # with this one
             if transition == DISSOLVE and i < p.fade_in:

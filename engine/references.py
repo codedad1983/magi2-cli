@@ -6,7 +6,9 @@
 A bundle (MAGI2_REFERENCES) keeps them as they came, in order: the text encoder looks at them. Latents (MAGI2_REF_LATENTS) are what the
 model itself reads. The nodes of ComfyUI-MAGI2Wrapper and MAGI-2-ComfyUI fit here too: see bundle() and latents()."""
 import math
+import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
@@ -76,6 +78,7 @@ class Latents(dict):
     audio_normalized = True
     soft = 0.                                              # with before: the noise level of what a continued clip sees of the old one, continued.py
     until = 1.                                             # with before: the part of the steps in which the model sees that video, when.forgets()
+    later = False                                          # with before: that video comes after the clip, and before is its length, earlier.py
     before = None                                          # seconds from the start of the last video to the start of the clip, if that video is what came before it: see layout.rope()
 
 
@@ -106,10 +109,15 @@ def bundle(refs):
 
 # ---- what comes from ComfyUI
 
+def coloured(images):
+    """[..., C] with three colours: a grey picture, or a grey one with transparency, has one."""
+    return images if images.shape[-1] >= 3 else images[..., :1].expand(*images.shape[:-1], 3)
+
+
 def pictures(images):
     """IMAGE [N, H, W, C] from 0 to 1 -> uint8 [N, H, W, 3], piece by piece."""
     out = torch.empty((*images.shape[:3], 3), dtype=torch.uint8)
-    for a, b in zip(images.split(8), out.split(8)):
+    for a, b in zip(coloured(images).split(8), out.split(8)):
         b.copy_(a[..., :3].float().cpu().mul(255).round_().clamp_(0, 255))
     return out.numpy()
 
@@ -143,8 +151,11 @@ def add(previous=None, image=None, video=None, audio=None, fps=FPS, own=True, cu
             if long and cut and hasattr(video, "as_trimmed"):
                 say(f"The reference video runs {video.get_duration():.1f} s. Its first {LONGEST:g} s are used.")
                 video = video.as_trimmed(0, LONGEST, strict_duration=False) or video
-            elif long and not cut:
-                _lengths("video", [video.get_duration()])         # said before a long file is decoded
+            elif long:
+                short = _too_much(video)
+                if short is None:
+                    _lengths("video", [video.get_duration()])     # said before a long file is decoded
+                video = short or video
             parts = video.get_components()
             inside = parts.audio if own else None
             track = track or (sound(inside) if inside is not None and inside["waveform"].numel() else None)
@@ -160,6 +171,20 @@ def add(previous=None, image=None, video=None, audio=None, fps=FPS, own=True, cu
             track = Sound(track.waveform[:, :round(LONGEST * track.sample_rate)], track.sample_rate, track.channels)
         groups.append(Group("audio", audio=track))                  # check() follows once, with the whole bundle: before the text and the pictures are encoded
     return longer(previous, groups[len(previous.groups):] if previous is not None else groups)
+
+
+def _too_much(video):
+    """The first 30 s of a video that would fill the RAM, or None. Decoded, a minute of 1920 x 1080 at 30 fps takes 56 GB: four bytes per colour from ComfyUI, and one here."""
+    from .settings import changed, free_ram_gb
+    try:
+        (w, h), seconds = video.get_dimensions(), video.get_duration()
+        need, free = 15e-9 * w * h * seconds * float(video.get_frame_rate()), free_ram_gb()
+        short = video.as_trimmed(0, LONGEST, strict_duration=False) if need > .9 * free else None
+    except Exception:                                      # an older ComfyUI, or a file that doesn't say it
+        return None
+    if short:
+        changed(f"The first {LONGEST:g} s of the reference video are used: all {seconds:.0f} s need {need:.0f} GB of RAM, and {free:.0f} GB are free.")
+    return short
 
 
 def longer(bundle, groups):
@@ -199,17 +224,12 @@ def names(prompt):
     return NAMES.sub(lambda m: f"{ {'image': 'figure'}.get(m[1].lower(), m[1].lower()) }_{m[2]}", prompt)
 
 
-def translated(prompt, bundle, missing=lambda name: None):
-    """The user's ref_3 -> ref_2 if nothing is connected to the input ref_2: the model counts without gaps. missing: told about a name without a reference."""
+def translated(prompt, bundle, own=OWN_NAMES):
+    """The user's ref_3 -> ref_2 if nothing is connected to the input ref_2: the model counts without gaps. A name without a reference gets a number after all others."""
     if not bundle.shown:
         return prompt
     real = {number: i for i, number in enumerate(bundle.shown, 1)}
-
-    def one(m):
-        if int(m[2]) not in real:
-            missing(f"ref_{m[2]}")
-        return f"{m[1]}{real.get(int(m[2]), len(real) + int(m[2]))}"
-    return OWN_NAMES.sub(one, prompt)
+    return own.sub(lambda m: f"{m[1]}{real.get(int(m[2]), len(real) + int(m[2]))}", prompt)
 
 
 # ---- as the model wants them
@@ -231,6 +251,7 @@ def _padded(w, h, scale, longest):
     """The model's shape for a picture of w x h, and the place of the picture in it: (W, H, left, top, (width, height)) in pixels, the borders in steps of 16."""
     W, H = shrink(*min(SIZES, key=lambda s: abs(math.log(w / h) - math.log(s[0] / s[1]))), scale, longest)
     fw, fh = (W, round(h / w * W)) if w / h > W / H else (round(w / h * H), H) if w / h < W / H else (W, H)
+    fw, fh = max(1, fw), max(1, fh)                        # a strip
     cells = lambda pad: (pad + 8) // 16 * 16
     left, right = cells((W - fw) // 2), cells(W - fw - (W - fw) // 2)
     top, bottom = cells((H - fh) // 2), cells(H - fh - (H - fh) // 2)
@@ -286,6 +307,15 @@ def frames_at(count, fps, wanted, most=None):
     return [max(0, min(count - 1, math.ceil((k + .5) * fps / wanted - 1e-10) - 1)) for k in range(n)]
 
 
+def each(work, items):
+    """[work(x) for x in items], on several threads: Pillow and numpy work side by side."""
+    items = list(items)
+    if len(items) < 2:
+        return [work(x) for x in items]
+    with ThreadPoolExecutor(min(8, os.cpu_count() or 1, len(items))) as pool:
+        return list(pool.map(work, items))
+
+
 def resize(frame, w, h):
     return frame if frame.shape[:2] == (h, w) else np.asarray(Image.fromarray(frame).resize((w, h), Image.Resampling.LANCZOS))
 
@@ -295,7 +325,7 @@ def fit_video(frames, fps, scale=1., longest=0, wanted=FPS):
     w, h = shrink(*video_size(frames.shape[2], frames.shape[1]), scale, longest)
     at = frames_at(len(frames), fps, wanted)
     at += [at[-1]] * ((1 - len(at)) % 4)
-    return np.stack([resize(frames[i], w, h) for i in at])
+    return np.stack(each(lambda i: resize(frames[i], w, h), at))
 
 
 def fit_sound(track, loudest=LOUDEST, longest=LONGEST):
@@ -397,4 +427,5 @@ def ready(refs, stats, device):
         audios = [(a - s["mean"].float().view(1, 64).to(device)) / s["std"].float().view(1, 64).to(device) for a in audios]
     out = Latents(audios, [put(x) for x in refs.images], [put(x) for x in refs.videos], list(refs.audio_parents), fps, keep)
     out.before, out.soft, out.until = getattr(refs, "before", None), getattr(refs, "soft", 0.), getattr(refs, "until", 1.)
+    out.later = getattr(refs, "later", False)
     return out

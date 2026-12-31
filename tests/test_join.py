@@ -26,6 +26,8 @@ assert [(p.start, p.frames, p.first, p.fade_in, p.fade_out) for p in some] == [(
 some = J.plan([(100, F(25)), (60, F(30))], F(25), "through black", 1, [0] * 2, [0] * 2)
 assert [(p.start, p.frames, p.fade_in, p.fade_out) for p in some] == [(0, 100, 0, 12), (100, 50, 13, 0)]
 assert [some[1].source(i, F(25)) for i in (0, 1, 49)] == [0, 1, 59]
+one, = J.plan([(331, F(24))], F(60), "cut", 0, [0], [.5])                   # half a second is cut off: rounding must not bring its first frame back
+assert one.frames == 798 and one.source(797, F(60)) == 318
 many = J.plan([(7, R)] * 5000, R, "cut", 0, [0] * 5000, [0] * 5000)          # 24 minutes: every cut on its own sample
 assert sum(J.sample(p.end, R, 48000) - J.sample(p.start, R, 48000) for p in many) == round(35000 * 48000 / R) and all(a.end == b.start for a, b in zip(many, many[1:]))
 assert J.rate_near(23.976, R) == J.rate_near(23.976, F(25)) == R and J.rate_near(29.97, F(25)) == F(30000, 1001) and J.rate_near(24., R) == 24 and J.rate_near(12.5, R) == F(25, 2)

@@ -42,7 +42,7 @@ p.more.dispatchEvent(new Event("toggle"));
 assert.equal(p.steps.open, true);
 for (const control of [p.test, p.button, p.cancel, p.scope, p.result]) assert.ok(elements(p.pc).includes(control));
 assert.ok(elements(p.pc).some(e => /10 s.*first time/.test(e.textContent)));
-assert.match(p.scope.textContent, /memory.*45 s/);
+assert.match(p.scope.textContent, /card.*45 s/);
 p.first.onclick();
 assert.equal(measured, 1);                                            // one click, without opening 'This PC'
 p.draw({ ...answer, now: { ...now, sentence: "The SSD sets the pace. 10 of the 40 layers do not fit in RAM and are read from the SSD again in every step.",
@@ -57,3 +57,28 @@ assert.equal(p.sectionMore.hidden, true);
 assert.match(p.scope.textContent, /minutes/);
 assert.equal(p.reason.textContent, "Unsupported GPU");
 assert.equal(p.test.disabled, true);
+
+// 'What would help?': every line with its time, what brings nothing, and the button for the best values
+const pressed = [], q = new Panel({ change: (...x) => pressed.push(x), best: () => pressed.push("best"), unbest: () => pressed.push("unbest") });
+const words = e => [e.textContent ?? "", ...e.children.map(c => c instanceof Element ? words(c) : c)].join(" ").replace(/\s+/g, " ");
+q.help.open = true;
+q.draw(answer);
+assert.match(q.helpon.textContent, /Calculating/);
+assert.equal(q.better.hidden, true);
+const help = [{ group: "ram", text: "64 GB of RAM", change: { pc: { ram_free_gb: 58 } }, per_clip_s: 60, gain_s: 60, exact: true },
+  { group: "weights", text: "Weights: QTIP, 2 bits", change: { clip: { weights: "qtip" } }, per_clip_s: 90, gain_s: 30, exact: false, installed: false },
+  { group: "card", text: "Another card", nothing: true, fits: true }];
+const best = { set: [{ node: "1", input: "ram_gb", value: 0, old: 8, text: "ram_gb 8 → auto" }], was_s: 120, per_clip_s: 80 };
+q.draw({ ...answer, help, best, now: { ...now, faster: [{ text: "x", change: { pc: {} }, per_clip_s: 1 }] } });
+assert.equal(q.faster.hidden, true);                                  // the longer list has them too
+assert.match(words(q.helps.children[0]), /64 GB of RAM.*1 min.*saves 60 s/);
+assert.match(q.helps.children[1].title, /Not installed.*Other precision/);
+assert.match(words(q.helps.children[2]), /Another card.*nothing to gain here/);
+assert.match(q.besttext.textContent, /ram_gb 8 → auto · 1 min 20 s instead of 2 min/);
+q.helps.children[0].onclick(); q.setbest.onclick(); q.unbest.onclick();
+assert.deepEqual(pressed, [["pc", null, { ram_free_gb: 58 }], "best", "unbest"]);
+q.draw({ ...answer, help, best: { set: [], was_s: 80, per_clip_s: 80 }, did: "ram_gb 8 → auto" });
+assert.match(q.besttext.textContent, /^Changed: ram_gb 8 → auto/);
+assert.deepEqual([q.setbest.hidden, q.unbest.hidden], [true, false]);
+q.draw({ ...answer, help, best: { set: [] } });
+assert.match(q.besttext.textContent, /already has the best/);

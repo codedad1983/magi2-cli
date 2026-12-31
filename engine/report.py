@@ -4,7 +4,7 @@ import os
 import re
 import time
 
-VERSION = "2.8.9"                                # as in pyproject.toml
+VERSION = "2.9.0"                                # as in pyproject.toml
 parts = dict(text_seconds=None, file=None)       # what the text encoder took since the last clip; where the last clip's timings went, None if keep_timings is off
 
 
@@ -50,7 +50,7 @@ def hardware(r):
         bits = round(r["rows"][0][0], 2) if r["rows"] else 0
         weights = {4: "4 bit", 2: "QTIP 2 bit", 1.58: "QTIP 1.5 Mix"}.get(bits, "fixed")
     attention = r.get("attention") or "full"
-    if attention not in ("full", "mamad", "sol", "spark", "spark adaptive"):
+    if attention not in ("full", "mamad", "sol", "spark", "spark adaptive", "flash (exact)", "sageattention 2 (8-bit)", "sageattention 3 (4-bit)", "kitchen (8-bit)"):
         attention = "unknown"
     strengths = r.get("lora_strengths")
     lora = "unknown"

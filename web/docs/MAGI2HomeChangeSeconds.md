@@ -1,4 +1,4 @@
-Makes a few seconds of a finished clip again. Everything before and after them stays as it is, picture and sound. Takes the place of *Empty Latent*. *Decode* gives the whole clip with the new part in it.
+Experimental. Makes a few seconds of a finished clip again. Everything before and after them stays as it is, picture and sound. Takes the place of *Empty Latent*. *Decode* gives the whole clip with the new part in it.
 
 - **`video`** (wire): the clip: from *Load Video*, or the frames from *Decode*
 - **`vae`** (wire): the Wan 2.2 VAE
@@ -6,9 +6,9 @@ Makes a few seconds of a finished clip again. Everything before and after them s
 - **`change`** (default picture and sound): what is made again: both, the picture, or the sound. The other one stays
 - **`seen_seconds`** (advanced, default 3): how much of the clip the model sees before and after the new part. More takes longer
 - **`width`, `height`** (advanced, default 0): the size at which the new part is made. 0: as the clip, at most 1280×720 in area. The finished clip keeps its own
-- **`model_fps`** (advanced, default 0): frames per second that the model makes. 0: as the clip, or half of it above 32. The finished clip keeps its own
+- **`model_fps`** (advanced, default 0): frames per second that the model makes. 0: as the clip, at most 32. The nearest that divides the clip's own is taken, and the finished clip keeps its own
 - **`batch_size`** (advanced, default 1): several versions to choose from
-- **`match_colors`** (advanced, default on): gives the new part the brightness, contrast and colours of the clip around it
+- **`match_colors`** (advanced, default on): gives the new part the brightness, contrast and colors of the clip around it
 - **`audio`** (wire): the sound of a clip that comes as frames. Beside a video, it replaces the video's own
 - **`fps`** (advanced, default 12.5): only for a clip that comes as frames
 

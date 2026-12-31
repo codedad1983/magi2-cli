@@ -8,7 +8,7 @@ import numpy as np, torch
 from engine import kept_texts as K, references as R
 
 home = tempfile.mkdtemp(); where, encoder = os.path.join(home, "texts"), os.path.join(home, "qwen.safetensors")
-open(encoder, "wb").write(b"a" * 100)
+head = b'{"a":{"dtype":"U8","shape":[92],"data_offsets":[0,92]}}'; open(encoder, "wb").write(len(head).to_bytes(8, "little") + head + b"a" * 92)          # the usual kind of file
 asked = []
 
 

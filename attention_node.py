@@ -7,21 +7,24 @@ class MAGI2HomeAttention:
     RETURN_NAMES = ("model",)
     FUNCTION = "set"
     DESCRIPTION = ("Experimental. Makes long or large clips faster: the model compares every part of the clip with every other, and this node leaves out the comparisons that matter least. "
-                   "Changes the picture a little, and can change actions. No faster if the PC waits for the SSD in every step. "
-                   "Without this node, or with 'full', nothing is left out.")
+                   "Changes the picture a little, and can change actions. No faster if the PC waits for the SSD in every step.")
 
     @classmethod
     def INPUT_TYPES(cls):
         from .engine.layout import LAYERS, lora_start
         return {"required": {
             "model": ("MAGI2_HOME_MODEL",),
-            "method": (["full", "mamad 0.7", "mamad", "sol", "spark", "spark adaptive"], {"tooltip": "Choose the method, the node sets the rest. The report shows what it used.\n"
+            "method": (["full", "mamad 0.7", "mamad", "sol", "spark", "spark adaptive", "flash (exact)", "sageattention 2 (8-bit)", "sageattention 3 (4-bit)", "kitchen (8-bit)"], {"tooltip": "Choose the method, the node sets the rest. The report shows what it used.\n"
                 "full: nothing left out, as without this node.\n"
                 "mamad 0.7: experimental, our newest Mamad-Attn, made for this model. RTX 50 for now; clips of more than 5 seconds or computed in pieces use 0.5 by themselves, other cards 0.6. Specks or dark spots: use full.\n"
                 "mamad: version 0.5, for clips that must stay as they were.\n"
                 "sol: keeps the comparisons that matter most.\n"
                 "spark: keeps a fixed share of them, set with keep.\n"
-                "spark adaptive: like spark, and the clip decides the share."}),
+                "spark adaptive: like spark, and the clip decides the share.\n"
+                "The next four are experimental and leave nothing out, like full. If the package for one is missing, the report gives the command to install it.\n"
+                "flash (exact): PyTorch's own, in 16 bits.\n"
+                "sageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): from the package SageAttention.\n"
+                "kitchen (8-bit): from ComfyUI's own package."}),
             "tau": ("FLOAT", {"display_name": "tau (0: auto)", "default": 0.0, "min": -10.0, "max": 10.0, "step": 0.05, "round": 0.01, "advanced": True, "tooltip": "How many comparisons are left out. Higher: faster, and further from the clip without this node. 0: automatic."}),
             "tau_noise": ("FLOAT", {"display_name": "tau_noise (-1: auto)", "default": -1.0, "min": -1.0, "max": 10.0, "step": 0.05, "round": 0.01, "advanced": True, "tooltip": "tau at the start of the clip; it rises to tau towards the end. Lower: the start stays closer to the clip without this node, and slower. 0: tau in all steps. -1: automatic."}),
             "keep": ("FLOAT", {"display_name": "keep (0: auto)", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "advanced": True, "tooltip": "The share of the comparisons that is kept: 0.3 is 30%. Lower: faster, and further from the clip without this node. 0: automatic."}),
@@ -42,7 +45,7 @@ class MAGI2HomeAttention:
             choice = sparse.choose(method, tau, tau_noise, keep, extra_tokens, first_step, last_step, full_layers)
         except ValueError as e:
             raise SetupError(str(e)) from None
-        missing = None if choice.method == "mamad" else sparse.ready(mm.get_torch_device())
+        missing = None if choice.method == "mamad" else sparse.ready(mm.get_torch_device(), choice.method)
         if missing:                                                  # said by the sampler: ComfyUI does not run this node again for the next seed
             return ({**model, "options": {**model.get("options", {}), "attention": replace(choice, missing=missing)}},)
         import torch

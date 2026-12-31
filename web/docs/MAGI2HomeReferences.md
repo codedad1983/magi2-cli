@@ -1,6 +1,6 @@
-What the clip should follow: persons, objects, places, styles, movements, voices. Experimental.
+Experimental. What the clip should follow: people, objects, places, styles, movements, voices.
 
-Connect one picture, video or sound per input. A new input appears when the last one is connected. In the prompt, use the names of the inputs, such as `ref_1`, and say what to keep. Connect the output to *Text Encode* and to *Encode References*.
+Connect one picture, video or sound per slot. A new slot appears when the last one is connected. In the prompt, use the names of the inputs, such as `ref_1`, and say what to keep. Connect the output to *Text Encode* and to *Encode References*.
 
 - **`ref_1`, `ref_2` …** (wires): up to 100, from *Load Image*, *Load Video* or *Load Audio*. Videos and sounds best run 2 to 30 s
 - **`video_sound`** (advanced, default on): also uses the sound inside the videos
@@ -11,5 +11,6 @@ Connect one picture, video or sound per input. A new input appears when the last
 - **`leave_out`** (advanced, default 0.5): the most that `detail` leaves out, as a share of each picture and video. The larger number counts, here or in *Encode References*
 - **`take`** (default as written): *choose* shows a menu for each of the first nine references: camera, cuts and movement (a rough 3D scene), camera and cuts, movement, person, clothes, thing, place, look, voice. Each choice puts a line in front of every prompt, and the node shows it. *as written*: only what your prompt says
 - **`references`** (wire): more references, from *MAGI-2 Home Reference* or another pack. They count on after the ones here
+- **`files`** (advanced): more pictures, videos and sounds by their path, one per line. They count on after the connected inputs. A name alone is looked for in ComfyUI's folder `input`. *Save Clip*, *Save Latent* and *Scenes* leave full paths out of the workflow in the clip; other save nodes write them into it
 
 To give a video another sound, use *MAGI-2 Home Reference*.

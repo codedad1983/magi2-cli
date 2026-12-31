@@ -139,8 +139,9 @@ class MAGI2HomeSmallSteps:
             "small_steps": ("INT", {"default": 4, "min": 0, "max": 10000, "tooltip": "How many steps, from the first on, are small. More is faster and a little softer. 0: none."}),
             "scale": ("FLOAT", {"default": 0.75, "min": 0.01, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "Size of the small steps: 0.75 is three quarters of the width and height. Smaller is faster, but below 0.75 fine details suffer."}),
         }, "optional": {
-            "upscaler": (names, {"default": names[0], "tooltip": "How the clip grows. The files stay in latent space, about 2 s for 5 s of video at 1280 x 720: choose one, then press Download. pixels and picture upscaler (mamad8) decode the clip, enlarge it and encode it again: about 7 s for 5 s of video at 1280 x 720. The files by mamad8 are ours and run only in our nodes, the other one is LBH's."}),
+            "upscaler": (names, {"default": names[0], "tooltip": "What enlarges the clip after the small steps. The files take about 2 s for 5 s of video at 1280 x 720: choose one, then press Download. pixels and picture upscaler (mamad8) need no download and take about 7 s."}),
             "detail": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "How crisp the enlarged clip is, with v2. 0: as v2 makes it. 1: as crisp as v1. 0.3 looks closest to a clip made at full size. Needs the file of v1 too."}),
+            "light": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3.0, "step": 0.1, "round": 0.001, "advanced": True, "tooltip": "How far light and colour go to what MAGI-2 has at this size. 0: as the upscaler makes them. 1: all the way. Higher: further. Best: 1 after the first step, 0.3 later with v2. With a first or last picture, a clip before or a kept area it does nothing."}),
         }}
 
     @classmethod
@@ -152,12 +153,12 @@ class MAGI2HomeSmallSteps:
         """ComfyUI keeps what set() gave. When v1 was missing for `detail` and is there now, the next Run takes it."""
         return bool(detail != 0 and _path(download.CRISP))           # None: a wire, whose value is not known here
 
-    def set(self, model, vae, small_steps, scale, upscaler=None, detail=0.0):
+    def set(self, model, vae, small_steps, scale, upscaler=None, detail=0.0, light=0.0):                        # light: 0 in a workflow from before 2.9.0, so that its seed gives the same clip
         from .engine.small import Choice
         from .nodes import WRONG_VAE
         if small_steps and getattr(vae, "latent_channels", 48) != 48:
             raise ValueError(WRONG_VAE)
-        return ({**model, "small": sorted([*(model.get("small") or ()), Choice(small_steps, scale, vae, network=_file(upscaler), spare=_spares(upscaler), detail=detail, crisp=_path(download.CRISP) if detail else None)], key=lambda one: one.steps)} if small_steps and scale < 1 else model,)
+        return ({**model, "small": sorted([*(model.get("small") or ()), Choice(small_steps, scale, vae, network=_file(upscaler), spare=_spares(upscaler), detail=detail, crisp=_path(download.CRISP) if detail else None, light=light)], key=lambda one: one.steps)} if small_steps and scale < 1 else model,)
 
 
 NODE_CLASS_MAPPINGS = {"MAGI2HomeSmallSteps": MAGI2HomeSmallSteps}

@@ -56,6 +56,12 @@ def _inspect(path, role):
     path = Path(path)
     try:
         if path.is_dir():
+            from . import latentflow
+            if role == "Model" and latentflow.is_latentflow(path):
+                try:
+                    return "ready", int(latentflow.read_index(path)["gb"] * 1e9), "fixed"
+                except ValueError:
+                    return "incomplete", 0, "fixed"
             if role != "Model" or not (path / "model.safetensors.index.json").is_file():
                 return "unverified", 0, None
             parts = [_inspect(p, "Shard") for p in one_size.parts(path)]
@@ -120,7 +126,7 @@ def _requirements(graph, at):
         node = graph[key]
         kind, inputs = node["class_type"], node["inputs"]
         if key in above:
-            if kind in ("MAGI2HomeTextEncode", SEVERAL, MODEL):
+            if kind in ("MAGI2HomeTextEncode", SEVERAL, MODEL) and not _link(inputs.get("clip")):
                 yield "Text encoder", inputs.get("text_encoder")
             if kind in ("MAGI2HomeLoadLoRA", "LoraLoader", "LoraLoaderModelOnly"):
                 yield "LoRA", inputs.get("lora_name")

@@ -86,7 +86,7 @@ def check(layer, x, clip, gate, out):
 def machine():
     """The card and its driver, for an issue."""
     try:
-        driver = subprocess.run(["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"], capture_output=True, text=True, timeout=5).stdout.split()[0]
+        driver = subprocess.run(["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"], capture_output=True, text=True, timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.split()[0]
     except (OSError, IndexError, subprocess.SubprocessError):
         driver = "unknown"
     return f"{torch.cuda.get_device_name()}, driver {driver}"

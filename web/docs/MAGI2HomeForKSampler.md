@@ -1,4 +1,4 @@
-Turns the model into a `MODEL` for ComfyUI's *KSampler*, *SamplerCustomAdvanced* and other nodes. Use euler, simple, 16 steps, cfg 1.
+Turns MAGI-2 into a `MODEL` for ComfyUI's *KSampler*, *SamplerCustomAdvanced* and other nodes. Use euler, simple, 16 steps, cfg 1.
 
 ComfyUI makes the noise, so a seed gives another clip than in *MAGI-2 Home Sampler*.
 

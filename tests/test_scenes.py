@@ -64,6 +64,8 @@ changed, S.changed = S.changed, (heard := []).append                            
 assert S.choose(S.parse(T), takes, START, S.AGAIN, 4)[0] == 3 and "only 3 scenes" in heard.pop() and S.choose(S.parse(T + "\n---\nFour.\n---\nFive."), takes, START, S.AGAIN, 5)[0] == 4 and "Scene 4 is not there" in heard.pop()
 assert S.chosen(S.parse("take: 9\nOne."), takes, START) == S.chosen(S.parse("One."), takes, START) and "no take 9" in heard.pop() and not heard; S.changed = changed
 assert S.choose(S.parse(T), [], START, S.AGAIN)[0] == 1 and S.seed_of(S.parse("One.\n---\nseed: 9\nTwo.")[1], takes, 42, "t0") == 9
+short = dict(scene=1, after="", seconds=5., text="One.", seed=42, early=3)        # ended with 'Take it now': made in full with its own seed, then the next take gets another
+assert S.seed_of(S.parse("One.")[0], [short], 42) == 42 and S.seed_of(S.parse("One.")[0], [short, {k: v for k, v in short.items() if k != "early"}], 42) == 42 + S.RETAKE
 # together: one pass for neighbours, as shots or as one shot. The rest goes on with a join
 five = "seconds: 3\nOne.\n---\nseconds: 3\nTwo.\n---\nseconds: 4\ncut: yes\nThree.\n---\nseconds: 3\nFour.\n---\nseed: 5\nFive."
 some = S.parse(five, 2, "Rain.", 10)

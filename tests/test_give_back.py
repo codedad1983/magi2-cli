@@ -65,6 +65,43 @@ queue.get_flags()
 assert session.loader
 
 
+# another workflow whose models don't fit beside our RAM gets it by itself, before it runs
+import tempfile
+import folder_paths
+from pathlib import Path
+place, real = Path(tempfile.mkdtemp()), importlib.import_module(O.__package__ + ".settings")
+folder_paths.add_model_folder_path("diffusion_models", str(place))
+for name in ("a.safetensors", "b.gguf"):
+    with open(place / name, "wb") as f: f.truncate(int(20e9))        # takes no space
+one, two = ({key: {"class_type": "UNETLoader", "inputs": {"unet_name": name, "weight_dtype": "default", "steps": 3}}, "2": {"class_type": "KSampler", "inputs": {"model": [key, 0]}}} for key, name in (("1", "a.safetensors"), ("3", "b.gguf")))
+free, was = [30.], real.free_ram_gb
+real.free_ram_gb = lambda: free[0]
+
+
+def run(graph):
+    """What ComfyUI's worker does. True: our RAM is still there."""
+    queue.put((0, "id", graph, {}, [], {}))
+    item, number = queue.get()
+    assert item[2] is graph
+    queue.currently_running.clear()
+    return session.loader is not None
+
+
+hold(session); assert run(one)                                       # there is room for both
+free[0] = 10.; assert run(one)                                       # its models are in RAM already
+assert run({"1": {"class_type": "LoadImage", "inputs": {"image": "a.png"}}}) and run({"1": {"class_type": "UNETLoader", "inputs": {"unet_name": "gone.safetensors"}}}) and run({})      # no models
+assert run({**two, "9": {"class_type": "MAGI2HomeLoadModel", "inputs": {}}})        # ours plans its own RAM
+assert not run(two) and not run(one)
+hold(session); assert not run({**one, **two})                        # one of two is new
+hold(session); real.free_ram_gb = lambda: 1 / 0; assert run(one | {"1": two["3"]}) is True      # nothing new: not even asked
+run({}); assert run(two)                                             # a fault doesn't stop the Run
+real.free_ram_gb = was
+for file in place.iterdir(): file.unlink()
+place.rmdir()
+hold(session)
+print("another workflow gets the RAM if its models need it")
+
+
 # keep_ram off, and the run was stopped while the text was encoded: the experts were read ahead, and no sampler ran that could give them back
 session.keep_ram = False
 queue.currently_running[0] = "a clip"

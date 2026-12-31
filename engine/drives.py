@@ -89,7 +89,17 @@ def use(path, need=0):
     log.info("Model files can also go to %s now.", path)
 
 
+def _of_darkshark():
+    """The folders on other drives that the setup of darkshark's MAGI-2 pack has noted, so that its files need no second download."""
+    import folder_paths
+    try:
+        with open(os.path.join(getattr(folder_paths, "models_dir", ""), "magi2", "location.txt"), encoding="utf-8") as f:
+            return [p for line in f if (p := line.strip()) and os.path.isabs(p) and os.path.isdir(p)]
+    except (OSError, ValueError):
+        return []
+
+
 def restore():
     """At ComfyUI's start."""
-    for path in _noted():
+    for path in dict.fromkeys([*_noted(), *_of_darkshark()]):
         _add(path)

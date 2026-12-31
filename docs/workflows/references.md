@@ -1,6 +1,8 @@
 # Follow a person, object, place or voice
 
-A picture shows who or what appears in the clip. A video shows a movement. A sound gives a voice to imitate. **Experimental:** make several seeds and keep the best.
+Give the model a picture of who or what appears in the clip, a video with a movement, or a sound with a voice. **Experimental:** make several seeds and keep the best.
+
+[A movement or a picture](#steps) · [A voice](#a-voice) · [A person at 1280×720](#a-person-at-1280720-8-steps) · [Several pictures, several prompts](#several-pictures-several-prompts-8-steps) · [A rough 3D scene](rough-scene.md)
 
 **In *Templates*:** *MAGI-2 Follow the movement in a video*, or the file `magi2_home_references.json`
 
@@ -12,13 +14,13 @@ The workflow is set up for a video.
 
 **A video**
 
-1. In *Load Video*, choose a video of someone who moves, 2 to 30 seconds long.
+1. In *ref_1*, choose a video of someone who moves, 2 to 30 seconds long.
 2. In the prompt, call it `ref_1` and say what follows it. The example: a robot that dances exactly the movements of the dancer in `ref_1`.
 3. Press Run.
 
 **A picture**
 
-1. Select *Load Image*, purple, and press Ctrl+B to switch it on. If you want no video, switch *Load Video* off in the same way.
+1. Select *ref_2* and press Ctrl+B to switch it on. If you want no video, switch *ref_1* off in the same way.
 2. Choose the picture and call it `ref_2` in the prompt, such as "The person from ref_2, with the same face, hair and clothes, sits at a table."
 3. Press Run.
 
@@ -35,15 +37,16 @@ A person speaks your words with the voice from your sound.
 
 To show the person too, switch on *The person* with Ctrl+B and describe it in the prompt as `ref_2`.
 
-## A rough 3D scene
-
-Experimental: your video of grey figures is meant to give the camera, the cuts and the movements, your pictures the people and the place. [A rough 3D scene becomes a film](rough-scene.md)
-
 ## A person at 1280×720, 8 steps
 
 **In *Templates*:** *MAGI-2 1280x720, person from your picture*, or the file `magi2_home_references_small_steps.json`
 
-A person or an object from your picture in a new scene, with [Alissonerdx's LoRA](lora-8-steps.md) and the first six steps at a smaller size.
+A person or an object from your picture in a new scene, with [Alissonerdx's LoRA](lora-8-steps.md) and the first six steps [at a smaller size](small-steps.md).
+
+1. Press *Download* in *Load Model*, if files are missing.
+2. Choose the picture in *Person or object*. For a second one, select *Place* and press Ctrl+B.
+3. In the prompt, write one line per picture: what to keep, what to leave out. Then use its name in the scene, as in the example.
+4. Press Run.
 
 ## Several pictures, several prompts, 8 steps
 
@@ -51,7 +54,7 @@ Up to 8 pictures for several clips in one run, with [Alissonerdx's LoRA](lora-8-
 
 **In *Templates*:** *MAGI-2 Several pictures in several clips*, or the file `magi2_home_references_lora_prompts.json`
 
-1. Press *Download* in *Load Model*, if the LoRA is missing.
+1. Press *Download* in *Load Model*, if files are missing.
 2. Choose your pictures in *Picture 1* and *Picture 2*. For more, select *Picture 3* to *Picture 8* and press Ctrl+B.
 3. In every prompt, write one line per picture: what it shows, what to keep, what to leave out. Then use its name in the scene. The workflow holds two examples.
 4. For more clips, raise `prompts`.
@@ -69,9 +72,7 @@ Up to 8 pictures for several clips in one run, with [Alissonerdx's LoRA](lora-8-
 
 ## Time
 
-Every reference makes each step longer. For a clip of 5 seconds at 896×512, a picture at full size adds a seventh to what the card computes. A video of 5 seconds adds a quarter at half size and doubles it at full size.
-
-Two clips with 8 pictures took 4 min 18 s with `image_scale` 0.5 and 7 min 34 s with 1. Faces, clothes and writing stayed the same. (896×512, 5 seconds, 6 steps, RTX 5090 limited to 24 GB, 32 GB of RAM.)
+Every reference makes each step longer. For a clip of 5 seconds at 896×512, a picture at full size adds a seventh to what the card computes. A video of 5 seconds adds a quarter with `video_scale` 0.5 and doubles it with 1.
 
 ## Problems
 

@@ -229,7 +229,8 @@
         "21",
         0
       ],
-      "decoding": "auto"
+      "decoding": "auto",
+      "clean_cuts": true
     },
     "class_type": "MAGI2HomeDecode",
     "_meta": {

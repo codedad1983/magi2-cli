@@ -12,6 +12,8 @@ The same scene once more with other details, in picture and sound.
 
 In your own workflow, connect *Variation* to `noise` of *Sampler (Advanced)*.
 
+**One of the four again:** its `variation_seed` stands in the [report](../reference/report.md). Write it into *Variation* and set `batch_size` to 1.
+
 ## Settings that matter
 
 | Setting | What to do |

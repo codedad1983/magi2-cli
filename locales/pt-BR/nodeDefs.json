@@ -1,6 +1,6 @@
 {
  "MAGI2HomeAttention": {
-  "description": "Experimental. Deixa clipes longos ou grandes mais rápidos: o modelo compara cada parte do clipe com todas as outras, e este nó deixa de fora as comparações que menos importam. Muda um pouco a imagem, e pode mudar as ações. Não é mais rápido se o PC espera pelo SSD em cada passo. Sem este nó, ou com 'full', nada fica de fora.",
+  "description": "Experimental. Deixa clipes longos ou grandes mais rápidos: o modelo compara cada parte do clipe com todas as outras, e este nó deixa de fora as comparações que menos importam. Muda um pouco a imagem, e pode mudar as ações. Não é mais rápido se o PC espera pelo SSD em cada passo.",
   "inputs": {
    "extra_tokens": {
     "tooltip": "Tokens avulsos que são mantidos além dos outros. Mais: mais próximo do clipe sem este nó, um pouco mais lento."
@@ -18,7 +18,7 @@
     "tooltip": "O último passo com o método; os seguintes não deixam nada de fora. Mais baixo: mais próximo do clipe sem este nó, mais lento. 10000: até o fim."
    },
    "method": {
-    "tooltip": "Escolha o método, o nó ajusta o resto. O relatório mostra o que ele usou.\nfull: nada fica de fora, como sem este nó.\nmamad 0.7: experimental, nosso Mamad-Attn mais novo, feito para este modelo. Por enquanto para RTX 50; clipes de mais de 5 segundos ou calculados em partes usam 0.5 sozinhos, outras placas 0.6. Pontos ou manchas escuras: use full.\nmamad: versão 0.5, para clipes que devem ficar como estavam.\nsol: mantém as comparações que mais importam.\nspark: mantém uma parte fixa delas, definida com keep.\nspark adaptive: como spark, e o clipe decide a parte."
+    "tooltip": "Escolha o método, o nó ajusta o resto. O relatório mostra o que ele usou.\nfull: nada fica de fora, como sem este nó.\nmamad 0.7: experimental, nosso Mamad-Attn mais novo, feito para este modelo. Por enquanto para RTX 50; clipes de mais de 5 segundos ou calculados em partes usam 0.5 sozinhos, outras placas 0.6. Pontos ou manchas escuras: use full.\nmamad: versão 0.5, para clipes que devem ficar como estavam.\nsol: mantém as comparações que mais importam.\nspark: mantém uma parte fixa delas, definida com keep.\nspark adaptive: como spark, e o clipe decide a parte.\nOs quatro seguintes são experimentais e não deixam nada de fora, como full. Se faltar o pacote de um deles, o relatório dá o comando para instalá-lo.\nflash (exact): o do próprio PyTorch, em 16 bits.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): do pacote SageAttention.\nkitchen (8-bit): do pacote do próprio ComfyUI."
    },
    "tau": {
     "tooltip": "Quantas comparações ficam de fora. Mais alto: mais rápido, e mais longe do clipe sem este nó. 0: automático."
@@ -41,7 +41,7 @@
     "tooltip": "Para um primeiro clipe que chega como quadros."
    },
    "frame_fit": {
-    "tooltip": "Se um clipe tiver outra forma."
+    "tooltip": "Para um clipe de outro formato. crop: preenche a imagem. pad: barras pretas. stretch: distorce."
    },
    "height": {
     "tooltip": "0: como o primeiro clipe."
@@ -53,7 +53,7 @@
     "tooltip": "Um pouco de ruído no que o modelo vê dos dois clipes. 0: nenhum."
    },
    "memory_scale": {
-    "tooltip": "O tamanho em que ele vê essa parte. 0.5: metade da largura e da altura."
+    "tooltip": "Para memory_seconds: o tamanho em que o modelo vê essa parte. 0.5: metade da largura e da altura."
    },
    "memory_seconds": {
     "tooltip": "Quanto do fim do primeiro clipe o modelo vê em um tamanho menor, imagem e som."
@@ -95,6 +95,73 @@
    }
   }
  },
+ "MAGI2HomeCameraMove": {
+  "description": "Experimental. Você decide como a câmera se move: uma imagem e um movimento viram um vídeo de rascunho, e o clipe segue a câmera dele. Conecte rough_video a ref_1 de 'MAGI-2 Home References' e prompt a 'MAGI-2 Home Text Encode'.",
+  "inputs": {
+   "camera_words": {
+    "tooltip": "Põe no prompt as palavras para a câmera. Desligado: o prompt fica como você o escreveu."
+   },
+   "depth": {
+    "tooltip": "Uma imagem de profundidade de qualquer nó de profundidade: o que está perto então se move mais do que o que está longe, conforme a distância real. Sem ela, a profundidade é adivinhada."
+   },
+   "depth_colors": {
+    "tooltip": "white is near: as partes claras da imagem de profundidade estão perto da câmera. black is near: o contrário."
+   },
+   "distance": {
+    "tooltip": "O quanto. Para pan e orbit, 1 é um giro de 20 graus, para tilt 14. Para handheld: o quanto ela treme."
+   },
+   "easing": {
+    "tooltip": "steady: a mesma velocidade do primeiro ao último quadro."
+   },
+   "fps": {
+    "tooltip": "Quadros por segundo do vídeo de rascunho. O modelo lê um vídeo de referência a 12.5."
+   },
+   "handheld": {
+    "tooltip": "Adiciona a qualquer movimento os pequenos movimentos de uma mão. 0: nenhum."
+   },
+   "handheld_seed": {
+    "tooltip": "Outro número dá outros pequenos movimentos."
+   },
+   "height": {
+    "tooltip": "0: pela largura, ou pelo formato da imagem."
+   },
+   "move": {
+    "tooltip": "push, pull, slide, crane: a câmera se desloca. pan, tilt: ela gira no lugar. orbit: ela dá a volta no que está no meio."
+   },
+   "move_seconds": {
+    "tooltip": "Quanto tempo dura o movimento. Mais curto é mais rápido, e a câmera depois fica parada. 0: até o fim do clipe."
+   },
+   "parallax": {
+    "tooltip": "Quanto o que está perto se move mais do que o que está longe. 0: tudo igual, como se a imagem fosse plana."
+   },
+   "picture": {
+    "tooltip": "O primeiro momento do clipe. Conecte a mesma imagem a first_frame de 'MAGI-2 Home Empty Latent'."
+   },
+   "picture_is": {
+    "tooltip": "Quando o clipe mostra a sua imagem. at the end: a câmera chega a ela. Conecte-a então a last_frame de 'MAGI-2 Home Empty Latent'."
+   },
+   "prompt": {
+    "tooltip": "Seu prompt. As palavras para a câmera são postas nele, antes dos sons."
+   },
+   "seconds": {
+    "tooltip": "A duração do seu clipe, a mesma que em 'MAGI-2 Home Empty Latent'. O MAGI-2 foi feito para vídeos de referência de 2 a 30 segundos."
+   },
+   "wait_seconds": {
+    "tooltip": "Por quanto tempo a câmera fica parada antes de se mover."
+   },
+   "width": {
+    "tooltip": "Só para um clipe de outro formato que a sua imagem: a largura e a altura dele. As bordas são cortadas, como faz frame_fit 'crop'. 0: o formato da imagem."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Para ref_1 de 'MAGI-2 Home References', com take em 'camera and cuts'."
+   },
+   "1": {
+    "tooltip": "Seu prompt com a câmera nele, para 'MAGI-2 Home Text Encode'."
+   }
+  }
+ },
  "MAGI2HomeChangeSeconds": {
   "description": "Refaz uma parte de um clipe pronto. Tudo antes e depois dela fica como está. No prompt, descreva o clipe como ele deve ser.",
   "inputs": {
@@ -120,13 +187,13 @@
     "tooltip": "Dá à parte nova o brilho, o contraste e as cores do clipe em volta dela."
    },
    "model_fps": {
-    "tooltip": "Quadros por segundo que o modelo cria. 0: como o clipe, ou a metade acima de 32. Outros valores: o mais próximo que divide o do clipe. O clipe pronto mantém os seus."
+    "tooltip": "Quadros por segundo que o modelo cria. 0: como o clipe, no máximo 32. É usado o valor mais próximo que divide o do clipe, e o clipe pronto mantém os seus."
    },
    "seen_seconds": {
     "tooltip": "Quanto do clipe o modelo vê antes e depois da parte nova. Mais demora mais."
    },
    "start": {
-    "tooltip": "O segundo em que a parte nova começa."
+    "tooltip": "O segundo em que a parte nova começa. Você também pode arrastar as alças abaixo do clipe."
    },
    "vae": {
     "tooltip": "O VAE do Wan 2.2: wan2.2_vae.safetensors."
@@ -144,11 +211,88 @@
    }
   }
  },
+ "MAGI2HomeChangeShape": {
+  "description": "Experimental. Dá outro formato a um clipe pronto, como 9:16 para celulares: o MAGI-2 pinta o que falta em volta. No prompt, descreva a imagem inteira, também o que está fora do clipe.",
+  "inputs": {
+   "audio": {
+    "tooltip": "O som de um clipe que chega como quadros. Ao lado de um vídeo, substitui o do vídeo."
+   },
+   "batch_size": {
+    "tooltip": "Várias versões para escolher."
+   },
+   "follow": {
+    "tooltip": "Com um zoom acima de 1: o que fica na imagem onde os lados são cortados. Uma máscara para o clipe inteiro, ou uma por quadro."
+   },
+   "fps": {
+    "tooltip": "Só para um clipe que chega como quadros."
+   },
+   "height": {
+    "tooltip": "0: pela largura e pelo formato, ou como size diz."
+   },
+   "move_x": {
+    "tooltip": "Quantos pixels o clipe se desloca do lugar. Acima de 0: para a direita."
+   },
+   "move_y": {
+    "tooltip": "Quantos pixels o clipe se desloca do lugar. Acima de 0: para baixo."
+   },
+   "place": {
+    "tooltip": "Onde o clipe fica na imagem nova."
+   },
+   "shape": {
+    "tooltip": "Largura por altura do clipe novo. 9:16: vertical, para celulares. 21:9: largo, como no cinema."
+   },
+   "size": {
+    "tooltip": "as the clip: tantos pixels quanto agora, então o clipe fica menor na imagem. the clip keeps its size: a imagem cresce em volta dele, o que demora mais."
+   },
+   "soft_edge": {
+    "tooltip": "Pixels dentro da borda do clipe em que o antigo e o novo se misturam."
+   },
+   "sound": {
+    "tooltip": "keep: o som do próprio clipe, sem mudanças; um clipe mudo continua mudo. new: feito a partir do prompt, para combinar com a imagem."
+   },
+   "strength": {
+    "tooltip": "Com quanta liberdade a parte nova é pintada. Mais baixo: mais perto das bordas borradas do clipe, de onde ela parte. 1: só a partir do prompt e do clipe."
+   },
+   "vae": {
+    "tooltip": "O VAE do Wan 2.2: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "O clipe, de 'Load Video' (Carregar Vídeo) ou 'MAGI-2 Home Decode'."
+   },
+   "width": {
+    "tooltip": "Seu próprio tamanho em vez de size. 0: pela altura e pelo formato, ou como size diz. Com width e height, shape não tem efeito."
+   },
+   "zoom": {
+    "tooltip": "1: o clipe inteiro aparece. Mais alto: ele fica maior, os lados são cortados, e menos é pintado."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Para latent_image de 'MAGI-2 Home Sampler'. Deixe o denoise dele em 1: a força vai junto com o clipe."
+   }
+  }
+ },
+ "MAGI2HomeChoosePicture": {
+  "description": "Mostra várias imagens e passa adiante a que você clicar. Os nós seguintes esperam até lá: clique em uma imagem e em Executar de novo.",
+  "inputs": {
+   "images": {
+    "tooltip": "Todas as imagens para escolher, de 'MAGI-2 Home Decode' ou de qualquer outro nó."
+   },
+   "number": {
+    "tooltip": "A imagem que segue adiante. Clique em uma imagem para escolhê-la. 0: os nós seguintes esperam até você escolher."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "A imagem escolhida, para 'first_frame' de 'MAGI-2 Home Empty Latent' ou 'ref_1' de 'MAGI-2 Home References'."
+   }
+  }
+ },
  "MAGI2HomeCompareClips": {
   "description": "Vários clipes em um só vídeo, cada um com seu nome. Conecte 'Save Video' (Salvar Vídeo).",
   "inputs": {
    "audio": {
-    "tooltip": "O som de clipes que chegam como imagens. Se só houver vídeos, substitui o som."
+    "tooltip": "O som de clipes que chegam como quadros. Se só houver vídeos, substitui o som."
    },
    "clips": {
     "tooltip": "Vídeos ou imagens. Uma nova entrada aparece quando a última é conectada. Vários clipes de um mesmo 'MAGI-2 Home Decode' precisam de uma só entrada. Tamanhos, durações e quadros por segundo podem ser diferentes."
@@ -160,7 +304,7 @@
     "tooltip": "Para 'difference': quanto mais clara ela é mostrada."
    },
    "fps": {
-    "tooltip": "Só para clipes que chegam como imagens. Conecte 'fps' de 'MAGI-2 Home Decode'."
+    "tooltip": "Só para clipes que chegam como quadros. Conecte 'fps' de 'MAGI-2 Home Decode'."
    },
    "layout": {
     "tooltip": "auto: o maior possível em um PC e em um celular. moving line: os clipes ficam um sobre o outro e uma linha se move entre eles. difference: o que cada clipe tem de diferente do primeiro."
@@ -200,7 +344,7 @@
   }
  },
  "MAGI2HomeContinue": {
-  "description": "Experimental. Continua um clipe com o movimento, a luz e as vozes dele. No prompt, diga o que acontece depois.",
+  "description": "Experimental. Continua um clipe com o movimento, a luz e a voz dele, ou cria o que aconteceu antes: veja 'where'. No prompt, diga o que acontece na parte nova.",
   "inputs": {
    "audio": {
     "tooltip": "O som de um clipe que chega como quadros. Ao lado de um vídeo, substitui o do vídeo."
@@ -230,7 +374,7 @@
     "tooltip": "Para memory_seconds: o tamanho em que o modelo vê essa parte do clipe. 0.5: metade da largura e da altura."
    },
    "memory_seconds": {
-    "tooltip": "Quanto do clipe o modelo vê em um tamanho menor, imagem e som: assim o movimento, a voz, a luz e a nitidez continuam. Mais demora mais."
+    "tooltip": "Quantos segundos do clipe antigo o modelo vê e ouve, em um tamanho menor, para que o movimento, a voz e a luz continuem. Mais demora mais."
    },
    "memory_until": {
     "tooltip": "Para memory_seconds: a parte dos passos em que o modelo vê essa parte do clipe. 0.5: a primeira metade, que decide o movimento e a luz. Em todos os passos (1.0), ele copia a textura das imagens pequenas, e aparecem padrões."
@@ -242,13 +386,16 @@
     "tooltip": "Quanto acrescentar."
    },
    "seen_seconds": {
-    "tooltip": "Quanto do fim do clipe o modelo vê em tamanho completo. 0: só a última imagem. Com mais, o contraste sobe na parte nova."
+    "tooltip": "Quanto do clipe o modelo vê em tamanho completo ao lado da parte nova. 0: só a última imagem, ou os primeiros 8 quadros se 'where' for before. Mais alto: demora mais, e o contraste aumenta na parte nova."
    },
    "vae": {
     "tooltip": "O VAE do Wan 2.2: wan2.2_vae.safetensors."
    },
    "video": {
     "tooltip": "O clipe a continuar, de 'Load Video' (Carregar Vídeo) ou 'MAGI-2 Home Decode'."
+   },
+   "where": {
+    "tooltip": "after: o que acontece depois. before: o que aconteceu até ali. A parte nova então vem na frente e termina na primeira imagem do clipe."
    },
    "width": {
     "tooltip": "0: como o clipe, com área de no máximo 1280 x 720. A parte antiga também recebe esse tamanho."
@@ -260,9 +407,61 @@
    }
   }
  },
- "MAGI2HomeDecode": {
-  "description": "Decodifica vídeo e som. Conecte as três saídas a 'Create Video' (Criar Vídeo). Vários clipes viram vários vídeos.",
+ "MAGI2HomeCutClip": {
+  "description": "Guarda os segundos bons de um clipe, faz um loop deles ou muda a velocidade. Conecte 'Save Video' (Salvar Vídeo).",
   "inputs": {
+   "audio": {
+    "tooltip": "O som de um clipe que chega como quadros. Ao lado de um vídeo, substitui o do vídeo."
+   },
+   "blend_seconds": {
+    "tooltip": "Para blend: quanto tempo o fim leva para passar ao começo. Usa as imagens de antes do começo, então o clipe pode começar esse tanto mais tarde."
+   },
+   "end": {
+    "tooltip": "O segundo em que ela termina. 0: o fim do clipe."
+   },
+   "fps": {
+    "tooltip": "Só para um clipe que chega como quadros. Conecte 'fps' de 'MAGI-2 Home Decode'."
+   },
+   "keep_pitch": {
+    "tooltip": "Para speed: vozes e música mantêm o tom. Desligado: como uma fita, mais lento é mais grave."
+   },
+   "loop": {
+    "tooltip": "Para um clipe que se repete. cut: o começo e o fim vão para dois momentos parecidos. blend: o fim também passa suavemente ao começo."
+   },
+   "loop_search": {
+    "tooltip": "Para loop: quantos segundos o começo e o fim podem se mover. Mais alto: combina melhor, talvez um clipe mais curto."
+   },
+   "speed": {
+    "tooltip": "0.5: câmera lenta, metade da velocidade. 2: o dobro da velocidade. Todos os quadros ficam; a taxa de quadros muda."
+   },
+   "start": {
+    "tooltip": "O segundo em que ele começa."
+   },
+   "video": {
+    "tooltip": "O clipe, de 'Load Video' (Carregar Vídeo) ou 'MAGI-2 Home Decode'."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Para 'Save Video' (Salvar Vídeo) ou qualquer nó que aceite um vídeo."
+   },
+   "1": {
+    "tooltip": "Os quadros, para 'MAGI-2 Home Save Clip'."
+   },
+   "2": {
+    "tooltip": "O som que pertence a eles."
+   },
+   "3": {
+    "tooltip": "Quadros por segundo na velocidade escolhida."
+   }
+  }
+ },
+ "MAGI2HomeDecode": {
+  "description": "Transforma em imagens e som o que o sampler criou. Conecte as três saídas a 'Create Video' (Criar Vídeo). Vários clipes viram vários vídeos.",
+  "inputs": {
+   "clean_cuts": {
+    "tooltip": "Onde uma tomada passa para a seguinte, até 7 imagens podem mostrar as duas sobrepostas. Ligado: onde isso está claro, a imagem limpa mais próxima fica no lugar delas. Desligado mantém as fusões curtas."
+   },
    "decoding": {
     "tooltip": "auto: mais rápido na RTX 50, com imagem quase idêntica. fast: também na RTX 30 e 40. same as before: o método do próprio ComfyUI."
    },
@@ -275,8 +474,11 @@
    "samples": {
     "tooltip": "Vídeo e som do sampler. Qualquer uma das duas saídas serve."
    },
+   "tile_size": {
+    "tooltip": "O máximo de pixels por lado decodificados de uma vez. Menor: usa menos memória da placa e demora mais. 0: a imagem inteira se a placa tiver espaço; senão, em blocos."
+   },
    "treble_db": {
-    "tooltip": "Tente 3 dB para uma voz abafada. 0 deixa os agudos sem mudança."
+    "tooltip": "Mais agudos, em dB. Tente 3 para uma voz abafada. 0: sem mudança."
    },
    "vae": {
     "tooltip": "O VAE do Wan 2.2: wan2.2_vae.safetensors."
@@ -298,10 +500,10 @@
   }
  },
  "MAGI2HomeEmptyLatent": {
-  "description": "Um clipe vazio com som, para qualquer sampler. Pode levar uma primeira e uma última imagem e um som seu.",
+  "description": "Tamanho e duração do clipe, para qualquer sampler. Também pode receber uma primeira imagem, uma última imagem e um som seu.",
   "inputs": {
    "batch_size": {
-    "tooltip": "Quantos clipes: um prompt com seed, seed + 1 e assim por diante, ou um prompt para cada. Vários juntos demoram menos por clipe se o PC espera pelo SSD; com outro sampler que não seja euler ou com cfg acima de 1, eles rodam um depois do outro. Todos recebem as mesmas imagens e o mesmo som."
+    "tooltip": "Quantos clipes: um prompt com seed, seed + 1 e assim por diante, ou um prompt para cada um. Com euler e cfg 1 eles dividem a leitura, o que poupa tempo com um SSD lento. Todos recebem as mesmas imagens e o mesmo som."
    },
    "first_frame": {
     "tooltip": "Experimental. O clipe começa com esta imagem."
@@ -310,25 +512,25 @@
     "tooltip": "Quadros por segundo. O modelo foi feito para 12.5 e 25. Com 25 o movimento é mais fluido e demora mais."
    },
    "frame_fit": {
-    "tooltip": "O que acontece com uma primeira imagem que tem outra forma que o clipe."
+    "tooltip": "Para uma primeira ou última imagem de outro formato que o clipe. crop: corta o que sobra. pad: adiciona bordas pretas. stretch: distorce."
    },
    "frames": {
     "tooltip": "O clipe tem exatamente este número de quadros, e seconds não conta. 0: vale seconds. 1: uma única imagem parada."
    },
    "guide_audio": {
-    "tooltip": "Experimental: o modelo não foi feito para isso. Este é o som do clipe: 'MAGI-2 Home Decode' o devolve sem mudanças, e o modelo cria um vídeo que combina com ele. Se for mais curto que o clipe, o modelo continua a partir daí. Para imitar uma voz, use 'MAGI-2 Home Reference'."
+    "tooltip": "Experimental. Seu próprio som para o clipe: o modelo cria o vídeo para ele, e 'MAGI-2 Home Decode' o devolve sem mudanças. Se for mais curto que o clipe, o modelo cria o resto. Para imitar uma voz, use 'MAGI-2 Home Reference'."
    },
    "last_frame": {
-    "tooltip": "Experimental: o modelo não foi feito para isso. O clipe termina logo antes desta imagem, para outro clipe poder começar com ela. Funciona melhor junto com first_frame."
+    "tooltip": "Experimental. O clipe termina logo antes desta imagem, para outro clipe poder começar com ela. Funciona melhor junto com first_frame."
    },
    "seconds": {
-    "tooltip": "Duração do clipe, arredondada para cima até o que o modelo consegue fazer. Mais longo demora mais e precisa de mais memória. 0: uma única imagem parada, sem som."
+    "tooltip": "Duração do clipe, arredondada para cima até o que o modelo consegue fazer. Mais longo: mais tempo e mais memória da placa. 0: uma única imagem parada, sem som."
    },
    "vae": {
     "tooltip": "O VAE do Wan 2.2. Necessário quando first_frame ou last_frame é uma imagem."
    },
    "width": {
-    "tooltip": "Em pixels, em passos de 16. 896 x 512 é um bom começo. Maior mostra mais detalhes, demora mais e precisa de mais memória."
+    "tooltip": "Em pixels, em passos de 16. 896 x 512 é um bom começo. Maior: mais detalhes, mais tempo e mais memória da placa."
    }
   },
   "outputs": {
@@ -338,10 +540,13 @@
   }
  },
  "MAGI2HomeEncodeClip": {
-  "description": "Transforma um vídeo pronto, de qualquer modelo ou câmera, em samples para 'MAGI-2 Home Refiner'. O som dele sai sem mudanças de 'MAGI-2 Home Decode'.",
+  "description": "Prepara um vídeo pronto, de qualquer modelo ou câmera, para 'MAGI-2 Home Refiner'. O som dele sai sem mudanças de 'MAGI-2 Home Decode'.",
   "inputs": {
    "fps": {
     "tooltip": "O clipe é convertido para este número de quadros por segundo. O refiner o dobra e aprendeu a partir de 12.5."
+   },
+   "height": {
+    "tooltip": "0: como o clipe."
    },
    "vae": {
     "tooltip": "O VAE do Wan 2.2: wan2.2_vae.safetensors."
@@ -360,19 +565,19 @@
   }
  },
  "MAGI2HomeEncodeReferences": {
-  "description": "Codifica as referências para o sampler.",
+  "description": "Prepara as referências para o sampler. Conecte as mesmas referências a 'MAGI-2 Home Text Encode'.",
   "inputs": {
    "detail": {
-    "tooltip": "all: todos os tokens das imagens e dos vídeos. leave out what looks alike: sem áreas lisas, bordas pretas e o que um vídeo repete. Passos mais curtos; o clipe e os sons mantêm todos os tokens."
+    "tooltip": "all: imagens e vídeos são usados inteiros. leave out what looks alike: sem áreas lisas, bordas pretas e o que um vídeo repete, então os passos ficam mais curtos. Os sons ficam inteiros."
    },
    "image_fit": {
     "tooltip": "Como uma imagem recebe uma das 14 formas do modelo. pad: preto em volta, como faz o código da Sand.ai."
    },
    "image_scale": {
-    "tooltip": "Tamanho das imagens de referência. 1: cerca de 1 megapixel, 4.096 tokens cada. 0.5 tem um quarto dos tokens: passos mais rápidos, menos detalhes."
+    "tooltip": "Tamanho das imagens de referência. 1: cerca de 1 megapixel. 0.5: um quarto da área, então passos mais rápidos e menos detalhes."
    },
    "leave_out": {
-    "tooltip": "Para 'leave out what looks alike': o máximo que sai, como parte de cada imagem e vídeo. 0.5 é metade dos tokens. Onde menos coisas se parecem, sai menos."
+    "tooltip": "Para 'leave out what looks alike': o máximo que sai, como parte de cada imagem e vídeo. 0.5: metade. Onde menos coisas se parecem, sai menos."
    },
    "longest_side": {
     "tooltip": "O máximo de pixels no lado maior de um vídeo ou de uma imagem. 0: sem limite."
@@ -380,24 +585,46 @@
    "loudest": {
     "tooltip": "O volume médio que um som de referência pode ter, em dB. Os mais altos são abaixados até aí. -31 é o valor da Sand.ai. 0: nenhum é abaixado."
    },
+   "references": {
+    "tooltip": "De 'MAGI-2 Home References', ou do último 'MAGI-2 Home Reference'."
+   },
    "vae": {
     "tooltip": "O VAE do Wan 2.2: wan2.2_vae.safetensors."
    },
    "video_fps": {
-    "tooltip": "Quadros tirados de cada segundo de um vídeo de referência. O modelo foi feito para 12.5. Menos quadros são calculados mais rápido, mas movimentos rápidos se perdem. Outros valores só funcionam com 'MAGI-2 Home Sampler'."
+    "tooltip": "Quadros tirados de cada segundo de um vídeo de referência. O modelo foi feito para 12.5. Menos quadros são calculados mais rápido, mas movimentos rápidos se perdem. Outros valores só funcionam com os samplers destes nós."
    },
    "video_scale": {
-    "tooltip": "Tamanho dos vídeos de referência. 1: o tamanho para o qual o modelo foi feito, com área de no máximo 896 x 512 pixels. 0.5 tem um quarto dos tokens: passos mais rápidos, menos detalhes. Acima de 1 é maior."
+    "tooltip": "Tamanho dos vídeos de referência. 1: o tamanho para o qual o modelo foi feito, com área de no máximo 896 x 512 pixels. 0.5: um quarto da área, então passos mais rápidos e menos detalhes."
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "Para 'MAGI-2 Home Sampler'."
+    "tooltip": "Para 'ref_latents' de um sampler do MAGI-2 Home, ou de 'MAGI-2 Home for KSampler'."
+   }
+  }
+ },
+ "MAGI2HomeEntroPackMix": {
+  "description": "Experimental. Pesos no tamanho que você quiser, de 114 a 213 GB: cada camada vem de um dos cinco tamanhos EntroPack de Alissonerdx. Clique em Baixar e escolha a mistura em 'Load Model'. Nenhum outro nó precisa deste.",
+  "inputs": {
+   "gb": {
+    "tooltip": "O tamanho máximo dos pesos, em GB. Cada passo lê todos eles, da RAM ou do SSD. Menor é mais rápido, maior mais preciso. 114 é o mínimo, 213 o máximo que existe."
+   },
+   "layers": {
+    "tooltip": "Sua própria escolha: 2-6:3.4, 33-37:3.4 dá a essas camadas 3.4 bits. As outras recebem o maior tamanho que ainda cabe em gb. Camadas: 2 a 37. Tamanhos: 1.7, 2, 2.3, 3, 3.4. Vazio: como more_bits_for diz."
+   },
+   "more_bits_for": {
+    "tooltip": "outer layers first: o maior tamanho que cabe, e o que sobra vai para as primeiras e as últimas camadas. É uma regra prática. same for all layers: um só tamanho para todas as camadas."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "O tamanho da mistura, e quantos bits cada camada recebe."
    }
   }
  },
  "MAGI2HomeForKSampler": {
-  "description": "MAGI-2 para os nós do próprio ComfyUI, no lugar de 'MAGI-2 Home Sampler'.",
+  "description": "Transforma o MAGI-2 em um MODEL para os samplers do ComfyUI, como 'KSampler'. Eles então ocupam o lugar de 'MAGI-2 Home Sampler'.",
   "inputs": {
    "audio_shift": {
     "tooltip": "Para o som. Mais alto: mais passos vão para o que se ouve e quando, menos para os detalhes finos. Não custa tempo."
@@ -405,14 +632,17 @@
    "bits": {
     "tooltip": "Sua própria precisão no lugar de quality: um número de 1 a 4, ou um plano para todos os passos, como 1*1+2.25*15. Mais: mais limpo e mais lento. auto: o que quality diz. rise: mais que quality onde o SSD é rápido o bastante; aí o mesmo seed dá outro clipe em outro PC."
    },
+   "model": {
+    "tooltip": "De 'MAGI-2 Home Load Model' ou 'MAGI-2 Home Load LoRA'."
+   },
    "quality": {
-    "tooltip": "Com que precisão o modelo é lido, em bits por peso. Mais preciso: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Não muda nada para pesos com bits fixos, como QTIP."
+    "tooltip": "Quantos bits por peso o modelo usa. Mais: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Pesos com bits fixos, como QTIP, ficam como estão."
    },
    "ref_latents": {
     "tooltip": "De 'MAGI-2 Home Encode References'. Dê as mesmas referências a 'MAGI-2 Home Text Encode'. Todos os clipes de um batch as compartilham."
    },
    "text_encoder": {
-    "tooltip": "Qwen3.5-27B, de models/text_encoders."
+    "tooltip": "Qwen3.5-27B, que lê o prompt para o MAGI-2. Em models/text_encoders ou models/magi2: um arquivo (W4A8 do ComfyUI, GGUF) ou a pasta com suas partes (BF16, FP8, AWQ, GPTQ)."
    }
   },
   "outputs": {
@@ -428,19 +658,22 @@
   }
  },
  "MAGI2HomeGeneration": {
-  "description": "Um clipe para 'MAGI-2 Home Run Together', com as entradas do KSampler. Não calcula nada sozinho.",
+  "description": "Um clipe para 'MAGI-2 Home Run Together', com as entradas de 'MAGI-2 Home Sampler'. Não calcula nada sozinho.",
   "inputs": {
    "denoise": {
     "tooltip": "1 cria um clipe novo. Mais baixo mantém mais do clipe de latent_image."
    },
    "latent_image": {
-    "tooltip": "De 'MAGI-2 Home Empty Latent', ou um clipe para mudar com denoise abaixo de 1."
+    "tooltip": "Tamanho e duração do clipe, de 'MAGI-2 Home Empty Latent'. Ou um clipe para mudar, com denoise abaixo de 1."
+   },
+   "model": {
+    "tooltip": "De 'MAGI-2 Home Load Model' ou 'MAGI-2 Home Load LoRA'."
    },
    "positive": {
-    "tooltip": "O prompt codificado."
+    "tooltip": "Seu prompt, de 'MAGI-2 Home Text Encode'."
    },
    "quality": {
-    "tooltip": "Com que precisão o modelo é lido, em bits por peso. Mais preciso: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Não muda nada para pesos com bits fixos, como QTIP."
+    "tooltip": "Quantos bits por peso o modelo usa. Mais: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Pesos com bits fixos, como QTIP, ficam como estão."
    },
    "ref_latents": {
     "tooltip": "De 'MAGI-2 Home Encode References'. Dê as mesmas referências a 'MAGI-2 Home Text Encode'. Todos os clipes de um batch as compartilham."
@@ -465,7 +698,7 @@
   }
  },
  "MAGI2HomeGenerationAdvanced": {
-  "description": "Um clipe para 'MAGI-2 Home Run Together', com as entradas do KSampler (Advanced). Não calcula nada sozinho.",
+  "description": "Um clipe para 'MAGI-2 Home Run Together', com as entradas de 'MAGI-2 Home Sampler (Advanced)'. Não calcula nada sozinho.",
   "inputs": {
    "add_noise": {
     "tooltip": "enable para um clipe novo. disable: latent_image vem de um sampler que parou antes do fim e já contém ruído."
@@ -474,16 +707,22 @@
     "tooltip": "Para o som. Mais alto: mais passos vão para o que se ouve e quando, menos para os detalhes finos. Não custa tempo."
    },
    "bits": {
-    "tooltip": "Sua própria precisão no lugar de quality: um número de 1 a 4, ou um plano para todos os passos, como 1*1+2.25*15. Mais: mais limpo e mais lento. auto: o que quality diz. rise: mais que quality onde o SSD é rápido o bastante; aí o mesmo seed dá outro clipe em outro PC."
+    "tooltip": "Seus próprios bits por peso em vez de quality: um número de 1 a 4, ou um plano para todos os passos como 1*1+2.25*15. Mais: mais limpo e mais lento. auto: o que quality disser. rise: mais que quality onde o SSD é rápido o bastante; o mesmo seed então dá outro clipe em outro PC."
    },
    "cfg": {
     "tooltip": "O MAGI-2 foi feito para 1. Mais alto segue o prompt com mais rigor, usa o prompt negativo e demora o dobro."
    },
+   "end_at_step": {
+    "tooltip": "Para depois deste passo, contado a partir do primeiro. 10000: segue até o fim."
+   },
    "latent_image": {
-    "tooltip": "De 'MAGI-2 Home Empty Latent', ou um clipe para mudar com denoise abaixo de 1."
+    "tooltip": "Tamanho e duração do clipe, de 'MAGI-2 Home Empty Latent'. Ou um clipe para mudar, com denoise abaixo de 1."
+   },
+   "model": {
+    "tooltip": "De 'MAGI-2 Home Load Model' ou 'MAGI-2 Home Load LoRA'."
    },
    "negative": {
-    "tooltip": "Só é usado quando cfg não é 1."
+    "tooltip": "O que você não quer no clipe. Só é usado quando cfg não é 1."
    },
    "noise": {
     "tooltip": "Seu próprio ruído. Substitui noise_seed."
@@ -492,10 +731,10 @@
     "tooltip": "Outro número dá outro clipe. O mesmo número e as mesmas configurações dão o mesmo clipe de novo, com a mesma placa de vídeo e a mesma versão destes nós."
    },
    "positive": {
-    "tooltip": "O prompt codificado."
+    "tooltip": "Seu prompt, de 'MAGI-2 Home Text Encode'."
    },
    "quality": {
-    "tooltip": "Com que precisão o modelo é lido, em bits por peso. Mais preciso: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Não muda nada para pesos com bits fixos, como QTIP."
+    "tooltip": "Quantos bits por peso o modelo usa. Mais: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Pesos com bits fixos, como QTIP, ficam como estão."
    },
    "ref_latents": {
     "tooltip": "De 'MAGI-2 Home Encode References'. Dê as mesmas referências a 'MAGI-2 Home Text Encode'. Todos os clipes de um batch as compartilham."
@@ -515,6 +754,9 @@
    "sigmas": {
     "tooltip": "Seus próprios níveis de ruído, de 1 a 0. Substitui steps e scheduler. Os níveis de ruído do som seguem os seus, para imagem e som ficarem prontos juntos."
    },
+   "start_at_step": {
+    "tooltip": "Quantos passos pular no começo. 0: nenhum."
+   },
    "steps": {
     "tooltip": "Mais passos: imagem e movimentos mais limpos, e mais tempo na mesma proporção. O modelo foi feito para 16; 8 com um LoRA para poucos passos."
    },
@@ -529,10 +771,10 @@
   }
  },
  "MAGI2HomeGenerationCustom": {
-  "description": "Um clipe para 'MAGI-2 Home Run Together', com as entradas do SamplerCustomAdvanced. Não calcula nada sozinho.",
+  "description": "Um clipe para 'MAGI-2 Home Run Together', com as entradas do 'SamplerCustomAdvanced' do ComfyUI. Não calcula nada sozinho.",
   "inputs": {
    "guider": {
-    "tooltip": "Com MODEL de 'MAGI-2 Home for KSampler'."
+    "tooltip": "Feito com MODEL de 'MAGI-2 Home for KSampler'."
    }
   },
   "outputs": {
@@ -542,7 +784,7 @@
   }
  },
  "MAGI2HomeIdea": {
-  "description": "Escreve um prompt longo e preciso a partir de uma frase, no seu PC. O arquivo que lê os prompts também o escreve, então não é preciso baixar nada. O prompt aparece no nó, onde você pode mudá-lo.",
+  "description": "Escreve um prompt longo e exato a partir de uma frase, no seu PC. Em uma placa com 24 GB ou mais, o codificador de texto escreve, então não é preciso baixar nada. O prompt aparece no nó, onde você pode mudá-lo.",
   "inputs": {
    "address": {
     "tooltip": "Para Ollama ou LM Studio. Vazio: este PC, com a porta de sempre. Ou outro PC da sua rede: o endereço, dois-pontos e a porta, 11434 para Ollama e 1234 para LM Studio."
@@ -557,7 +799,7 @@
     "tooltip": "Para Ollama ou LM Studio, como qwen3.5:9b. Vazio: o primeiro modelo da lista deles."
    },
    "picture": {
-    "tooltip": "Quem escreve o prompt olha para ela."
+    "tooltip": "O modelo que escreve olha para ela. Diga em picture_is para que ela serve."
    },
    "picture_is": {
     "tooltip": "first picture: o clipe começa com ela. ref_1: uma referência, várias imagens são ref_1, ref_2 … only for the idea: o MAGI-2 não a recebe, então o prompt a descreve. Conecte a imagem também ao MAGI-2, menos no último caso."
@@ -634,10 +876,10 @@
   }
  },
  "MAGI2HomeJoinClips": {
-  "description": "Clipes em sequência viram um só filme, venham do programa que vierem. Conecte 'Save Video'.",
+  "description": "Junta clipes, de qualquer programa, em um filme. Conecte 'Save Video' (Salvar Vídeo).",
   "inputs": {
    "audio": {
-    "tooltip": "O som dos clipes que chegam como imagens."
+    "tooltip": "O som de clipes que chegam como quadros."
    },
    "clips": {
     "tooltip": "Na ordem do filme. Uma nova entrada aparece quando a última é conectada. O primeiro clipe decide o tamanho e os quadros por segundo."
@@ -655,7 +897,7 @@
     "tooltip": "Todos os vídeos desta pasta, na ordem dos nomes, depois dos clipes conectados. Um caminho completo ou uma pasta dentro da pasta output ou input do ComfyUI."
    },
    "fps": {
-    "tooltip": "Só para clipes que chegam como imagens. Conecte 'fps' de 'MAGI-2 Home Decode'."
+    "tooltip": "Só para clipes que chegam como quadros. Conecte 'fps' de 'MAGI-2 Home Decode'."
    },
    "frame_fit": {
     "tooltip": "Para clipes de outro formato. pad: faixas pretas. crop: preenche a imagem."
@@ -670,7 +912,7 @@
     "tooltip": "Todos os clipes com o mesmo volume do primeiro que tem som."
    },
    "seconds": {
-    "tooltip": "Duração da transição. No máximo metade do clipe mais curto."
+    "tooltip": "Quanto dura um dissolve ou through black, no máximo metade do clipe mais curto. Não é usado com cut."
    },
    "sound_fade": {
     "tooltip": "Para 'cut': segundos em que um som passa para o seguinte, contra estalos. 0: desligado."
@@ -690,29 +932,334 @@
  },
  "MAGI2HomeJoinTexts": {
   "description": "Junta prompts codificados, para um só sampler calcular os clipes deles juntos. Uma nova entrada aparece quando a última é conectada.",
+  "inputs": {
+   "texts_text_1": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_10": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_100": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_11": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_12": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_13": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_14": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_15": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_16": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_17": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_18": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_19": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_2": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_20": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_21": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_22": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_23": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_24": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_25": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_26": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_27": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_28": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_29": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_3": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_30": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_31": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_32": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_33": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_34": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_35": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_36": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_37": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_38": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_39": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_4": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_40": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_41": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_42": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_43": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_44": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_45": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_46": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_47": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_48": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_49": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_5": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_50": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_51": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_52": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_53": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_54": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_55": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_56": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_57": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_58": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_59": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_6": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_60": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_61": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_62": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_63": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_64": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_65": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_66": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_67": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_68": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_69": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_7": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_70": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_71": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_72": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_73": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_74": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_75": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_76": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_77": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_78": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_79": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_8": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_80": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_81": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_82": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_83": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_84": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_85": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_86": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_87": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_88": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_89": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_9": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_90": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_91": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_92": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_93": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_94": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_95": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_96": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_97": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_98": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   },
+   "texts_text_99": {
+    "tooltip": "Um prompt, de 'MAGI-2 Home Text Encode'."
+   }
+  },
   "outputs": {
    "0": {
     "tooltip": "Todos os prompts, para um só sampler."
    },
    "1": {
-    "tooltip": "Para batch_size de 'MAGI-2 Home Empty Latent', para cada prompt ter seu clipe."
+    "tooltip": "Quantos prompts há. O sampler cria um clipe por prompt, mesmo sem este fio."
    }
   }
  },
  "MAGI2HomeKSampler": {
-  "description": "Cria vídeo e som juntos. Funciona como o KSampler.",
+  "description": "Cria o clipe, imagem e som juntos. Funciona como o 'KSampler' do ComfyUI.",
   "inputs": {
    "denoise": {
     "tooltip": "1 cria um clipe novo. Mais baixo mantém mais do clipe de latent_image."
    },
    "latent_image": {
-    "tooltip": "De 'MAGI-2 Home Empty Latent', ou um clipe para mudar com denoise abaixo de 1."
+    "tooltip": "Tamanho e duração do clipe, de 'MAGI-2 Home Empty Latent'. Ou um clipe para mudar, com denoise abaixo de 1."
+   },
+   "model": {
+    "tooltip": "De 'MAGI-2 Home Load Model' ou 'MAGI-2 Home Load LoRA'."
    },
    "positive": {
-    "tooltip": "O prompt codificado."
+    "tooltip": "Seu prompt, de 'MAGI-2 Home Text Encode'."
    },
    "quality": {
-    "tooltip": "Com que precisão o modelo é lido, em bits por peso. Mais preciso: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Não muda nada para pesos com bits fixos, como QTIP."
+    "tooltip": "Quantos bits por peso o modelo usa. Mais: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Pesos com bits fixos, como QTIP, ficam como estão."
    },
    "ref_latents": {
     "tooltip": "De 'MAGI-2 Home Encode References'. Dê as mesmas referências a 'MAGI-2 Home Text Encode'. Todos os clipes de um batch as compartilham."
@@ -743,7 +1290,7 @@
   }
  },
  "MAGI2HomeKSamplerAdvanced": {
-  "description": "Funciona como o KSampler (Advanced), com as configurações próprias do MAGI-2 ao lado.",
+  "description": "Cria o clipe, com todas as configurações: as do 'KSampler (Advanced)' do ComfyUI e as próprias do MAGI-2.",
   "inputs": {
    "add_noise": {
     "tooltip": "enable para um clipe novo. disable: latent_image vem de um sampler que parou antes do fim e já contém ruído."
@@ -752,16 +1299,22 @@
     "tooltip": "Para o som. Mais alto: mais passos vão para o que se ouve e quando, menos para os detalhes finos. Não custa tempo."
    },
    "bits": {
-    "tooltip": "Sua própria precisão no lugar de quality: um número de 1 a 4, ou um plano para todos os passos, como 1*1+2.25*15. Mais: mais limpo e mais lento. auto: o que quality diz. rise: mais que quality onde o SSD é rápido o bastante; aí o mesmo seed dá outro clipe em outro PC."
+    "tooltip": "Seus próprios bits por peso em vez de quality: um número de 1 a 4, ou um plano para todos os passos como 1*1+2.25*15. Mais: mais limpo e mais lento. auto: o que quality disser. rise: mais que quality onde o SSD é rápido o bastante; o mesmo seed então dá outro clipe em outro PC."
    },
    "cfg": {
     "tooltip": "O MAGI-2 foi feito para 1. Mais alto segue o prompt com mais rigor, usa o prompt negativo e demora o dobro."
    },
+   "end_at_step": {
+    "tooltip": "Para depois deste passo, contado a partir do primeiro. 10000: segue até o fim."
+   },
    "latent_image": {
-    "tooltip": "De 'MAGI-2 Home Empty Latent', ou um clipe para mudar com denoise abaixo de 1."
+    "tooltip": "Tamanho e duração do clipe, de 'MAGI-2 Home Empty Latent'. Ou um clipe para mudar, com denoise abaixo de 1."
+   },
+   "model": {
+    "tooltip": "De 'MAGI-2 Home Load Model' ou 'MAGI-2 Home Load LoRA'."
    },
    "negative": {
-    "tooltip": "Só é usado quando cfg não é 1."
+    "tooltip": "O que você não quer no clipe. Só é usado quando cfg não é 1."
    },
    "noise": {
     "tooltip": "Seu próprio ruído. Substitui noise_seed."
@@ -770,10 +1323,10 @@
     "tooltip": "Outro número dá outro clipe. O mesmo número e as mesmas configurações dão o mesmo clipe de novo, com a mesma placa de vídeo e a mesma versão destes nós."
    },
    "positive": {
-    "tooltip": "O prompt codificado."
+    "tooltip": "Seu prompt, de 'MAGI-2 Home Text Encode'."
    },
    "quality": {
-    "tooltip": "Com que precisão o modelo é lido, em bits por peso. Mais preciso: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Não muda nada para pesos com bits fixos, como QTIP."
+    "tooltip": "Quantos bits por peso o modelo usa. Mais: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Pesos com bits fixos, como QTIP, ficam como estão."
    },
    "ref_latents": {
     "tooltip": "De 'MAGI-2 Home Encode References'. Dê as mesmas referências a 'MAGI-2 Home Text Encode'. Todos os clipes de um batch as compartilham."
@@ -792,6 +1345,9 @@
    },
    "sigmas": {
     "tooltip": "Seus próprios níveis de ruído, de 1 a 0. Substitui steps e scheduler. Os níveis de ruído do som seguem os seus, para imagem e som ficarem prontos juntos."
+   },
+   "start_at_step": {
+    "tooltip": "Quantos passos pular no começo. 0: nenhum."
    },
    "steps": {
     "tooltip": "Mais passos: imagem e movimentos mais limpos, e mais tempo na mesma proporção. O modelo foi feito para 16; 8 com um LoRA para poucos passos."
@@ -813,10 +1369,10 @@
   }
  },
  "MAGI2HomeLoadLatent": {
-  "description": "Carrega os clipes de 'MAGI-2 Home Save Latent' e os que o Decode salvou porque falhou.",
+  "description": "Carrega os clipes de 'MAGI-2 Home Save Latent' e os que o 'MAGI-2 Home Decode' salvou porque falhou.",
   "inputs": {
    "file": {
-    "tooltip": "Da pasta output/latents, os mais recentes primeiro. Os clipes cuja decodificação falhou vêm por último."
+    "tooltip": "Da pasta output/latents, os mais recentes primeiro. Os clipes cuja decodificação falhou vêm por último, também os do MAGI-2-ComfyUI de output/magi2_saved. Um arquivo novo aparece depois de teclar R."
    }
   },
   "outputs": {
@@ -831,6 +1387,9 @@
  "MAGI2HomeLoadLoRA": {
   "description": "Adiciona um LoRA feito para o MAGI-2. Conecte vários em sequência para combiná-los.",
   "inputs": {
+   "end_percent": {
+    "tooltip": "Em que passo o LoRA termina. 1: depois do último. 0.75: depois do passo 3 de 4, ou 6 de 8. Para dois LoRAs em sequência, dê este número ao segundo como start_percent."
+   },
    "first_step": {
     "tooltip": "O LoRA age a partir deste passo; os passos antes dele rodam sem ele. 1: desde o começo. Mais alto: os movimentos e os cortes secos ficam mais próximos do modelo sem o LoRA. Com o scheduler 'simple', os passos antes dele são tão pequenos quanto em um clipe de 16 passos, e os outros dividem o resto. Não custa tempo."
    },
@@ -845,6 +1404,9 @@
    },
    "sound_strength": {
     "tooltip": "Quanto o LoRA muda o som: vozes, ruídos, música. same: como strength_model. Ou um número próprio: para suavizar só a imagem, diminua strength_model e escreva aqui o número que ele tinha antes."
+   },
+   "start_percent": {
+    "tooltip": "Em que passo o LoRA começa, com qualquer número de passos. 0: no primeiro. 0.75: no passo 4 de 4, ou 7 de 8. Os passos mantêm o seu comprimento, ao contrário de first_step."
    },
    "strength_model": {
     "tooltip": "Quanto o LoRA muda o clipe. Diminua se a imagem ficar dura. 0 o desliga. Não custa tempo."
@@ -857,8 +1419,11 @@
   }
  },
  "MAGI2HomeLoadLoRAModel": {
-  "description": "O mesmo que 'MAGI-2 Home Load LoRA', para o MODEL de 'MAGI-2 Home for KSampler'.",
+  "description": "Adiciona um LoRA ao MODEL de 'MAGI-2 Home for KSampler'. O 'Load LoRA' do ComfyUI também funciona; este pode ainda definir camadas, passos e som.",
   "inputs": {
+   "end_percent": {
+    "tooltip": "Em que passo o LoRA termina. 1: depois do último. 0.75: depois do passo 3 de 4, ou 6 de 8. Para dois LoRAs em sequência, dê este número ao segundo como start_percent."
+   },
    "first_step": {
     "tooltip": "O LoRA age a partir deste passo; os passos antes dele rodam sem ele. 1: desde o começo. Mais alto: os movimentos e os cortes secos ficam mais próximos do modelo sem o LoRA. Com o scheduler 'simple', os passos antes dele são tão pequenos quanto em um clipe de 16 passos, e os outros dividem o resto. Não custa tempo."
    },
@@ -874,6 +1439,9 @@
    "sound_strength": {
     "tooltip": "Quanto o LoRA muda o som: vozes, ruídos, música. same: como strength_model. Ou um número próprio: para suavizar só a imagem, diminua strength_model e escreva aqui o número que ele tinha antes."
    },
+   "start_percent": {
+    "tooltip": "Em que passo o LoRA começa, com qualquer número de passos. 0: no primeiro. 0.75: no passo 4 de 4, ou 7 de 8. Os passos mantêm o seu comprimento, ao contrário de first_step."
+   },
    "strength_model": {
     "tooltip": "Quanto o LoRA muda o clipe. Diminua se a imagem ficar dura. 0 o desliga. Não custa tempo."
    }
@@ -885,13 +1453,13 @@
   }
  },
  "MAGI2HomeLoadModel": {
-  "description": "Escolhe os arquivos e a memória para o MAGI-2 completo.",
+  "description": "Escolhe os pesos do MAGI-2 e quanta RAM e memória da placa eles podem usar. Se faltarem arquivos, clique em Baixar.",
   "inputs": {
    "card_gb": {
-    "tooltip": "GB da placa de vídeo para os pesos que ficam nela. Mais é mais rápido; demais para o clipe com um erro. -1: o que sobra ao lado de todo o resto."
+    "tooltip": "GB da placa para os pesos que ficam nela. Mais é mais rápido; demais pode parar o clipe com um erro. -1: o que sobra ao lado de todo o resto."
    },
    "experts": {
-    "tooltip": "Os pesos. auto usa os que foram feitos para estes nós; senão, os menores instalados, porque são lidos mais rápido. Arquivos menores são mais rápidos, os maiores mais precisos. Pesos em vários arquivos: escolha o arquivo de 1 bit, ou a pasta do MAGI-2-INT4-ConvRot."
+    "tooltip": "Os pesos do MAGI-2. auto: o arquivo feito para estes nós; senão, o menor instalado. Arquivos menores são lidos mais rápido, os maiores são mais precisos. Pesos em vários arquivos: escolha o arquivo 1-bit, ou a pasta de MAGI-2-INT4-ConvRot ou de lf_progressive."
    },
    "keep_free_gb": {
     "tooltip": "GB da placa de vídeo que ficam livres para a tela e outros programas. Aumente se um clipe parar porque a memória da placa acabou. Mais é um pouco mais lento."
@@ -903,7 +1471,7 @@
     "tooltip": "Guarda o tamanho, as configurações e os tempos de cada clipe, para melhorar a estimativa de tempo. Sem prompt e sem nomes de arquivos; tudo fica neste PC, em user/magi2_home/runs.jsonl."
    },
    "min_bits": {
-    "tooltip": "A menor precisão que qualquer parte do modelo pode ter, em bits por peso. Mais alto: detalhes mais limpos, mais para ler, mais lento. auto: 1, ou 2 com um LoRA e menos de 10 passos. Só para pesos com 1, 2 e 4 bits."
+    "tooltip": "O mínimo de bits por peso que qualquer parte do modelo pode ter. Mais alto: detalhes mais limpos, mais lento. auto: 1, ou 2 com um LoRA e menos de 10 passos. Só para pesos com 1, 2 e 4 bits."
    },
    "piece_tokens": {
     "tooltip": "Quanto do clipe a placa de vídeo calcula de uma vez, em tokens: 5 s em 896 x 512 têm cerca de 30.000. Menos precisa de menos memória da placa e demora mais; o clipe fica igual. 0: o clipe inteiro se couber, senão em partes. -1: sempre o clipe inteiro."
@@ -930,7 +1498,7 @@
     "tooltip": "Os 4% do modelo que cada passo usa por inteiro. auto encontra. Só escolha um arquivo para pesos que vêm sem essa parte."
    },
    "trunk_from_ssd": {
-    "tooltip": "auto: as camadas que não cabem nem na placa de vídeo nem na RAM são lidas do SSD em cada passo. Mais lento, mas o clipe roda com pouca RAM e fica igual."
+    "tooltip": "Para PCs com pouca RAM. auto: as camadas que não cabem nem na placa nem na RAM são lidas do SSD em cada passo, o que é mais lento; o clipe fica igual. off: elas vão para a RAM, e se ela encher, o ComfyUI pode fechar."
    },
    "trunk_layers": {
     "tooltip": "Quantas das 40 camadas do trunk ficam na placa de vídeo; as outras esperam na RAM. Menos: espaço para clipes maiores, passos mais lentos. -1: quantas couberem."
@@ -944,58 +1512,121 @@
   },
   "outputs": {
    "0": {
-    "tooltip": "Para 'MAGI-2 Home Sampler', que o carrega."
+    "tooltip": "Para um sampler, ou um nó no meio, como 'MAGI-2 Home Load LoRA'."
+   }
+  }
+ },
+ "MAGI2HomeMixSound": {
+  "description": "Põe música, ruídos ou uma voz sob um clipe pronto. A música abaixa sozinha enquanto alguém fala. Conecte video a 'Save Video' (Salvar Vídeo).",
+  "inputs": {
+   "add": {
+    "tooltip": "O som a adicionar, por exemplo de 'Load Audio'. Qualquer duração, mono ou estéreo."
+   },
+   "added_is": {
+    "tooltip": "music e noises ficam sob as vozes do clipe. voice: a voz adicionada fica na frente, e o clipe abaixa sob ela."
+   },
+   "fade_in": {
+    "tooltip": "Segundos em que a música entra."
+   },
+   "fade_out": {
+    "tooltip": "Segundos em que a música some no final."
+   },
+   "if_shorter": {
+    "tooltip": "Se a música ou os ruídos forem mais curtos que o clipe. repeat: continuam sem falha. once: terminam suavemente. Uma voz nunca é repetida."
+   },
+   "keep_from_clip": {
+    "tooltip": "O que fica do som do próprio clipe. only the speech: os ruídos dele somem nas pausas, e sussurros podem ir junto."
+   },
+   "loudness": {
+    "tooltip": "Volume do conjunto em LUFS. -14: como no YouTube e na maioria dos sites. 0: o clipe mantém o seu."
+   },
+   "lower_under_voice": {
+    "tooltip": "Quantos dB o som sob uma voz abaixa enquanto alguém fala. 0: nada."
+   },
+   "start": {
+    "tooltip": "Segundo do clipe em que o som adicionado começa."
+   },
+   "video": {
+    "tooltip": "O clipe pronto: de 'Load Video' (Carregar Vídeo) ou 'Create Video' (Criar Vídeo). Ou só o som dele: 'audio' de 'MAGI-2 Home Decode'."
+   },
+   "volume_db": {
+    "tooltip": "Volume do som adicionado. 0: automático. Mais alto soa mais forte."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "O clipe com o som novo, se houver um vídeo conectado. Para 'Save Video' (Salvar Vídeo)."
+   },
+   "1": {
+    "tooltip": "O som novo: estéreo, 44.1 kHz, tão longo quanto o clipe. Para 'Create Video' (Criar Vídeo) ou 'Preview Audio'."
    }
   }
  },
  "MAGI2HomeNewSound": {
-  "description": "Cria novas falas e ruídos para um vídeo que já existe. O modelo vê uma cópia pequena das imagens e ignora o som antigo.",
+  "description": "Cria novas falas e ruídos para um vídeo pronto. O modelo vê uma cópia pequena das imagens; o som antigo não é usado.",
   "inputs": {
    "fps": {
-    "tooltip": "Os quadros por segundo originais de um batch de IMAGE. Um VIDEO traz os seus."
+    "tooltip": "Só para um vídeo que chega como quadros."
    },
    "longest_side": {
-    "tooltip": "Tamanho em pixels das imagens que o modelo vê. Mais baixo usa menos memória."
+    "tooltip": "O lado maior, em pixels, das imagens que o modelo vê. Mais baixo precisa de menos memória."
    },
    "model_fps": {
-    "tooltip": "Imagens por segundo mostradas ao modelo. Com 25 ele vê movimentos mais rápidos e demora mais."
+    "tooltip": "Quadros por segundo que o modelo vê. 25: para ação rápida, demora mais."
    },
    "positive": {
-    "tooltip": "De MAGI-2 Home Text Encode. Descreva o que acontece, os ruídos e as palavras faladas."
+    "tooltip": "De 'MAGI-2 Home Text Encode'. Descreva o que acontece, os ruídos e as palavras faladas."
    },
    "quality": {
-    "tooltip": "Com que precisão o modelo é lido, em bits por peso. Mais preciso: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Não muda nada para pesos com bits fixos, como QTIP."
+    "tooltip": "Quantos bits por peso o modelo usa. Mais: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Pesos com bits fixos, como QTIP, ficam como estão."
    },
    "ref_latents": {
     "tooltip": "De 'MAGI-2 Home Encode References'. Dê as mesmas referências a 'MAGI-2 Home Text Encode'. Todos os clipes de um batch as compartilham."
    },
    "seed": {
-    "tooltip": "Outro número dá outro clipe. O mesmo número e as mesmas configurações dão o mesmo clipe de novo, com a mesma placa de vídeo e a mesma versão destes nós."
+    "tooltip": "Outro número dá outro som."
    },
    "steps": {
-    "tooltip": "Passos para o novo som. Mais passos demoram mais."
+    "tooltip": "Mais passos podem soar mais limpos e demoram mais."
    },
    "vae": {
-    "tooltip": "wan2.2_vae.safetensors, para ler as imagens."
+    "tooltip": "O VAE do Wan 2.2: wan2.2_vae.safetensors."
    },
    "video": {
-    "tooltip": "De 'Load Video' (Carregar Vídeo) ou as imagens do Decode. Com imagens, conecte também fps."
+    "tooltip": "De 'Load Video' (Carregar Vídeo), ou imagens de 'MAGI-2 Home Decode'. Com imagens, conecte também fps."
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "Estéreo a 44.1 kHz. Conecte a 'Create Video' (Criar Vídeo) com as imagens e o fps originais, ou a Preview Audio."
+    "tooltip": "O som novo. Para 'Create Video' (Criar Vídeo), com as imagens e o fps do próprio vídeo, ou para 'Preview Audio'."
    },
    "1": {
     "tooltip": "O que cada passo leu e quanto demorou, o que foi escolhido automaticamente e qual configuração muda isso. Conecte 'Preview as Text' (Pré-visualizar como Texto)."
    }
   }
  },
+ "MAGI2HomeNightList": {
+  "description": "Experimental. Cria muitos clipes a partir de uma lista: um prompt por linha, ou uma tabela de uma planilha. Cada linha usa este workflow e vira um arquivo próprio. Clique em 'Iniciar a lista'; ela continua se a página for fechada, se uma linha falhar ou se o ComfyUI reiniciar.",
+  "inputs": {
+   "folder": {
+    "tooltip": "A pasta para os clipes, dentro da pasta output do ComfyUI."
+   },
+   "list": {
+    "tooltip": "Um prompt por linha; para os mais longos, uma linha --- entre eles. Ou uma tabela de uma planilha, com nomes na primeira linha: prompt, seed, seconds, size, picture, video, sound, name, ou qualquer configuração do workflow. Uma célula vazia mantém o valor do workflow."
+   },
+   "together": {
+    "tooltip": "Tantos clipes dividem uma execução se só os prompts mudam: os pesos são lidos do SSD uma vez para todos. Precisa de mais memória da placa. Se uma execução dividida falhar, os clipes dela são feitos um a um. 1: cada clipe sozinho."
+   }
+  }
+ },
+ "MAGI2HomeNightNames": {
+  "description": "Parte de 'MAGI-2 Home Night List', que o adiciona sozinho."
+ },
  "MAGI2HomePrompt": {
-  "description": "Escreve o prompt a partir de campos simples e menus, na ordem que combina com o MAGI-2. Campos vazios são ignorados. Examples os preenche com uma cena para você mudar. Ou usa a resposta de um assistente de IA.",
+  "description": "Escreve o prompt a partir de campos simples e menus, na ordem que combina com o MAGI-2. Campos vazios são ignorados. Clique em Exemplos para uma cena que você pode mudar.",
   "inputs": {
    "camera": {
-    "tooltip": "Por exemplo: fica parada. Ou: segue ela por trás, na altura dos olhos."
+    "tooltip": "O que a câmera faz. Por exemplo: fica parada. Ou: segue ela por trás, na altura dos olhos."
    },
    "camera_moves": {
     "tooltip": "Como a câmera se move. O que você escreveu em 'camera' vem depois."
@@ -1013,7 +1644,7 @@
     "tooltip": "Filme, celular, desenho animado e assim por diante. O que você escreveu em 'style' vem depois."
    },
    "music": {
-    "tooltip": "none escreve 'No music.' no prompt. Para uma música sua, escolha 'described in sounds' e descreva-a lá."
+    "tooltip": "none: o prompt diz 'No music.' quiet: música baixa ao fundo. Para uma música sua, escolha 'described in sounds' e descreva-a lá."
    },
    "scene": {
     "tooltip": "Onde é, a luz e quem está lá: idade, cabelo, roupas. As referências se chamam ref_1, ref_2, ou @Image1, @Video1, @Audio1."
@@ -1031,7 +1662,10 @@
     "tooltip": "Uma linha para cada pessoa que fala: quem (como): as palavras. As aspas são colocadas sozinhas. Cerca de 12 palavras cabem em 5 segundos."
    },
    "style": {
-    "tooltip": "Por exemplo: realista. Ou: desenho animado feito à mão, cores suaves."
+    "tooltip": "A aparência do clipe. Por exemplo: realista. Ou: desenho animado feito à mão, cores suaves."
+   },
+   "timeline": {
+    "tooltip": "Experimental. O que acontece, o que é dito e o que a câmera faz, segundo a segundo. A página mostra isso como blocos. Os campos acima continuam em uso."
    },
    "what_happens": {
     "tooltip": "Uma coisa depois da outra. Cerca de uma ou duas ações cabem em 5 segundos. Para várias cenas, comece cada uma em uma nova linha: Shot 1. …"
@@ -1039,18 +1673,21 @@
   },
   "outputs": {
    "0": {
-    "tooltip": "O prompt pronto. Conecte-o a 'prompt' de 'MAGI-2 Home Text Encode', e a 'Preview as Text' (Pré-visualizar como Texto) para lê-lo."
+    "tooltip": "O prompt pronto, para 'prompt' de 'MAGI-2 Home Text Encode'. Para lê-lo, conecte 'Preview as Text' (Pré-visualizar como Texto)."
    }
   }
  },
  "MAGI2HomeQuality": {
-  "description": "Fast, Good ou Best, com o tempo que seu clipe leva neste PC. Coloque-o entre 'Load Model' e o sampler e conecte as duas saídas.",
+  "description": "Fast, Good ou Best, com o tempo que seu clipe leva neste PC. Coloque-o entre 'MAGI-2 Home Load Model' e o sampler, e conecte as duas saídas.",
   "inputs": {
    "first_step": {
     "tooltip": "O LoRA age a partir deste passo. Os passos antes dele decidem a cena sem ele."
    },
    "lora_name": {
     "tooltip": "O LoRA para 8 passos. Best não usa nenhum."
+   },
+   "model": {
+    "tooltip": "De 'MAGI-2 Home Load Model'."
    },
    "quality": {
     "tooltip": "Fast: 8 passos, os 6 primeiros menores. Um pouco mais suave. Economiza tempo com clipes grandes e placas de vídeo mais lentas.\nGood: 8 passos em tamanho completo.\nBest: 16 passos, o máximo de detalhes."
@@ -1081,16 +1718,16 @@
   }
  },
  "MAGI2HomeReference": {
-  "description": "Adiciona algo que o clipe deve seguir: uma pessoa, um objeto, um lugar, um estilo, um movimento ou uma voz.",
+  "description": "Experimental. Adiciona algo que o clipe deve seguir: uma pessoa, um objeto, um lugar, um estilo, um movimento ou uma voz. Vários destes nós em sequência viram ref_1, ref_2 e assim por diante; 'MAGI-2 Home References' reúne todos em um só nó.",
   "inputs": {
    "audio": {
-    "tooltip": "De 2 a 30 s. Ao lado de um vídeo, substitui o som do vídeo."
+    "tooltip": "Uma voz ou outro som, de 2 a 30 s. Ao lado de um vídeo, substitui o som do vídeo."
    },
    "fps": {
-    "tooltip": "Só para um vídeo que chega como quadros."
+    "tooltip": "Quadros por segundo de um vídeo que chega como quadros."
    },
    "image": {
-    "tooltip": "Experimental: rosto, cabelo e roupas são reconhecidos. Cortes secos acontecem: faça vários seeds e escolha um. Cite cada imagem no prompt (ref_1, ref_2) e diga o que manter. Cada imagem de um batch é uma referência própria."
+    "tooltip": "Cite a imagem no prompt, como ref_1, e diga o que manter dela. Cortes secos acontecem: tente vários seeds. Cada imagem de um lote é uma referência própria."
    },
    "references": {
     "tooltip": "As referências antes desta."
@@ -1099,7 +1736,7 @@
     "tooltip": "O modelo foi feito para no máximo 30 s de vídeo ou som. stop: um mais longo é usado inteiro, e um aviso diz isso. cut: só os primeiros 30 s são usados."
    },
    "video": {
-    "tooltip": "Experimental: o clipe segue os movimentos, mas pode perdê-los depois de uma mudança brusca de direção. De 2 a 30 s. De 'Load Video' (Carregar Vídeo), ou quadros com o fps abaixo."
+    "tooltip": "O clipe segue os movimentos dele, mas pode perdê-los depois de uma mudança brusca de direção. De 2 a 30 s, de 'Load Video' (Carregar Vídeo), ou como quadros com o fps abaixo."
    },
    "video_sound": {
     "tooltip": "Usa também o som do vídeo."
@@ -1112,16 +1749,19 @@
   }
  },
  "MAGI2HomeReferences": {
-  "description": "O que o clipe deve seguir: pessoas, objetos, lugares, estilos, movimentos, vozes. Uma imagem, um vídeo ou um som por entrada. Uma nova entrada aparece quando a última é conectada. Experimental.",
+  "description": "Experimental. O que o clipe deve seguir: pessoas, objetos, lugares, estilos, movimentos, vozes. Uma imagem, um vídeo ou um som por entrada. Uma nova entrada aparece quando a última é conectada.",
   "inputs": {
    "detail": {
-    "tooltip": "Para as imagens e os vídeos deste nó. all: todos os tokens das imagens e dos vídeos. leave out what looks alike: sem áreas lisas, bordas pretas e o que um vídeo repete. Passos mais curtos; o clipe e os sons mantêm todos os tokens."
+    "tooltip": "Para as imagens e os vídeos deste nó. all: o modelo vê tudo neles. leave out what looks alike: sem áreas lisas, bordas pretas e o que um vídeo repete, o que deixa os passos mais curtos."
+   },
+   "files": {
+    "tooltip": "Mais imagens, vídeos e sons pelo caminho deles, um por linha. Os números continuam depois das entradas conectadas. Um nome sozinho é procurado na pasta input do ComfyUI. Os clipes de 'MAGI-2 Home Save Clip' não contêm caminhos completos; outros nós de salvar os escrevem no workflow do clipe."
    },
    "fps": {
     "tooltip": "Quadros por segundo de um vídeo que chega como imagens."
    },
    "leave_out": {
-    "tooltip": "Para 'leave out what looks alike': o máximo que sai, como parte de cada imagem e vídeo. 0.5 é metade dos tokens. Vale o número maior, aqui ou em 'MAGI-2 Home Encode References'."
+    "tooltip": "Para 'leave out what looks alike': o máximo que sai, como parte de cada imagem e vídeo. 0.5: no máximo metade. Vale o número maior, aqui ou em 'MAGI-2 Home Encode References'."
    },
    "references": {
     "tooltip": "Mais referências, de 'MAGI-2 Home Reference' ou de outro nó. Os números delas continuam depois das referências deste nó."
@@ -1478,8 +2118,17 @@
    "noise": {
     "tooltip": "Quanto é desenhado de novo. O refiner aprendeu com 220. Menos fica mais próximo do clipe."
    },
+   "one_step_lora": {
+    "tooltip": "O LoRA com o qual um passo basta. auto: o que Baixar traz. Outros: ponha-os em models/loras, com 'refiner' no nome do arquivo ou da pasta."
+   },
+   "picture_parts": {
+    "tooltip": "Em quantas partes sobrepostas a imagem é calculada. 1: inteira. Mais: menos RAM, e detalhes finos podem variar um pouco onde as partes se encontram. 0: auto: inteira, e em 2560 x 1440 e 3840 x 2160 em partes se não couber na RAM."
+   },
    "positive": {
-    "tooltip": "O mesmo texto que para o sampler."
+    "tooltip": "O mesmo prompt que para o sampler, de 'MAGI-2 Home Text Encode'."
+   },
+   "refine": {
+    "tooltip": "Desligado: o clipe passa sem mudanças, para testes rápidos."
    },
    "refiner": {
     "tooltip": "De models/diffusion_models/magi2_refiner. auto: BF16 se estiver lá, senão INT8."
@@ -1494,7 +2143,7 @@
     "tooltip": "Outro número dá outros detalhes finos. O mesmo número dá os mesmos de novo."
    },
    "size": {
-    "tooltip": "about 2.1 times: os tamanhos que o refiner aprendeu, 896 x 512 vira 1920 x 1088. same size: só o dobro de quadros."
+    "tooltip": "about 2.1 times: os tamanhos que o refiner aprendeu, 896 x 512 vira 1920 x 1088. same size: só o dobro de quadros. 2560 x 1440 e 3840 x 2160, experimental: o clipe preenche este tamanho e mantém seu formato."
    },
    "text": {
     "tooltip": "plain prompt: o prompt é codificado mais uma vez, na forma que o refiner aprendeu. as in the sampler: economiza esses segundos."
@@ -1507,21 +2156,321 @@
   }
  },
  "MAGI2HomeRunTogether": {
-  "description": "Roda várias gerações ao mesmo tempo. Elas compartilham a leitura do modelo, o que economiza tempo se o PC espera pelo SSD. Cada uma mantém seu tamanho, duração, passos e sampler.",
+  "description": "Cria vários clipes em uma execução, cada um com seu prompt, tamanho, duração e passos. Eles dividem a leitura do SSD, o que poupa tempo se ele for lento.",
   "inputs": {
    "at_once": {
-    "tooltip": "Quantos clipes são calculados ao mesmo tempo. O próximo começa quando um termina. 0: o número mais rápido que cabe na placa de vídeo. Seu próprio número é sempre tentado primeiro. Se a memória da placa acabar, menos clipes são calculados ao mesmo tempo."
+    "tooltip": "Quantos clipes são calculados ao mesmo tempo. 0: automático, tantos quantos forem mais rápidos e couberem na placa. Seu próprio número é sempre tentado; se a memória da placa acabar, menos clipes são calculados."
    },
    "generations": {
     "tooltip": "Uma nova entrada aparece quando a última é conectada."
+   },
+   "generations_generation_1": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_10": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_100": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_11": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_12": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_13": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_14": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_15": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_16": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_17": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_18": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_19": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_2": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_20": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_21": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_22": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_23": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_24": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_25": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_26": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_27": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_28": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_29": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_3": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_30": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_31": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_32": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_33": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_34": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_35": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_36": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_37": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_38": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_39": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_4": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_40": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_41": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_42": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_43": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_44": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_45": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_46": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_47": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_48": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_49": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_5": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_50": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_51": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_52": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_53": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_54": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_55": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_56": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_57": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_58": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_59": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_6": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_60": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_61": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_62": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_63": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_64": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_65": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_66": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_67": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_68": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_69": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_7": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_70": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_71": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_72": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_73": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_74": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_75": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_76": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_77": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_78": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_79": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_8": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_80": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_81": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_82": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_83": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_84": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_85": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_86": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_87": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_88": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_89": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_9": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_90": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_91": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_92": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_93": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_94": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_95": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_96": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_97": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_98": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
+   },
+   "generations_generation_99": {
+    "tooltip": "Um clipe, de 'MAGI-2 Home Generation'."
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "Um por clipe, na ordem das entradas. Um só 'MAGI-2 Home Decode' basta para todos. Uma geração que falhou não aparece aqui, e o relatório diz isso."
+    "tooltip": "Um por clipe, na ordem das entradas. Um só 'MAGI-2 Home Decode' basta para todos. Um clipe que falhou não aparece aqui; o relatório diz por quê."
    },
    "1": {
-    "tooltip": "Uma linha por geração, e quanto demorou tudo. Conecte 'Preview as Text' (Pré-visualizar como Texto)."
+    "tooltip": "Uma linha por clipe, e quanto demorou tudo. Conecte 'Preview as Text' (Pré-visualizar como Texto)."
    },
    "2": {
     "tooltip": "Os mesmos clipes, para os decodificadores de outros pacotes do MAGI-2."
@@ -1529,7 +2478,7 @@
   }
  },
  "MAGI2HomeSampler": {
-  "description": "Cria vídeo e som juntos a partir de um texto, e de uma primeira imagem se você conectar uma.",
+  "description": "O sampler da versão 1, para workflows salvos com ele. Para os novos, use 'MAGI-2 Home Empty Latent' e 'MAGI-2 Home Sampler'.",
   "inputs": {
    "audio_shift": {
     "tooltip": "Para o som. Mais alto: mais passos vão para o que se ouve e quando, menos para os detalhes finos. Não custa tempo."
@@ -1544,10 +2493,10 @@
     "tooltip": "Quadros por segundo. O modelo foi feito para 12.5 e 25. Com 25 o movimento é mais fluido e demora mais."
    },
    "quality": {
-    "tooltip": "Com que precisão o modelo é lido, em bits por peso. Mais preciso: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Não muda nada para pesos com bits fixos, como QTIP."
+    "tooltip": "Quantos bits por peso o modelo usa. Mais: detalhes mais limpos, mais lento. fast: 1.4. balanced: 1.58. best: 2.25, lê 40% a mais do SSD. Pesos com bits fixos, como QTIP, ficam como estão."
    },
    "seconds": {
-    "tooltip": "Duração do clipe, arredondada para cima até o que o modelo consegue fazer. Mais longo demora mais e precisa de mais memória. 0: uma única imagem parada, sem som."
+    "tooltip": "Duração do clipe, arredondada para cima até o que o modelo consegue fazer. Mais longo: mais tempo e mais memória da placa. 0: uma única imagem parada, sem som."
    },
    "seed": {
     "tooltip": "Outro número dá outro clipe. O mesmo número e as mesmas configurações dão o mesmo clipe de novo, com a mesma placa de vídeo e a mesma versão destes nós."
@@ -1565,7 +2514,7 @@
     "tooltip": "Mais alto: mais passos vão para a composição e o movimento, menos para os detalhes finos. Não custa tempo."
    },
    "width": {
-    "tooltip": "Em pixels, em passos de 16. 896 x 512 é um bom começo. Maior mostra mais detalhes, demora mais e precisa de mais memória."
+    "tooltip": "Em pixels, em passos de 16. 896 x 512 é um bom começo. Maior: mais detalhes, mais tempo e mais memória da placa."
    }
   },
   "outputs": {
@@ -1581,40 +2530,52 @@
   }
  },
  "MAGI2HomeSaveClip": {
-  "description": "Conecte images, audio e fps do Decode. Salva um filme numerado na pasta output do ComfyUI. Precisa do FFmpeg.",
+  "description": "Salva um clipe na pasta output do ComfyUI, com um número depois do nome. Conecte images, audio e fps de 'MAGI-2 Home Decode'. Precisa do FFmpeg.",
   "inputs": {
+   "also": {
+    "tooltip": "Mais um arquivo ao lado do clipe. GIF: no máximo 640 pixels de largura. WebP: em todas as cores, no tamanho do clipe. single pictures: uma pasta de arquivos PNG, sem legendas nem configurações. sound alone: WAV. Nenhum deles contém o workflow."
+   },
    "audio": {
-    "tooltip": "O som do Decode. Deixe sem conectar para um filme mudo."
+    "tooltip": "De 'MAGI-2 Home Decode'. Vazio: um clipe sem som."
    },
    "codec": {
-    "tooltip": "H.264 para compartilhar, H.265 para arquivos menores ou ProRes para editar."
+    "tooltip": "H.264: toca em quase todo lugar. H.265: arquivos menores. ProRes: para programas de edição."
+   },
+   "encoder": {
+    "tooltip": "graphics card: experimental. O codificador de vídeo da própria placa grava H.264 ou H.265, e o arquivo tem outro tamanho. Se ela não puder, o processador faz. ProRes e fits_discord sempre usam o processador."
    },
    "filename_prefix": {
-    "tooltip": "Um nome sem pasta nem extensão. Um número é acrescentado automaticamente."
+    "tooltip": "O nome do arquivo, sem pasta. Um número é adicionado."
    },
    "fits_discord": {
-    "tooltip": "Encontra a melhor qualidade H.264 abaixo de 10 MB. Substitui codec, quality, a profundidade de bits e o som. Pode codificar várias vezes."
+    "tooltip": "A melhor qualidade H.264 abaixo de 10 MB. Substitui codec, quality, ten_bit e sound. Demora um pouco mais."
    },
    "fps": {
-    "tooltip": "Conecte fps do Decode para a imagem e o som ficarem juntos."
+    "tooltip": "De 'MAGI-2 Home Decode', para que imagem e som fiquem em sincronia."
    },
    "images": {
-    "tooltip": "Todos os quadros do Decode, em ordem."
+    "tooltip": "De 'MAGI-2 Home Decode'."
    },
    "keep_workflow": {
-    "tooltip": "Guarda o workflow e o prompt no arquivo, quando disponíveis. O arquivo mostra então também a sua placa, a RAM, a velocidade do SSD e o tempo de cada passo. Desligue antes de compartilhar configurações privadas."
+    "tooltip": "O arquivo contém o workflow com seu prompt e informa sua placa, a RAM, a velocidade do SSD e o tempo de cada passo. Desligue antes de compartilhar configurações privadas."
    },
    "quality": {
-    "tooltip": "Mais alto mantém mais detalhes e cria um arquivo maior."
+    "tooltip": "Mais alto: mais detalhes, arquivo maior."
    },
    "show_settings": {
     "tooltip": "Uma linha abaixo da imagem: tamanho, segundos, passos, força do LoRA, atenção, placa e o tempo de Run até o clipe pronto. A imagem fica como está."
    },
    "sound": {
-    "tooltip": "AAC para compartilhar, ALAC sem perdas para editar."
+    "tooltip": "AAC: para compartilhar. lossless: para editar, um arquivo maior."
+   },
+   "subtitles": {
+    "tooltip": "Desenhadas na imagem. O texto de um arquivo SRT, com os tempos dele. Ou uma legenda em cada linha: elas então dividem a duração do clipe."
    },
    "ten_bit": {
-    "tooltip": "Degradês mais finos. Precisa de um codificador e um player compatíveis. ProRes sempre usa 10 bits."
+    "tooltip": "Degradês mais finos, se o seu player os mostrar. ProRes sempre os tem."
+   },
+   "while_decoding": {
+    "tooltip": "Experimental. As imagens vão direto do decodificador para o arquivo: as duas coisas acontecem ao mesmo tempo, e um clipe longo precisa de muito menos RAM. As imagens são as mesmas. Funciona se images vier direto de Decode e não for para nenhum outro lugar."
    }
   }
  },
@@ -1623,6 +2584,9 @@
   "inputs": {
    "filename_prefix": {
     "tooltip": "O nome do arquivo. Um número é acrescentado. Com uma / ele vai para uma pasta própria: fox/take."
+   },
+   "format": {
+    "tooltip": "our nodes: com tudo o que os nossos samplers sabem do clipe, para 'MAGI-2 Home Load Latent'. MAGI-2-ComfyUI: para o nó Load Saved Clip dele, em output/magi2_saved, sem o workflow."
    },
    "keep_workflow": {
     "tooltip": "O arquivo contém o workflow com o seu prompt: solte-o na página para abrir. Desative antes de compartilhar configurações privadas."
@@ -1633,7 +2597,7 @@
   }
  },
  "MAGI2HomeSaveScene": {
-  "description": "Guarda a cena e mostra o clipe com todas as cenas feitas até agora. Fica em output/magi2_scenes.",
+  "description": "Salva a cena em output/magi2_scenes e mostra o filme até agora.",
   "inputs": {
    "audio": {
     "tooltip": "De 'MAGI-2 Home Decode'."
@@ -1642,7 +2606,7 @@
     "tooltip": "De 'MAGI-2 Home Decode'."
    },
    "samples": {
-    "tooltip": "Do sampler: guarda também os latentes de cada tomada."
+    "tooltip": "Do sampler. Também salva a cena sem decodificar, para você poder decodificá-la de novo mais tarde."
    },
    "scene": {
     "tooltip": "De 'MAGI-2 Home Scenes'."
@@ -1650,24 +2614,27 @@
   },
   "outputs": {
    "0": {
-    "tooltip": "Todas as cenas feitas até agora em um só clipe."
+    "tooltip": "O filme até agora."
    }
   }
  },
  "MAGI2HomeScenes": {
-  "description": "Várias cenas, uma depois da outra. Cada uma continua onde a anterior termina. Cada execução faz a próxima cena.",
+  "description": "Cria um filme cena a cena: cada execução faz a próxima, que continua de onde a última termina.",
   "inputs": {
    "every_scene": {
-    "tooltip": "Fica antes do texto de cada cena, por exemplo a aparência das pessoas."
+    "tooltip": "Fica antes do prompt de cada cena, por exemplo a aparência das pessoas."
    },
    "first_frame": {
     "tooltip": "Experimental. O clipe começa com esta imagem."
    },
    "first_seed": {
-    "tooltip": "Seed da primeira cena. A segunda recebe o seguinte, e assim por diante. Tomadas refeitas recebem outros."
+    "tooltip": "Seed da primeira cena. A segunda recebe o número seguinte, e assim por diante."
    },
    "fps": {
     "tooltip": "Quadros por segundo. O modelo foi feito para 12.5 e 25. Com 25 o movimento é mais fluido e demora mais."
+   },
+   "guide_audio": {
+    "tooltip": "Experimental. O som do clipe inteiro, por exemplo um discurso ou uma canção: cada cena recebe a sua parte, sem mudanças. Depois do fim, o modelo cria o som. 'MAGI-2 Home Talk' corta um discurso nas pausas."
    },
    "match_detail": {
     "tooltip": "Mantém os detalhes finos da parte nova tão fortes quanto na antiga, para nenhum padrão aparecer onde elas se encontram. 0: desligado."
@@ -1679,51 +2646,60 @@
     "tooltip": "Para memory_seconds: o tamanho em que o modelo vê essa parte do clipe. 0.5: metade da largura e da altura."
    },
    "memory_seconds": {
-    "tooltip": "Quanto do clipe o modelo vê em um tamanho menor, imagem e som: assim o movimento, a voz, a luz e a nitidez continuam. Mais demora mais."
+    "tooltip": "Quantos segundos do clipe antigo o modelo vê e ouve, em um tamanho menor, para que o movimento, a voz e a luz continuem. Mais demora mais."
    },
    "memory_until": {
     "tooltip": "Para memory_seconds: a parte dos passos em que o modelo vê essa parte do clipe. 0.5: a primeira metade, que decide o movimento e a luz. Em todos os passos (1.0), ele copia a textura das imagens pequenas, e aparecem padrões."
    },
    "name": {
-    "tooltip": "A pasta em output/magi2_scenes. Outro nome começa um clipe novo."
+    "tooltip": "A pasta em output/magi2_scenes. Outro nome começa um filme novo."
    },
    "run": {
-    "tooltip": "O que a próxima execução faz. next scene: a primeira cena que ainda não foi feita, ou cujo texto, duração ou seed mudou. scene again: uma cena mais uma vez com outro seed; as cenas depois dela também precisam ser refeitas, e o próximo Run continua com elas. all scenes: tudo o que 'next scene' faria, uma depois da outra."
+    "tooltip": "O que uma execução faz. next scene: a primeira que falta, ou cujo prompt, duração ou seed mudou. scene again: uma cena mais uma vez, com outro seed; as próximas execuções refazem também as que vêm depois. all scenes: todas as que faltam, sem parar. still again: mais imagens paradas de uma cena."
    },
    "scene": {
-    "tooltip": "Para 'scene again': qual. 0: a última feita."
+    "tooltip": "Para 'scene again' e 'still again': qual. 0: a última feita, ou as imagens paradas de todas as cenas."
    },
    "scenes": {
-    "tooltip": "Uma linha --- começa a próxima cena. Diga quem faz o quê, e cite as pessoas pela aparência. Uma cena pode começar com linhas como seconds: 8, seed: 7, take: 1 ou cut: yes."
+    "tooltip": "O que acontece em cada cena, com uma linha --- entre duas. Descreva as pessoas pela aparência, em cada cena. Uma cena pode começar com linhas como seconds: 8, seed: 7, take: 1 ou cut: yes."
    },
    "seconds": {
     "tooltip": "Duração de uma cena que não tem seu próprio 'seconds:'."
    },
    "seen_seconds": {
-    "tooltip": "Quanto do fim do clipe o modelo vê em tamanho completo. 0: só a última imagem. Com mais, o contraste sobe na parte nova."
+    "tooltip": "Quanto do clipe o modelo vê em tamanho completo ao lado da parte nova. 0: só a última imagem, ou os primeiros 8 quadros se 'where' for before. Mais alto: demora mais, e o contraste aumenta na parte nova."
+   },
+   "still_words": {
+    "tooltip": "Para as imagens paradas: fica antes do texto da cena. Vazio: só o texto."
+   },
+   "stills_each": {
+    "tooltip": "Para stills_first: quantas imagens paradas de cada cena, para escolher. Todas as de uma execução dividem a leitura do SSD. 'still again' faz pelo menos 4 para uma cena."
+   },
+   "stills_first": {
+    "tooltip": "Experimental. Ligado: a primeira execução cria imagens paradas de cada cena. Escolha entre elas e clique em Executar para os clipes. Cada cena começa com a imagem parada dela, como uma nova tomada."
    },
    "together": {
-    "tooltip": "0: uma cena depois da outra, para ver cada uma primeiro. 10: cenas vizinhas de até 10 s no total são feitas em um só Run, sem emenda, até onde couber no seu PC. Qualquer outro número é usado como você digitar. 'scene again' refaz todas as cenas de um Run."
+    "tooltip": "0: cada cena sozinha, para você poder olhar cada uma. 10: cenas que somam até 10 s são feitas em uma execução, sem emenda, se o seu PC tiver espaço para isso. 'scene again' então refaz todas elas."
    },
    "vae": {
     "tooltip": "O VAE do Wan 2.2: wan2.2_vae.safetensors."
    },
    "width": {
-    "tooltip": "Em pixels, em passos de 16. 896 x 512 é um bom começo. Maior mostra mais detalhes, demora mais e precisa de mais memória."
+    "tooltip": "Em pixels, em passos de 16. 896 x 512 é um bom começo. Maior: mais detalhes, mais tempo e mais memória da placa."
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "Para 'prompt' de Text Encode."
+    "tooltip": "Para prompt de 'MAGI-2 Home Text Encode'."
    },
    "1": {
-    "tooltip": "Para 'latent_image' do sampler."
+    "tooltip": "Para latent_image do sampler."
    },
    "2": {
-    "tooltip": "Para 'seed' do sampler. Cada tomada tem o seu."
+    "tooltip": "Para seed do sampler. 'scene again' dá outro."
    },
    "3": {
-    "tooltip": "Para 'Save Scene'."
+    "tooltip": "Para 'MAGI-2 Home Save Scene'."
    }
   }
  },
@@ -1733,6 +2709,9 @@
    "detail": {
     "tooltip": "Nitidez do clipe ampliado, com v2. 0: como o v2 faz. 1: tão nítido quanto com v1. 0.3 é o que mais se parece com um clipe feito em tamanho total. Também precisa do arquivo do v1."
    },
+   "light": {
+    "tooltip": "Até onde a luz e a cor se aproximam das que o MAGI-2 tem neste tamanho. 0: como o upscaler as deixa. 1: até o fim. Mais alto: além disso. O melhor: 1 após o primeiro passo, 0.3 depois com v2. Com uma primeira ou última imagem, um clipe anterior ou uma área mantida, não faz nada."
+   },
    "scale": {
     "tooltip": "Tamanho dos passos pequenos: 0.75 são três quartos da largura e da altura. Menor é mais rápido, mas abaixo de 0.75 os detalhes finos sofrem."
    },
@@ -1740,40 +2719,107 @@
     "tooltip": "Quantos passos, a partir do primeiro, são pequenos. Mais é mais rápido e um pouco mais suave. 0: nenhum."
    },
    "upscaler": {
-    "tooltip": "Como o clipe é ampliado. Os arquivos ficam no espaço latente, cerca de 2 s para 5 s de vídeo em 1280 x 720: escolha um e clique em Download. pixels e picture upscaler (mamad8) decodificam o clipe, ampliam e codificam de novo: cerca de 7 s para 5 s de vídeo em 1280 x 720. Os arquivos de mamad8 são nossos e só funcionam nos nossos nós; o outro é do LBH."
+    "tooltip": "O que aumenta o clipe depois dos passos pequenos. Os arquivos levam cerca de 2 s para 5 s de vídeo em 1280 x 720: escolha um e clique em Baixar. pixels e picture upscaler (mamad8) não precisam de download e levam cerca de 7 s."
    },
    "vae": {
     "tooltip": "O VAE do Wan 2.2. Ele amplia o clipe entre os passos pequenos e os grandes."
    }
   }
  },
- "MAGI2HomeTextEncode": {
-  "description": "Codifica o prompt com Qwen3.5-27B, uma camada por vez: cerca de 1 GB da placa de vídeo, quase nada de RAM.",
+ "MAGI2HomeTalk": {
+  "description": "Experimental. A pessoa da sua imagem fala a sua gravação, ou as suas palavras. Uma gravação longa é cortada em cenas nas pausas. Conecte 'MAGI-2 Home Scenes'.",
   "inputs": {
+   "audio": {
+    "tooltip": "Uma gravação de uma só pessoa falando, sem música. Não conectada: o modelo fala as suas palavras com uma voz própria."
+   },
+   "longest_scene": {
+    "tooltip": "Uma gravação mais longa é cortada nas pausas em cenas de no máximo estes segundos. Mais baixo: precisa de menos memória da placa. Sem uma pausa, a cena fica mais longa, para que nenhuma palavra seja cortada."
+   },
+   "manner": {
+    "tooltip": "Como a pessoa fala: rosto, gestos e, sem gravação, a voz."
+   },
+   "more": {
+    "tooltip": "Adicionado ao prompt de cada cena. Por exemplo: a neve cai atrás dela."
+   },
+   "person": {
+    "tooltip": "Quem fala. Com várias pessoas na imagem, por exemplo: a mulher de cachecol vermelho."
+   },
+   "picture": {
+    "tooltip": "A pessoa que fala, vista de frente. O clipe assume o formato desta imagem."
+   },
+   "recording": {
+    "tooltip": "play the recording: o clipe tem este som, sem mudanças. only use its voice: a voz diz as palavras que você digitou."
+   },
+   "size": {
+    "tooltip": "O tamanho do clipe, no formato da sua imagem. Maior: mais detalhes, demora mais e precisa de mais memória da placa."
+   },
+   "words": {
+    "tooltip": "Com uma gravação: o que é dito nela. Os lábios então acompanham melhor. Sem ela: o modelo fala estas palavras. Uma linha --- começa a próxima cena."
+   },
+   "words_per_second": {
+    "tooltip": "Sem uma gravação para tocar: a velocidade com que a pessoa fala, que decide a duração. Mais alto: um clipe mais curto. 0: automático, de 1.8 a 2.9 conforme manner."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Para 'scenes' de 'MAGI-2 Home Scenes'."
+   },
+   "1": {
+    "tooltip": "Para 'guide_audio' de 'MAGI-2 Home Scenes'. Vazio sem uma gravação para tocar."
+   },
+   "2": {
+    "tooltip": "Para 'width' de 'MAGI-2 Home Scenes'."
+   },
+   "3": {
+    "tooltip": "Para 'height' de 'MAGI-2 Home Scenes'."
+   },
+   "4": {
+    "tooltip": "Para 'MAGI-2 Home Text Encode'. Só com 'only use its voice'."
+   },
+   "5": {
+    "tooltip": "Para 'ref_latents' do sampler. Só com 'only use its voice'."
+   }
+  }
+ },
+ "MAGI2HomeTextEncode": {
+  "description": "Escreva seu prompt aqui. O codificador de texto Qwen3.5-27B o transforma no que o MAGI-2 lê, com cerca de 1 GB da placa e quase nada de RAM.",
+  "inputs": {
+   "clip": {
+    "tooltip": "Outro Qwen3.5-27B, aberto pelo 'Load CLIP' do ComfyUI, também com um LoRA. Ele fica no lugar de text_encoder. O ComfyUI mantém até 18 GB dele na RAM. Sem este fio, é lida uma camada por vez."
+   },
+   "convert": {
+    "tooltip": "auto: nomes como <image_1>, [Image 1] ou @图片1 viram os que o MAGI-2 conhece, e o JSON do ajudante de prompts da Sand.ai vira títulos. off: só @Image1, @Video1, @Audio1 e @Ref1, como antes da 2.9.0."
+   },
    "keep": {
-    "tooltip": "Guarda o prompt codificado em magi2_home/texts, na pasta de usuário do ComfyUI: depois de um reinício, o mesmo prompt está lá na hora. No máximo 300 MB ao todo. Suas palavras não são guardadas, só os números que o codificador de texto fez com elas."
+    "tooltip": "Guardar o prompt codificado, e as imagens, vídeos e sons codificados do workflow, em magi2_home na pasta de usuário do ComfyUI: depois de reiniciar, eles já estão lá. No máximo 1.3 GB ao todo. Suas palavras não são gravadas, mas uma imagem pode ser refeita a partir do arquivo; por isso imagens, vídeos e sons são apagados após 7 dias sem uso. off: nada deste workflow é guardado."
    },
    "prompt": {
-    "tooltip": "O que acontece, uma coisa depois da outra. O que a câmera faz. O que se ouve. As referências se chamam ref_1, ref_2, ou @Image1, @Video1, @Audio1. O nó 'MAGI-2 Home Prompt' escreve isso a partir de campos simples, ou da resposta de um assistente."
+    "tooltip": "O que acontece, uma coisa depois da outra, o que a câmera faz e o que se ouve. Coloque as falas entre aspas. As referências se chamam ref_1, ref_2, ou @Image1, @Video1, @Audio1. 'MAGI-2 Home Prompt' ajuda você a escrever."
    },
    "references": {
     "tooltip": "As imagens, os vídeos e os sons que o prompt cita. Conecte-os também a 'MAGI-2 Home Encode References'."
    },
    "text_encoder": {
-    "tooltip": "Qwen3.5-27B, de models/text_encoders."
+    "tooltip": "Qwen3.5-27B, que lê o prompt para o MAGI-2. Em models/text_encoders ou models/magi2: um arquivo (W4A8 do ComfyUI, GGUF) ou a pasta com suas partes (BF16, FP8, AWQ, GPTQ)."
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "O prompt codificado, para os samplers dos três pacotes do MAGI-2."
+    "tooltip": "O prompt codificado, para 'positive' de um sampler. Também serve para os samplers de outros pacotes do MAGI-2."
    }
   }
  },
  "MAGI2HomeTextEncodeSeveral": {
-  "description": "Um campo por clipe. Os clipes são calculados juntos e compartilham a leitura do modelo. Todos os prompts são codificados de uma vez.",
+  "description": "Vários prompts, um clipe para cada um. Os clipes são calculados juntos e dividem a leitura do SSD.",
   "inputs": {
+   "clip": {
+    "tooltip": "Outro Qwen3.5-27B, aberto pelo 'Load CLIP' do ComfyUI, também com um LoRA. Ele fica no lugar de text_encoder. O ComfyUI mantém até 18 GB dele na RAM. Sem este fio, é lida uma camada por vez."
+   },
+   "convert": {
+    "tooltip": "auto: nomes como <image_1>, [Image 1] ou @图片1 viram os que o MAGI-2 conhece, e o JSON do ajudante de prompts da Sand.ai vira títulos. off: só @Image1, @Video1, @Audio1 e @Ref1, como antes da 2.9.0."
+   },
    "prompts": {
-    "tooltip": "Quantos prompts há. Na página, 'Add prompt' e o × de cada caixa definem isso."
+    "tooltip": "Quantos prompts há. 'Adicionar prompt' e o × de cada caixa definem isso."
    },
    "prompts_prompt_1": {
     "tooltip": "O que acontece no clipe 1. Não é usado enquanto houver um fio conectado aqui."
@@ -1875,7 +2921,7 @@
     "tooltip": "As imagens, os vídeos e os sons de que os prompts falam, os mesmos para todos os clipes. Conecte-os também a 'MAGI-2 Home Encode References'."
    },
    "text_encoder": {
-    "tooltip": "Qwen3.5-27B, de models/text_encoders."
+    "tooltip": "Qwen3.5-27B, que lê o prompt para o MAGI-2. Em models/text_encoders ou models/magi2: um arquivo (W4A8 do ComfyUI, GGUF) ou a pasta com suas partes (BF16, FP8, AWQ, GPTQ)."
    }
   },
   "outputs": {
@@ -1883,7 +2929,7 @@
     "tooltip": "Todos os prompts, para um só sampler."
    },
    "1": {
-    "tooltip": "Para batch_size de 'MAGI-2 Home Empty Latent', para cada prompt ter seu clipe."
+    "tooltip": "Quantos prompts há. O sampler cria um clipe por prompt, mesmo sem este fio."
    }
   }
  },
@@ -1897,7 +2943,7 @@
     "tooltip": "O modelo que o sampler vai receber, com seu LoRA e suas configurações."
    },
    "positive": {
-    "tooltip": "O prompt codificado. Em um PC com muita RAM, é melhor conectá-lo direto ao sampler: assim ele pode começar a ler o modelo enquanto o prompt é codificado, e a estimativa lê o prompt do mesmo jeito."
+    "tooltip": "O prompt codificado. Com muita RAM, é melhor conectá-lo direto ao sampler: assim o modelo é lido enquanto o prompt é codificado, e a estimativa encontra o prompt do mesmo jeito."
    }
   },
   "outputs": {
@@ -1941,7 +2987,7 @@
   }
  },
  "MAGI2HomeVariation": {
-  "description": "Cria variações de um clipe de que você gosta. Digite o seed dele e deixe o prompt, o tamanho, a duração e os passos como estavam.",
+  "description": "Cria variações de um clipe de que você gosta. Digite o seed dele e deixe o prompt, o tamanho, a duração e os passos como estavam. Conecte noise de 'MAGI-2 Home Sampler (Advanced)'.",
   "inputs": {
    "clip_seed": {
     "tooltip": "O seed do clipe de que você gosta."

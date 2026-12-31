@@ -7,11 +7,13 @@ import re
 import time
 from collections import OrderedDict
 
+from .system import awake
+
 log = logging.getLogger("MAGI-2 Home")
 OFF, ON, SEED = CHOICES = ["off", "on", "on, with the seed"]
 MOST = 200                                                           # samplers whose settings are remembered
 SIZE, LEAST, BAR = 1 / 38, 9, (18, 18, 18)                           # of the letters, beside the width: readable on a phone
-_made, _run = OrderedDict(), dict(id=None, start=None)               # {what a sampler was asked: its clips}; the Run that goes on now
+_made, _run = OrderedDict(), dict(id=None, start=None, graph=None)   # {what a sampler was asked: its clips}; the Run that goes on now, with its prompt as ComfyUI reads it
 ATTENTION = {"full": "full attention", "mamad": "Mamad-Attn", "sol": "Sol attention", "spark": "Spark attention", "spark adaptive": "Spark attention"}
 
 
@@ -26,7 +28,11 @@ def watch(queue):
         got = take(self, *args, **kwargs)
         try:
             if got:
-                _run.update(id=got[0][1], start=time.time())
+                _run.update(id=got[0][1], start=time.time(), graph=got[0][2])
+                from .early import begin
+                begin(got[0][2])
+                if any(str(node.get("class_type")).startswith("MAGI2Home") for node in got[0][2].values()):
+                    awake(True)                                      # this thread does the whole Run, up to task_done
         except Exception as e:                                       # another ComfyUI than expected: the Run goes on without its time
             log.debug("The start of this Run is not noted: %r", e)
         return got
@@ -34,9 +40,15 @@ def watch(queue):
     @functools.wraps(over)
     def task_done(self, *args, **kwargs):
         ended()
+        awake(False)
         return over(self, *args, **kwargs)
     get.magi2_shown = True
     queue.get, queue.task_done = get, task_done
+
+
+def live(run):
+    """The prompt of this Run itself, not a copy."""
+    return _run["graph"] if run is not None and _run["id"] == run else None
 
 
 def ended():
@@ -219,5 +231,9 @@ class Below:
 
     def __iter__(self):
         import torch
-        line = self.line.to(self.images)
-        return (torch.cat([frame[..., :3], line]) for frame in self.images)
+        from .film import Kept, numbers
+        if isinstance(self.images, Kept):                            # whole numbers
+            import numpy as np
+            line = numbers(self.line, self.images.frames.dtype != np.uint8)
+            return (np.concatenate([frame, line]) for frame in self.images)
+        return (torch.cat([frame[..., :3], self.line.to(frame)]) for frame in self.images)

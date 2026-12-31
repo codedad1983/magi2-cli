@@ -128,7 +128,7 @@
     "inputNode": {
      "id": -10,
      "bounding": [
-      200,
+      -160,
       110,
       120,
       220
@@ -137,7 +137,7 @@
     "outputNode": {
      "id": -20,
      "bounding": [
-      3260,
+      2560,
       110,
       120,
       60
@@ -152,7 +152,7 @@
        16
       ],
       "pos": [
-       300,
+       -60,
        130
       ]
      },
@@ -164,7 +164,7 @@
        17
       ],
       "pos": [
-       300,
+       -60,
        150
       ]
      },
@@ -176,7 +176,7 @@
        18
       ],
       "pos": [
-       300,
+       -60,
        170
       ]
      },
@@ -188,7 +188,7 @@
        19
       ],
       "pos": [
-       300,
+       -60,
        190
       ]
      },
@@ -200,7 +200,7 @@
        20
       ],
       "pos": [
-       300,
+       -60,
        210
       ]
      },
@@ -212,7 +212,7 @@
        21
       ],
       "pos": [
-       300,
+       -60,
        230
       ]
      },
@@ -224,7 +224,7 @@
        22
       ],
       "pos": [
-       300,
+       -60,
        250
       ]
      },
@@ -236,7 +236,7 @@
        23
       ],
       "pos": [
-       300,
+       -60,
        270
       ]
      },
@@ -248,7 +248,7 @@
        24
       ],
       "pos": [
-       300,
+       -60,
        290
       ]
      }
@@ -262,7 +262,7 @@
        25
       ],
       "pos": [
-       3280,
+       2580,
        130
       ]
      }
@@ -273,12 +273,12 @@
       "id": 3,
       "type": "MAGI2HomeReferences",
       "pos": [
-       420,
-       110
+       60,
+       470
       ],
       "size": [
-       280,
-       140
+       460,
+       216
       ],
       "flags": {},
       "order": 0,
@@ -333,11 +333,11 @@
       "id": 5,
       "type": "MAGI2HomeLoadModel",
       "pos": [
-       1300,
-       530
+       600,
+       110
       ],
       "size": [
-       400,
+       520,
        114
       ],
       "flags": {},
@@ -376,12 +376,12 @@
       "id": 6,
       "type": "MAGI2HomeTextEncode",
       "pos": [
-       760,
-       110
+       60,
+       756
       ],
       "size": [
        460,
-       260
+       300
       ],
       "flags": {},
       "order": 2,
@@ -422,8 +422,8 @@
       "id": 7,
       "type": "VAELoader",
       "pos": [
-       1300,
-       1040
+       1200,
+       530
       ],
       "size": [
        300,
@@ -455,12 +455,12 @@
       "id": 8,
       "type": "MAGI2HomeEncodeReferences",
       "pos": [
-       1300,
-       1160
+       1200,
+       660
       ],
       "size": [
-       460,
-       136
+       420,
+       170
       ],
       "flags": {},
       "order": 4,
@@ -502,12 +502,12 @@
       "id": 9,
       "type": "MAGI2HomeEmptyLatent",
       "pos": [
-       760,
-       440
+       60,
+       1126
       ],
       "size": [
        460,
-       240
+       290
       ],
       "flags": {},
       "order": 5,
@@ -578,12 +578,12 @@
       "id": 11,
       "type": "MAGI2HomeKSampler",
       "pos": [
-       2180,
+       1680,
        110
       ],
       "size": [
        360,
-       264
+       320
       ],
       "flags": {},
       "order": 6,
@@ -662,12 +662,12 @@
       "id": 12,
       "type": "MAGI2HomeDecode",
       "pos": [
-       2600,
+       2100,
        110
       ],
       "size": [
-       260,
-       100
+       380,
+       175
       ],
       "flags": {},
       "order": 7,
@@ -715,19 +715,21 @@
        true,
        0,
        false,
-       "auto"
+       "auto",
+       true,
+       0
       ]
      },
      {
       "id": 13,
       "type": "CreateVideo",
       "pos": [
-       2920,
-       110
+       2100,
+       355
       ],
       "size": [
-       260,
-       190
+       380,
+       220
       ],
       "flags": {},
       "order": 8,
@@ -776,8 +778,8 @@
       "id": 14,
       "type": "MAGI2HomeQuality",
       "pos": [
-       1760,
-       530
+       1180,
+       110
       ],
       "size": [
        360,
@@ -1041,12 +1043,12 @@
     ],
     "extra": {},
     "category": "MAGI-2 Home",
-    "description": "Makes a video with the person, movement or voice from your pictures, videos and sounds. Call them ref_1, ref_2 and ref_3 in the prompt."
+    "description": "Makes a clip with the person, movement or voice from your pictures, videos and sounds. Call them ref_1, ref_2 and ref_3 in the prompt. Connect video to 'Save Video'."
    }
   ]
  },
  "extra": {
-  "BlueprintDescription": "Makes a video with the person, movement or voice from your pictures, videos and sounds. Call them ref_1, ref_2 and ref_3 in the prompt.",
+  "BlueprintDescription": "Makes a clip with the person, movement or voice from your pictures, videos and sounds. Call them ref_1, ref_2 and ref_3 in the prompt. Connect video to 'Save Video'.",
   "BlueprintSearchAliases": [
    "reference",
    "character",

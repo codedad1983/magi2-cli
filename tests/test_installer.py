@@ -1,11 +1,12 @@
 """installer.py: finds ComfyUI (portable, Desktop, own folder), its Python, installs with git or as a ZIP, updates, keeps what the user changed, goes on after a stop. python tests/test_installer.py"""
-import contextlib, http.server, importlib.util, io, json, os, shutil, subprocess, sys, tempfile, threading, types, zipfile
+import contextlib, http.client, http.server, importlib.util, io, json, os, shutil, subprocess, sys, tempfile, threading, types, zipfile
 from pathlib import Path
 from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("installer", ROOT / "installer.py")
 I = importlib.util.module_from_spec(spec); spec.loader.exec_module(I)
 I.time = types.SimpleNamespace(sleep=lambda s: None, strftime=__import__("time").strftime)
+running, I.running = I.running, lambda: []                                                                           # not the ComfyUI that runs on this PC
 home = Path(tempfile.mkdtemp(prefix="Jürgen & Zoë (1) ")).resolve()
 
 
@@ -47,6 +48,15 @@ with patch.object(I, "desktop", return_value=None):
 fails(lambda: I.choose([], True), "--comfyui"); fails(lambda: I.choose(found, True), str(own), str(portable))
 with patch("builtins.input", side_effect=["x", "9", "2"]), contextlib.redirect_stdout(io.StringIO()): assert I.choose(found, False) is found[1]
 with patch("builtins.input", side_effect=EOFError), contextlib.redirect_stdout(io.StringIO()): fails(lambda: I.choose(found, False), "Nobody")
+
+# one that runs, as in a container: found by its process, with the Python and the folders it was started with
+far, data, proc = comfy(home / "somewhere" / "x"), home / "data", home / "proc"; its = python(home / "env7")
+for pid, words in ((12, [str(its), "main.py", "--listen", "--base-directory", str(data)]), (13, [str(its), "other.py"]), (14, [str(its), "main.py"])):
+    p = proc / str(pid); p.mkdir(parents=True); (p / "cmdline").write_bytes("\0".join([*words, ""]).encode()); (p / "environ").write_bytes(b"A=1\0"); (p / "cwd").symlink_to(far if pid < 14 else home)
+r, = running(proc); assert (r.home, r.base, r.python, r.arguments) == (far, data, str(its), ["--base-directory", str(data)]) and r.pythons()[0] == its
+with patch.object(I, "running", return_value=[r]), patch.object(I, "desktop", return_value=None): assert [c.base for c in I.search([far], [])] == [data]
+with patch.object(Path, "home", return_value=home): (home / "miniforge3/envs/ComfyUI").mkdir(parents=True); (home / "miniforge3/envs/other").mkdir(); assert [p.name for p in I.conda()] == ["ComfyUI"]
+shutil.rmtree(home / "miniforge3")
 
 # ComfyUI Desktop: nodes and models in the user's folder, the program in the app
 base, app = home / "Dokumente" / "Comfy Üser", comfy(home / "Programs" / "@comfyorgcomfyui-electron" / "resources" / "ComfyUI"); python(base / ".venv")
@@ -92,6 +102,8 @@ kept = I.unpack(target, url); assert kept.name.endswith(".disabled") and (kept /
 (target / "engine/a.py").write_text("again"); again = I.unpack(target, url); assert again != kept and kept.exists() and (again / "engine/a.py").read_text() == "again"        # the first one stays too
 fails(lambda: I.unpack(target, "http://127.0.0.1:9/x"), "GitHub"); assert (target / "nodes.py").read_text() == "2"
 answers[:] = [(200, zipped({"../../evil.py": "x"}), 0)]; fails(lambda: I.unpack(target, url), "Unexpected"); assert not (own / "evil.py").exists()
+answers[:] = [(200, b"<html>Please sign in</html>", 0)]; fails(lambda: I.unpack(target, url), "network"); assert (target / "nodes.py").read_text() == "2"
+with patch.object(I.shutil, "copyfileobj", side_effect=http.client.IncompleteRead(b"x")): fails(lambda: I.unpack(target, url), "GitHub does not answer")        # sent without a length, and cut off
 answers[:] = [(200, zipped({"readme": "x"}), 0)]; fails(lambda: I.unpack(target, url), "does not hold"); assert (target / "nodes.py").read_text() == "2"
 
 # Windows: something holds the folder for a moment, or ComfyUI runs
@@ -130,8 +142,10 @@ if shutil.which("git"):
         subprocess.run(["git", "-C", str(target), "checkout", "-q", "."]); subprocess.run(["git", "-C", str(target), "checkout", "-qb", "mine"]); assert "branch" in I.how(nodes, True)[2]
 
 # ---- all of it: a dry run changes nothing, a question can be answered with no, a run hands on to download.py
-shutil.rmtree(target, ignore_errors=True); had = dict(python="3.12", torch="2.9", cuda="12.8", card="RTX 4060", gb=8, missing=["av"]); calls = []
-def program(c, **k): calls.append([str(x) for x in c]); return types.SimpleNamespace(returncode=0)
+shutil.rmtree(target, ignore_errors=True); had = dict(python="3.12", torch="2.9", cuda="12.8", card="RTX 4060", gb=8, missing=["av"]); calls = []; no_pip = False
+def program(c, **k):
+    if c[-1] != "--version": calls.append([str(x) for x in c])
+    return types.SimpleNamespace(returncode=int(c[-1] == "--version" and no_pip))
 def run(*a):
     calls.clear()
     with contextlib.redirect_stdout(io.StringIO()) as out, patch.object(I, "probe", return_value=had), patch.object(I, "desktop", return_value=None), patch.object(I, "ZIP", url), patch.object(I.shutil, "which", return_value=None), \
@@ -141,7 +155,13 @@ def run(*a):
 before = sorted(home.rglob("*")); code, said = run("--dry-run"); assert code == 0 and not calls and "Nothing was changed" in said and "RTX 4060, 8 GB" in said and "Install av" in said and sorted(home.rglob("*")) == before
 with patch("builtins.input", return_value="n"): assert run()[0] == 0 and not calls and not target.exists()
 answers[:] = [(200, two, 0)]; code, said = run("--yes", "--weights", "qtip"); assert code == 0 and target.exists() and len(calls) == 2, said
-assert calls[0][2:] == ["-m", "pip", "install", "av"] and calls[1][-3:] == ["--weights", "qtip", "--yes"] and calls[1][2] == str(target / "download.py")
+assert calls[0][1:] == ["-s", "-m", "pip", "install", "av"] and calls[1][-3:] == ["--weights", "qtip", "--yes"] and calls[1][2] == str(target / "download.py")
+
+no_pip = True                                                                                                         # an environment by uv has no pip
+with patch.object(I.subprocess, "run", program):
+    with patch.object(I.shutil, "which", return_value="uv"): calls.clear(); I.add("py", ["av"]); assert calls == [["uv", "pip", "install", "--python", "py", "av"]]
+    with patch.object(I.shutil, "which", return_value=None): calls.clear(); I.add("py", ["av"]); assert [c[3] for c in calls] == ["ensurepip", "pip"]
+no_pip = False
 
 # ---- a rented machine: ComfyUI too
 fresh = home / "fresh"; fresh.mkdir(); there = fresh / "ComfyUI"

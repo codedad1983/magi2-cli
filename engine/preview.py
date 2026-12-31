@@ -1,6 +1,6 @@
 """The moving picture in a sampling node while it denoises. After every step the clean latents become a short film, and a thread plays it in the node until the next step is done.
 It goes through ComfyUI's own preview channel, so it needs no other pack and no setting. ComfyUI's setting 'Live preview method' decides: none shows nothing, latent2rgb always takes the
-latents, everything else takes the tiny decoder if models/vae_approx holds one. A fault here never stops a clip."""
+latents, everything else takes the tiny decoder if there is one. A fault here never stops a clip."""
 import io, logging, os, threading, time
 import numpy as np
 import torch
@@ -9,10 +9,29 @@ from safetensors.torch import load_file
 from . import cancel as C
 
 log = logging.getLogger("MAGI-2 Home")
-TINY = "lighttaew2_2"                                                # the tiny decoder for Wan 2.2, by the name that ComfyUI knows
+TINY = "lighttaew2_2_v2", "lighttaew2_2", "taew2_2"                  # the tiny decoders for Wan 2.2, the best first
 FASTEST = 12.5                                                       # pictures per second that are sent at most; the film still runs in real time
 FRAMES = 160                                                         # pictures that one film keeps in RAM at most
 MAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "preview.safetensors")      # without the tiny decoder: latents to small pictures, fitted on finished clips
+
+
+def tiny_decoder():
+    """The file of the tiny decoder, or None. Other packs put it beside the model or the VAE."""
+    import folder_paths
+    found = {}
+    for kind in ("vae_approx", "magi2", "vae"):
+        try:
+            for name in folder_paths.get_filename_list(kind):
+                stem, end = os.path.splitext(name.replace("\\", "/").rsplit("/", 1)[-1])
+                rank = next((i for i, tiny in enumerate(TINY) if stem.startswith(tiny)), None)
+                if rank is not None and end in (".safetensors", ".pth", ".pt") and rank not in found:
+                    found[rank] = folder_paths.get_full_path(kind, name)
+        except KeyError:                                             # this ComfyUI has no such folder
+            pass
+        for path in ((os.path.join(folder_paths.models_dir, "magi2", tiny + ".safetensors") for tiny in TINY) if kind == "magi2" else ()):
+            if os.path.isfile(path):
+                found.setdefault(TINY.index(os.path.basename(path)[:-12]), path)
+    return next((found[rank] for rank in sorted(found) if found[rank]), None)
 
 
 class Small(torch.nn.Module):
@@ -70,8 +89,7 @@ class Player:
             self.mode = "theirs" if own else None                    # VideoHelperSuite plays it. In ComfyUI's samplers it is already called
             return
         if args.preview_method != Method.Latent2RGB and torch.cuda.is_available():
-            names = folder_paths.get_filename_list("vae_approx")
-            self.file = next((folder_paths.get_full_path("vae_approx", n) for n in names if n.replace("\\", "/").rsplit("/", 1)[-1].startswith(TINY)), None)
+            self.file = tiny_decoder()
         self.mode = "own"
 
     def __enter__(self):

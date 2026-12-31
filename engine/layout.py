@@ -35,6 +35,7 @@ BEST = {
     "spark": dict(start=6, full_layers=(0, 1, 38, 39), keep=.3),
     "sol": dict(start=6, full_layers=(0, 1, 38, 39), tau=.9, tau_noise=0., extra_tokens=256),
     "spark adaptive": dict(start=6, full_layers=(0, 1, 38, 39), tau=.9, tau_noise=0.),          # tau: about as many exact pairs as spark with keep .3 (27%, one clip)
+    **{name: dict(start=0, full_layers=()) for name in ("flash (exact)", "sageattention 2 (8-bit)", "sageattention 3 (4-bit)", "kitchen (8-bit)")},          # other_attention.py: they leave nothing out
 }
 UNUSED = dict(tau=.9, tau_noise=0., keep=.3, extra_tokens=256)         # for a method that has no such number in its row: it does nothing there
 
@@ -151,10 +152,10 @@ def _video_times(T, fps, seconds, device):
     return torch.cat([zero, 1.0 / fps + share * (torch.arange(T - 1, device=device, dtype=torch.float32) + 0.5)]) * TIME_FPS
 
 
-def _references(refs, group, start, device, grid=None):
+def _references(refs, group, start, device, grid=None, at=(0., 0.)):
     """Positions of the reference pictures and videos, and of the reference sounds. Each reference has one place in the text order; in time
     they follow the clip one after the other, a second apart: first sounds, then pictures, then videos, each with its own sound.
-    With refs.before, the last video is the clip's own past: on its timeline, in its text order, and its picture as large as the clip's, whatever its size."""
+    With refs.before, the last video is the clip's own past: on its timeline, in its text order, and its picture as large as the clip's, whatever its size. at: where on the timeline its pictures and its sound begin."""
     past = len(refs.videos) - 1 if getattr(refs, "before", None) is not None else None
     tracks, seen, heard = {p: i for i, p in enumerate(refs.audio_parents) if p != -1}, [], [None] * len(refs.audios)
 
@@ -176,10 +177,10 @@ def _references(refs, group, start, device, grid=None):
     for i, x in enumerate(refs.videos):
         shape, seconds = tuple(x.shape[1:]), _video_seconds(x.shape[1], refs.video_fps[i])
         if i == past:
-            seen.append(_grid(shape, (shape[0], *grid[1:]), 0, _video_times(shape[0], refs.video_fps[i], seconds, device), device))
+            seen.append(_grid(shape, (shape[0], *grid[1:]), 0, at[0] + _video_times(shape[0], refs.video_fps[i], seconds, device), device))
             if i in tracks:
                 n = len(refs.audios[tracks[i]])
-                heard[tracks[i]] = _grid((n, 1, 1), (n, 1, 1), 1, (torch.arange(n, device=device, dtype=torch.float32) + 0.5) / SOUND_FPS * TIME_FPS, device)
+                heard[tracks[i]] = _grid((n, 1, 1), (n, 1, 1), 1, at[1] + (torch.arange(n, device=device, dtype=torch.float32) + 0.5) / SOUND_FPS * TIME_FPS, device)
             continue
         seen.append(_grid(shape, shape, group, start + _video_times(shape[0], refs.video_fps[i], seconds, device), device))
         after(max(seconds, hear(tracks[i])) if i in tracks else seconds)
@@ -190,9 +191,12 @@ def rope(grid, sound, text, device, fps=FPS, refs=None):
     """[tokens, 96]: sines, then cosines, of every token's position."""
     T, H, W = grid
     seconds, before = max(_video_seconds(T, fps), sound / SOUND_FPS), getattr(refs, "before", None) or 0.0
+    length, at = before + seconds, (0., 0.)
+    if before and getattr(refs, "later", False):                    # the memory lies behind the clip: its first picture is the clip's last one, its sound goes on where the clip's ends
+        before, at = 0.0, ((seconds - 1.0 / fps) * TIME_FPS, seconds * TIME_FPS)
     times = before * TIME_FPS + _video_times(T, fps, seconds, device)
     heard = before * TIME_FPS + (torch.arange(sound, device=device, dtype=torch.float32) + 0.5) * (seconds / sound) * TIME_FPS
-    more = _references(refs, 3 + text, (before + seconds + 1.0) * TIME_FPS, device, grid) if refs else ([], [])
+    more = _references(refs, 3 + text, (length + 1.0) * TIME_FPS, device, grid, at) if refs else ([], [])
     coords = torch.cat([_grid((T, H, W), (T, H, W), 0, times, device), *more[0], _grid((sound, 1, 1), (sound, 1, 1), 1, heard, device), *more[1],
                         _grid((text, 1, 1), (1, 1, 1), 2, None, device, text=True)])
     thw, sizes, refs = coords[:, 1:4], coords[:, 4:7], coords[:, 7:10]

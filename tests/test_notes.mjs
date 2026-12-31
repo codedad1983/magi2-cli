@@ -51,5 +51,6 @@ const mine = saved(edited);
 await extension.afterConfigureGraph([], { graph: edited });
 assert.deepEqual([edited.nodes[at].widgets[0].value, edited.groups[0].title], [mine.nodes[at].widgets_values[0], mine.groups[0].title]);
 assert.equal(translated("Needs version 9.9.9 of these nodes or newer.", { "Needs version {0} of these nodes or newer.": "{0} !" }), "9.9.9 !");
+assert.equal(translated("Needs version 2.8.10 of these nodes or newer.", { "Needs version {0} of these nodes or newer.": "{0} !" }), "2.8.10 !");
 assert.equal(translated("a\nb", { a: "A" }), null);
 console.log("ok");

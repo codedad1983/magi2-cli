@@ -9,7 +9,11 @@ const USED = {                                                       // of 'Atte
   "mamad": ["first_step", "last_step", "full_layers"],
   "sol": ["tau", "tau_noise", "extra_tokens", "first_step", "last_step", "full_layers"],
   "spark": ["keep", "first_step", "last_step", "full_layers"],
-  "spark adaptive": ["tau", "tau_noise", "first_step", "last_step", "full_layers"]
+  "spark adaptive": ["tau", "tau_noise", "first_step", "last_step", "full_layers"],
+  "flash (exact)": ["first_step", "last_step", "full_layers"],
+  "sageattention 2 (8-bit)": ["first_step", "last_step", "full_layers"],
+  "sageattention 3 (4-bit)": ["first_step", "last_step", "full_layers"],
+  "kitchen (8-bit)": ["first_step", "last_step", "full_layers"]
 };
 const LOW = 58;                                                      // a height that is always too small: Nodes 2.0 grows from there by itself
 const setting = id => app.extensionManager?.setting?.get(id) ?? app.ui?.settings?.getSettingValue(id);
@@ -31,6 +35,16 @@ function fold(node) {
   const values = node.widgets?.filter(w => w.options?.advanced);
   if (!values?.length) return;
   const usual = new Map(values.map(w => [w, w.value]));              // the node was just made: these are the defaults
+  const also = () => {                                                // a workflow can fold more away: properties.magi2_fold is { name: the value it recommends }
+    for (const [name, value] of Object.entries(node.properties?.magi2_fold ?? {})) {
+      const w = node.widgets.find(x => x.name === name);
+      if (!w) continue;
+      usual.set(w, value);
+      if (values.includes(w)) continue;
+      values.push(w);
+      after(w, "callback", () => node.showAdvanced && show());
+    }
+  };
   const method = node.comfyClass === "MAGI2HomeAttention" ? node.widgets.find(w => w.name === "method") : null;
   const button = node.addWidget("button", "more_settings", null, () => {
     node.showAdvanced = !node.showAdvanced;
@@ -65,9 +79,16 @@ function fold(node) {
 
   for (const w of values) after(w, "callback", () => node.showAdvanced && show());  // else a value would vanish under the mouse
   if (method) after(method, "callback", () => show());
-  after(node, "onConnectionsChange", () => show(false, app.configuringGraph));
+  let filling = false;                                               // copied: ComfyUI fills in one node, and app.configuringGraph says nothing
+  const { configure } = node;
+  if (configure) node.configure = function () {
+    filling = true;
+    try { return configure.apply(this, arguments); } finally { filling = false; }
+  };
+  after(node, "onConnectionsChange", () => show(false, app.configuringGraph || filling));
   after(node, "onConfigure", saved => {                              // loaded, copied or undone
     if (saved?.showAdvanced === undefined) node.showAdvanced = false;
+    also();
     show(saved?.showAdvanced === undefined, saved?.showAdvanced !== undefined);
   });
   show(true);

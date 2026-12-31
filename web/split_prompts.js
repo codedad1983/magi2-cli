@@ -8,13 +8,18 @@ const tidy = text => {
 };
 const some = parts => { const found = parts.map(tidy).filter(Boolean); return found.length >= FEWEST ? found : null; };
 
+/** The JSON of Sand.ai's prompt helper is one prompt, with all its lists. Python turns it into headings: rendered() in prompt_node.py. */
+export const helper = text => /["“”](global_layer|dynamic_layer|global_caption|shot_timeline|audio_event_timeline)["“”]\s*:/.test(text);
+const caption = value => value && typeof value === "object" && !Array.isArray(value) && helper(Object.keys(value).map(key => `"${key}":`).join());
+
 /** ["…", "…"], [{ "prompt": "…" }, …] or { "prompts": […] } */
 function json(text) {
   if (!/^[[{]/.test(text)) return null;
   let value;
   try { value = JSON.parse(text); } catch { return null; }
+  if (caption(value)) return null;
   if (!Array.isArray(value)) value = Object.values(value ?? {}).find(Array.isArray);
-  const one = v => typeof v === "string" ? v : ["prompt", "text", "description"].map(k => v?.[k]).find(t => typeof t === "string");
+  const one = v => typeof v === "string" ? v : caption(v) || caption(v?.prompt) ? JSON.stringify(v, null, 2) : ["prompt", "text", "description"].map(k => v?.[k]).find(t => typeof t === "string");
   const found = value?.map(one);
   return found?.every(Boolean) ? some(found) : null;
 }
@@ -58,7 +63,7 @@ export function find(given) {
     const parts = some(plain.split(new RegExp(LINE.source, "gm")));
     if (parts) return answer("line", !PARTS.test(plain), parts);
   }
-  if (PARTS.test(plain)) return null;
+  if (helper(plain) || PARTS.test(plain)) return null;
   const numbered = counted(plain, NUMBER);
   if (numbered) return answer("number", false, some(numbered.map(untitled)));
   const blocks = some(plain.split(/\n[ \t]*\n+/)), long = 40;

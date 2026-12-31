@@ -1,6 +1,6 @@
 # A video for your sound
 
-The model makes a video for your sound, and the clip keeps the original sound, unchanged.
+The model makes the pictures for your speech, music or noises. The clip keeps your sound, unchanged.
 
 **In *Templates*:** *MAGI-2 Video for your sound*, or the file `magi2_home_guide_audio.json`
 
@@ -22,6 +22,8 @@ A person in your picture speaks or sings your sound, in 8 steps with [Alissonerd
 1. In *Load Image*, choose the person, seen from the front. The clip takes the shape of the picture.
 2. Choose the sound in *Load Audio*, and set `seconds` to its length.
 3. In the prompt, write the words that one hears. Press Run.
+
+For a speech, [Talk](talk.md) sets the length by itself, writes the prompt and cuts a long recording at its pauses.
 
 ## Time
 

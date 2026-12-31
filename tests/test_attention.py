@@ -111,7 +111,7 @@ assert set(BEST) == {m.partition(" 0")[0] for m in S.METHODS} - {"full"}
 for method, row in BEST.items():
     c = S.choose(method)
     typed = S.choose(method, *(row.get(n, d) for n, d in (("tau", .9), ("tau_noise", 0.), ("keep", .3), ("extra_tokens", 256))), 0, 10000, ", ".join(map(str, row["full_layers"])))
-    assert plain(c) == plain(typed) and c.typed == () and S._start(c, 16)[0] == 7 == S._start(typed, 16)[0] and chosen(method).endswith(" (automatic)."), (c, typed)
+    assert plain(c) == plain(typed) and c.typed == () and S._start(c, 16)[0] == (1 if method in S.other_attention.METHODS else 7) == S._start(typed, 16)[0] and chosen(method).endswith(" (automatic)."), (c, typed)
     for tau, noise, share, extra, first, some in itertools.product((.9, -1.5, .01), (0., .4), (.3, .01, 1.), (256, 0), (0, 1, 7), ("0, 1, 38, 39", "", "0-3")):          # a workflow of 2.3.1
         assert plain(S.choose(method, tau, noise, share, extra, first, 10000, some)) == plain(S.Choice(method, tau, noise, share, extra, first, 10000, S.layers(some)))
 assert chosen("spark") == "Attention: spark from step 7 to 16, 30% of the blocks, all pairs in layers 0, 1, 38, 39 (automatic)."

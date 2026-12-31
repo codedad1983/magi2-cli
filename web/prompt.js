@@ -4,7 +4,7 @@ import { app } from "../../scripts/app.js";
 import { say } from "./words.js";
 
 const MINE = say("↩ Back to my text"), EMPTY = { music: "none" }, MENUS = ["shot", "camera_moves", "light", "look", "sound"];
-const FIELDS = ["scene", "what_happens", "camera", "speech", "sounds", "music", "style", "from_assistant", ...MENUS];
+const FIELDS = ["scene", "what_happens", "camera", "speech", "sounds", "music", "style", "from_assistant", ...MENUS, "timeline"];
 const usual = name => MENUS.includes(name) ? "as written" : EMPTY[name] ?? "";
 let examples, pressed;
 const load = () => examples ??= fetch(new URL("./prompt_examples.json", import.meta.url)).then(r => {

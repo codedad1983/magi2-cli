@@ -1,0 +1,93 @@
+"""Double pictures at a hard cut go, everything else stays. python tests/test_cuts.py, needs neither ComfyUI nor a card"""
+import importlib.util
+from pathlib import Path
+import sys
+import time
+
+import numpy as np
+
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("cuts", Path(__file__).resolve().parents[1] / "engine" / "cuts.py")
+C = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(C)
+H, W = 180, 320
+y, x = np.mgrid[:H, :W].astype("f4")
+
+
+def shot(seed, count, speed=1.5, start=0):
+    """A moving scene: soft shapes on a ground, whole numbers with 8 bits."""
+    r = np.random.default_rng(seed)
+    ground = [r.random(3) for _ in range(2)]
+    things = [(r.uniform(0, W), r.uniform(0, H), r.uniform(12, 45), r.random(3), r.uniform(-1, 1, 2)) for _ in range(14)]
+    out = []
+    for t in range(start, start + count):
+        p = ground[0] + (ground[1] - ground[0]) * (y / H)[..., None]
+        for cx, cy, size, colour, way in things:
+            m = 1 / (1 + np.exp((np.hypot(x - cx - way[0] * speed * t, y - cy - way[1] * speed * t) - size) / 1.5))[..., None]
+            p = p * (1 - m) + colour * m
+        out.append(p)
+    return np.stack(out)
+
+
+eight = lambda p: np.rint(np.clip(p, 0, 1) * 255).astype("u1")
+
+
+def both(clip):
+    """In one piece and in groups of 1, 4, 4 … -> the pictures and how many cuts."""
+    whole, count, found = clip.copy(), None, []
+    count = C.clean(whole)
+    groups = (g for g in np.split(clip, range(1, len(clip), 4)))
+    parts = np.concatenate(list(C.stream(groups, found.append)))
+    assert np.array_equal(parts, whole) and found == [count]
+    return whole, count
+
+
+def mixed(a, b, weights):
+    """Shot a, pictures with so much of b, shot b."""
+    n = len(weights)
+    middle = [a[len(a) - n + i] * (1 - w) + b[i] * w for i, w in enumerate(weights)]
+    return eight(np.concatenate([a[:len(a) - n], np.stack(middle), b[n:]]) if n else np.concatenate([a, b])), len(a) - n
+
+
+for seed in range(6):
+    a, b = shot(seed, 14), shot(seed + 100, 14)
+    for weights in ((.35,), (.5,), (.25, .65), (.2, .5, .8), (.8,), (.2, .3, .55, .75), (.1, .2, .4, .6, .85), (.2, .3, .6, .7, .75, .8), tuple(np.linspace(0, 1, 9)[1:-1])):
+        clip, at = mixed(a, b, weights)
+        new, count = both(clip)
+        n = len(weights)
+        assert count == 1, (seed, weights, count)
+        first, last = clip[at - 1], clip[at + n]
+        for i in range(n):
+            assert np.array_equal(new[at + i], first if i + 1 <= n / 2 else last), (seed, weights, i)
+        same = [i for i in range(len(clip)) if not at <= i < at + n]
+        assert np.array_equal(new[same], clip[same])
+    stays = {"a clean cut": mixed(a, b, ())[0], "a dissolve": mixed(a, b, np.linspace(0, 1, 14)[1:-1])[0], "a short dissolve": mixed(a, b, np.linspace(0, 1, 10)[1:-1])[0], "one shot": eight(shot(seed, 24)), "fast": eight(shot(seed, 24, 25)),
+             "very fast": eight(shot(seed, 24, 70)), "a flash": eight(np.concatenate([a[:7], a[7:8] * .3 + .7, a[8:9] * .6 + .4, a[9:]])), "one strange picture": eight(np.concatenate([a[:7], b[:1], a[8:]])),
+             "one picture mixed with another shot": eight(np.concatenate([a[:7], a[7:8] * .5 + b[7:8] * .5, a[8:]])), "black before": eight(np.concatenate([a * 0, b * .5, b])), "noise": np.random.default_rng(seed).integers(0, 256, (12, H, W, 3), "u1"),
+             "to black": eight(np.concatenate([a, a[-1:] * .66, a[-1:] * .33, a * 0])), "very short": eight(a[:3]), "still": np.repeat(eight(a[:1]), 12, 0),
+             "blur": eight(np.concatenate([shot(seed, 6), np.stack([shot(seed, 12, 12, 4 + t).mean(0) for t in range(3)]), shot(seed, 6, 12, 18)]))}
+    for name, clip in stays.items():
+        new, count = both(clip)
+        assert count == 0 and np.array_equal(new, clip), (seed, name, count)
+# several cuts, and 16 bits
+a, b, c = shot(1, 12), shot(101, 12), shot(201, 12)
+one, two = mixed(a, b, (.4,))[0], mixed(b, c, (.3, .7))[0]
+film = np.concatenate([one[:18], two[6:]])
+assert both(film)[1] == 2
+deep = film.astype("<u2") * 257
+assert np.array_equal(both(deep)[0], both(film)[0].astype("<u2") * 257)
+large = np.repeat(film[:1], 1, 0).repeat(4, 1).repeat(4, 2)[0]
+start = time.time()
+for _ in range(20): C.small(large)
+print(f"{(time.time() - start) / 20 * 1000:.1f} ms per picture at 1280 x 720")
+try:
+    import torch
+    x = torch.from_numpy(film).float() / 255
+    assert C.clean(x) == 2 and torch.equal(x, torch.from_numpy(both(film)[0]).float() / 255)
+    big = torch.from_numpy(large).float() / 255
+    start = time.time()
+    for _ in range(20): C.small(big)
+    print(f"{(time.time() - start) / 20 * 1000:.1f} ms as a tensor")
+except ImportError:
+    pass
+print("double pictures at hard cuts are gone, the rest stays bit for bit")

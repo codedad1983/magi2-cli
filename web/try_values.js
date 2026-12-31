@@ -54,7 +54,7 @@ function draw(node, item) {
 async function ask() {
   if (document.hidden || running || waiting || app.configuringGraph) return;
   for (const [node, item] of items) {
-    if (!node.graph) continue;
+    if (!node.graph || !pathOf(node)) continue;                       // of a workflow that is closed
     let body;
     try { body = JSON.stringify({ graph: read(workflow()).graph, me: pathOf(node) }); } catch { continue; }                            // the workflow is just changing
     if (body !== item.seen) { item.seen = body; continue; }
@@ -86,6 +86,7 @@ app.registerExtension({
   setup() {
     setInterval(ask, 500);
     for (const name of ["execution_start", "execution_success", "execution_error", "execution_interrupted"]) api.addEventListener(name, () => { running = name === "execution_start"; });
+    api.addEventListener("status", ({ detail }) => { if (detail?.exec_info?.queue_remaining === 0) running = false; });       // a run that ended with ComfyUI itself never says so
     // progress, pictures and mistakes of a copy appear on the node itself
     const { dispatchCustomEvent, queuePrompt } = api;
     if (dispatchCustomEvent) api.dispatchCustomEvent = function (type, detail, ...more) { return dispatchCustomEvent.call(this, type, original(detail), ...more); };

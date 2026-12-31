@@ -1,4 +1,5 @@
 // The run's estimate includes encoding and decoding. Compare just the steps, timed on both sides.
+import { caption } from "./caption.js";
 import { say } from "./words.js";
 const SAMPLERS = new Set(["MAGI2HomeSampler", "MAGI2HomeKSampler", "MAGI2HomeKSamplerAdvanced"]);
 const valid = n => Number.isFinite(n) && n >= 0;
@@ -18,32 +19,6 @@ function sampler(graph, id) {
     graph = node?.subgraph;
   }
   return SAMPLERS.has(node?.comfyClass) ? node : null;
-}
-
-// A caption below the node, without changing its size, widgets or saved workflow.
-const captions = new WeakMap();
-function display(node, line) {
-  if (!captions.has(node)) {
-    const draw = node.onDrawForeground;
-    node.onDrawForeground = function (ctx) {
-      const result = draw?.apply(this, arguments);
-      const text = captions.get(this);
-      if (text && !this.flags?.collapsed) {
-        ctx.save();
-        ctx.font = "12px sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = "#252525";
-        ctx.fillRect(0, this.size[1] + 3, this.size[0], 19);
-        ctx.fillStyle = "#eee";
-        ctx.fillText(text, this.size[0] / 2, this.size[1] + 13, this.size[0] - 8);
-        ctx.restore();
-      }
-      return result;
-    };
-  }
-  captions.set(node, line);
-  node.setDirtyCanvas?.(true, true);
 }
 
 export function installActual(app, api) {
@@ -68,11 +43,11 @@ export function installActual(app, api) {
     let line = say`Total ${duration(total_s)} · SSD wait ${duration(wait_s)}`;
     const expected = estimates.get(node);
     if (valid(expected) && expected > 0 && valid(steps_s)) line += ` · ${say`Steps ${duration(steps_s)} vs ${duration(expected)} est.`}`;
-    display(node, line);
+    caption(node, line);
     let block = graph;                                                // the same line below the block that holds the sampler
     for (const part of String(detail.node).split(":").slice(0, -1)) {
       const host = block?.getNodeById?.(part);
-      if (host) display(host, line);
+      if (host) caption(host, line);
       block = host?.subgraph;
     }
   });

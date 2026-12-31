@@ -3,7 +3,7 @@
 import { app } from "../../scripts/app.js";
 import { language, read } from "./words.js";
 
-const VALUES = /https?:\/\/[^\s)]+|\b\d\.\d\.\d\b/g;               // links and versions: they stand as {0}, {1} in the file. The same in locales/words.py
+const VALUES = /https?:\/\/[^\s)]+|\b\d+\.\d+\.\d+\b/g;               // links and versions: they stand as {0}, {1} in the file. The same in locales/words.py
 
 /** FNV-1a, as in locales/words.py. */
 export function fingerprint(text) {

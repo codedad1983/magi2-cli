@@ -30,4 +30,10 @@ one(`${cat}\n\nNo music.`);                                              // a sh
 one("In 2. gear\n5. is not a list"); one("{broken"); one("[1, 2]");
 assert.equal(find(`SHOT 1: ${cat}\n---\nSHOT 2: ${wave}`).sure, false);  // --- between the shots of one prompt: asked
 one(`Shot 1. ${cat}\n\nShot 2. ${wave}`);
+
+// the JSON of Sand.ai's prompt helper: its shots are not prompts, but a list of it is a list
+const words = { global_layer: { context: cat }, dynamic_layer: { timeline_segments: [{ description: wave }, { description: fox }] } }, picture = { global_caption: { core_caption: cat }, shot_timeline: [{ description: wave }, { description: fox }], audio_event_timeline: [] };
+for (const json of [words, picture, { prompt: words }]) for (const text of [JSON.stringify(json), JSON.stringify(json, null, 2), "Here:\n```json\n" + JSON.stringify(json, null, 2) + "\n```\nHave fun!", `Here is your prompt, as you asked for it:\n\n${JSON.stringify(json, null, 2)}\n\nLet me know if you want another one!`]) one(text);
+const both = [words, picture].map(json => JSON.stringify(json, null, 2));
+is(JSON.stringify([words, picture]), "json", true, both); is(JSON.stringify({ prompts: [words, picture] }), "json", true, both); is(both.join("\n---\n"), "line", true, both);
 console.log("ok");

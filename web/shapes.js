@@ -1,5 +1,6 @@
 // Two menus above width and height of 'Empty Latent': a shape and a size, which fill in the numbers. Only the numbers are saved and sent, and the menus always say what the numbers are.
 import { app } from "../../scripts/app.js";
+import { here } from "./graph.js";
 import { say } from "./words.js";
 
 export const SIZES = ["small", "medium", "720p", "1080p"];
@@ -80,6 +81,7 @@ function menus(node) {
   const sizeMenu = menu("size", say("Fills in width and height. Larger shows more detail and takes longer. small is a quick try."), chosen => {
     const at = SIZES.indexOf(String(chosen).split(",")[0]);
     if (at >= 0) size = at;
+    if (at >= 0 && follows() && !picture(node)) fill(like(width.value, height.value, AREAS[at]));      // the picture isn't known yet: the shape stays
     choose(shapeMenu.value === OWN && at >= 0 ? "16:9" : shapeMenu.value);
   });
   node.widgets.unshift(...node.widgets.splice(-2, 2));                // to the top
@@ -179,6 +181,6 @@ app.registerExtension({
     }
   },
   setup() {
-    setInterval(() => { for (const node of following) node.magi2Shape(); }, 1000);      // another picture may be chosen at any time
+    setInterval(() => { for (const node of here(following)) node.magi2Shape(); }, 1000);      // another picture may be chosen at any time
   },
 });

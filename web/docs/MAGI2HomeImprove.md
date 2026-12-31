@@ -1,4 +1,4 @@
-Gives a finished clip cleaner detail, also one from another model, and enlarges it if you like. Or changes only a painted area. Connect `latent` to *Sampler*, and describe the clip in the prompt as it should be.
+Experimental. Gives a finished clip cleaner detail, also one from another model, and enlarges it if you like. Or changes only a painted area. Connect `latent` to *Sampler*, and describe the clip in the prompt as it should be.
 
 - **`video`** (wire): the clip, from *Load Video* or *Decode*
 - **`vae`** (wire): the Wan 2.2 VAE

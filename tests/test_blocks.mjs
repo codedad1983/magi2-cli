@@ -39,6 +39,8 @@ preview("4:1"); preview("1:1"); preview("9:9"); preview("2");
 assert.equal(theirs.widgets.length + copied.widgets.length, 0);
 api.dispatchEvent(new Event("execution_success"));
 assert.deepEqual([whole.widgets.length, whole.size[1]], [0, 300]);
+preview("1:2"); api.dispatchEvent(Object.assign(new Event("status"), { detail: { exec_info: { queue_remaining: 1 } } })); assert.equal(whole.widgets.length, 1);
+api.dispatchEvent(Object.assign(new Event("status"), { detail: { exec_info: { queue_remaining: 0 } } })); assert.equal(whole.widgets.length, 0);      // ComfyUI ended in the middle of a run and is back
 page.vueNodesMode = true;                                            // there ComfyUI shows it
 preview("1:2");
 assert.equal(whole.widgets.length, 0);

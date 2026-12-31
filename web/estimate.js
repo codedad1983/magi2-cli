@@ -3,6 +3,7 @@ import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { Panel, said, spoken } from "./panel.js";
 import { installActual } from "./actual.js";
+import { here } from "./graph.js";
 import { say } from "./words.js";
 
 const TYPE = "MAGI2HomeTimeEstimate", MUTED = 2, BYPASSED = 4, WIDTH = 400;
@@ -210,6 +211,8 @@ class View {
       },
       point: id => this.point(id),
       apply: () => this.apply(),
+      best: () => this.best(),
+      unbest: () => this.unbest(),
       measure: () => this.measure(),
       test: () => this.test(),
       cancel: () => this.cancel(),
@@ -228,8 +231,8 @@ class View {
   set value(v) {
     this.state = v && typeof v === "object" ? { ...v } : {};
     const open = [...(this.state.open ?? [])];
-    for (const part of ["clip", "pc", "more", "files", "steps"]) this.panel[part].open = open.includes(part);
-    this.last = null;
+    for (const part of ["clip", "pc", "help", "more", "files", "steps"]) this.panel[part].open = open.includes(part);
+    this.last = this.did = null;
     this.testResult = null;
   }
 
@@ -243,7 +246,7 @@ class View {
     const data = read(workflow(), this.dialog ? this.node : null);
     if (!data) return null;
     return { graph: data.graph, me: this.dialog ? undefined : this.path, sampler: data.sampler ?? this.state.sampler,
-      what_if: { clip: this.state.clip, pc: this.state.pc }, encoded, real: this.checked?.real };
+      what_if: { clip: this.state.clip, pc: this.state.pc }, encoded, real: this.checked?.real, help: this.panel.help.open || undefined };            // help: counted only while somebody looks
   }
 
   /** The id of this node as the server knows it, with the subgraphs around it. */
@@ -309,6 +312,7 @@ class View {
   show(a) {
     this.answer = a.error ? { now: { fits: false, wrong: true, why: say`The estimate failed: ${a.error}`, pc: {} }, clip: {} } : a;
     this.answer.note = this.answer.checked || !this.checked?.real ? this.checked?.note : null;                     // the server drops what a run saw when the settings change
+    this.answer.did = this.did?.text;
     this.panel.draw({ ...this.answer, testResult: this.testResult }, this.state);
   }
 
@@ -358,6 +362,26 @@ class View {
     const { places } = data, { set = [], missing = [] } = this.answer ?? {};
     writeAll(set.map(({ node, input, value }) => [places.get(`${node}|${input}`), value]));
     this.put({ clip: Object.fromEntries(Object.entries(this.state.clip ?? {}).filter(([k]) => missing.includes(k))) });
+  }
+
+  /** Writes the best values for this PC into the nodes. What stood there is kept for Undo. */
+  best() {
+    const data = read(workflow(), this.dialog ? this.node : null), set = this.answer?.best?.set;
+    if (!data || !set?.length || this.waiting || JSON.stringify(this.body()) !== this.last) return this.ask();                 // the workflow has changed since
+    const done = set.map(c => ({ ...c, place: data.places.get(`${c.node}|${c.input}`) })).filter(c => c.place);
+    if (!done.length) return;
+    this.did = { text: done.map(c => c.text).join(", "), old: done.map(c => [c.place, c.place.widget.value]), new: done.map(c => c.value) };
+    writeAll(done.map(c => [c.place, c.value]));
+    this.ask();
+  }
+
+  /** Takes them back, except those that the user has changed since. */
+  unbest() {
+    const { did } = this;
+    if (!did) return;
+    this.did = null;
+    writeAll(did.old.filter(([place], i) => place.widget.value === did.new[i]));
+    this.ask();
   }
 
   /** The node is as high as what it shows. */
@@ -429,7 +453,18 @@ async function useClip(node, clip) {
   a?.set?.length ? writeAll(a.set.map(({ node: id, input, value }) => [data.places.get(`${id}|${input}`), value])) : openAdvisor(node);
 }
 
-function toDownload(node) {
+/** How long the sampler behind this node takes with other values, in words, or null. For what another node makes only during the run. */
+export async function ask(node, clip) {
+  const id = read(workflow(), node, true)?.sampler;                 // its path, also in a block
+  const a = id && await call("estimate", JSON.stringify({ graph: read(workflow(), null, true).graph, me: id, what_if: { clip } }), 30000), t = a?.tried;
+  return t?.fits && Number.isFinite(t.total_s) ? spoken(t, t.total_s / t.per_clip_s) : null;
+}
+
+async function toDownload(node) {
+  if (simple()) {                                                    // the download stands in 'Load Model', and the simple view has no nodes
+    await app.extensionManager?.command?.execute("Comfy.ToggleLinear");
+    await new Promise(r => setTimeout(r, 400));
+  }
   const [id, more] = loaders(read(workflow(), node)?.graph ?? {});
   id && !more ? pointAt(id) : openAdvisor(node, "files");            // 'Load Model' shows the download itself
 }
@@ -529,8 +564,9 @@ export function installQuick(node) {
   caption(item, estimating);
   for (const event of ["pointerdown", "mousedown", "dblclick"]) box.addEventListener(event, e => e.stopPropagation());
   button.onclick = () => openAdvisor(node);
-  const height = () => node.subgraph && !globalThis.LiteGraph?.vueNodesMode ? 42 : 28;       // a block has no more fields below it: the line would stick out in the classic look
-  const advisor = node.addDOMWidget("magi2_advisor", "magi2_home_advisor", box, { getMinHeight: height, getMaxHeight: height, hideOnZoom: false, serialize: false });
+  const height = () => node.subgraph && !globalThis.LiteGraph?.vueNodesMode ? 42 : 34;       // a block has no more fields below it: the line would stick out in the classic look
+  const advisor = node.addDOMWidget("magi2_advisor", "magi2_home_advisor", box, { getMinHeight: height, getMaxHeight: height, hideOnZoom: false, margin: 4, serialize: false });      // 4 + 26 + 4: with ComfyUI's margin of 10, the line lay over "More settings" when that button came after it
+  advisor.label = "time";                                            // its name in the simple view
   advisor.serialize = false;                                         // takes no place among the saved values: a later version would read it as the value of a new input
   // An item is discovered through the active graph, including after a move into a subgraph.
   const removed = node.onRemoved;
@@ -544,8 +580,13 @@ export function installQuick(node) {
   };
 }
 
+/** ComfyUI's simple view: a form in place of the nodes. */
+const simple = () => app.canvas?.canvas?.isConnected === true && app.canvas.canvas.offsetWidth === 0;
+
 function visible(node) {
-  if (node.graph !== active() || node.flags?.collapsed || node.mode === MUTED || node.mode === BYPASSED) return false;
+  if (node.graph !== active() || node.mode === MUTED || node.mode === BYPASSED) return false;
+  if (simple()) return buttons.get(node)?.button.offsetWidth > 0;
+  if (node.flags?.collapsed) return false;
   const area = app.canvas?.visible_area;
   if (!area || !node.pos || !node.size) return true;
   const [x, y, w, h] = area, [left, top] = node.pos;
@@ -606,7 +647,7 @@ function refreshQuick() {
 
 function look(anyway) {
   if (document.hidden || app.configuringGraph) return pauseQuick();
-  for (const view of views.values()) if (view.node.graph) view.ask(anyway);
+  for (const [, view] of here(views)) view.ask(anyway);
   refreshQuick();
 }
 
@@ -645,5 +686,6 @@ app.registerExtension({
       running = name === "execution_start";
       setTimeout(look, 800, true);
     });
+    api.addEventListener("status", ({ detail }) => { if (detail?.exec_info?.queue_remaining === 0) running = false; });       // a run that ended with ComfyUI itself never says so
   },
 });

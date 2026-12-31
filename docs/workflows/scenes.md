@@ -11,7 +11,7 @@ Experimental: fine textures come out a little sharper from scene to scene.
 1. In *Scenes*, write what happens, one box for each scene. Name the people as they look, in every scene. Or let *Idea* write [all scenes from one sentence](idea.md#a-film-from-one-sentence).
 2. Give the clip a `name`.
 3. Press Run. *Save Scene* shows the clip so far.
-4. Good: press Run for the next scene. Bad: set `run` to *scene again* and press Run. It gets another seed, and `run` goes back to *next scene*. Scenes made in one Run are made again together.
+4. Good: press Run for the next scene. Bad: set `run` to *scene again* and press Run. It gets another seed, and `run` goes back to *next scene*. Scenes made in one Run are made again together. A take that you ended with *Take it now* is made in full by *scene again*, with the same seed.
 5. To make the rest without stopping, set `run` to *all scenes*.
 
 Beside each scene stands how far it is: finished, running, next, or will be made again.
@@ -29,6 +29,8 @@ All in *Scenes*.
 | `seconds` | The length of a scene that has none of its own |
 | `every_scene`, advanced | Stands before every scene, for example how the people look |
 | `first_frame` | The first scene starts with this picture |
+| `guide_audio` | One sound for the whole clip, unchanged: every scene gets its part. For a speech, take [Talk](talk.md) |
+| `stills_first` | Makes stills of every scene, before the clips: [Storyboard](storyboard.md) |
 | `together` | 0: every scene by itself. 10: scenes of up to 10 seconds in all are made in one Run, without a join, as far as it fits your PC. Another number is used as you type it. Finished scenes stay as they are |
 
 ## For one scene
@@ -41,6 +43,7 @@ Set its seconds above its box. The other settings go into the box, above the tex
 | `seed: 7` | Its seed |
 | `take: 1` | Uses this earlier take. Its number is in the file name |
 | `cut: yes` | A new place: nothing goes on from the scene before. With `together`: a new shot in the same clip |
+| `still: beach.png` | Begins with this picture from ComfyUI's `input` folder, as a new shot |
 | `memory: 8` | How many seconds of the clip before the model sees at half size |
 | `overlap: 1` | How many it sees at full size |
 

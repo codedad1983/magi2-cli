@@ -11,7 +11,7 @@ Clips from several prompts or seeds, computed together. They share the reading f
 
 **You have a list already?** Paste it into a box, for example an assistant's answer, or drop a text file on the node. Every prompt gets a box of its own. If it isn't clear where one ends, the node asks.
 
-To stop a clip that you don't like, press its button in the node, such as *Stop clip 2 ×*. The others go on.
+To stop a clip that you don't like, press its button in the node, such as *Stop clip 2 ×*. The others go on. *Take it now* ends all of them after the current step and keeps them as they are.
 
 **Prompts from other nodes:** connect one *Text Encode* per prompt to *MAGI-2 Home Join Texts*.
 

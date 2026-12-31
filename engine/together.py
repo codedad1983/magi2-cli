@@ -174,7 +174,7 @@ class Seat:
         if any(t.ndim != 2 or t.shape[1] != 5120 or not len(t) for t in texts):
             raise S.SetupError("The prompt was not encoded for MAGI-2. Connect 'MAGI-2 Home Text Encode'.")
         frames, sound = given_parts(frames, sound, width, height, seconds, fps)
-        self.progress, passes = progress, len(levels[0]) - 1
+        self.progress, passes, pc = progress, len(levels[0]) - 1, dict(pc, loras=when.placed(pc.get("loras") or (), levels[0]))
         with torch.inference_mode(False), torch.no_grad():
             texts = [t.detach().float().clone() for t in texts]
         model = self.worker.ask("ready", SimpleNamespace(             # comes back when its first round begins
@@ -354,7 +354,7 @@ class Shared:
 
     def margins(self, i):
         every = [plan.margins(i) for plan in ([g.plan for g in self.rounds[self.r]] if self.exact else [self.joint])]
-        return None if every[0] is None else torch.tensor(every).amax(0).tolist()
+        return None if every[0] is None else torch.stack(every).amax(0)
 
     def rows_of(self, layer, head, pieces, units):
         """The different choices of bits for this head, [n, 256], and which pieces they need together, [256, pieces]. Remembers for the card which clip

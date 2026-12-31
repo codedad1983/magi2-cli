@@ -19,6 +19,34 @@ It needs FFmpeg. If it is missing, install `imageio-ffmpeg` with ComfyUI's Pytho
 
 For the text of a message, press *Copy for Discord* below the node. *Copy settings from a file…* does the same for a clip you made earlier. Clips from before 2.8.4 and from *Save Video* give size and settings, but no card and no time.
 
+## A GIF, single pictures or the sound beside it
+
+Choose it in `also`, under *More settings*. The clip is saved as always, and the further file lies beside it.
+
+| `also` | What you get |
+|---|---|
+| *GIF* | at most 640 pixels wide, without sound |
+| *WebP* | moves like a GIF, in all colors and at the clip's size, without sound |
+| *single pictures* | a folder with a PNG for each frame, without subtitles and settings |
+| *sound alone* | a WAV with 24 bits |
+
+None of them holds your workflow.
+
+## Subtitles
+
+Connect a text to `subtitles`, for example from ComfyUI's *Text (Multiline)*. They are drawn into the picture.
+
+- **With times:** paste the text of an SRT file.
+- **Without times:** write one subtitle in each line. They share the length of the clip, longer ones get more of it.
+
+## Long clips: less RAM
+
+All pictures of 30 seconds at 1280×720 take about 8 GB of RAM. With `while_decoding` under *More settings*, they go from the decoder straight into the file, a few at a time. It is experimental.
+
+- Connect `images` of *Decode* to *Save Clip* and to nothing else. With another node in between, or a second one beside it, the clip is saved as usual.
+- With `show_settings` or `fits_discord`, the pictures wait in RAM at a quarter of the size.
+
+
 ## Open the workflow of a clip
 
 Drop the clip onto ComfyUI's empty canvas. It works with every `codec`, and with clips from *Save Video*.

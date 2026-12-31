@@ -1,6 +1,6 @@
 """Layers that wait in RAM, without a card: a made-up trunk file, and a card whose two streams run in any order that their events allow.
 python tests/test_trunk.py FOLDER"""
-import contextlib, json, os, random, struct, sys, threading, time
+import contextlib, gc, json, os, random, struct, sys, threading, time
 import torch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from engine import files, trunk as T
@@ -170,4 +170,10 @@ try:
 except OSError as e:
     print("a failed reading is told:", e)
 t.close()
+if os.path.isdir("/proc/self/fd"):                                   # ComfyUI drops a node without a word
+    def opened(): gc.collect(); return sum(os.path.realpath(f"/proc/self/fd/{n}") == os.path.realpath(path) for n in os.listdir("/proc/self/fd"))
+    assert opened() == 0
+    t = T.Trunk(file, [2, 3, 4], device, disk=[2, 3, 4]); assert opened() == 1
+    del t; assert opened() == 0, "the file stays open"
+    print("a dropped trunk closes its file")
 os.remove(path)

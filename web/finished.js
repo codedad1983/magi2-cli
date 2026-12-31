@@ -99,6 +99,9 @@ async function allow() {
 const FINISHED = `${say("Finished")} · `, STOPPED = `${say("Stopped")} · `;
 let run = null, count = null, waiting = 0, batch = null, ready = false;
 
+/** The seconds left of the node that runs, or null. For web/live.js. */
+export const timeLeft = () => count?.left(now()) ?? null;
+
 function draw() {
   const left = count?.left(now());
   if (left != null && setting(TAB) !== false) tab.put(`${say`${clock(left)} left`} · `);

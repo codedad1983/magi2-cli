@@ -3,14 +3,15 @@ import logging
 import os
 import time
 
-from .engine import download
+from .engine import anywhere, download
 from .engine.alisson import Samples
 from .nodes import AUTO, _embeddings, _empty_card, _places, _roots, _samples, _say, _texts, encode_prompts
 
 log = logging.getLogger("MAGI-2 Home")
 FILES = [download.REFINER[key] for key in ("refiner_bf16", "refiner_int8")]                    # auto takes the first that is there
 LORA = download.REFINER["refiner_lora"]
-SIZES, PLAIN, SAME = ("about 2.1 times", "2 times", "same size"), "plain prompt", "as in the sampler"
+SIZES = "about 2.1 times", "2 times", "same size", "2560 x 1440", "3840 x 2160"             # as engine/refiner.py
+PLAIN, SAME = "plain prompt", "as in the sampler"
 _kept = {}                                                           # the last prompts, encoded: another seed needs no second encoding
 
 
@@ -24,6 +25,7 @@ def _installed():
     for root in _roots():
         for path in sorted([*root.glob("*refiner*.safetensors"), *root.glob("*refiner*/*refiner*.safetensors")]):
             found.setdefault(path.relative_to(root).as_posix(), str(path))
+    found.update(anywhere.found("refiner"))
     return {name: path for name, path in found.items() if path and "1step" not in name}
 
 
@@ -72,14 +74,38 @@ def _model(name):
     return path
 
 
-def _lora_path():
+def _loras():
+    """Name -> path of the LoRAs for the refiner, those for one step first."""
     import folder_paths
-    names = [n for n in folder_paths.get_filename_list("loras") if "refiner" in n.lower() and "1step" in n.lower()]
-    return next((folder_paths.get_full_path("loras", n) for n in names), None) or next((str(p) for root in _roots() for p in sorted(root.glob("**/refiner*1step*/adapters.pt"))), None)
+    found = {}
+    for kind in ("loras", "magi2_adapters"):                         # the second: where the setup of darkshark's pack puts it
+        try:
+            names = folder_paths.get_filename_list(kind)
+        except KeyError:                                             # a folder that ComfyUI doesn't know
+            continue
+        for name in names:
+            if "refiner" in name.lower() and name.lower().endswith((".pt", ".safetensors")) and (path := folder_paths.get_full_path(kind, name)):
+                found.setdefault(name.replace("\\", "/"), path)
+    for root in _roots():
+        for folder in (root, root.parent / "magi2_adapters"):
+            for path in sorted(folder.glob("**/refiner*1step*/adapters.pt")):
+                found.setdefault(path.relative_to(folder).as_posix(), str(path))
+    return dict(sorted(found.items(), key=lambda one: "1step" not in one[0].lower()))
 
 
-def _lora():
-    path = _lora_path()
+def _lora_path(name=AUTO):
+    """The path of the chosen LoRA, also if it lies in another folder now, or None. auto: the first one for one step."""
+    found = _loras()
+    if name == AUTO:
+        return next((path for n, path in found.items() if "1step" in n.lower()), None)
+    end = "/".join(name.replace("\\", "/").split("/")[-2:])          # the files themselves are often called adapters.pt
+    return found.get(name.replace("\\", "/")) or next((path for n, path in found.items() if n.endswith(end)), None)
+
+
+def _lora(name=AUTO):
+    path = _lora_path(name)
+    if path is None and name != AUTO:
+        raise FileNotFoundError(f"{name} was not found. Choose another LoRA in 'MAGI-2 Home Refiner'.")
     if path is None:
         raise FileNotFoundError(f"The refiner's LoRA, {LORA.sub}/{LORA.name}, is missing. Press Download in 'MAGI-2 Home Refiner'.")
     return path
@@ -104,26 +130,34 @@ class MAGI2HomeRefiner:
     def INPUT_TYPES(cls):
         return {"required": {
             "samples": ("MAGI2_SAMPLES,LATENT", {"tooltip": "Video and sound from the sampler. Either of its outputs fits."}),
-            "positive": ("CONDITIONING,MAGI2_COND,MAGI2_TEXT", {"tooltip": "The same text as for the sampler."}),
+            "positive": ("CONDITIONING,MAGI2_COND,MAGI2_TEXT", {"tooltip": "The same prompt as for the sampler, from 'MAGI-2 Home Text Encode'."}),
             "refiner": ([AUTO, *_installed()], {"default": AUTO, "tooltip": "From models/diffusion_models/magi2_refiner. auto: BF16 if it is there, otherwise INT8."}),
-            "size": (list(SIZES), {"default": SIZES[0], "tooltip": "about 2.1 times: the sizes that the refiner learned, 896 x 512 becomes 1920 x 1088. same size: only twice the frames."}),
+            "size": (list(SIZES), {"default": SIZES[0], "tooltip": "about 2.1 times: the sizes that the refiner learned, 896 x 512 becomes 1920 x 1088. same size: only twice the frames. 2560 x 1440 and 3840 x 2160, experimental: the clip fills this size and keeps its shape."}),
             "seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True, "tooltip": "Another number gives other fine details. The same number gives the same ones again."}),
         }, "optional": {
             "noise": ("INT", {"default": 220, "min": 1, "max": 998, "advanced": True, "tooltip": "How much is drawn anew. The refiner learned 220. Less stays closer to the clip."}),
             "text": ([PLAIN, SAME], {"default": PLAIN, "advanced": True, "tooltip": f"{PLAIN}: the prompt is encoded once more, in the form that the refiner learned. {SAME}: saves these seconds."}),
             "seconds_at_once": ("FLOAT", {"display_name": "seconds_at_once (0: auto)", "default": 0.0, "min": 0.0, "max": 10000.0, "step": 0.5, "advanced": True, "tooltip": "How many seconds of the clip are computed together. 0: auto, the whole clip if the card has room, otherwise parts that overlap."}),
+            "picture_parts": ("INT", {"display_name": "picture_parts (0: auto)", "default": 0, "min": 0, "max": 64, "advanced": True, "tooltip": "In how many overlapping parts the picture is computed. 1: whole. More: less RAM, and fine details can differ a little where parts meet. 0: auto: whole, and at 2560 x 1440 and 3840 x 2160 in parts if the RAM has no room."}),
+            "one_step_lora": ([AUTO, *_loras()], {"default": AUTO, "advanced": True, "tooltip": "The LoRA with which one step is enough. auto: the one that Download brings. Others: put them in models/loras, with 'refiner' in the name of the file or folder."}),
+            "refine": ("BOOLEAN", {"default": True, "tooltip": "Off: the clip passes through unchanged, for quick tries."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
 
     @classmethod
-    def VALIDATE_INPUTS(cls, refiner):
+    def VALIDATE_INPUTS(cls, refiner, one_step_lora=AUTO, refine=True):
+        first = lambda x: x[0] if isinstance(x, list) else x
+        if first(refine) is False:
+            return True
         try:
-            _model(refiner[0] if isinstance(refiner, list) else refiner)
-            _lora()
+            _model(first(refiner))
+            _lora(first(one_step_lora) or AUTO)                      # None: a wire
         except FileNotFoundError as e:
             return str(e)
         return True
 
-    def refine(self, samples, positive, refiner, size, seed, noise=(220,), text=(PLAIN,), seconds_at_once=(0.,), node_id=(None,)):
+    def refine(self, samples, positive, refiner, size, seed, noise=(220,), text=(PLAIN,), seconds_at_once=(0.,), picture_parts=(0,), one_step_lora=(AUTO,), refine=(True,), node_id=(None,)):
+        if not refine[0]:
+            return ([c for s in samples for c in _samples(s)],)
         import torch
         from comfy.utils import ProgressBar
         from .engine import refiner as R
@@ -132,18 +166,28 @@ class MAGI2HomeRefiner:
         from .engine.settings import free_ram_gb, not_tested
         say = _say(node_id[0])
         given, clips, sizes = [c for s in samples for c in _samples(s)], [], []
-        weights = R.Weights(_model(refiner[0]), _lora())             # a wrong file shows before the text is encoded
+        weights = R.Weights(_model(refiner[0]), _lora(one_step_lora[0]))             # a wrong file shows before the text is encoded
         for video, *_ in given:
             w, h = video.shape[3] * 16, video.shape[2] * 16
-            sizes.append((w, h) if size[0] == SIZES[2] else R.larger(w, h, size[0] == SIZES[1]))
+            sizes.append(R.sized(w, h, size[0]))
         fast = sorted({fps for video, _, fps, _ in given if video.shape[1] > 1 and abs(fps - 12.5) > .01})
         if fast:
             not_tested(f"The refiner learned to go from 12.5 to 25 fps. This clip goes from {' and '.join(f'{f:g}' for f in fast)} to {' and '.join(f'{2 * f:g}' for f in fast)} fps.")
 
+        wide = [f"{a} x {b}" for a, b in dict.fromkeys(sizes) if a * b // 256 > R.LEARNED and size[0] in R.BOXES]
+        times = sorted({round(max(a / (v.shape[3] * 16), b / (v.shape[2] * 16)), 1) for (v, *_), (a, b) in zip(given, sizes)})
+        if wide:
+            not_tested(f"{' and '.join(wide)} is experimental: the refiner is known up to about 1920 x 1088.")
+        if times[-1] > 2.2:
+            not_tested(f"The refiner learned to enlarge each side about 2.1 times. Here it is {times[-1]:g} times, so it has to invent more.")
+
+        large = size[0] in R.BOXES or picture_parts[0] > 0            # the three older sizes keep their plan, and so their clip
+
         # the RAM that our sampler keeps for the next clip: given back if the tokens of this one, or the frames that Decode makes of it, need it
         pixels = max(w * h * (8 * v.shape[1] - 7) for (v, *_), (w, h) in zip(given, sizes))
         after = pixels * 3 * 4 / 1e9                                 # GB of the frames
-        need = max(2 * after, min(pixels / 1024 * 5 * 4096 / 1e9, 24)) + 6
+        tokens = pixels / 1024 * 5 * 4096 / 1e9
+        need = max(2 * after, tokens if large else min(tokens, 24)) + 6
         if free_ram_gb() < need:
             give_back()
         mm = _empty_card()
@@ -159,7 +203,7 @@ class MAGI2HomeRefiner:
                 for i, (clip, (width, height)) in enumerate(zip(given, sizes)):
                     video, sound, fps, stats = clip
                     out = R.refine(video, words[i % len(words)], weights, width, height, seed[0] + i, device, noise[0], mm.throw_exception_if_processing_interrupted,
-                                   lambda done, total, i=i: bar.update_absolute(i * 1000 + done * 1000 // total), say, ram=(free_ram_gb() - after - 4) * 1e9, most=round(max(0, seconds_at_once[0]) * fps * 2 / 4))
+                                   lambda done, total, i=i: bar.update_absolute(i * 1000 + done * 1000 // total), say, ram=(free_ram_gb() - (0 if large else after) - 4) * 1e9, pieces=picture_parts[0], large=large, most=round(max(0, seconds_at_once[0]) * fps * 2 / 4))
                     frames = out.shape[1] > 1                        # a still stays a still
                     clips.append(Samples.of(out, sound, fps * 2 if frames else fps, stats, still=max(0, clip.still * 2 - 1) if frames else clip.still, lead=clip.lead * 2, own=clip.own))
             finally:

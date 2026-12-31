@@ -22,7 +22,7 @@ from collections import deque
 from typing import NamedTuple
 
 from . import drives
-from .system import long as _long, replace as _replace
+from .system import awake, long as _long, replace as _replace
 
 log = logging.getLogger("MAGI-2 Home")
 HUB = "https://huggingface.co"
@@ -60,7 +60,9 @@ FILES = {
     "sound": _file("ear_vae.pyt", "magi2", 591453838, "0362dc7e96566869747dbe079b0a6d71c090b0a3a5d5077779e7be17c096d9d5", ("earlab/EAR_VAE", "5950873f1bca6d105fb873af8b68f43b05380093"),
                    "makes the sound", "pretrained_weight/ear_vae_44k.pyt"),
     "lora": _file(_LORA, "loras", 184062856, "74458244d1ef03e08453a5a26ceae137680c7c410ec4fb2eded40d55d7672da6", (ALISSON[0], "362e27c6d2750dec5cdbe06752180253da6315e7"), "8 steps instead of 16", "loras/" + _LORA),
+    "preview": _file("lighttaew2_2_v2.safetensors", "vae_approx", 45684280, "8a85b34fcf31c639c8f9d66dc09ce5d63ead7c57910f54bc4089549306aa8c32", ("lightx2v/Autoencoders", "043793f3b3a2ea8db7d0ed8b5a0e8134436d529b"), "a sharper preview"),
 }
+PREVIEW = "preview"                                                  # comes along when anything else is missing, but nobody is asked for it alone
 _REFINER = ALISSON[0], "4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07"
 REFINER = {                                                          # for 'MAGI-2 Home Refiner'. Never part of a download that nobody asked for
     "refiner_int8": _file("magi2_refiner_int8_convrot.safetensors", "diffusion_models", 7010257912, "e215a61656fee506b52c2ab89ced424d2d208f49ffb8c102f04ae177f3c0aa8d", _REFINER, "the refiner", "magi2_refiner/magi2_refiner_int8_convrot.safetensors", "magi2_refiner"),
@@ -97,6 +99,7 @@ def detail(small, steps):
 # The files of single nodes, offered only there: name -> (files, what the page says about those to choose from)
 EXTRAS = {"refiner": (REFINER, {"refiner_int8": "INT8", "refiner_bf16": "BF16, unpacked"}), "upscaler": (UPSCALER, {}), "writer": (WRITER, {})}
 finders = {}                                                         # name -> its node's function: (what is chosen there) -> dict(one=keys of which one is needed, others=keys, folders=as in installed(), cut={key: folder}, and offer=a title if everything runs without them)
+before = {}                                                          # name -> what is done with the same values before its download starts
 # From the best to the smallest: files, what the page says, and whether we propose them by ourselves
 WEIGHTS = {
     "ours": (("ours",), "ours, 1 to 4 bits", True),
@@ -134,6 +137,8 @@ def whole(path, size):
     """True for a file that isn't cut off: it has this size, or, as another version, the one that its own header names."""
     try:
         there = os.path.getsize(path)
+        if os.path.exists(str(path) + ".aria2"):                     # aria2 gives a file its full size long before it is finished
+            return False
         if there == size or not str(path).endswith(".safetensors"):
             return there >= size
         with open(path, "rb") as f:
@@ -183,10 +188,10 @@ def _place(keys, folders, broken, where, beside=False):
     result, drive = [], _disk(folders["diffusion_models"][where])[0] if beside else None
     for key in keys:
         file, some = FILES[key], folders[FILES[key].kind]
-        if any(os.path.join(f, file.name) not in broken and os.path.isfile(os.path.join(f, file.name)) and os.path.getsize(os.path.join(f, file.name)) == file.size for f in some):
+        if any(os.path.join(f, file.name) not in broken and os.path.isfile(os.path.join(f, file.name)) and os.path.getsize(os.path.join(f, file.name)) == file.size and whole(os.path.join(f, file.name), file.size) for f in some):
             continue
         folder = max(some, key=lambda f: _begun(file, f))            # goes on where it began, otherwise the first
-        if key not in (*ALWAYS, "lora") and where is not None and not _begun(file, folder):
+        if key not in (*ALWAYS, "lora", PREVIEW) and where is not None and not _begun(file, folder):
             folder = some[where]
         elif beside and not _begun(file, folder):
             folder = next((f for f in some if _disk(f)[0] == drive), folder)
@@ -222,8 +227,9 @@ def _fit(keys, folders, broken, where):
     return best
 
 
-def survey(there, weights=None, where=None, lora=False):
-    """What is missing and what we propose. there: from nodes.installed(). weights: a key of WEIGHTS, None: we choose. where: number of the folder for them. Returns (plan, answer for the page)."""
+def survey(there, weights=None, where=None, lora=False, preview=False):
+    """What is missing and what we propose. there: from nodes.installed(). weights: a key of WEIGHTS, None: we choose. where: number of the folder for them.
+    preview: also if nothing else is missing. Returns (plan, answer for the page)."""
     have, folders, broken = there["have"], {kind: some if kind == "diffusion_models" else _reachable(some) for kind, some in there["folders"].items()}, there["broken"]
     if weights not in (None, *WEIGHTS):
         raise Failed("These weights are not on the list of this version. Reload the page (F5) and choose again.")
@@ -231,6 +237,8 @@ def survey(there, weights=None, where=None, lora=False):
         raise Failed("This folder is not on the list of this version. Reload the page (F5) and choose again.")
     size = lambda key: sum(FILES[f].size for f in WEIGHTS[key][0])
     others = [key for key in ALWAYS if key not in have] + (["lora"] if lora and "lora" not in have else [])
+    if PREVIEW not in have and folders.get(FILES[PREVIEW].kind) and (preview or others or weights or "weights" not in have):
+        others.append(PREVIEW)
     fits = {key: _fit([*files, *others], folders, broken, where) for key, (files, _, _) in WEIGHTS.items()}
     chosen, why = weights, ""
     if not chosen and "weights" not in have:
@@ -298,7 +306,7 @@ def _context():
 @contextlib.contextmanager
 def _alone(path):
     """Two downloads of the same file at once would disturb each other, also from two programs."""
-    f = open(path + ".part.lock", "a+b")
+    f, ours = open(path + ".part.lock", "a+b"), False
     try:
         try:
             if os.name == "nt":
@@ -315,11 +323,13 @@ def _alone(path):
                         raise
         except OSError:
             raise Failed(f"Another program is downloading {os.path.basename(path)} already. Wait until it has finished.") from None
+        ours = True
         yield
     finally:
         f.close()
-        with contextlib.suppress(OSError):                           # on Windows, the other program still holds it
-            os.remove(path + ".part.lock")
+        if ours:                                                     # the other program's lock stays: without it, a third one could begin
+            with contextlib.suppress(OSError):
+                os.remove(path + ".part.lock")
 
 
 class Part:
@@ -357,6 +367,8 @@ class Part:
             raise self._disk_error(e) from e
 
     def _disk_error(self, e):
+        if getattr(e, "errno", None) == 27 or getattr(e, "winerror", None) == 223:
+            return Failed(f"The drive with {os.path.dirname(self.path)} takes no file as large as {self.file.name} ({gb(self.file.size)}). It is probably FAT32: choose another drive, or format it as exFAT or NTFS.")
         full = getattr(e, "errno", None) == 28 or getattr(e, "winerror", None) in (39, 112)
         return Failed(f"The disk is full. Free {gb(max(0, self.file.size - self.done) + RESERVE)}, then go on." if full else f"{os.path.dirname(self.path)} cannot be written: {e}")
 
@@ -393,16 +405,23 @@ class Part:
             for t in threads:
                 t.start()
             noted = time.monotonic()
-            while any(t.is_alive() for t in threads) and not self._over():
-                threads[0].join(.2) if threads[0].is_alive() else time.sleep(.1)
-                tick()
-                if time.monotonic() - noted > NOTE:
-                    self._note()
-                    noted = time.monotonic()
+            try:
+                while any(t.is_alive() for t in threads) and not self._over():
+                    threads[0].join(.2) if threads[0].is_alive() else time.sleep(.1)
+                    tick()
+                    if time.monotonic() - noted > NOTE:
+                        self._note()
+                        noted = time.monotonic()
+            except OSError as e:                                     # a full disk: the connections must not go on writing
+                self.failed = self._disk_error(e)
             late = time.monotonic() + 1
             for t in threads:                                        # one that still waits for an answer writes nothing any more
                 t.join(max(0, late - time.monotonic()) if self._over() else None)
-            self._note()
+            if self.failed:
+                with contextlib.suppress(OSError):
+                    self._note()
+            else:
+                self._note()
             if self.stop.is_set():
                 raise Stopped
             if self.failed:
@@ -411,7 +430,7 @@ class Part:
     def _work(self, todo, plain):
         try:
             with open(self.path + ".part", "r+b", buffering=0) as f:
-                while not self._over() and (plain or not self.plain):
+                while not self._over() and plain == self.plain:
                     try:
                         i = todo.popleft()
                     except IndexError:
@@ -425,7 +444,7 @@ class Part:
 
     def _fetch(self, f, i, plain):
         tries = 0
-        while self.pieces[i][0] < self._length(i) and not self._over() and (plain or not self.plain):
+        while self.pieces[i][0] < self._length(i) and not self._over() and plain == self.plain:
             before, near = self.done if plain else self.pieces[i][0], self.near
             start, end = (0, self.file.size) if plain else (i * PIECE + before, i * PIECE + self._length(i))
             try:
@@ -458,7 +477,9 @@ class Part:
                     raise Failed(f"{urllib.parse.urlsplit(self.url).netloc} does not give {self.file.name} (error {code}). Press Download again later. If it stays so, update these nodes.") from None
                 self.trouble = str(getattr(e, "reason", "") or e) or type(e).__name__
                 wait = e.headers.get("Retry-After", "") if code and e.headers else ""
-                self.stop.wait(min(int(wait), 300) if wait.isdigit() else min(30, .5 * 2 ** min(tries, 6)))
+                self.stop.wait(min(max(int(wait), 1), 300) if wait.isdigit() else min(30, .5 * 2 ** min(tries, 6)))
+                if plain:                                            # it would begin at the first byte again: perhaps the server sends parts by now
+                    self.plain = False
 
     def _put(self, f, at, data):
         """Writes what isn't there yet, and counts it."""
@@ -509,9 +530,10 @@ class Part:
         if not self.replace and os.path.exists(self.path) and whole(self.path, self.file.size):      # it came another way meanwhile
             os.remove(self.path + ".part")
         if os.path.exists(self.path + ".part"):
-            _replace(self.path + ".part", self.path, wait=1)
-        with contextlib.suppress(OSError):
-            os.remove(self.path + ".part.json")
+            _replace(self.path + ".part", self.path, tries=PATIENCE + 10, wait=1)       # Windows: after Stop and a quick new start, a thread of before holds the file until its server answers
+        for end in (".part.json", ".aria2"):                         # .aria2: of the unfinished file that is replaced. With it, the new one would count as unfinished too
+            with contextlib.suppress(OSError):
+                os.remove(self.path + end)
 
 
 # ---- all files
@@ -524,6 +546,7 @@ class Job:
         self.thread = threading.Thread(target=self._run, daemon=True, name="MAGI-2 download")
 
     def _run(self):
+        awake(True)                                                  # until this thread ends
         try:
             for file, folder in self.plan:
                 self.part = Part(file, folder, self.stop, self.broken)
@@ -570,10 +593,17 @@ class Job:
 _job, _extra_jobs, _starting = None, {}, threading.Lock()                # _job: the files of 'Load Model'. _extra_jobs: those of EXTRAS, which can come at the same time
 
 
+def _ending(job):
+    """Stop and at once Download again: the old one ends first, or the press would only find a download that is about to stop."""
+    if job is not None and job.stop.is_set():
+        job.thread.join(PATIENCE)
+
+
 def start(there, **choice):
     """Starts what survey() proposes, or leaves the download that is running alone."""
     global _job
     with _starting:
+        _ending(_job)
         if _job is None or not _job.thread.is_alive():
             plan, answer = survey(there, **choice)
             if answer["lack"]:
@@ -587,7 +617,9 @@ def start(there, **choice):
 def start_extra(name, values=(), weights=None):
     with _starting:
         job = _extra_jobs.get(name)
+        _ending(job)
         if job is None or not job.thread.is_alive():
+            before.get(name, lambda values: None)(values)
             plan, answer = survey_extra(name, values, weights)
             if answer["lack"]:
                 raise Failed(answer["why"])

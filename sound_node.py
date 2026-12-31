@@ -10,25 +10,25 @@ class MAGI2HomeNewSound:
     RETURN_TYPES = ("AUDIO", "STRING")
     RETURN_NAMES = ("audio", "report")
     OUTPUT_IS_LIST = (True, False)
-    OUTPUT_TOOLTIPS = ("Stereo at 44.1 kHz. Connect to Create Video with the original images and fps, or to Preview Audio.", MAGI2HomeSampler.OUTPUT_TOOLTIPS[2])
+    OUTPUT_TOOLTIPS = ("The new sound. For 'Create Video', with the video's own images and fps, or 'Preview Audio'.", MAGI2HomeSampler.OUTPUT_TOOLTIPS[2])
     FUNCTION = "make"
-    DESCRIPTION = "Makes new speech and noises for an existing video. The model sees a small copy of the pictures and ignores the old sound."
+    DESCRIPTION = "Makes new speech and noises for a finished video. The model sees a small copy of the pictures; the old sound is not used."
 
     @classmethod
     def INPUT_TYPES(cls):
         old = MAGI2HomeSampler.INPUT_TYPES()["required"]
         return {"required": {
             "model": old["model"],
-            "positive": (old["text"][0], {"tooltip": "From MAGI-2 Home Text Encode. Describe what happens, the noises and the words spoken."}),
-            "vae": ("VAE", {"tooltip": "wan2.2_vae.safetensors, for reading the pictures."}),
-            "video": ("VIDEO,IMAGE", {"tooltip": "From Load Video or the images from Decode. For images connect fps too."}),
-            "seed": old["seed"],
-            "steps": ("INT", {"default": 16, "min": 1, "max": 10000, "tooltip": "Steps for the new sound. More steps take longer."}),
+            "positive": (old["text"][0], {"tooltip": "From 'MAGI-2 Home Text Encode'. Describe what happens, the noises and the words spoken."}),
+            "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE: wan2.2_vae.safetensors."}),
+            "video": ("VIDEO,IMAGE", {"tooltip": "From 'Load Video', or images from 'MAGI-2 Home Decode'. With images, connect fps too."}),
+            "seed": (old["seed"][0], {**old["seed"][1], "tooltip": "Another number gives another sound."}),
+            "steps": ("INT", {"default": 16, "min": 1, "max": 10000, "tooltip": "More steps can sound cleaner and take longer."}),
         }, "optional": {
             **REFS,
-            "fps": ("FLOAT", {"default": 12.5, "min": 0.01, "max": 1000., "step": 0.01, "round": 0.001, "tooltip": "Original frames per second for an IMAGE batch. A VIDEO supplies its own rate."}),
-            "longest_side": ("INT", {"default": 448, "min": 16, "max": 16384, "step": 16, "advanced": True, "tooltip": "Size in pixels of the pictures the model sees. Lower uses less memory."}),
-            "model_fps": (["12.5", "25"], {"default": "12.5", "advanced": True, "tooltip": "Pictures per second shown to the model. 25 sees faster movements and takes longer."}),
+            "fps": ("FLOAT", {"default": 12.5, "min": 0.01, "max": 1000., "step": 0.01, "round": 0.001, "tooltip": "Only for a video that comes as frames."}),
+            "longest_side": ("INT", {"default": 448, "min": 16, "max": 16384, "step": 16, "advanced": True, "tooltip": "The longer side, in pixels, of the pictures that the model sees. Lower needs less memory."}),
+            "model_fps": (["12.5", "25"], {"default": "12.5", "advanced": True, "tooltip": "Frames per second that the model sees. 25: for fast action, takes longer."}),
             "quality": (old["quality"][0], {**old["quality"][1], "advanced": True}),
         }, "hidden": {"node_id": "UNIQUE_ID", "graph": "PROMPT"}}
 

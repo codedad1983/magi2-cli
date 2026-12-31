@@ -1,6 +1,6 @@
 # Cheaper attention
 
-Full attention compares every part of the clip with every other. Mamad-Attn, Spark and Sol leave most of these pairs out, which saves time in large and long clips. **Experimental, off by default:** they change the picture a little and can change what happens.
+*Attention* makes large and long clips faster. Full attention compares every part of the clip with every other; Mamad-Attn, Spark and Sol leave most of these pairs out. **Experimental, off by default:** they change the picture a little and can change what happens.
 
 **In *Templates*:** *MAGI-2 Cheaper attention for long clips*, or the file `magi2_home_attention.json`
 
@@ -16,11 +16,11 @@ Only when the card, not the SSD, sets the pace: if `card waited for the SSD` in 
 
 ## Steps
 
-1. Open the workflow and press Run. `method` in *MAGI-2 Home Attention* is `full`, so this clip has full attention.
-2. Set `method` to `mamad 0.7` and press Run again.
-3. Compare the two clips.
+1. Open the workflow and press Run. `method` in *Attention* is `full`, so this clip has full attention.
+2. Set `method` to `mamad 0.7`.
+3. Press Run again, and compare the two clips.
 
-In a workflow of your own, the node goes between *Load Model*, or *Load LoRA*, and the sampler.
+In your own workflow, *Attention* goes between *Load Model*, or *Load LoRA*, and the sampler.
 
 ## Settings that matter
 
@@ -28,7 +28,7 @@ The node sets everything but `method` by itself. *More settings* shows what the 
 
 | Setting | What it does |
 |---|---|
-| `method` | `mamad 0.7` is our own, for RTX 50. `mamad` is its version 0.5, so that saved workflows give the same clip. `spark` and `sol` need a current ComfyUI |
+| `method` | `mamad 0.7` is our own, for RTX 50. `mamad` is its version 0.5, so saved workflows give the same clip. `spark` and `sol` need a current ComfyUI |
 | `first_step` | The steps before it have full attention. Automatic: 7 of 16, or 4 of 8. 1 saves more time, but the first steps decide what happens, so the clip will differ more |
 | `keep` | For `spark`, automatic 0.3. Lower: faster, further from full attention |
 | `tau` | For `sol` and `spark adaptive`, automatic 0.9. Higher: faster, further from full attention |
@@ -41,11 +41,25 @@ Our own method, `mamad 0.7`: tokens are grouped, and in every step each group pi
 
 - **Speed:** on an RTX 5090, for 5 seconds of video at 1280×720, attention takes 4.5 s per step, full attention 9.3 s, and `mamad` (0.5) 5.2 s. Attention is only a part of each step, so the whole clip gains less.
 - **Cards:** RTX 50 for now. RTX 30 and 40 use version 0.6 by themselves. The report names the version. On older cards it is much slower than full attention.
-- **Long clips:** 0.7 computes clips of up to 5 seconds at 12.5 fps and up to 1280×720. Longer or larger ones, and those computed in [pieces](../your-pc.md#how-the-nodes-use-your-memory), use version 0.5 by themselves.
-- **Saved workflows:** `mamad` stays version 0.5 and gives the same clip.
+- **Long clips:** 0.7 computes clips of up to 5 seconds at 12.5 fps and up to 1280×720. Longer or larger ones, those with many references, and those computed in [pieces](../your-pc.md#how-the-nodes-use-your-memory), use version 0.5 by themselves.
 - **Check:** in every clip, the first result is compared with full attention. If the error is above 30%, the clip gets full attention, and the report says so.
 
 [Send us your clips and times](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues), above all if you see spots.
+
+## Full attention from other packages
+
+Experimental. These leave nothing out, like `full`. Choose one to compare with other MAGI-2 nodes, or to check a clip.
+
+| `method` | Numbers | Needs |
+|---|---|---|
+| `flash (exact)` | 16 bits | nothing |
+| `sageattention 2 (8-bit)` | 8 bits | `pip install "sageattention==2.2.0" --no-build-isolation`, compiled on your PC |
+| `sageattention 3 (4-bit)` | 4 bits | RTX 50, Python 3.13 or newer, and [this package](https://github.com/thu-ml/SageAttention/tree/main/sageattention3_blackwell). Further from `full` |
+| `kitchen (8-bit)` | 8 bits | a current ComfyUI |
+
+Install packages with ComfyUI's own Python. Before the clip, the node compares the package with exact attention on this card. If the package is missing or wrong, the clip gets `full`, and the report says why.
+
+One layer of a large clip (61,700 tokens) on an RTX 5090: `full` 0.205 s, `kitchen (8-bit)` 0.207 s, `flash (exact)` 0.577 s.
 
 ## What we saw
 

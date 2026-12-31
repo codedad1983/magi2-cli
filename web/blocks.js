@@ -95,5 +95,6 @@ app.registerExtension({
     app.canvas?.canvas?.addEventListener("litegraph:set-graph", later);          // back from inside a block, where something may have changed
     api.addEventListener("b_preview_with_metadata", film);
     for (const end of ["execution_success", "execution_error", "execution_interrupted"]) api.addEventListener(end, endFilms);
+    api.addEventListener("status", ({ detail }) => { if (detail?.exec_info?.queue_remaining === 0) endFilms(); });       // a run that ended with ComfyUI itself never says so
   },
 });

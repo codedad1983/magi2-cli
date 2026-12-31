@@ -108,7 +108,7 @@ said.clear()
 # the menus: 'as written' changes nothing, and every choice puts its words in once
 C, MENUS = P.MAGI2HomePrompt, dict(shot=P.SHOT, camera_moves=P.CAMERA_MOVES, light=P.LIGHT, look=P.LOOK, sound=P.SOUND)
 inputs = C.INPUT_TYPES(); given = {name: typed for name, (typed, _) in FULL.items()}
-assert list(inputs["optional"]) == ["layout", *MENUS], "new inputs belong at the end, or old workflows load wrongly"
+assert list(inputs["optional"]) == ["layout", *MENUS, "timeline"], "new inputs belong at the end, or old workflows load wrongly"
 for layout in (P.SENTENCES, P.HEADINGS):
     plain = write(**given, music=P.NONE, layout=layout)
     assert write(**given, music=P.NONE, layout=layout, **dict.fromkeys(MENUS, P.AS_WRITTEN)) == plain
@@ -131,4 +131,119 @@ for one in examples:
     text = write(**{**dict(music=P.NONE), **{k: v for k, v in one.items() if k != "title"}})
     assert 60 < len(text.split()) < 130 and sum(len(words.split()) for _, _, words in P.speech(one.get("speech", ""))) <= 14, (one["title"], len(text.split()))
 assert len(examples) == 12 == len({one["title"] for one in examples}) == len({tuple(one.get(name) for name in MENUS) for one in examples})
+# the timeline
+T = """10 s
+0-3 action: a woman opens the door
+3 - 6s action: She looks around.
+0-4 speech: The woman (whispering): Who is there?
+The man: Me.
+0-6 camera: slowly closer
+6 cut
+6-10 Action: the cat jumps
+5,5-0:12 camera: static"""
+fields = dict(scene="A house.", what_happens="A visit", sounds="rain", music=P.NONE)
+assert P.read_timeline(T) == (10, [("action", 0, 3, "a woman opens the door"), ("speech", 0, 4, "The woman (whispering): Who is there?\nThe man: Me."), ("camera", 0, 6, "slowly closer"), ("action", 3, 6, "She looks around."), ("camera", 5.5, 10, "static"), ("action", 6, 10, "the cat jumps")], [6])
+made = write(**fields, layout=P.HEADINGS, timeline=T)
+assert made == """# global_layer
+
+context:A house.
+description:A visit
+
+## audio_baseline
+
+ambience:Rain. No music.
+
+## video_metadata
+
+duration:10.0
+
+# dynamic_layer
+
+## timeline_segments
+
+### timeline_segments1
+
+#### segment_basic_info
+
+timestamp_range:00:00.0-00:06.0
+segment_description:A woman opens the door. She looks around.
+
+##### camera_delta
+
+###### camera_movement
+
+type:slowly closer (00:00.0-00:06.0), then static (00:05.5-00:06.0)
+
+#### causal_events
+
+##### causal_events1
+
+event_id:event 1
+timestamp_range:00:00.0-00:03.0
+trigger:A woman opens the door.
+
+##### causal_events2
+
+event_id:event 2
+timestamp_range:00:03.0-00:06.0
+trigger:She looks around.
+
+#### audio
+
+##### dialogue_lines
+
+###### dialogue_lines1
+
+timestamp:00:00.0-00:03.0
+speaker:The woman
+text:Who is there?
+delivery:whispering
+
+###### dialogue_lines2
+
+timestamp:00:03.0-00:04.0
+speaker:The man
+text:Me.
+
+### timeline_segments2
+
+#### segment_basic_info
+
+timestamp_range:00:06.0-00:10.0
+segment_description:The cat jumps.
+
+##### camera_delta
+
+###### camera_movement
+
+type:static
+""", made
+made = write(**fields, timeline=T)
+assert made == """A house.
+
+A visit.
+
+Shot 1 (0-6 s): From 0 to 3 seconds: A woman opens the door. From 3 to 6 seconds: She looks around. Camera from 0 to 6 seconds: Slowly closer. Camera from 5.5 to 6 seconds: Static. From 0 to 3 seconds: The woman says, whispering: "Who is there?" From 3 to 4 seconds: The man says: "Me."
+
+Shot 2 (6-10 s): The cat jumps. Camera: Static.
+
+Audio: rain.
+
+No music.""", made
+for layout in (P.SENTENCES, P.HEADINGS):
+    plain = write(**given, music=P.NONE, layout=layout)
+    for empty in ("", " \n", "10 s", "10 s\n0-3 action: ", "10 s\n10 cut\n0 cut", "10 s\n12-14 action: too late"):
+        assert write(**given, music=P.NONE, layout=layout, timeline=empty) == plain, empty
+    assert write(timeline="0-3 action: She runs", layout=layout) and not write(layout=layout, timeline="10 s")
+    text = write(timeline="8 s\n3-6 speech: The man: One two three.\n5 cut", layout=layout)           # over a cut: spoken once, where most of it lies
+    assert text.count("One two three.") == 1 and text.index("One two") < text.index({P.SENTENCES: "Shot 2", P.HEADINGS: "timeline_segments2"}[layout]), text
+    text = write(timeline="8 s\n0-8 action: She runs\n5 cut", speech="The man: Stop!", layout=layout)   # an action goes on over the cut, and the old field still speaks
+    assert text.count("She runs") == 2 and text.count("Stop!") == 1, text
+two = write(what_happens="Shot 1. She runs.\nShot 2. She stops.", timeline="8 s\n5 cut", layout=P.HEADINGS)       # paragraphs above and cuts below
+assert "timestamp_range:00:00.0-00:05.0\nsegment_description:Shot 1. She runs." in two and "00:05.0-00:08.0\nsegment_description:Shot 2." in two and "\ndescription:" not in two, two
+assert "00:59.9-01:05.0" in write(timeline="59.94-65 action: She waits", layout=P.HEADINGS) and P._clock(59.96, 119.96) == "01:00.0-02:00.0"
+said.clear()
+write(timeline="Hello\n10 s\n0-3 action: She runs\n12-14 action: She falls")
+assert len(said) == 2 and "Hello" in said[0] and "She falls" in said[1] and "10 s" in said[1], said
+write(from_assistant="A fox.", timeline=T); assert "other fields" in said[-1]
 print("ok")

@@ -8,7 +8,8 @@
 
 1. Connect `value` of *Try Values* to a setting of any node, also of ComfyUI's own: `strength_model`, `steps`, `cfg`, `sampler_name`, `seed`, a prompt.
 2. Write the `values`.
-3. The line below shows the number of clips and the time. Press Run.
+3. The line below shows the number of clips and the time.
+4. Press Run.
 
 ## Values
 

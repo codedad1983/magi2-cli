@@ -1,6 +1,6 @@
 # From the command line
 
-For a list of prompts overnight, or for your own scripts. ComfyUI must be running.
+Makes clips without the browser: one, or a whole list overnight. ComfyUI must be running.
 
 ## One clip
 
@@ -35,3 +35,5 @@ python make_clip.py --workflow my-workflow-api.json --batch prompts.txt
 If it has several prompts, say which one to fill, by node number and input: `--prompt-field 12 prompt`. For *MAGI-2 Home Prompt*, the input is `from_assistant`.
 
 `python make_clip.py --help` shows all options.
+
+Inside ComfyUI, [*Night List*](night-list.md) does it without a command line.

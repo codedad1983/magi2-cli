@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import torch
 
-from . import kernels as k
+from . import kernels as k, other_attention
 from .layout import BEST, LAYERS, SHIFT, UNUSED, attention_settings, first_step, lora_start
 from .mamad_check import WrongResult, machine
 from .report import Changed
@@ -22,7 +22,7 @@ from .report import Changed
 log = logging.getLogger(__name__)
 BLOCK, ROWS = 64, 32768
 VERSIONS = ("0.7",)                                                  # of Mamad-Attn. "mamad" in a saved workflow is 0.5 and stays it: another version gives another clip. 0.6 runs where 0.7 cannot
-METHODS = ("full", *(f"mamad {v}" for v in VERSIONS), "mamad", "sol", "spark", "spark adaptive")
+METHODS = ("full", *(f"mamad {v}" for v in VERSIONS), "mamad", "sol", "spark", "spark adaptive", *other_attention.METHODS)
 FASTER_FROM = 20000                                                  # tokens, 0.6 on RTX 50
 SLOWER_BELOW = {50: 31000, 40: 34000, 30: 34000}                     # tokens. Full attention is faster below: measured on an RTX 5090, also with the kernels for RTX 40 and 30
 KERNELS = tuple(f"_qk|bfloat16.float32.float32.bfloat16|1024.8.128.0.96|4.3|{start}" for start in ("even", "any"))      # in triton.zip only for this file; the three methods need the same
@@ -102,13 +102,19 @@ def choose(method, *inputs, **named):
     return Choice(method, s["tau"], s["tau_noise"], s["keep"], int(s["extra_tokens"]), s["first_step"], s["last_step"], full, version=version, typed=typed)
 
 
-def ready(device):
+def ready(device, method="sol"):
     """Why the kernels cannot run here, or None."""
     try:
         import comfy_kitchen as ck
     except ImportError:
+        ck = None
+    if method in other_attention.METHODS:
+        why = other_attention.ready(method, device)
+        if why:
+            return why
+    elif ck is None:
         return "Sol-Attn and Spark-Attn need the package comfy_kitchen of a current ComfyUI."
-    if not hasattr(ck, "sol_attn_is_available") or not ck.sol_attn_is_available(torch.device(device), 128):
+    elif not hasattr(ck, "sol_attn_is_available") or not ck.sol_attn_is_available(torch.device(device), 128):
         return "This version of comfy_kitchen has no Sol-Attn and Spark-Attn for this card. Update ComfyUI."
     if k.ready():                                                    # the compiled kernels come with this pack
         file = "triton.zip" if k.cards() == "RTX 50" else "triton.sm86.zip"
@@ -116,7 +122,7 @@ def ready(device):
             there = json.loads(z.read("index.json"))["kernels"]
         lacking = [key for key in KERNELS if key not in there]
         if lacking:
-            return f"engine/{file} lacks {len(lacking)} of the {len(KERNELS)} kernels for Sol-Attn and Spark-Attn. Install this pack again. ({', '.join(lacking)})"
+            return f"engine/{file} lacks {len(lacking)} of the {len(KERNELS)} kernels for {'Sol-Attn and Spark-Attn' if method not in other_attention.METHODS else method}. Install this pack again. ({', '.join(lacking)})"
     return None
 
 
@@ -134,6 +140,10 @@ def rehearse(choice, device):
     try:
         ok = bool(torch.isfinite(attention(layer, r(sum(sizes), 6144).bfloat16(), clip)).all())
         why = "it gave values that are not numbers"
+        if ok and choice.method in other_attention.METHODS:
+            off, why = other_attention.trial(choice.method, device)
+            ok = why is None
+            log.info("Attention, %s: %.1f%% error on made-up tokens on this card", choice.method, 100 * off)
     except torch.cuda.OutOfMemoryError:
         raise
     except Exception as e:
@@ -155,6 +165,8 @@ def _start(choice, steps):
     tau = f"tau {choice.tau_noise:g} at pure noise to {choice.tau:g}" if 0 < choice.tau_noise < choice.tau else f"tau {choice.tau:g} in every step"
     rule = {"spark": f" {100 * choice.keep:g}% of the blocks,", "sol": f" {tau}, {choice.extra} extra tokens,", "spark adaptive": f" {tau},"}.get(choice.method, "")
     text = f"Attention: {name} from step {first} to {last},{rule} all pairs in {'layers ' + ', '.join(map(str, choice.full_layers)) if choice.full_layers else 'no layer'}"
+    if choice.method in other_attention.METHODS:
+        text = f"Attention: {name} {other_attention.rule(first, last, choice.full_layers)}"
     if choice.typed is None:
         return first, text + "."
     idle = [n for n in choice.typed if n in UNUSED and n not in BEST[choice.method]]
@@ -235,7 +247,7 @@ def give(clip, choice, levels, together=1, name="", cfg=False):
             more += " At this size full attention is faster."
         if cfg:
             more += " Not tested yet with cfg above 1."
-    elif given:
+    elif given and choice.method not in other_attention.METHODS:
         more += " Not tested with references. They count as video or sound here, so parts of reference pictures and videos can be left out too."
     if lacking:
         more += f" Layers {', '.join(map(str, lacking))} keep full attention: {named(choice)} cannot compute them, because they have separate matrices for picture, sound and text."
@@ -378,6 +390,9 @@ class Sparse:
             log.info("Attention, step %d: %s%s. All pairs in layers %s", self.step, f"{named(c)} computed no layer, all pairs in all layers" if share is None else f"{named(c)}, {100 * share.mean():.1f}% of the pairs exact in {len(share)} layers ({100 * share.min():.1f} to {100 * share.max():.1f}% per layer)",
                      (f", all pairs in {self.full} more because the card had no room" if self.full else "") + (f", all pairs in {self.failed} more after an error" if self.failed else "") + (", plain PyTorch" if self.plain else ""), ", ".join(map(str, c.full_layers)) or "none")
             return
+        if c.method in other_attention.METHODS:
+            log.info("Attention, step %d: %s %s", self.step, c.method, other_attention.rule(self.first, min(c.last, len(self.levels) - 1), c.full_layers))
+            return
         rule = f"{100 * c.keep:g}% of the blocks" if c.method == "spark" else f"tau {self.tau():.2f}"
         share = torch.stack(self.shares).cpu() if self.shares else torch.ones(1)
         log.info("Attention, step %d: %s, %s. Exact pairs in %d layers: %.0f%% (%.0f to %.0f%% per layer, counted in 1 of 64 heads%s). All pairs in layers %s",
@@ -411,6 +426,8 @@ def attend(q, key, v, sinks, at, choice, tau, count=None):
     """The query heads of one key head. q [G, T, 128], key and v [T, 128] BF16 with their positions, in the order sound, text, sink, video;
     `at` is the sink's place, sinks [G] its scores. -> [G, T, 128]. The learned sink is one more key with the value 0: exact in Sol-Attn.
     The kernel of Spark-Attn takes no bias, so there every sink counts as 0. They lie between -1.3 and 1.4."""
+    if choice.method in other_attention.METHODS:
+        return other_attention.attend(q, key, v, sinks, at, choice.method)
     import comfy_kitchen as ck
     G, T, D = q.shape
     front, spark = -(-(at + 1) // BLOCK), choice.method != "sol"

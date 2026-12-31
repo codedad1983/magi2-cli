@@ -118,7 +118,7 @@
     "inputNode": {
      "id": -10,
      "bounding": [
-      220,
+      -160,
       110,
       120,
       180
@@ -127,7 +127,7 @@
     "outputNode": {
      "id": -20,
      "bounding": [
-      2940,
+      2480,
       110,
       120,
       60
@@ -142,7 +142,7 @@
        13
       ],
       "pos": [
-       320,
+       -60,
        130
       ]
      },
@@ -154,7 +154,7 @@
        14
       ],
       "pos": [
-       320,
+       -60,
        150
       ]
      },
@@ -166,7 +166,7 @@
        15
       ],
       "pos": [
-       320,
+       -60,
        170
       ]
      },
@@ -178,7 +178,7 @@
        16
       ],
       "pos": [
-       320,
+       -60,
        190
       ]
      },
@@ -190,7 +190,7 @@
        17
       ],
       "pos": [
-       320,
+       -60,
        210
       ]
      },
@@ -202,7 +202,7 @@
        18
       ],
       "pos": [
-       320,
+       -60,
        230
       ]
      },
@@ -214,7 +214,7 @@
        19
       ],
       "pos": [
-       320,
+       -60,
        250
       ]
      }
@@ -228,7 +228,7 @@
        20
       ],
       "pos": [
-       2960,
+       2500,
        130
       ]
      }
@@ -239,8 +239,8 @@
       "id": 2,
       "type": "VAELoader",
       "pos": [
-       980,
-       1040
+       1200,
+       530
       ],
       "size": [
        300,
@@ -272,11 +272,11 @@
       "id": 3,
       "type": "MAGI2HomeLoadModel",
       "pos": [
-       980,
-       530
+       600,
+       110
       ],
       "size": [
-       400,
+       520,
        114
       ],
       "flags": {},
@@ -315,12 +315,12 @@
       "id": 4,
       "type": "MAGI2HomeTextEncode",
       "pos": [
-       440,
-       110
+       60,
+       470
       ],
       "size": [
        460,
-       260
+       300
       ],
       "flags": {},
       "order": 2,
@@ -361,12 +361,12 @@
       "id": 5,
       "type": "MAGI2HomeEmptyLatent",
       "pos": [
-       440,
-       440
+       60,
+       840
       ],
       "size": [
        460,
-       240
+       290
       ],
       "flags": {},
       "order": 3,
@@ -438,12 +438,12 @@
       "id": 6,
       "type": "MAGI2HomeKSampler",
       "pos": [
-       1860,
+       1600,
        110
       ],
       "size": [
        360,
-       264
+       320
       ],
       "flags": {},
       "order": 4,
@@ -522,12 +522,12 @@
       "id": 7,
       "type": "MAGI2HomeDecode",
       "pos": [
-       2280,
+       2020,
        110
       ],
       "size": [
-       260,
-       100
+       380,
+       175
       ],
       "flags": {},
       "order": 5,
@@ -575,19 +575,21 @@
        true,
        0,
        false,
-       "auto"
+       "auto",
+       true,
+       0
       ]
      },
      {
       "id": 8,
       "type": "CreateVideo",
       "pos": [
-       2600,
-       110
+       2020,
+       355
       ],
       "size": [
-       260,
-       190
+       380,
+       220
       ],
       "flags": {},
       "order": 6,
@@ -636,8 +638,8 @@
       "id": 9,
       "type": "MAGI2HomeQuality",
       "pos": [
-       1440,
-       530
+       1180,
+       110
       ],
       "size": [
        360,
@@ -861,12 +863,12 @@
     ],
     "extra": {},
     "category": "MAGI-2 Home",
-    "description": "Makes a video with sound that starts with your picture."
+    "description": "Makes a clip with sound that starts with your picture. Connect video to 'Save Video'."
    }
   ]
  },
  "extra": {
-  "BlueprintDescription": "Makes a video with sound that starts with your picture.",
+  "BlueprintDescription": "Makes a clip with sound that starts with your picture. Connect video to 'Save Video'.",
   "BlueprintSearchAliases": [
    "i2v",
    "image to video",

@@ -227,6 +227,17 @@ def _media(graph, at, name):
         return None
 
 
+def _camera(graph, at):
+    """The same of the rough video that 'MAGI-2 Home Camera Move' will make, or None if the size of its picture is not known yet."""
+    from .engine.camera import size_for
+    seen = _pictures(graph, graph[at], "picture")[0]
+    seconds, fps, width, height = (_number(_value(graph, at, n)[0]) for n in ("seconds", "fps", "width", "height"))
+    if not seen or not seen[0] or not seconds:
+        return None
+    fps = fps or 12.5
+    return *size_for(*seen[0], int(width or 0), int(height or 0)), max(1, round(seconds * fps)), fps, None
+
+
 def _pictures(graph, node, name="image"):
     """([(width, height) of every picture that comes through this input, None for a size that only a run can tell], whether their number is certain). Nodes with one wire are taken
     to keep the number, but not the size."""
@@ -258,12 +269,20 @@ def _pictures(graph, node, name="image"):
 def _one_each(graph):
     """The graph with a chain of 'MAGI-2 Home Reference' in the place of every 'MAGI-2 Home References', one for each of its inputs."""
     from .engine.references import KINDS
-    out = dict(graph)
-    for at, node in graph.items():
+    graph, out = dict(graph), dict(graph)
+    for at, node in list(graph.items()):
         if node["class_type"] != "MAGI2HomeReferences":
             continue
         given = node["inputs"]
         settings, last = {n: given.get(n) for n in ("too_long", "video_sound", "detail", "leave_out")}, given.get("references")
+        if isinstance(given.get("files"), str) and given["files"].strip():                   # as if each came from its own node
+            from .engine import media_files as F
+            given, first = dict(given), F.number({n: v for n, v in given.items() if n.startswith("refs.") and _link(v)})
+            node = {**node, "inputs": given}
+            for i, path in enumerate(F.lines(given["files"]), first):
+                kind, me = F.kind(path) or "image", f"{at} file {i}"
+                graph[me] = out[me] = {"class_type": f"Load{kind.capitalize()}", "inputs": {"file" if kind == "video" else kind: path}}
+                given[f"refs.ref_{i}"] = [me, 0]
         names = sorted((n for n, v in given.items() if n.startswith("refs.") and _link(v)), key=lambda n: int(n.rsplit("_", 1)[1]))
         for i, name in enumerate(names):
             source = _source(graph, node, name)
@@ -325,6 +344,8 @@ def _references(graph, at):
             continue
         seen.add(here)
         node = graph[here]
+        if node["class_type"] == "MAGI2HomeTalk" and node["inputs"].get("recording") != "only use its voice":
+            continue                                                 # the recording is the clip's own sound
         cut, own = node["inputs"].get("too_long") == "cut", node["inputs"].get("video_sound") is not False
         part = min(used(here), used(encoder))
         if _link(node["inputs"].get("image")):
@@ -341,7 +362,7 @@ def _references(graph, at):
         video, sound = (_source(graph, node, n) if _link(node["inputs"].get(n)) else None for n in ("video", "audio"))
         if _link(node["inputs"].get("video")):
             f["videos"] += 1
-            film = _media(graph, video, "file") if video and graph[video]["class_type"] == "LoadVideo" else None
+            film = _media(graph, video, "file") if video and graph[video]["class_type"] == "LoadVideo" else _camera(graph, video) if video and graph[video]["class_type"] == "MAGI2HomeCameraMove" else None
             if film and film[0]:
                 try:
                     watch(film, cut, part)
@@ -440,7 +461,7 @@ def _one(graph, at, wires, me):
     "also": [what else counts], "references": what the box says about them or None, "quality_at", "bits_at", "text": changes with the prompt, "prompts": [its words or None],
     "latent": "" if the size is read from one, "none" without one, "unread" if it is known only during the run}. at: its id, or None if there are only wires."""
     clip, more, also = {k: {"value": v, "from": ""} for k, v in DEFAULT.items()}, {"quality": "balanced"}, []
-    result = {"clip": clip, "request": more, "pc": {}, "files": None, "text": None, "prompts": [None], "latent": "", "also": also, "references": None, "quality_at": (None, None), "bits_at": (None, None), "encoders": []}
+    result = {"clip": clip, "request": more, "pc": {}, "files": None, "text": None, "prompts": [None], "latent": "", "also": also, "references": None, "loader_at": None, "quality_at": (None, None), "bits_at": (None, None), "encoders": []}
     node = graph[at] if at else {"class_type": None, "inputs": {}}
     latent = wires["latent_image"] or next(filter(None, (_source(graph, node, n) for n in LATENT)), None)
     result["latent_key"] = _mark(graph, latent)
@@ -589,11 +610,18 @@ def _one(graph, at, wires, me):
                         spec[key] = int(value)
                     elif value is None and slot in given:
                         more["provisional"] = True
+                for slot in ("start_percent", "end_percent"):
+                    value = _number(of(here, slot)[0])
+                    if value is not None:
+                        spec[slot] = min(1., max(0., value))
+                    elif slot in given:
+                        more["provisional"] = True
                 late.append(spec)
         if "attention" in kind and not attention_seen:
             attention_seen = True  # full explicitly clears any upstream choice
             method = str(of(here, "method")[0]).partition(" 0")[0]                                # "mamad 0.6" is as fast as "mamad" for the estimate, or faster
-            if method in ("mamad", "sol", "spark", "spark adaptive"):
+            from .engine.layout import BEST
+            if method in BEST:
                 more["attention"] = {k: of(here, k)[0] for k in given if k != "model"}
                 also.append(f"{method} attention")
             elif method != "full":
@@ -611,6 +639,7 @@ def _one(graph, at, wires, me):
         more["loras"], more["lora_specs"], more["short"] = loras[::-1], late[::-1], short_steps(late)
         also.append("1 LoRA" if len(loras) == 1 else f"{len(loras)} LoRAs")
     more["read_ahead"] = "auto" if node["class_type"] in OURS and not (_behind(graph, node, me) and wires["positive"]) else "off"       # it reads ahead only if the prompt can wait
+    result["loader_at"] = loader
     if loader:
         given = graph[loader]["inputs"]
         result["pc"] = {name: _number(_value(graph, loader, name)[0]) or None for name in ("ram_gb", "ssd_gb_s")}                 # 0: read from this PC
@@ -633,7 +662,7 @@ def _one(graph, at, wires, me):
     encoders = sorted(_encoders(graph, text))
     more["texts"] = max(1, len(encoders))
     read_by = [graph[e]["inputs"] for e in encoders if graph[e]["class_type"] in (ENCODE, SEVERAL)]
-    if len(read_by) == len(encoders) and all(i.get("keep", True) is True and isinstance(i.get("text_encoder"), str) and not _link(i.get("references")) for i in read_by):
+    if len(read_by) == len(encoders) and all(i.get("keep", True) is True and isinstance(i.get("text_encoder"), str) and not _link(i.get("references")) and not _link(i.get("clip")) for i in read_by):
         result["encoders"] = [i["text_encoder"] for i in read_by]
     shown = next((r for r in (_source(graph, graph[e], "references") for e in encoders) if r), None)
     drawn = _source(graph, node, "ref_latents")
@@ -645,6 +674,10 @@ def _one(graph, at, wires, me):
             if n:
                 also.append(f"{n} reference {one}{'s' if n > 1 else ''}" + ("" if refs["sure"] or one != "picture" else " (a batch can hold more)"))
         result["references"] = _hint(refs, read)
+    refiner = next((i for i, n in graph.items() if n["class_type"] == "MAGI2HomeRefiner"), None)
+    if refiner:
+        more["refine"] = _value(graph, refiner, "size")[0] or "about 2.1 times"
+        also.append("the refiner")
     more["decode"] = any("decode" in n["class_type"].lower() for n in graph.values())
     return result
 
@@ -660,11 +693,11 @@ def _typed(tried):
     """{"clip": {...}, "pc": {...}}: only values that can be typed, as numbers, without empty ones."""
     from .engine.settings import SetupError
     out, tried = {"clip": {}, "pc": {}}, tried if isinstance(tried, dict) else {}
-    for part, keys in (("clip", DEFAULT), ("pc", PC)):
+    for part, keys in (("clip", (*DEFAULT, "weights")), ("pc", PC)):
         for key, value in (tried.get(part) or {}).items():
             if key not in keys or value is None:
                 continue
-            if key not in ("bits", "card"):
+            if key not in ("bits", "card", "weights"):
                 value = _number(value)
                 if value is None or not abs(value) < 1e9:
                     raise SetupError(f"{NAMES[key]}: write a number, not '{tried[part][key]}'.")
@@ -701,6 +734,11 @@ def _places(found, typed):
     """Where the typed settings belong in the workflow: ([{node, input, value}], [those that no node there takes])."""
     places, missing = [], []
     for key, value in typed.items():
+        if key == "weights":
+            name, at = _installed(value), found["loader_at"]
+            places += [{"node": at, "input": "experts", "value": name}, {"node": at, "input": "trunk", "value": "auto"}] if name and at else []
+            missing += [] if name and at else [key]
+            continue
         if key != "bits":
             node, slot = found["clip"][key].get("node"), found["clip"][key].get("input")
             places.append({"node": node, "input": slot, "value": value}) if node else missing.append(key)
@@ -713,6 +751,18 @@ def _places(found, typed):
             if new is not None and node:
                 places.append({"node": node, "input": slot, "value": new})
     return places, missing
+
+
+def _installed(weights):
+    """The name in 'Load Model' of the file for a key of advice.WEIGHTS, or None if it isn't there."""
+    from .engine.advice import WEIGHTS
+    from .engine.download import FILES
+    try:
+        from . import nodes
+        leaf = FILES[WEIGHTS[weights][0]].name
+        return next((name for name in nodes._found("experts") if name.replace("\\", "/").split("/")[-1] == leaf), None)
+    except Exception:
+        return None
 
 
 # ---- the answer
@@ -749,14 +799,23 @@ def _paths(names):
         return None
 
 
-def _fixed_bits(files):
+class Fixed(str):
+    """always: False where the sampler's bits choose among the planes of the file."""
+    def __new__(cls, text, always):
+        it = super().__new__(cls, text)
+        it.always = always
+        return it
+
+
+def _fixed_bits(files, bits=None):
     """'2' for a file with one size for all experts, None for ours."""
     from .engine import estimate as E
+    from .engine.settings import _plan
     try:
-        one = files and E.one_size(files[0][0] if isinstance(files[0], (list, tuple)) else files[0])
+        one = files and E.one_size(files[0][0] if isinstance(files[0], (list, tuple)) else files[0], _plan(str(bits)) or None)
     except Exception:                                                # the estimate itself says what is wrong with the file
         return None
-    return f"{one['bits']:g}" if one else None
+    return Fixed(f"{one['bits']:g}", "latentflow" not in one) if one else None
 
 
 NAMES = {"width": "Width", "height": "Height", "seconds": "Length", "fps": "Frames per second", "steps": "Steps", "clips": "Clips at once", "bits": "Bits per weight",
@@ -781,11 +840,11 @@ def _lora_path(name):
         return ""
 
 
-def _lora(path, strength, skip=()):
+def _lora(path, strength, skip=(), mine=lambda key: True):
     """What the formula reads from the header of a LoRA file, or None if the file isn't found."""
     from .engine.estimate import lora
     try:
-        return lora(path, strength, skip) if path else None
+        return lora(path, strength, skip, mine) if path else None
     except Exception:
         return None
 
@@ -796,10 +855,10 @@ def _kept(found):
     if len(encoders) != 1 or None in prompts:
         return False
     try:
-        import folder_paths
         from comfy import model_management as mm
+        from . import nodes
         from .engine import kept_texts
-        return all(os.path.exists(path) for path in kept_texts.paths(folder_paths.get_full_path_or_raise("text_encoders", *encoders), prompts, (), mm.get_torch_device()))
+        return all(os.path.exists(path) for path in kept_texts.paths(nodes._text_path(*encoders), prompts, (), mm.get_torch_device()))
     except Exception:                                                # it only makes the estimate a little too long
         return False
 
@@ -809,8 +868,9 @@ def _wish(found, typed, real, warm=False, encoded=None, begun=False):
     clip = {k: v["value"] for k, v in found["clip"].items() if k != "bits"}
     wish = {**found["request"], "warm": warm, "begun": begun, "same_prompt": warm and encoded is not None and encoded == found["text"] or _kept(found), **clip, **{k: v for k, v in typed.items() if k != "bits"}}
     if wish.get("loras"):
-        from .engine.lora import layer_shares
+        from .engine.lora import layer_shares, mine, specs_of
         from .engine.settings import silent
+        from .engine.when import level_at
         read = []
         for (name, strength), spec in zip(wish["loras"], wish.pop("lora_specs")):
             path = _lora_path(name)
@@ -819,10 +879,16 @@ def _wish(found, typed, real, warm=False, encoded=None, begun=False):
             except ValueError:
                 read.append(dict(invalid_skip=True))
                 continue
-            header = _lora(path, strength, skip)
-            if header is None:
-                header = dict(rank=32, matrices=4 * (40 - len(skip)), assumed=True)
-            read.append({**header, **{k: spec[k] for k in ("first", "last", "strength") if k in spec}})
+            part = spec.get("start_percent", 0.), spec.get("end_percent", 1.)
+            try:
+                sets = specs_of(path, strength, start=part[0], end=part[1])          # a file can hold several
+            except (ValueError, OSError):                            # not there, or not readable
+                sets = [dict(strength=strength, **({} if part == (0, 1) else {"noise": tuple(map(level_at, part))}))]
+            for one in sets:
+                header = _lora(path, one["strength"], skip, **({"mine": mine(one)} if "set" in one else {}))
+                if header is None:
+                    header = dict(rank=32, matrices=4 * (40 - len(skip)), assumed=True)
+                read.append({**header, **{k: spec[k] for k in ("first", "last") if k in spec}, "strength": one["strength"], **{k: one[k] for k in ("noise",) if k in one}})
         wish["loras"] = read
     counts = [_tokens(p) for p in found["prompts"] if p]
     wish["text_tokens"] = real.get("text_tokens") or (round(sum(counts) / len(counts)) if counts and all(counts) else None)
@@ -846,11 +912,11 @@ def _name(found, i):
     return (words if len(words) <= 44 else words[:44].rsplit(" ", 1)[0] + " …") if words and not words.startswith("#long:") else f"Generation {i}"
 
 
-def answer(graph, tried=None, sampler=None, encoded=None, me=None, real=None, begun=False):
+def answer(graph, tried=None, sampler=None, encoded=None, me=None, real=None, begun=False, help=False):
     """Everything that the node shows, as plain values. tried: {"clip", "pc"} typed by the user. encoded: "text" of the last finished run, whose encoded
     prompt ComfyUI still has. real: what this node saw during a run, see _real(). With a "key" it counts only as long as the settings are the same.
-    begun: the text is encoded already, so the free memory is what the sampler will find."""
-    from .engine import estimate as E
+    begun: the text is encoded already, so the free memory is what the sampler will find. help: also what would make the clip faster, and the best values for this PC."""
+    from .engine import advice, estimate as E
     from .engine.layout import clip_frames
     from .engine.settings import SetupError
     found, busy, (warm, held) = find(graph, sampler, me), _running(), _held()
@@ -870,9 +936,9 @@ def answer(graph, tried=None, sampler=None, encoded=None, me=None, real=None, be
         clip["seconds"] = {**clip["seconds"], "value": round(max(0, (real["latent_frames"] - 1) * 4 - 1) / clip["fps"]["value"], 2), "from": "from the latent"}
     files = _paths(found["files"])
     for one in (found, *several):                                    # a file with one size for all experts: the quality of the sampler changes nothing
-        fixed = _fixed_bits(_paths(one["files"]))
+        fixed = _fixed_bits(_paths(one["files"]), one["request"].get("bits"))
         if fixed:
-            one["clip"]["bits"] = {**one["clip"]["bits"], "value": fixed, "from": "set by the file", "fixed": True}
+            one["clip"]["bits"] = {**one["clip"]["bits"], "value": str(fixed), "from": "set by the file", "fixed": fixed.always}
     out = {k: found[k] for k in ("samplers", "sampler", "clip", "also", "text", "latent", "references")}
     from .engine.readiness import check_files
     out["files"] = check_files(graph, found)
@@ -883,16 +949,20 @@ def answer(graph, tried=None, sampler=None, encoded=None, me=None, real=None, be
         out["latent"] = ""
     out.update(key=stamp, checked=bool(real), tried=None, tries=[], set=[], missing=[], generations=[{"id": one["id"], "name": _name(one, i + 1), **{k: v["value"] for k, v in one["clip"].items()}} for i, one in enumerate(several)], cards=[c["name"] for c in E.cards()], busy="running" if busy else None)
 
-    def ask(typed):
+    def ask(typed, quick=False):
         old = {k: v for k, v in _idle.items() if k not in typed["pc"] and not ("card" in typed["pc"] and k.startswith("card"))} if busy else {}
         pc = {**{k: v["value"] for k, v in old.items() if k != "card"}, **{k: v for k, v in found["pc"].items() if v}, **typed["pc"]}
-        request = {"clip": _wish(found, typed["clip"], real, warm, encoded, begun), "pc": pc}
+        mine = out["now"]["pc"].get("ssd_gb_s", {}) if "card" in typed["pc"] and out.get("now") else {}
+        same = "ssd_gb_s" not in pc and mine.get("from") in ("measured", "learned")
+        if same:                                                     # another card in this PC: its SSD stays
+            pc["ssd_gb_s"] = out["now"]["pc"].get("reads_gb_s", mine)["value"]
+        request = {"clip": _wish(found, typed["clip"], real, warm, encoded, begun), "pc": pc, "quick": quick}
         if several:
             each = [_wish(one, {}, {}, warm, encoded, begun) for one in several]
             request["at_once"] = found["at_once"]
             request["generations"] = [{k: v for k, v in one.items() if v != request["clip"].get(k)} for one in each]
             request["clip"]["texts"] = len({one["text"] for one in several})
-        elif not out["sampler"] or len(clip["clips"]) > 2 or clip["clips"]["from"]:          # something here can make several clips at once
+        elif not quick and (not out["sampler"] or len(clip["clips"]) > 2 or clip["clips"]["from"]):          # something here can make several clips at once
             request["sweep"] = SWEEP
         try:
             r = E.estimate(request, files, held=held)
@@ -901,6 +971,8 @@ def answer(graph, tried=None, sampler=None, encoded=None, me=None, real=None, be
         r["pc"].update({k: v for k, v in old.items() if not found["pc"].get(k)})                          # so that it says where a value came from
         if r["pc"].get("card", {}).get("value"):
             r["pc"]["card"]["value"] = _short(r["pc"]["card"]["value"])
+        if same:
+            r["pc"]["ssd_gb_s"] = mine
         if found["pc"].get("ssd_gb_s") and "ssd_gb_s" not in typed["pc"]:
             r["pc"]["ssd_gb_s"]["from"] = "Load Model"
         return r
@@ -921,12 +993,57 @@ def answer(graph, tried=None, sampler=None, encoded=None, me=None, real=None, be
     if clip["bits"].get("fixed"):
         typed["clip"].pop("bits", None)
     if typed["clip"] or typed["pc"]:
-        out["tried"], out["tries"] = ask(typed), _said(typed, now.get("faster", ()))
+        out["tried"], out["tries"] = ask(typed), _said(typed, (*now.get("faster", ()), *advice.said()))
         out["tried"]["pc"] = out["tried"]["pc"] or {**now["pc"], **{k: {"value": v, "from": "typed"} for k, v in typed["pc"].items()}}
         out["clip"] = {k: {**v, "value": typed["clip"].get(k, v["value"])} for k, v in out["clip"].items()}
         if out["sampler"]:
             out["set"], out["missing"] = _places(found, typed["clip"])
+    if help and not now.get("wrong"):
+        out["help"] = _helps(found, typed, out, ask, several)
+        out["best"] = _best(graph, out, typed["pc"], dict(sampler=sampler, encoded=encoded, me=me)) if out["sampler"] and not busy and (typed["pc"] or now["pc"].get("card", {}).get("value")) else None
     return out
+
+
+def _helps(found, typed, out, ask, several):
+    """advice.helps() for this workflow, on top of the PC that was typed."""
+    from .engine import advice, estimate as E
+    base = out["tried"] or out["now"]
+    pc = {k: v.get("value") for k, v in base["pc"].items() if isinstance(v, dict)}
+    fixed = _fixed_bits(_paths(found["files"]))
+    weights = None if several else typed["clip"].get("weights") or {None: "ours", "2": "qtip", "1.583": "qtip15"}.get(fixed)
+
+    def tried(change):
+        return ask({part: {k: v for k, v in {**typed[part], **change[part]}.items() if v is not None} for part in ("clip", "pc")}, quick=True)
+
+    rows = advice.helps(tried, base, advice.rows(pc, weights, E._known), [f for f in base.get("faster", ()) if f["kind"] == "setting" and "pc" in f["change"]])
+    for row in rows:
+        if "weights" in row.get("change", {}).get("clip", {}):
+            row["installed"] = _installed(row["change"]["clip"]["weights"]) is not None
+        if row["group"] == "ram" and row.get("nothing") and pc.get("ram_gb"):
+            row["text"] = "More RAM, as long as ram_gb sets a limit"
+    return rows
+
+
+def _best(graph, out, pc, how):
+    """advice.best() for this workflow, on this PC or on the one that was typed."""
+    from .engine import advice
+    graph = {str(k): {**n, "class_type": str(n.get("class_type")), "inputs": n.get("inputs") or {}} for k, n in graph.items() if isinstance(n, dict)}
+
+    def largest(changed, now):
+        clip = (now.get("largest") or {}).get("clip")
+        if not clip:
+            return [], now
+        a = answer(changed, {"clip": clip, "pc": pc}, **how)
+        if a["missing"] or not a["set"] or not a["tried"]["fits"]:
+            return [], now
+        old = {(s["node"], s["input"]): changed[s["node"]]["inputs"].get(s["input"]) for s in a["set"]}
+        return [{**s, "old": old[s["node"], s["input"]], "text": f"{s['input']} {old[s['node'], s['input']]} → {s['value']}"} for s in a["set"]], a["tried"]
+
+    def ask(g):
+        a = answer(g, {"pc": pc}, **how)
+        return a["tried"] or a["now"]
+
+    return advice.best(graph, [out["sampler"]], ask, _value, _above, largest)
 
 
 def words(seconds, rough=True):
@@ -980,7 +1097,7 @@ class MAGI2HomeTimeEstimate:
     def INPUT_TYPES(cls):
         return {"optional": {
             "model": (cls.RETURN_TYPES[0], {"tooltip": "The model that the sampler will get, with its LoRA and settings."}),
-            "positive": (cls.RETURN_TYPES[1], {"tooltip": "The encoded prompt. On a PC with much RAM, connect it directly to the sampler instead: the sampler can then start reading the model while the prompt is encoded, and the estimate still reads the prompt."}),
+            "positive": (cls.RETURN_TYPES[1], {"tooltip": "The encoded prompt. With much RAM, connect it to the sampler directly instead: the model is then read while the prompt is encoded, and the estimate still finds the prompt."}),
             "latent_image": (cls.RETURN_TYPES[2], {"tooltip": "Size, length and clips at once."}),
         }, "hidden": {"prompt": "PROMPT", "node_id": "UNIQUE_ID"}}
 
@@ -1031,7 +1148,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {"MAGI2HomeTimeEstimate": "MAGI-2 Home Time Estimat
 
 def _ask(body):
     with _lock:
-        return answer(body.get("graph") or {}, body.get("what_if"), body.get("sampler"), body.get("encoded"), body.get("me"), body.get("real"))
+        return answer(body.get("graph") or {}, body.get("what_if"), body.get("sampler"), body.get("encoded"), body.get("me"), body.get("real"), help=bool(body.get("help")))
 
 
 _gpu = threading.Lock()
@@ -1075,7 +1192,7 @@ def _test_full_size(body):
         _testing = key, stop
         if _queued():
             return dict(status="busy", message="Wait until the ComfyUI queue is empty.")
-        a = _ask(body)                                               # compute sizes here, never take token counts from the page
+        a = _ask({**body, "help": False})                                               # compute sizes here, never take token counts from the page
         if a["tried"] or a["test_unavailable"]:
             return dict(status="limit", message=a["test_unavailable"] or "Apply or undo the changes before testing.")
         from comfy import model_management as mm
@@ -1083,8 +1200,8 @@ def _test_full_size(body):
         r = probe.run(mm.get_torch_device(), a["now"]["probe_sizes"], stop.is_set, _queued)
         if r["status"] == "ok":
             w, h = (a["clip"][k]["value"] for k in ("width", "height"))
-            r["message"] = (f"One synthetic pass at {w} × {h}, {r['tokens']:,} tokens, took {r['seconds']:.1f} s. "
-                            f"Peak extra GPU allocation {r['peak_gb']:.2f} GB. The complete workflow can use more.")
+            r["message"] = (f"One test step at {w} × {h}, {r['tokens']:,} tokens, took {r['seconds']:.1f} s. "
+                            f"It took {r['peak_gb']:.2f} GB of the card. The whole clip can need more.")
         return r
     finally:
         _testing = None

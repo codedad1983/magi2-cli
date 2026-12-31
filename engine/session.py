@@ -16,10 +16,11 @@ from types import SimpleNamespace
 
 import torch
 
-from . import estimate, give_back, kernels, lora, plan as whole_plan, precision, references as R, resume, settings as S, when
-from . import cancel as C
+from . import estimate, give_back, kernels, latentflow, lora, plan as whole_plan, precision, references as R, resume, settings as S, when
+from . import cancel as C, early
 from .clips import share_out
 from .layout import FPS, LAYERS, first_step, lengths, token_count
+from .live import Live
 from .loader import THREADS, Loader, make_plan
 from .one_size import OneSizeLoader
 from .model import Clip, Model
@@ -36,6 +37,7 @@ from .trunk import Trunk, can_read_each_step
 log = logging.getLogger("MAGI-2 Home")
 STATS = Path(__file__).parent / "audio_latent_stats.safetensors"
 OPTIONS = dict(read_ahead="auto", retries=3, keep_free_gb=S.KEEP, attention=None, piece=None, waiting=None, disk=None, resume=False)      # resume: see resume.folder(). attention: a sparse.Choice. piece: tokens at once, 0: never in pieces, None: auto. disk: False: no trunk layers from the SSD
+TRUNK_BESIDE_RAM = False                            # True: the trunk comes to the card while the RAM is still being reserved. Up to 3 s sooner by calculation, but it never ran on a card
 _holder = lambda: None                              # weak: the session that holds RAM now. Two shares would not fit.
 
 
@@ -177,13 +179,20 @@ class Session:
                 check()
             self.thread = None
 
+    def _opened(self, check=lambda: None):
+        """Waits for the thread of prepare(). Raises what went wrong there."""
+        self._join(check)
+        if self.failed:
+            failed, self.failed, self.setup = self.failed, None, None
+            raise failed
+
     def _say_the_time(self, c, small, width, height, seconds):
         """One line in the log: the seconds of all steps by calculation, at every size of the clip. Only a line, so nothing here may stop a clip."""
         try:
             steps, video, way = len(c.budget), lengths(seconds, c.fps)[0], c.options["attention"]
             way = way and dict(method=way.method, version=way.version, first=way.first or first_step(way.method, steps, bool(c.loras), way.short), last=way.last, tau=way.tau, tau_noise=way.tau_noise, keep=way.keep, extra=way.extra,
                                full_layers=len(way.full_layers), automatic=not way.first)
-            loras, card, whole = [estimate.lora(x["path"], x["strength"], x["skip"]) for x in c.loras], torch.cuda.get_device_name(c.device), video * (width // 16) * (height // 16)
+            loras, card, whole = [estimate.lora(x["path"], x["strength"], x["skip"], lora.mine(x)) for x in c.loras], torch.cuda.get_device_name(c.device), video * (width // 16) * (height // 16)
             sizes, times = [*((s.steps, s.width, s.height) for s in (small.chain() if small else ())), (steps, width, height)], []
             for i, read in enumerate(c.reading):
                 w, h = next((w, h) for until, w, h in sizes if i < until)
@@ -206,12 +215,15 @@ class Session:
         loras: [{"path", "strength", "skip"}]. min_bits: the fewest bits that an expert may get, see settings.least_bits.
         text_gb: RAM that the text encoder will need meanwhile."""
         global _holder
-        self._join()
+        began = time.time()
+        self._join(check)
+        self.failed = None                                                         # of a run that was stopped before it could say so
         levels, options, notes = levels or schedule(), {**OPTIONS, **(options or {})}, []
         wish = str(experts), str(trunk), width, height, seconds, ram_gb, card_gb, ssd_gb_s, bits, quality, trunk_layers, fps, levels, R.count(refs), str(device), options, clips, _named(loras), min_bits
+        loras = when.placed(loras, levels[0])
         steps = len(levels[0]) - 1
         S.check_card(device)
-        index, file = S.check_experts(experts), S.check_trunk(trunk)
+        index, file = latentflow.at_bits(S.check_experts(experts), bits), S.check_trunk(trunk)
         typed_ram, ram_gb = ram_gb, S.ram_there(ram_gb, index)
         if width % 16 or height % 16:
             raise S.SetupError(f"Width and height must be multiples of 16, not {width} x {height}.")
@@ -303,8 +315,12 @@ class Session:
             if index.get("entropack"):
                 kind = "EntroPack"
                 scope = "on average across experts"
-            source = "INT4 ConvRot" if index.get("convrot") else f"Alisson's {kind} file"
+            source = index.get("source") or ("INT4 ConvRot" if index.get("convrot") else f"Alisson's {kind} file")
             notes = [f"{source} uses {index['bits']:g} bits {scope}. The file fixes the precision, so quality, bits and min_bits have no effect."]
+            if index.get("source", "").startswith("SN-") and lora.size_gb(loras, True):
+                notes.append(f"A LoRA here also changes experts. {source} sorts their neurons, so that part of the LoRA doesn't fit: the picture can suffer. Other weights take it as it is.")
+            if index.get("latentflow"):
+                notes = [latentflow.line(index)]
         needs = S.host_gb(0., index, away_gb) - S.L.HEADS * index["side_bytes"] / 1e9
         if asked != typed_ram:
             notes.append(Changed(S.ram_line(typed_ram, ram_gb, index, away_gb)))
@@ -340,7 +356,7 @@ class Session:
                         "move the experts' files to a faster NVMe SSD, or give the node more RAM." + S.half_slot(disk))
             log.warning(slow_ssd)
             say(slow_ssd)
-        self.setup = SimpleNamespace(wish=wish, file=file, index=index, key=key, device=device, ram_gb=ram_gb, stay=stay, ring=ring, card_gb=card,
+        self.setup = SimpleNamespace(began=began, wish=wish, file=file, index=index, key=key, device=device, ram_gb=ram_gb, stay=stay, ring=ring, card_gb=card,
                                      auto=card_gb is None and trunk_layers is None, ram_asked=asked, away=away, away_gb=away_gb, from_ssd=from_ssd, plan=p, piece=p.piece if p else 0, waiting=p.waiting if p else 0, clip=clip, pc=pc, pictures=pictures, tokens=size + 1000, ref_tokens=more, ref_pictures=0 if refs is None else len(refs.images), together=together,
                                      budget=budget, least=least, chosen=chosen, disk=disk, disk_day=day, levels=levels, fps=fps, options=options, notes=notes, loras=list(loras), tight=tight, reading=reading, slow=slow, clips=clips,
                                      asked=dict(attention=options["attention"].method if _cheaper(options) else None, quality=quality, asked_bits="file" if "bits" in index else bits if bits in (None, "rise") else "own", auto_ram=asked is None, auto_card=card_gb is None, auto_layers=trunk_layers is None, auto_disk=ssd_gb_s is None))
@@ -353,9 +369,8 @@ class Session:
         if ahead:
             log.info("Reading the experts while the text is encoded: %s (%s). Setting: read_ahead.", "yes" if early else "no", why)
         if early:
-            self.warming, self.failed = True, None
-            self.thread = threading.Thread(target=_ahead, args=(weakref.ref(self),), daemon=True, name="MAGI-2 ahead")
-            self.thread.start()
+            self.warming = True
+            self._start()
         return self.setup
 
     def _ask(self, file, index, device, size, clips, disk, slow, held, pictures, loras, options, levels, bits, quality, min_bits):
@@ -421,16 +436,22 @@ class Session:
         say(text)
         log.info(plan.why)
 
-    def _open(self, say=lambda text: None):
+    def _start(self):
+        """Reserves the RAM in a thread, and reads the first step as long as self.warming is true."""
+        self.failed = None
+        self.thread = threading.Thread(target=_ahead, args=(weakref.ref(self), self.setup), daemon=True, name="MAGI-2 ahead")
+        self.thread.start()
+
+    def _open(self, say=lambda text: None, c=None):
         """The loader with its RAM share, the same one as long as the settings did not change."""
-        c = self.setup
+        c = c or self.setup
         if self.loader is None:
-            say(f"Reserving {S.host_gb(c.ram_gb, c.index, c.away_gb):.0f} GB of RAM. If ComfyUI closes now, another program needed the RAM too: lower ram_gb")
+            say(_reserving(c))
             if c.away and self.trunk is None:
                 self.trunk = Trunk(c.file, c.away, c.device, **({"disk": c.from_ssd} if c.from_ssd else {}))
             try:
                 from .entropack import Loader as EntroLoader
-                reader = EntroLoader if c.index.get("entropack") else OneSizeLoader if "slot" in c.index else Loader
+                reader = latentflow.Loader if c.index.get("latentflow") else EntroLoader if c.index.get("entropack") else OneSizeLoader if "slot" in c.index else Loader
                 self.loader, self.key = reader(c.index, c.stay, c.device, ring_gb=c.ring), c.key
             except BaseException:
                 if self.trunk is not None:
@@ -457,22 +478,18 @@ class Session:
         the result, with call(number of the text, video, sound, video's noise level, sound's noise level) -> their velocities.
         It keeps given frames and sound itself.
         small: small.Small, the first steps at a smaller size. A drive then calls call.change(work) once between both sizes, and gets what work() returns."""
-        several = isinstance(text, list) and drive is None
+        several, offer = isinstance(text, list) and drive is None, early.active()
         texts, seeds, noise = (text, seed, noise or [None] * len(text)) if several else (text if drive else [text], [seed], [noise])
         if not texts or (several and not len(texts) == len(seeds) == len(noise)) or any(t.ndim != 2 or t.shape[1] != 5120 or not len(t) for t in texts):
             raise S.SetupError("The prompt was not encoded for MAGI-2. Connect 'MAGI-2 Home Text Encode'.")
         given, sound = given_parts(frames, sound, width, height, seconds, fps)
         levels = levels or schedule()
-        self._join(check)
-        if self.failed:
-            failed, self.failed, self.setup = self.failed, None, None
-            raise failed
         clips, self.reports, self.numbers = len(texts) if several else 1, [], None          # numbers: of the clips that come out, if the user stopped some
         if not _current(self.setup, device) or self.setup.wish != (str(experts), str(trunk), width, height, seconds, ram_gb, card_gb, ssd_gb_s, bits, quality, trunk_layers, fps, levels, R.count(refs), str(device),
                                                      {**OPTIONS, **(options or {})}, clips, _named(loras), min_bits):
             self.prepare(experts, trunk, width, height, seconds, ram_gb, card_gb, ssd_gb_s, bits, quality, trunk_layers, fps, levels, refs, device, say, ahead=False, check=check, options=options, clips=clips,
                          loras=loras, min_bits=min_bits)
-        c = self.setup
+        c = self.setup                                               # its thread may go on: _clips() waits for it as late as possible
         c.small = small
         self._say_the_time(c, small, width, height, seconds)
         with torch.inference_mode(False), torch.no_grad(), torch.cuda.device(device), C.use(cancel, len(texts), drive):    # the loader's threads must write into these tensors
@@ -485,11 +502,13 @@ class Session:
                 for s in small.chain():
                     s.frames = {i: put(x) for i, x in s.frames.items()}
             tries, broke, self.saved, finished = 0, 0, None, False                        # saved: what a clip needs to go on after its last finished step
+            went_on = broken = None                                                       # went_on: the step after which a kept clip goes on, and how many were finished then
             self.keeper = None if drive else resume.open_for(c.options["resume"], experts=experts, trunk=trunk, loras=c.loras, small=small, size=(width, height, seconds, fps), levels=c.levels, bits=bits, quality=quality,
                                                              min_bits=min_bits, attention=c.options["attention"], texts=texts, seeds=seeds, noise=noise, frames=frames, sound=sound, refs=refs, **({"soft": refs.soft} if getattr(refs, "soft", 0.) else {}), **({"until": refs.until} if getattr(refs, "until", 1.) < 1 else {}))
             if self.keeper:
                 self.saved, some = self.keeper.find(c, lambda a, b: make_plan(c.index, c.budget[a:b], c.least[a:b]))
                 made += some
+                went_on = (self.saved.step, len(made)) if self.saved else None
                 if self.saved or made:
                     c.chosen = precision.text(c.budget)
                     c.notes.append("Going on" + (f" with clip {len(made) + 1} of {clips}" if made else "") + (f" after step {self.saved.step} of {len(c.budget)}" if self.saved else "") + ".")
@@ -512,7 +531,7 @@ class Session:
                         c.notes.append(C.stayed(numbers))
                         say(c.notes[-1])
                     complete = True
-                    finished = True
+                    finished = not (offer and offer.taken)                              # ended early: its steps stay on the disk
                     return result if several or drive else result[0]
                 except torch.cuda.OutOfMemoryError as e:
                     log.info("The card ran full in %s.", ", ".join(f"{os.path.basename(f.filename)}:{f.lineno}" for f in traceback.extract_tb(e.__traceback__)[-3:]))
@@ -531,17 +550,21 @@ class Session:
                     tries, again = tries + 1, True
                 except BaseException as e:
                     traceback.clear_frames(e.__traceback__)
+                    if (self.step, len(made)) == went_on and resume.at_fault(e):                      # else every further try would end like this one
+                        broken = True
+                        log.warning("The clip could not go on after step %d. Its kept steps are removed: run it again, and this clip starts from the beginning.", self.step)
                     if c.tight and isinstance(e, RuntimeError) and S.card_was_full(e):
                         raise S.SetupError(FULL.format(self.step + 1, c.tight) + _way_out(c.options)) from None
                     raise
                 finally:
-                    self.setup = None                                                    # the next clip looks at the PC again
-                    if self.loader is not None:
+                    self.setup, self.warming = None, False                               # the next clip looks at the PC again
+                    if self.loader is not None:                                          # None: still being reserved after Stop. The next prepare() or close() waits for it
+                        self._join()
                         self.loader.stop(keep=complete and give_back.can_keep_card())
                     if not again:
                         self.saved = None
                         if self.keeper:
-                            self.keeper.close(finished)
+                            self.keeper.close(finished) if not broken else self.keeper.anew(c, made)
                             self.keeper = None
                     gc.collect()
                     torch.cuda.empty_cache()
@@ -586,11 +609,26 @@ class Session:
         """Appends the video and the sound of every clip that is not in `made` yet, and returns them all. With `drive`: what that returns.
         given: references, frames and sound, for all clips."""
         start, (*size, fps) = time.time(), shape
-        loader = self._open(say)
-        check()
-        say("Loading the trunk")
-        stages = lora.stages(c.loras, c.file, c.device, log.info)
-        model = Model(c.file, c.device, check, self.trunk, stages[0][1] if len(stages) == 1 else None)
+        if self.failed:
+            self._opened()
+        alone = not TRUNK_BESIDE_RAM or c.away or c.index.get("entropack")                      # the trunk needs the RAM, or the thread needs the card: one after the other
+        if self.loader is None and self.thread is None and not alone:
+            say(_reserving(c))
+            self._start()
+        try:
+            check()
+            stages = lora.stages(c.loras, c.file, c.device, log.info)   # the thread reads experts meanwhile
+            self.warming = False                                        # now the SSD belongs to the trunk
+            if alone:
+                self._opened(check)
+                self._open(say, c)
+            say("Loading the trunk")
+            model = Model(c.file, c.device, check, self.trunk, stages[0][1] if len(stages) == 1 else None)
+        except torch.cuda.OutOfMemoryError:
+            self._opened(check)                                         # the next try counts the free RAM
+            raise
+        self._opened(check)
+        self._open(say, c)
         model.stages = stages
         for line in when.lines(c.loras, c.levels[0]):
             if line not in c.notes:
@@ -634,6 +672,8 @@ class Session:
             left = count - len(made)
             at = slice(len(made), len(made) + ((getattr(self.saved, "size", 0) or len(self.saved.states)) if self.saved else -(-left // -(-left // c.together))))      # groups of nearly the same size
             made += self._group(c, model, clips(wanted[at], len(made)), size, fps, [seed for _, seed, _ in wanted[at]], len(made), count, start, say, check, progress, made=made)
+            if (offer := early.active()) and offer.taken:                               # ended early: the clips after these are not begun
+                return made + [None] * (count - len(made))
             if len(made) < count:
                 self.loader.stop(keep=True)
                 if self.keeper and all(made):
@@ -655,12 +695,14 @@ class Session:
         plan = old.plan.again(old.plan_step) if old else make_plan(c.index, c.budget[:end], c.least[:end])
         torch.cuda.reset_peak_memory_stats()
         loader.start(plan, end - self.step, c.card_gb)
+        if not old and not before:
+            log.info("The first step begins %.1f s after our sampler was asked, the text included.", time.time() - c.began)
         done, t0, clock, earlier = LAYERS * self.step, time.time(), [(0., 0.)], ([], [], 0.)        # earlier: what a plan before this one used
         if old and old.t0 is None:                                                 # from an earlier run, see resume.py: its time counts too
             old.t0, old.start = t0 - old.clock[-1][0], start - old.clock[-1][0]
             progress(LAYERS * steps * before + done * len(clips), LAYERS * steps * count, None)
         if old:                                                                    # the time that was lost counts for the step that is repeated
-            start, t0, clock, earlier, self.saved = old.start, old.t0, old.clock, old.earlier, old
+            start, t0, clock, earlier, self.saved = old.start, old.t0, list(old.clock), old.earlier, old
         total, some = LAYERS * steps * count, len(clips)                            # a layer counts once for every clip
         group = C.Group(C.active_cancel(), before, clips, seeds, count, old, c.notes, say) if drive is None else None
         spare = S.Spare(c.device, c.options["keep_free_gb"], 2 * c.piece or clips[0].T)           # looks after every clip's part, so one clip's growth is enough
@@ -670,11 +712,14 @@ class Session:
         def which():
             return names if group is None or not group.pos else C.clips(group.indices()) + ": "
 
+        live = Live(c, loader, lambda: earlier[2] + loader.waited(), steps, which, drive is not None)
+
         def tick():
             nonlocal done
             done += 1
             check()
             spare((done - 1) % LAYERS)
+            live.layer(self.step, (done - 1) % LAYERS + 1, LAYERS)
             progress(LAYERS * steps * before + done * some, total, None)
 
         def after(i, clean):
@@ -682,6 +727,7 @@ class Session:
             progress(LAYERS * steps * before + done * some, total, clean if count > 1 or clean is None else clean[0])
             waited = earlier[2] + loader.waited()
             clock.append((passed, waited))
+            live.step(i)
             if i == 0 and before == 0 and c.disk_day:
                 line = S.doubt_speed(c.index, passed, waited, loader.per_step[0], sum(loader.per_step))
                 if line:
@@ -744,8 +790,33 @@ class Session:
             origin, small.seconds = at, time.time() - began
             t0 += small.seconds                                                      # the steps' times are those of the steps
             loader.start(plan, len(plan.budget), c.card_gb)
+            live.begin()
             return result
 
+        def whole(states, at):
+            """Clips that the user took during the small steps `at`, at their own size."""
+            began = time.time()
+            say(f"Enlarging the clip to {size[0]} x {size[1]}")
+            states = [[x.cpu() for x in state] for state in states]
+            torch.cuda.synchronize()
+            loader.stop()
+            cut(clips[0])
+            model.leave()                                                            # no step follows
+            torch.cuda.empty_cache()
+            for s in chain[chain.index(at):]:
+                try:
+                    states = [[s.finish(video), sound] for video, sound in states]
+                finally:
+                    s.rest()
+            for video, _ in states:
+                for i, frame in clips[0].frames.items():
+                    video[:, i:i + 1] = frame.cpu()
+            at.seconds, at.stayed = time.time() - began, False
+            return states
+
+        offer, taken = early.active(), None
+        if offer:
+            offer.kept = self.keeper is not None and not self.keeper.failed
         if chain and self.step < small.steps:
             cut(sizes_of(clips[0])[ends.index(end)])
         view = SimpleNamespace(get=lambda key: loader.get(key, check), release=loader.release)   # while it waits for a head, the user can stop the run
@@ -765,13 +836,16 @@ class Session:
                 states = sample(model, view, plan, [sizes_of(one)[0] for one in clips], (s.levels[:s.steps + 1], c.levels[1][:s.steps + 1]), tick, seen, begun, keep, group.use(ideas))
                 if not states:
                     return group.finish(states, loader, self)
+                if offer and offer.taken:
+                    taken = whole(states, s)
+                    break
                 ideas, sounds, states = [x.cpu() for x in ideas], [x[1].cpu() for x in states], None
                 begun = change(lambda: [s.begin(x, y, following[s.steps], group.index(j)) for j, (x, y) in enumerate(zip(ideas, sounds))], s.steps, s, sizes_of(clips[0])[1])
                 begun = s.steps, [[x.to(c.device) for x in state] for state in begun]
                 keep(*begun)
                 for one in clips:
                     sizes_of(one)[1].small = None
-            result = group.finish(sample(model, view, plan, clips, c.levels, tick, after, begun, keep, group.use()), loader, self)
+            result = group.finish(taken or sample(model, view, plan, clips, c.levels, tick, after, begun, keep, group.use()), loader, self)
             self.saved = None
             if not clips:
                 return result
@@ -790,6 +864,7 @@ class Session:
                     plan = make_plan(c.index, [c.budget[-1]] * left, [c.least[-1]] * left)
                     plan.score = old.score
                     loader.start(plan, left, c.card_gb)
+                    live.begin()
                 one = clips[which].small if small and tuple(video.shape[1:]) == small.grid else clips[which]
                 v, = model.step([one], [(video, sound)], video_level, sound_level, plan, view, tick)
                 if not (torch.isfinite(v[0]).all() & torch.isfinite(v[1]).all()).item():
@@ -805,6 +880,10 @@ class Session:
                 return result
             call.change = larger
             result = drive(call)
+        if offer and offer.taken:
+            offer.kept = offer.kept and (offer.taken > 1 or not chain or chain[0].steps > 1)   # the last small step is only kept once the clip is enlarged
+            c.notes.append(offer.line())
+            say(c.notes[-1])
         torch.cuda.synchronize()
         rss, pinned, waited = *S.used_ram_gb(), earlier[2] + loader.waited()
         passes = len(clock) - 1
@@ -843,22 +922,26 @@ def given_parts(frames, sound, width, height, seconds, fps):
     return given, None if sound is None else sound[:sounds]
 
 
+def _reserving(c):
+    return f"Reserving {S.host_gb(c.ram_gb, c.index, c.away_gb):.0f} GB of RAM. If ComfyUI closes now, another program needed the RAM too: lower ram_gb"
+
+
 def _named(loras):
-    return tuple((str(l["path"]), float(l["strength"]), tuple(l.get("skip", ())), *when.span(l), l.get("kinds"), l.get("shares")) for l in loras)
+    return tuple((str(l["path"]), float(l["strength"]), tuple(l.get("skip", ())), *when.span(l), l.get("kinds"), l.get("shares"), *(l[k] for k in ("noise", "set") if k in l)) for l in loras)
 
 
 @S.L.fewer_threads()
-def _ahead(session):
-    """The background thread of prepare(). It holds the session only while it works, so that a dropped node can go."""
+def _ahead(session, c):
+    """The background thread of _start(). It holds the session only while it works, so that a dropped node can go."""
     s = session()
     if s is None:
         return
     try:
-        with torch.no_grad(), torch.cuda.device(s.setup.device):
-            c, t = s.setup, time.time()
-            loader = s._open()
-            opened, plan = time.time() - t, make_plan(c.index, c.budget, c.least)
-            read = loader.warm(plan, c.card_gb, lambda: s.warming)
-            log.info("While the text was encoded: RAM reserved in %.0f s, %.0f GB of the first step read in %.0f s", opened, read / 1e9, time.time() - t - opened)
+        with torch.no_grad(), torch.cuda.device(c.device):
+            t = time.time()
+            loader = s._open(c=c)
+            opened = time.time() - t
+            read = loader.warm(make_plan(c.index, c.budget, c.least), c.card_gb, lambda: s.warming) if s.warming else 0
+            log.info("Before the first step: RAM reserved in %.1f s, %.0f GB of that step read in %.1f s", opened, read / 1e9, time.time() - t - opened)
     except BaseException as e:
         s.failed = e

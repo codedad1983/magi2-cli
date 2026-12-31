@@ -1,6 +1,6 @@
 """A whole session without a card: a stand-in for the model takes every head from the real loader (made-up file of test_loader.py).
 Checks what stays between clips, stopping, too little card memory, two nodes, and clean ends. python tests/test_session.py FOLDER"""
-import contextlib, gc, os, sys, threading, types, weakref
+import contextlib, gc, os, sys, threading, time, types, weakref
 from unittest.mock import patch
 import torch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -246,6 +246,101 @@ except MemoryError:
     print("RAM refused in the background: the run says so")
 session.Loader = real
 clean()
+
+
+def slowly(broken=False):
+    """RAM that is still being reserved until the test says go, as on a real PC."""
+    def make(*k, **kw):
+        when.append("reserving")
+        assert go.wait(60), "The trunk waited for the RAM"
+        when.append("reserved")
+        if broken:
+            raise MemoryError("made up")
+        return real(*k, **kw)
+    return make
+
+
+class SlowModel(Model):
+    """Its trunk is there before the RAM is."""
+    def __init__(self, file, device, check, *more):
+        when.append("trunk")
+        for _ in range(5):
+            check()
+            time.sleep(.01)
+        when.append("trunk there")
+        if missing and missing.pop():
+            go.set()
+            raise torch.cuda.OutOfMemoryError("made up, in the trunk")
+        go.set()
+        super().__init__(file, device, check, *more)
+
+
+when, missing, go, usual, real, session.Model = [], [], threading.Event(), run(a), session.Loader, SlowModel
+clean()
+session.Loader = slowly()
+go.set()
+assert not session.TRUNK_BESIDE_RAM
+a.close(); prepare(a)
+same = run(a); clean()
+assert when.index("reserved") < when.index("trunk") and all(torch.equal(x, y) for x, y in zip(same, usual)), when
+print("as it is set: first the RAM, then the trunk, the same clip")
+session.TRUNK_BESIDE_RAM = True
+for early in ("on", "off"):                                    # off: the RAM is reserved when the text is there, also beside the trunk
+    a.close()
+    session.OPTIONS["read_ahead"] = early
+    when.clear(); go.clear()
+    prepare(a)
+    assert (a.thread is not None) == (early == "on")
+    same = run(a); clean()
+    assert when.index("trunk there") < when.index("reserved") and all(torch.equal(x, y) for x, y in zip(same, usual)), when
+print("the trunk loads while the RAM is reserved, read_ahead on and off: the same clip")
+session.OPTIONS["read_ahead"] = "on"
+for n in (0, 1, 3):                                            # Stop while the RAM is still being reserved, then the same clip at once, or with other settings
+    for more in ({}, dict(ram_gb=.04)):
+        a.close()
+        when.clear(); go.clear()
+        prepare(a)
+        try:
+            run(a, stop_after=n or .5); raise SystemExit("did not stop")
+        except KeyboardInterrupt:
+            assert "reserved" not in when and a.thread.is_alive(), "Stop waited for the RAM"
+        go.set()
+        prepare(a, **more)
+        same = run(a, **more); clean()
+        assert more or all(torch.equal(x, y) for x, y in zip(same, usual))
+print("Stop while the RAM is being reserved: at once, and the next clip is right")
+a.close()
+go.clear()
+missing[:] = [False, True]
+prepare(a)
+same = run(a); clean()
+assert not missing and all(torch.equal(x, y) for x, y in zip(same, usual))
+print("card full while the trunk loads and the RAM is being reserved: the next try finishes the same clip")
+for early in ("on", "off"):
+    a.close()
+    session.OPTIONS["read_ahead"], session.Loader = early, slowly(broken=True)
+    go.clear()
+    prepare(a)
+    try:
+        run(a); raise SystemExit("no error")
+    except MemoryError as e:
+        assert str(e) == "made up"
+    clean()
+    session.Loader = real
+    same = run(a); clean()                                     # what went wrong before is forgotten
+    assert all(torch.equal(x, y) for x, y in zip(same, usual))
+session.OPTIONS["read_ahead"] = "on"
+prepare(a); prepare(a); prepare(a, ram_gb=.04); prepare(a)
+same = run(a); clean()
+assert all(torch.equal(x, y) for x, y in zip(same, usual))
+session.Model, session.TRUNK_BESIDE_RAM = Model, False
+print("RAM refused beside the trunk: the run says so once, and the next one works. Prepared four times in a row: clean")
+arena = a.loader.arena.data_ptr()
+for card in (.012, .004, .02, .008):
+    prepare(a, card_gb=card)
+    same = run(a, card_gb=card); clean()
+    assert a.loader.arena.data_ptr() == arena and all(torch.equal(x, y) for x, y in zip(same, usual)), card
+print("other shares of the card: the same clip")
 refs = types.SimpleNamespace(audios=[torch.ones(90, 64)], images=[torch.ones(48, 1, 64, 64)], videos=[], audio_parents=[-1], audio_normalized=False)       # as ComfyUI-MAGI2Wrapper has them
 prepare(a, refs=refs); ready, thread = a.setup, a.thread
 made = session.make_plan
@@ -491,6 +586,7 @@ f, session.share_out, session.lora.size_gb, session.lora.load = None, real, size
 
 # a PC with 256 GB: the bits decide how much RAM auto takes, and Time Estimate says the same. Only planned: nothing is reserved
 from engine import estimate as E
+mem_get_info = torch.cuda.mem_get_info
 real, S.free_ram_gb, torch.cuda.mem_get_info = (S.check_experts, L.HEADS, L.UNIT, S.free_ram_gb), beside(265.), lambda d: (int(31e9), int(33.67e9))
 S.check_experts, L.HEADS, L.UNIT = lambda f: {**E.INDEX, "id": "large"}, 576, S.PIECE
 took = []
@@ -502,8 +598,24 @@ for least, clips in ((None, 1), (4, 1), (4, 2), (2, 1)):
     took.append(round(f.setup.stay))
 assert 95 < took[0] < 105 and took[1] > 200 and took[1] >= took[2] > 150 and 97 < took[3] < 105, took        # at 2 bits everywhere: all experts, 96.6 GB, and nothing beyond
 S.check_experts, L.HEADS, L.UNIT, S.free_ram_gb = real
+torch.cuda.mem_get_info = mem_get_info
 f = None
 print("256 GB of RAM, experts there at 1.58, 4, 4 (two clips) and 2 bits:", took)
+
+# what the page hears while a clip runs: every step once, divided without a rest
+from engine import live
+heard = []
+sys.modules["server"] = types.SimpleNamespace(PromptServer=types.SimpleNamespace(instance=types.SimpleNamespace(client_id="page", last_node_id="2", send_sync=lambda name, what, to: heard.append((name, what)))))
+live.EVERY, page = 0., session.Session()
+torch.cuda.mem_get_info = lambda d: (int(32e9), int(34e9))               # the made-up card of the beginning again
+run(page)
+page.close()
+del sys.modules["server"]
+heard, rows = [what for name, what in heard if name == "magi2_home_live"], page.reports[-1]["rows"]
+assert [(h["step"], h["part"]) for h in heard] == [(1, .5), (1, 1), (2, .5), (2, 1), (3, .5), (3, 1)], heard
+assert all(min(h["seconds"]) >= 0 and h["steps"] == 3 and h["card_gb"] == [2., 34.] for h in heard)
+assert all(abs(sum(h["seconds"]) - row[2]) < .1 for h, row in zip(heard[1::2], rows)), (heard, rows)
+print("the page hears what every step waited for:", [h["seconds"] for h in heard[1::2]])
 
 # more RAM than the system gives in one piece, as with a typed ram_gb far above the PC's: a message that says what to do
 try:

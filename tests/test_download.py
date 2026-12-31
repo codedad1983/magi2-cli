@@ -86,6 +86,10 @@ try:
 
     reset(ranges=False); a = fresh(); part(a).get(); assert right(a) and (asked[-1][1] is None)
     reset(ranges=False, breaks=2); a = fresh(); part(a).get(); assert right(a)
+    reset(ranges=False, breaks=1); a = fresh(); p = part(a)
+    def later():
+        if p.plain: mode.ranges = True                                                                                   # it sent whole files for a moment
+    p.get(later); assert right(a) and sum(r is None for q, r in asked if "/cdn/" in q) == 1, "from the first byte again"
     reset(ranges=False); a = fresh(); part(a, "sound").get(); assert right(a, "sound")
     print("a server without ranges")
 
@@ -125,14 +129,28 @@ try:
     safetensors(mine, .5); part(a).get(); assert right(a)                                                                # cut off: replaced when the new one is whole
     a = fresh(); mine = Path(a, F.name); os.makedirs(a); mine.write_bytes(bytes(F.size)); reset(); part(a).get(); assert not asked
     part(a, broken={str(mine)}).get(); assert right(a)                                                                   # its size is reserved, but it is empty
+    a = fresh(); mine = Path(a, F.name); os.makedirs(a); mine.write_bytes(bytes(F.size)); Path(a, F.name + ".aria2").touch(); reset(); assert not D.whole(str(mine), F.size); part(a).get(); assert right(a) and D.whole(str(mine), F.size); reset(); part(a).get(); assert not asked
     if os.name != "nt":
         a = fresh(); os.makedirs(a); os.symlink(home / "unplugged" / F.name, Path(a, F.name)); fails(part(a).get, "leads nowhere"); assert os.path.islink(Path(a, F.name))
     print("complete files stay untouched")
 
     # ---- two at once, a full disk
-    reset(slow=.02); a = fresh(); p = part(a); t = threading.Thread(target=p.get); t.start(); until(lambda: p.done > 100_000)
+    reset(slow=.3); a = fresh(); p = part(a); t = threading.Thread(target=p.get); t.start(); until(lambda: p.done > 100_000)
     fails(part(a).get, "Another program"); mode.slow = 0; t.join(); assert right(a)
-    a = fresh(); p = part(a); put = open
+    reset(slow=.3); a = fresh(); p = part(a); t = threading.Thread(target=p.get); t.start(); until(lambda: p.done > 50_000)
+    for _ in range(3): fails(part(a).get, "Another program")                                                             # each time: the first refusal doesn't open the door
+    mode.slow = 0; t.join(); assert right(a)
+    a = fresh(); p = part(a); put = open; reset(slow=.05)
+
+    def no_note(path, how="r", *b, **k):
+        if str(path).endswith(".json.new") and p.done: raise OSError(28, "No space left on device")
+        return put(path, how, *b, **k)
+    D.open = no_note; fails(p.get, "The disk is full"); del D.open
+    assert p._over(), "the connections go on writing after the error"
+    reset(); part(a).get(); assert right(a)
+    class Large(OSError): errno = 27
+    assert "FAT32" in str(p._disk_error(Large()))
+    a = fresh(); p = part(a)
 
     class Full:
         def __init__(self, f): self.f = f

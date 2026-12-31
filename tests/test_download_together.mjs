@@ -27,10 +27,12 @@ globalThis.api = { addEventListener() {}, fetchApi: async (path, how) => {
   return { status: 200, json: async () => how.method ? { ...missing[name], job: { state: "stopped", files: [] } } : structuredClone(missing[name]) };
 } };
 globalThis.app = { registerExtension: e => extension = e, graph: { nodes: [] } };
+globalThis.here = (await import("data:text/javascript," + encodeURIComponent(readFileSync(new URL("../web/graph.js", import.meta.url), "utf-8").replace(/^import .*$/gm, "")))).here;
 await import("data:text/javascript," + encodeURIComponent(readFileSync(new URL("../web/download.js", import.meta.url), "utf-8").replace(/^import .*$/gm, "")));
 
 function node(comfyClass, widgets = []) {
   const it = { comfyClass, widgets, size: [400, 100], computeSize: () => [400, 100], setSize() {}, setDirtyCanvas() {}, addDOMWidget: (name, type, box) => { it.box = box; const w = { name }; widgets.push(w); return w; } };
+  app.graph.nodes.push(it);
   extension.nodeCreated(it);
   return it;
 }
@@ -80,4 +82,9 @@ model.box.all("button").find(b => /^Download/.test(b.textContent)).onclick(); aw
 assert(!asked.some(([how, path]) => how === "POST" && /writer/.test(path)));
 idea.box.all("button").find(b => b.textContent === "Close").onclick(); await ready();
 assert(!idea.widgets.some(w => w.name.startsWith("magi2_files")));
+// another workflow is opened: ComfyUI keeps the old nodes and doesn't tell them. Their files are no longer asked for, only those of the new nodes, also inside a block
+const other = { comfyClass: "MAGI2HomeSmallSteps", widgets: [widget("upscaler", "other.safetensors")], size: [400, 100], computeSize: () => [400, 100], setSize() {}, addDOMWidget: () => ({}) };
+app.graph.nodes = [{ comfyClass: "block", subgraph: { nodes: [other] } }]; extension.nodeCreated(other); asked = []; extension.afterConfigureGraph(); await ready();
+assert.deepEqual(sent, ["other.safetensors"]); assert.deepEqual(asked.map(([, path]) => path), ["/magi2_home/files?for=upscaler"]);
+app.graph.nodes = []; asked = []; extension.afterConfigureGraph(); await ready(); assert.deepEqual(asked, []);
 console.log("all right");

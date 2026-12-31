@@ -15,7 +15,7 @@ import struct
 
 import torch
 
-from . import kernels as k, when
+from . import kernels as k, lora_sets, when
 from .experts import plain
 from .files import SafeFile
 from .layout import LAYERS
@@ -43,20 +43,33 @@ def _open(path):
     return file, meta
 
 
-def _read(path):
-    """{layer: (A, B, alpha / rank)} of one file, on the CPU, and the names of the tensors that are none of these."""
-    (file, meta), found, used = _open(path), {}, set()
-    for key in file.at:
+def mine(spec):
+    """Whether a tensor belongs to this LoRA: with "set", only those of one set of the file do, see lora_sets.py."""
+    return (lambda key: lora_sets.owner(key, spec["prefixes"]) == spec["set"]) if "set" in spec else lambda key: True
+
+
+def label(spec):
+    """How the report calls it."""
+    return os.path.basename(str(spec["path"])) + (f" ({spec['set_name']})" if "set" in spec else "")
+
+
+def _read(spec):
+    """{layer: (A, B, alpha / rank)} of one LoRA, on the CPU, and the names of its tensors that are none of these."""
+    (file, meta), found, used, own = _open(str(spec["path"])), {}, set(), mine(spec)
+    if spec.get("alpha") is not None:
+        meta = {**meta, "lora_alpha": spec["alpha"]}
+    some = [key for key in file.at if own(key)]
+    for key in some:
         for down, up in FORMS:
             layer = key[:-len(down)]
             if key.endswith(down) and layer + up in file.at:
                 used |= {key, layer + up, layer + ".alpha"}
                 a, b = file.tensor(key).float(), file.tensor(layer + up).float()
                 alpha = float(file.tensor(layer + ".alpha").float()) if layer + ".alpha" in file.at else float(meta.get("lora_alpha", a.shape[-2]))
-                for prefix in PREFIXES:
+                for prefix in (spec.get("set", ""), *PREFIXES):
                     layer = layer.removeprefix(prefix)
                 found[layer] = a, b, alpha / a.shape[-2]
-    return found, [key for key in file.at if key not in used]
+    return found, [key for key in some if key not in used]
 
 
 def _filled(a, dim):
@@ -250,6 +263,24 @@ def spec_of(path, strength, sound="same", layers="", **steps):
     return spec
 
 
+def specs_of(path, strength, sound="same", layers="", start=0., end=1., **steps):
+    """The LoRAs of one file: one, or one for each of its sets. start, end: the part of the clip in which it works, from 0, pure noise, to 1, the finished clip."""
+    spec = spec_of(path, strength, sound, layers, **steps)
+    high, low = when.level_at(start), when.level_at(end)
+    sets = lora_sets.of(_open(path)[1], os.path.basename(str(path)))
+    if not sets:
+        return [dict(spec, noise=(high, low)) if (high, low) != (1, 0) else spec]
+    out = []
+    for x in sets:
+        one = dict(spec, strength=spec["strength"] * x["strength"], noise=(min(high, x["noise"][0]), max(low, x["noise"][1])), set=x["prefix"], prefixes=tuple(y["prefix"] for y in sets), set_name=x["name"])
+        if "kinds" in spec:
+            one["kinds"] = tuple(v * x["strength"] for v in spec["kinds"])
+        if x["alpha"] is not None:
+            one["alpha"] = x["alpha"]
+        out.append(one)
+    return [x for x in out if x["noise"][0] > x["noise"][1]] or out
+
+
 def strengths(spec):
     """(for picture and text, for the sound)"""
     return spec.get("kinds") or (float(spec["strength"]),) * 2
@@ -257,7 +288,7 @@ def strengths(spec):
 
 def line(spec):
     """What the report says about a LoRA whose sound or layers have a strength of their own, or None."""
-    if not float(spec["strength"]) or not any(x in spec for x in ("kinds", "shares", "auto")):
+    if not float(spec["strength"]) or not any(x in spec for x in ("kinds", "shares", "auto", "usual")):
         return None
     (picture, sound), by = strengths(spec), {}
     for i, share in spec.get("shares", ()):
@@ -266,7 +297,8 @@ def line(spec):
     some = [f"strength {picture:g} for picture and sound" if picture == sound else f"strength {picture:g} for the picture, {sound:g} for the sound"]
     some += [f"without layers {_ranges(skip)}"] if skip else ["skip_layers auto knows no harmful layers in this file"] if "auto" in spec else []
     some += [f"layers {_ranges(numbers)} at {share:g} times the strength" for share, numbers in sorted(by.items())]
-    return f"{os.path.basename(str(spec['path']))}: " + "; ".join(some) + "."
+    some += ["taken over from a LoRA node of ComfyUI or another pack"] if "usual" in spec else []
+    return f"{label(spec)}: " + "; ".join(some) + "."
 
 
 def _ranges(numbers):
@@ -305,12 +337,12 @@ def load(specs, trunk, device, log=lambda line: None):
     """specs: [{"path", "strength", "skip": layers left out}, ...], see spec_of(). trunk: its SafeFile. Returns {layer number: {part: Lora}} on the card. Several LoRAs become one of a higher rank."""
     sums, routed = {}, {}
     for spec in specs:
-        name, strength = os.path.basename(str(spec["path"])), float(spec["strength"])
+        name, strength = label(spec), float(spec["strength"])
         if not strength:
             continue
         fits, others, skip, skipped, wrong = 0, [], set(spec.get("skip", ())), 0, []
         (picture, sound), shares, routes = strengths(spec), dict(spec.get("shares", ())), 0
-        layers, unknown = _read(str(spec["path"]))
+        layers, unknown = _read(spec)
         unknown = [key for key in unknown if _number(key) not in skip]
         for layer, (a, b, scale) in layers.items():
             if _number(layer) in skip:
@@ -378,4 +410,4 @@ def size_gb(specs, experts=False):
     held = {some for _, some in when.sets(specs)}                    # each set of LoRAs that work together holds its own copy
     twice = lambda s, key: 1 + ("kinds" in s and not experts and any(ending in key for ending in ((".lora_A", ".lora_down") if ".linear_qkv." in key else (".lora_B", ".lora_up"))))      # the sound's copy
     return sum(size * twice(s, key) * sum(i in some for some in held) for i, s in enumerate(specs) if s["strength"] for key, (_, _, _, size) in SafeFile(s["path"]).at.items()
-               if (".moe_mlp.W_" in key) == experts and _number(key) not in s.get("skip", ())) / 1e9
+               if (".moe_mlp.W_" in key) == experts and mine(s)(key) and _number(key) not in s.get("skip", ())) / 1e9

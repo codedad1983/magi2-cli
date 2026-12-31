@@ -9,7 +9,10 @@
 | `magi2_qtip_15_mix.safetensors` | 113 GB | Alissonerdx | with the least space |
 | [EntroPack](#entropack) | 114 to 213 GB | Alissonerdx | if you have it, or to mix sizes |
 | `magi2_w4a8_int.safetensors` | 275 GB | Alissonerdx | for 4 bits everywhere, or if you have it. It reads three times as much per step, so it needs a very fast SSD |
+| [LatentFlow](#latentflow), experimental | 123 to 272 GB | Alissonerdx | if you have it: the folder `lf_progressive` |
 | [INT4 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT4-ConvRot), experimental | 245 GB | mesmertech | if you have it: the folder with its 41 parts and index |
+
+If you already have one of the [other public files](#other-files), it loads too.
 
 `model` in *Load Model* on auto takes our file if it is there, otherwise the smallest one from Alissonerdx. A name you choose always wins. Leave `trunk` on auto.
 
@@ -29,7 +32,7 @@ python custom_nodes/ComfyUI-MAGI2-Mamad/download.py
 
 ### By hand
 
-Leave out what you already have. The second line can be another file of the table above.
+Files that you have already can [stay where they are](faq.md#i-have-the-files-already-can-they-stay-where-they-are). Leave them out here. The second line can be another file of the table above.
 
 ```bash
 cd models
@@ -46,7 +49,27 @@ curl -L --create-dirs -o magi2/ear_vae.pyt https://huggingface.co/earlab/EAR_VAE
 | `wan2.2_vae` | 1.4 GB | makes the pictures |
 | `ear_vae.pyt` | 0.6 GB | makes the sound |
 
-Optional: the [LoRA for 8 steps](workflows/lora-8-steps.md), the [refiner](workflows/refiner.md), and the [two networks that enlarge small steps](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler), `wan2.2_latent_upscaler_v1_mamad8.safetensors` (60 MB) and `wan2.2_latent_upscaler_v2_mamad8.safetensors` (224 MB), for [*Small Steps*](workflows/30-seconds.md#smaller-first-steps-in-other-clips).
+Optional: the [LoRA for 8 steps](workflows/lora-8-steps.md), the [refiner](workflows/refiner.md), and the [two networks that enlarge small steps](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler), `wan2.2_latent_upscaler_v1_mamad8.safetensors` (60 MB) and `wan2.2_latent_upscaler_v2_mamad8.safetensors` (224 MB), for [*Small Steps*](workflows/small-steps.md).
+
+## A text encoder you already have
+
+Qwen3.5-27B works in *Text Encode* in all these forms. Put it into `models/text_encoders` or `models/magi2` and refresh the page.
+
+| Form | What to choose | Example | Size |
+|---|---|---|---|
+| ComfyUI's W4A8 | the file | [Alissonerdx](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI) | 18.3 GB |
+| GGUF, Q2 to Q8, IQ4, BF16 | the file | [unsloth](https://huggingface.co/unsloth/Qwen3.5-27B-GGUF) | 16.7 GB as Q4_K_M |
+| BF16, the original | the folder | [Qwen](https://huggingface.co/Qwen/Qwen3.5-27B) | 55.6 GB |
+| FP8 | the folder | [Qwen](https://huggingface.co/Qwen/Qwen3.5-27B-FP8) | 30.9 GB |
+| GPTQ | the folder | [Qwen](https://huggingface.co/Qwen/Qwen3.5-27B-GPTQ-Int4) | 30.3 GB |
+| AWQ | the folder | [QuantTrio](https://huggingface.co/QuantTrio/Qwen3.5-27B-AWQ) | 21.9 GB |
+| compressed-tensors, MLX | the folder | | |
+
+- One layer at a time is read and unpacked on the card: about 2 GB there
+- **GGUF with reference pictures or videos** also needs `mmproj-F16.gguf` from the same page, in the same folder
+- IQ1 to IQ3 need the Python package `gguf`
+- The same prompt and seed give another clip with another form
+- **ComfyUI's own *Load CLIP***: connect it to `clip` of *Text Encode*. ComfyUI then keeps the encoder in RAM
 
 ## EntroPack
 
@@ -58,7 +81,44 @@ Put one [EntroPack file](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/
 
 **In parts:** keep all 41 files and `model.safetensors.index.json` in one folder under `models/diffusion_models` and choose the folder.
 
-**To mix sizes:** replace a part with the part of the same number from another size. Keep its file name and the index.
+**Any size between 114 and 213 GB** (experimental): add the node *MAGI-2 Home EntroPack Mix*, enter how many GB the weights may have, press *Download*, then choose the mix in *Load Model*. Each layer comes from the largest size that fits, and what is left goes to the first and last layers. `layers` sets them by hand, such as `2-6:3.4, 33-37:3.4`. Parts that are on the same drive already are used again and take no space twice.
+
+## Other files
+
+Experimental. Keep all parts and `model.safetensors.index.json` in one folder under `models/diffusion_models` and choose the folder. A single file goes there as it is. The trunk is in the same files: leave `trunk` on auto.
+
+| Weights | Size | Bits per expert weight |
+|---|---|---|
+| [QuIP E8P](https://huggingface.co/AtomicChat/MAGI-2-E8P-2bit) | 137 GB | 2 |
+| [Q2](https://huggingface.co/huangserva/MAGI-2-Q2) | 135 GB | 2 |
+| [SN-QTIP-LDLQ-258](https://huggingface.co/mesmertech/MAGI-2-SN-QTIP-LDLQ-258), [SN-QTIP-282](https://huggingface.co/mesmertech/MAGI-2-SN-QTIP-282) | 155, 190 GB | 2.3, 2.8 on average |
+| W3A8 of [AtomicChat](https://huggingface.co/AtomicChat/MAGI-2-W3A8), [hletrd](https://huggingface.co/hletrd/MAGI-2-W3A8) | 215, 225 GB | 3 |
+| [SN-LM-367](https://huggingface.co/mesmertech/MAGI-2-SN-LM-367) | 258 GB | 4 on average |
+| W4A8 of [AtomicChat](https://huggingface.co/AtomicChat/MAGI-2-W4A8), [mesmertech](https://huggingface.co/mesmertech/MAGI-2-W4A8-ConvRot), [hletrd](https://huggingface.co/hletrd/MAGI-2-W4A8) | 275 to 283 GB | 4 |
+| NVFP4 of [mesmertech](https://huggingface.co/mesmertech/MAGI-2-NVFP4), [DAGroup-PKU](https://huggingface.co/DAGroup-PKU/RBA-MAGI-2-NVFP4), [hletrd](https://huggingface.co/hletrd/MAGI-2-NVFP4) | 272 to 298 GB | 4 |
+| [SwiGLU-535](https://huggingface.co/mesmertech/MAGI-2-SwiGLU-535) | 276 GB | 4.3 |
+| [INT8 ConvRot](https://huggingface.co/mesmertech/MAGI-2-INT8-ConvRot) | 486 GB | 8 |
+| [The original](https://huggingface.co/sand-ai/MAGI-2) | 965 GB | 16, rounded to 8 while it is read |
+
+Every step reads all experts, except what stays in RAM and on the card, so the time depends above all on the size and your SSD. *Time Estimate* knows these files too.
+
+The SN files sort the neurons of their experts, so a LoRA that also changes experts doesn't fit them.
+
+Files of **MAGI-2-preview** are for an older, smaller network and can't be used here.
+
+## LatentFlow
+
+Experimental. Choose the folder `lf_progressive` in *Load Model* and leave `trunk` on auto. Keep the names and folders as they are on [Hugging Face](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/main/lf_progressive), under `models/diffusion_models` or `models/magi2`.
+
+| Folders in `lf_progressive` | Size with the trunk | Bits per weight on auto |
+|---|---|---|
+| `lf_experts_ternary_sharded` | 123 GB | 1.6 |
+| `lf_experts_2bit_sharded` | 146 GB | 2 |
+| `lf_experts_2bit_sharded` and `lf_experts_2bit_to_4bit_sharded` | 272 GB | 2.25 |
+
+The trunk is `magi2_lf_non_moe_w6a8.safetensors` (20 GB, counted above) or `magi2_lf_non_moe_bf16.safetensors` (37 GB). With both, auto takes BF16.
+
+**Another mix:** write a number from 1.6 to 4 into `bits` of the sampler. At 2.25, the experts that did the most in the step before get 4 bits, all others 2. The first step has no step before it and takes 2 bits for all. 1.8 needs all three folders and reads more per step than 2.
 
 ## What is different
 

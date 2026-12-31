@@ -55,7 +55,7 @@ class SafeFile:
         with open(path, "rb") as f:
             prefix = f.read(8)
             if len(prefix) != 8:
-                raise ValueError(f"{path} has an incomplete safetensors header.")
+                raise ValueError(f"{path} ends too early")
             n = struct.unpack("<Q", prefix)[0]
             if n > 100 << 20:
                 raise ValueError(f"{path} is not a safetensors file")

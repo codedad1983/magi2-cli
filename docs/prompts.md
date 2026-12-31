@@ -31,17 +31,21 @@ Write "No music." and name the sounds one should hear instead. The node does the
 
 ## References
 
-Use the name on the input: `ref_1`, `ref_2`. `@Image1`, `@Video1` and `@Audio1` work too. Begin with one line for each: what it shows, what to keep, what to leave out. Then use the name in the scene. [Example](#a-person-and-a-place-from-pictures)
+Use the name on the input: `ref_1`, `ref_2`. `@Image1`, `@Video1` and `@Audio1` work too, and so do `<image_1>`, `[Image 1]` and `@图片1` from other tools. Type `@` in a prompt to choose from the connected references. Begin with one line for each: what it shows, what to keep, what to leave out. Then use the name in the scene. [Example](#a-person-and-a-place-from-pictures)
 
-## Several scenes
+## Several shots in one clip
 
-Say how many shots there are, then describe each in a paragraph of its own: `Shot 1.`, `Shot 2.` Put the speech into the shot in which it is said. Look and sound of the whole clip come last. [Example](#four-scenes-in-30-seconds)
+Say how many shots there are, then describe each in a paragraph of its own: `Shot 1.`, `Shot 2.` Put the speech into the shot in which it is said. Look and sound of the whole clip come last. For a prompt of its own for each scene, use [*Scenes*](workflows/scenes.md). [Example](#four-shots-in-30-seconds)
+
+**Several people:** in every shot, say how many there are and where each one stands: "Exactly four people, from left to right: Bruno in red, Olga in purple, Kofi in yellow, Mei in green." Otherwise the same person can appear twice.
+
+**Second by second (experimental):** open *Timeline* in *Prompt*. Drag the blocks in its three rows, action, speech and camera, to the second where they belong. *+ Cut* begins another shot, *Show prompt* shows the result.
 
 ## Let an assistant write it
 
 Copy [prompt-assistant.txt](prompt-assistant.txt) into any AI assistant and add your idea. Paste the answer into `from_assistant` of *MAGI-2 Home Prompt*.
 
-The JSON of [Sand.ai's prompt helper](https://github.com/SandAI-org/MAGI-2/tree/main/inference/prompt_enhancement/prompts) belongs there too. The node turns it into the text that MAGI-2 was trained with. Pasted into *Text Encode*, it loses its braces.
+The JSON of [Sand.ai's prompt helper](https://github.com/SandAI-org/MAGI-2/tree/main/inference/prompt_enhancement/prompts) works there too, and in *Text Encode*. The node turns it into the text that MAGI-2 was trained with.
 
 ## Five prompts to copy
 
@@ -72,7 +76,7 @@ The JSON of [Sand.ai's prompt helper](https://github.com/SandAI-org/MAGI-2/tree/
 
 [Workflow](workflows/references.md)
 
-### Four scenes in 30 seconds
+### Four shots in 30 seconds
 
 <details><summary>Show the prompt</summary>
 

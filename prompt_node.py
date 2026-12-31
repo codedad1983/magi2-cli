@@ -147,30 +147,129 @@ def _heard(sound, sounds, music):
     return sounds, SOUNDS if sound in PLAYED and music == NONE else music
 
 
-def sentences(scene="", what_happens="", camera="", speech_="", sounds="", music=NONE, style="", shot="", camera_moves="", light="", look="", sound=""):
+# The timeline: a text that the page draws as blocks, and that one can also write by hand. "10 s" is the clip, "0-3 action: She opens the door" a block, "5 cut" a cut. Further lines belong to the block above.
+_AT = r"((?:\d+:)?\d+(?:[.,]\d+)?)\s*(?:s|sec|seconds)?"
+_LENGTH, _CUT = re.compile(rf"^{_AT}$", re.I), re.compile(rf"^{_AT}\s*:?\s*cut$", re.I)
+_BLOCK = re.compile(rf"^{_AT}\s*(?:-|–|to)\s*{_AT}\s*(action|speech|camera)\s*:\s*(.*)$", re.I)
+
+
+def _seconds(text):
+    minutes, _, rest = text.replace(",", ".").rpartition(":")
+    return round(int(minutes or 0) * 60 + float(rest), 2)
+
+
+def read_timeline(text, notes=None):
+    """(seconds, [(row, start, end, words)], [cuts]) of the text above, with what lies inside the clip. Without a length, the last block ends the clip. notes: a list that takes what is left out, and why."""
+    length, blocks, cuts, other = 0, [], [], []
+    for line in map(str.strip, (text or "").splitlines()):
+        if block := _BLOCK.match(line):
+            blocks.append([block[3].lower(), *sorted((_seconds(block[1]), _seconds(block[2]))), block[4]])
+        elif cut := _CUT.match(line):
+            cuts.append(_seconds(cut[1]))
+        elif not blocks and (whole := _LENGTH.match(line)):
+            length = _seconds(whole[1])
+        elif blocks:
+            blocks[-1][3] += "\n" + line
+        elif line:
+            other.append(line)
+    blocks = [(row, start, end, _text(words)) for row, start, end, words in blocks if words.strip()]
+    length = length or max([end for _, _, end, _ in blocks] + cuts, default=0)
+    late = [words for _, start, _, words in blocks if start >= length]
+    for wrong, why in (other, "This is not a block, such as '0-3 action: She opens the door'"), (late, f"This begins after the end of the clip ({length:g} s)"):
+        if wrong and notes is not None:
+            notes.append(f"{why}, so it is left out: {' | '.join(wrong)[:300]}")
+    return length, sorted(((row, start, min(end, length), words) for row, start, end, words in blocks if start < length), key=lambda one: one[1]), sorted({cut for cut in cuts if 0 < cut < length})
+
+
+def shots(text):
+    """The clip between its cuts: [dict(start, end, action, speech, camera)], each row a list of (start, end, words). An action or a camera move that goes over a cut is in both shots; a line is spoken once, where most of it lies."""
+    length, blocks, cuts = read_timeline(text)
+    if not blocks and not cuts:
+        return []
+    found = [dict(start=a, end=b, action=[], speech=[], camera=[]) for a, b in zip([0, *cuts], [*cuts, length])]
+    for row, start, end, words in blocks:
+        share = [min(end, shot["end"]) - max(start, shot["start"]) for shot in found]
+        for i, shot in enumerate(found):
+            if i == share.index(max(share)) or row != "speech" and share[i] > .25:
+                shot[row].append((max(start, shot["start"]), min(end, shot["end"]), words))
+    return found
+
+
+def _clock(start, end):
+    return "-".join(f"{int(round(at, 1) // 60):02}:{round(at, 1) % 60:04.1f}" for at in (start, end))
+
+
+def _spoken(blocks):
+    """[(start, end, who, how, words)]. Several speakers in one block share its seconds by the number of their words."""
+    found = []
+    for start, end, words in blocks:
+        lines = speech(words)
+        size, at = [max(1, len(line[2].split())) for line in lines], start
+        for line, part in zip(lines, size):
+            found.append((at, at + (end - start) * part / sum(size), *line))
+            at = found[-1][1]
+    return found
+
+
+def _whole(shot, blocks):
+    return len(blocks) == 1 and blocks[0][:2] == (shot["start"], shot["end"])
+
+
+def _segment(shot):
+    """One shot as Sand.ai's prompt helper writes it: 'timestamp_range', what happens, the camera, and with several actions the seconds of each."""
+    action, camera = ([(start, end, _flat(words)) for start, end, words in shot[row]] for row in ("action", "camera"))
+    moves = camera[0][2] if _whole(shot, camera) else ", then ".join(f"{words.rstrip('.')} ({_clock(start, end)})" for start, end, words in camera)
+    return dict(segment_basic_info=dict(timestamp_range=_clock(shot["start"], shot["end"]), segment_description=" ".join(_sentence(words) for _, _, words in action), camera_delta=dict(camera_movement=dict(type=moves))),
+                causal_events=[] if _whole(shot, action) else [dict(event_id=f"event {i}", timestamp_range=_clock(start, end), trigger=_sentence(words)) for i, (start, end, words) in enumerate(action, 1)],
+                audio=dict(dialogue_lines=[dict(timestamp=_clock(start, end), speaker=who or "", text=words, delivery=how) for start, end, who, how, words in _spoken(shot["speech"])]))
+
+
+def _shot_text(number, shot):
+    """The same as sentences: 'Shot 2 (3-5 s): …'. number 0: the clip has no cuts."""
+    when = lambda start, end: f"{round(start, 1):g}-{round(end, 1):g} s"
+    from_to = lambda start, end: f"rom {round(start, 1):g} to {round(end, 1):g} seconds"
+    text = " ".join([*(("" if _whole(shot, shot["action"]) else f"F{from_to(start, end)}: ") + _sentence(_flat(words)) for start, end, words in shot["action"]),
+                     *(f"Camera{'' if _whole(shot, shot['camera']) else ' f' + from_to(start, end)}: {_sentence(_flat(words))}" for start, end, words in shot["camera"]),
+                     *(f"F{from_to(start, end)}: {_says(who, how, words)}" for start, end, who, how, words in _spoken(shot["speech"]))])
+    return f"Shot {number} ({when(shot['start'], shot['end'])}): {text}".rstrip(": ") + ("" if text else ".") if number else text
+
+
+
+def sentences(scene="", what_happens="", camera="", speech_="", sounds="", music=NONE, style="", shot="", camera_moves="", light="", look="", sound="", timeline=""):
     sounds, music = _heard(sound, sounds, music)
+    timed = shots(timeline)
+    timed = [_shot_text(i if len(timed) > 1 else 0, shot) for i, shot in enumerate(timed, 1)]
     scene, action, camera, sounds, style = _text(scene), _text(what_happens), _flat(camera), _text(sounds), _flat(style)
     if camera and not re.search(r"\bcamera\b", camera, re.I):
         camera = f"The camera {camera[0].lower()}{camera[1:]}" if MOVES.match(camera) else f"Camera: {camera}"
     if sounds and not re.match(r"(audio|sounds?)\s*:", sounds, re.I):
         sounds = f"Audio: {sounds}"
-    parts = [_chosen(LOOK, look), _sentence(style), _chosen(SHOT, shot), _chosen(LIGHT, light), *map(_sentence, (scene, action)), " ".join(_says(*line) for line in speech(speech_)), _chosen(CAMERA_MOVES, camera_moves), _sentence(camera), _sentence(sounds)]
+    parts = [_chosen(LOOK, look), _sentence(style), _chosen(SHOT, shot), _chosen(LIGHT, light), *map(_sentence, (scene, action)), "\n\n".join(filter(None, timed)), " ".join(_says(*line) for line in speech(speech_)), _chosen(CAMERA_MOVES, camera_moves), _sentence(camera), _sentence(sounds)]
     if not any(parts):
         return ""
     parts = [part for part in (*parts, _music(music, sounds)) if part]
     return ("\n\n" if any("\n" in part for part in parts) else " ").join(parts)
 
 
-def headings(scene="", what_happens="", camera="", speech_="", sounds="", music=NONE, style="", shot="", camera_moves="", light="", look="", sound=""):
-    """The same under the headings of Sand.ai's prompt helper. Every paragraph or 'Shot 2' of what_happens is a scene of its own."""
+def headings(scene="", what_happens="", camera="", speech_="", sounds="", music=NONE, style="", shot="", camera_moves="", light="", look="", sound="", timeline=""):
+    """The same under the headings of Sand.ai's prompt helper. Every paragraph or 'Shot 2' of what_happens is a scene of its own. With a timeline, its cuts make the scenes, and what_happens describes the whole clip."""
     sounds, music = _heard(sound, sounds, music)
     said, sounds, light = speech(speech_), _flat(sounds), _chosen(LIGHT, light)
     style, camera = (" ".join(filter(None, some)) for some in ((_chosen(LOOK, look), _flat(style)), (_chosen(SHOT, shot), _chosen(CAMERA_MOVES, camera_moves), _flat(camera))))
-    if not any(map(_flat, (scene, what_happens, camera, sounds, style, light))) and not said:
+    timed = shots(timeline)
+    if not any(map(_flat, (scene, what_happens, camera, sounds, style, light))) and not said and not timed:
         return ""
     scenes = [dict(segment_basic_info=dict(segment_description=_flat(part))) for part in re.split(r"\n\s*\n|\n(?=(?:shot|scene)\b)", _text(what_happens), flags=re.I) if part.strip()] or [{}]
-    scenes[-1]["audio"] = dict(dialogue_lines=[dict(speaker=who or "", text=words, delivery=how) for who, how, words in said])
-    return markdown(dict(global_layer=dict(context=_flat(scene), aesthetics=dict(style=_flat(style)), audio_baseline=dict(ambience=" ".join(filter(None, (_sentence(sounds), _music(music, sounds))))),
+    whole, length = "", None
+    if timed:
+        told, scenes, length = scenes, list(map(_segment, timed)), round(timed[-1]["end"], 1)
+        if len(told) == len(scenes) and told[0] and not any(shot["action"] for shot in timed):       # what happens is typed above, a paragraph for each shot
+            for one, typed in zip(scenes, told):
+                one["segment_basic_info"]["segment_description"] = typed["segment_basic_info"]["segment_description"]
+        else:
+            whole = _flat(what_happens)
+    scenes[-1].setdefault("audio", dict(dialogue_lines=[]))["dialogue_lines"] += [dict(speaker=who or "", text=words, delivery=how) for who, how, words in said]
+    return markdown(dict(global_layer=dict(context=_flat(scene), description=whole, aesthetics=dict(style=_flat(style)), audio_baseline=dict(ambience=" ".join(filter(None, (_sentence(sounds), _music(music, sounds))))), video_metadata=dict(duration=length),
                                            lighting_baseline=dict(conditions=light), camera_cinematography=dict(overall_camera_style=_flat(camera))), dynamic_layer=dict(timeline_segments=scenes)))
 
 
@@ -221,23 +320,57 @@ def markdown(data):
     return text and text + "\n"
 
 
-def _json(text):
-    """The first JSON object in text, also with line breaks in its strings or a comma too many. None: there is none."""
-    at = text.find("{")
-    for one in (text[at:], re.sub(r",(\s*[}\]])", r"\1", text[at:])) if at >= 0 else ():
+LAYOUTS = "global_layer", "dynamic_layer", "global_caption", "shot_timeline", "audio_event_timeline"      # of Sand.ai's prompt helper: one is enough, since an assistant may leave out empty ones
+_LAYOUT = re.compile(rf"[\"“”]({'|'.join(LAYOUTS)})[\"“”]\s*:")
+
+
+def _json_at(text, begin="{", typographic=False):
+    """(object, text before it, text after it) of the first JSON object in text, also with line breaks in its strings or a comma too many. typographic: also with “ ” as its quotation marks. None: there is none."""
+    comma = lambda t: re.sub(r",(\s*[}\]])", r"\1", t)
+    at = text.find(begin)
+    for one in (text[at:], comma(text[at:]), *([comma(re.sub("[“”]", '"', text[at:]))] if typographic else [])) if at >= 0 else ():
         try:
-            found = json.JSONDecoder(strict=False).raw_decode(one)[0]
-            return found if isinstance(found, dict) and found else None
+            found, end = json.JSONDecoder(strict=False).raw_decode(one)
+            return (found, text[:at], one[end:]) if found else None
         except ValueError:
             pass
+
+
+def _json(text):
+    return (_json_at(text) or (None,))[0]
+
+
+def _unpacked(found, stop=()):
+    """{"prompt": {...}} -> what is in it. stop: names whose content keeps its name"""
+    while isinstance(found, dict) and len(found) == 1 and re.search(r"prompt|caption$|^(result|output|answer|text|json)$", next(iter(found)), re.I) and isinstance(next(iter(found.values())), str if next(iter(found)) in stop else (str, dict)):
+        found = next(iter(found.values()))
+    return found
+
+
+def rendered(text):
+    """A prompt that holds the JSON of Sand.ai's prompt helper -> the headings that MAGI-2 was trained with. What stands before and after it stays, but not an assistant's words around a ``` block.
+    Every other text comes back as it is."""
+    if not _LAYOUT.search(text or ""):
+        return text
+    block = re.search(r"```[^\n`]*\n(.*?)```", text, re.S)
+    inside = (block[1] if block and _LAYOUT.search(block[1]) else text).strip()
+    hit = _json_at(inside, "[" if inside.startswith("[") else "{", typographic=True)
+    if hit and inside.startswith("[") and not isinstance(hit[0], list):
+        hit = None
+    parts = [_unpacked(one, LAYOUTS) for one in (hit[0] if isinstance(hit[0], list) else [hit[0]])] if hit else []
+    if not parts or not all(isinstance(one, str) or isinstance(one, dict) and any(name in one for name in LAYOUTS) for one in parts):
+        if inside[:1] in "[{":
+            logging.getLogger("MAGI-2 Home").warning("Prompt: the JSON is not complete, so it is used as plain text. Copy the whole answer again.")
+        return text
+    before, after = hit[1].strip(), hit[2].strip()
+    made = "\n".join(one if isinstance(one, str) else markdown(one) for one in parts)
+    return "\n\n".join(filter(None, (before, made.strip(), after))) if before or after else made
 
 
 def from_answer(text):
     """An assistant's answer as a prompt: JSON becomes headings; of other text only the prompt itself stays."""
     text = (text or "").strip()
-    found = _json(text)
-    while isinstance(found, dict) and len(found) == 1 and re.search(r"prompt|caption$|^(result|output|answer|text|json)$", next(iter(found)), re.I) and isinstance(next(iter(found.values())), (str, dict)):
-        found = next(iter(found.values()))
+    found = _unpacked(_json(text))
     if isinstance(found, dict) and found:
         return markdown(found)
     if isinstance(found, str) and found.strip():
@@ -253,9 +386,9 @@ class MAGI2HomePrompt:
     CATEGORY = "MAGI-2 Home"
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("prompt",)
-    OUTPUT_TOOLTIPS = ("The finished prompt. Connect it to 'prompt' of 'MAGI-2 Home Text Encode', and 'Preview as Text' to read it.",)
+    OUTPUT_TOOLTIPS = ("The finished prompt, for 'prompt' of 'MAGI-2 Home Text Encode'. To read it, connect 'Preview as Text'.",)
     FUNCTION = "write"
-    DESCRIPTION = "Writes the prompt from single fields, and menus, in the order that suits MAGI-2. Empty fields are left out. Examples fills them with a scene to change. Or takes the answer of an AI assistant."
+    DESCRIPTION = "Writes the prompt from single fields and menus, in the order that suits MAGI-2. Empty fields are left out. Press Examples for a scene to change."
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -265,11 +398,11 @@ class MAGI2HomePrompt:
         return {"required": {
             "scene": box("Scene: a snowy pine forest in the morning. A woman of about thirty in a green wool hat …", "Where it is, the light, and who is there: age, hair, clothes. References are called ref_1, ref_2, or @Image1, @Video1, @Audio1."),
             "what_happens": box("What happens: a moose walks past behind her. Then she looks into the camera …", "One thing after the other. About one or two actions fit into 5 seconds. For several scenes, start each one on a new line: Shot 1. …"),
-            "camera": row("For example: stays still. Or: follows her from behind, at eye level."),
+            "camera": row("What the camera does. For example: stays still. Or: follows her from behind, at eye level."),
             "speech": box("Speech: The woman (whispering): They are hard to spot.", "One line for each speaker: who (how): the words. Quotation marks are added. About 12 words fit into 5 seconds."),
             "sounds": box("Sounds: hooves in the snow, one deep snort", "What one hears besides the voices."),
-            "music": ([NONE, QUIET, SOUNDS], {"default": NONE, "tooltip": "none writes 'No music.' into the prompt. For music of your own, choose 'described in sounds' and describe it there."}),
-            "style": row("For example: realistic. Or: hand-drawn cartoon, soft colours."),
+            "music": ([NONE, QUIET, SOUNDS], {"default": NONE, "tooltip": "none: the prompt says 'No music.' quiet: quiet music in the background. For music of your own, choose 'described in sounds' and describe it there."}),
+            "style": row("How the clip looks. For example: realistic. Or: hand-drawn cartoon, soft colors."),
             "from_assistant": box("Or the answer of an AI assistant", "Used instead of all fields above. Takes a finished prompt, or the JSON of Sand.ai's prompt helper.", dynamicPrompts=False),
         }, "optional": {
             "layout": ([SENTENCES, HEADINGS], {"default": SENTENCES, "advanced": True, "tooltip": "sentences: running text. headings: the fields under the headings of Sand.ai's prompt helper, one scene for each paragraph or Shot of what_happens."}),
@@ -278,16 +411,45 @@ class MAGI2HomePrompt:
             "light": menu(LIGHT, "The light of the clip."),
             "look": menu(LOOK, "Film, phone, cartoon and so on. What you wrote in 'style' comes after it."),
             "sound": menu(SOUND, "What one hears in the background, or music. What you wrote in 'sounds' comes after it."),
+            "timeline": box("10 s\n0-3 action: She opens the door\n3-6 speech: The woman (whispering): Who is there?\n0-6 camera: slowly closer\n6 cut", "Experimental. What happens, what is said and what the camera does, second by second. The page shows it as blocks. The fields above stay in use.", dynamicPrompts=False),
         }}
 
-    def write(self, scene, what_happens, camera, speech, sounds, music, style, from_assistant="", layout=SENTENCES, shot=AS_WRITTEN, camera_moves=AS_WRITTEN, light=AS_WRITTEN, look=AS_WRITTEN, sound=AS_WRITTEN):
+    def write(self, scene, what_happens, camera, speech, sounds, music, style, from_assistant="", layout=SENTENCES, shot=AS_WRITTEN, camera_moves=AS_WRITTEN, light=AS_WRITTEN, look=AS_WRITTEN, sound=AS_WRITTEN, timeline=""):
         menus = [shot, camera_moves, light, look, sound]
         if (from_assistant or "").strip():
-            if any((one or "").strip() for one in (scene, what_happens, camera, speech, sounds, style)) or any(one != AS_WRITTEN for one in menus):
+            if any((one or "").strip() for one in (scene, what_happens, camera, speech, sounds, style, timeline)) or any(one != AS_WRITTEN for one in menus):
                 logging.getLogger("MAGI-2 Home").info("Prompt: from_assistant is filled in, so the other fields are not used.")
             return (from_answer(from_assistant),)
-        return ((headings if layout == HEADINGS else sentences)(scene, what_happens, camera, speech, sounds, music, style, *menus),)
+        if any(_LAYOUT.search(one or "") for one in (scene, what_happens)):      # also without its braces, which ComfyUI takes for a choice
+            logging.getLogger("MAGI-2 Home").warning("Prompt: the JSON of Sand.ai's prompt helper belongs into from_assistant, which makes a prompt of it.")
+        notes = []
+        read_timeline(timeline, notes)
+        for note in notes:
+            logging.getLogger("MAGI-2 Home").warning("Prompt, timeline: %s", note)
+        return ((headings if layout == HEADINGS else sentences)(scene, what_happens, camera, speech, sounds, music, style, *menus, timeline),)
 
+
+def routes(server):
+    """The page shows the finished prompt while one types."""
+    from aiohttp import web
+
+    @server.routes.post("/magi2_home/prompt")
+    async def prompt(request):
+        try:
+            given = await request.json()
+            fields = {name: str(given.get(name) or usual) for name, usual in dict(scene="", what_happens="", camera="", speech="", sounds="", music=NONE, style="", from_assistant="", layout=SENTENCES, **dict.fromkeys(("shot", "camera_moves", "light", "look", "sound"), AS_WRITTEN), timeline="").items()}
+            layout, _ = fields.pop("layout"), fields.pop("from_assistant")
+            return web.json_response({"prompt": (headings if layout == HEADINGS else sentences)(speech_=fields.pop("speech"), **fields)})
+        except (ValueError, AttributeError) as e:
+            return web.json_response({"error": str(e)}, status=400)
+
+
+try:
+    from server import PromptServer
+    if getattr(PromptServer, "instance", None):
+        routes(PromptServer.instance)
+except ImportError:                                                  # outside ComfyUI
+    pass
 
 NODE_CLASS_MAPPINGS = {"MAGI2HomePrompt": MAGI2HomePrompt}
 NODE_DISPLAY_NAME_MAPPINGS = {"MAGI2HomePrompt": "MAGI-2 Home Prompt"}

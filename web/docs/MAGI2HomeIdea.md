@@ -1,4 +1,4 @@
-Writes a long, exact prompt from one sentence, on your PC. Nothing has to be downloaded: Qwen3.5-27B, which reads the prompts of MAGI-2, writes it too. Experimental.
+Experimental. Writes a long, exact prompt from one sentence, on your PC. On a card with 24 GB or more, nothing has to be downloaded: Qwen3.5-27B, which reads the prompts of MAGI-2, writes it too.
 
 **Time:** about 20 seconds on an RTX 5090 with Qwen3.5-27B. The next Run with the same idea takes none.
 
