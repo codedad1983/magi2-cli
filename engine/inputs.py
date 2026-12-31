@@ -6,11 +6,11 @@ import math
 
 import torch
 
-from . import kept_inputs, references as R
+from . import give_back, kept_inputs, references as R
 from .alisson import OWN, Own, frame_size
 from .report import Changed
 from .settings import SetupError
-from ..nodes import HERE, NEEDS_VAE, WRONG_VAE, _empty_card, _is_picture, _part, _say
+from ..nodes import DIRECT_BYTES, HERE, NEEDS_VAE, WRONG_VAE, _empty_card, _is_picture, _part, _say
 
 log = logging.getLogger("MAGI-2 Home")
 FADE = .03                                                           # seconds from the end of the user's own sound into the model's
@@ -235,13 +235,16 @@ class MAGI2HomeEncodeReferences:
         R.check(references.groups)
         ready, bar = functools.cache(_empty_card), ProgressBar(len(references.groups), node_id=node_id)              # the card is emptied once, and only if something has to be encoded
 
+        def heard():                                                 # the sound's encoder comes beside the VAE, outside of ComfyUI's memory manager
+            give_back.make_room(ready(), DIRECT_BYTES, mm.get_torch_device())
+
         def step():
             mm.throw_exception_if_processing_interrupted()
             bar.update(1)
 
         try:
             with torch.inference_mode():
-                result = R.encode(references, lambda frames: wan(vae, frames, ready), lambda wave: kept_inputs.sound(_part("ear_vae.pyt", "reads the sound"), STATS, wave, ready), step, say, image_scale, video_scale, longest_side, image_fit, loudest or None, video_fps, R.share(detail, leave_out))
+                result = R.encode(references, lambda frames: wan(vae, frames, ready), lambda wave: kept_inputs.sound(_part("ear_vae.pyt", "reads the sound"), STATS, wave, heard), step, say, image_scale, video_scale, longest_side, image_fit, loudest or None, video_fps, R.share(detail, leave_out))
             result.pictures_after = pictures_after
             say(f"All references: {R.count(result):,} tokens")
             return (result,)

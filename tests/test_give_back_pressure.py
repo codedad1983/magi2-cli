@@ -4,6 +4,7 @@ import types
 import weakref
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 import torch
 
@@ -83,6 +84,45 @@ assert session.kept
 available -= 1
 nodes._empty_card()
 assert not session.kept and events[-2:] == [1, "empty"]
+session.kept, available = True, nodes.SEES_BYTES - 1                 # the text encoder looks at pictures
+nodes._empty_card()
+assert session.kept
+nodes._empty_card(nodes.SEES_BYTES)
+assert not session.kept
+full, tries = torch.cuda.OutOfMemoryError("made up"), []
+
+
+def work():
+    tries.append(session.kept)
+    if session.kept:
+        raise full
+    return "done"
+
+
+session.kept = True
+assert back.with_room(card, work) == "done" and tries == [True, False] and events[-1] == 1e30
+with patch.object(back, "let_go", lambda device: 0):                 # nothing is there that could go
+    session.kept = True
+    try:
+        back.with_room(card, work); raise SystemExit("no error")
+    except torch.cuda.OutOfMemoryError as e:
+        assert e is full
+from home.engine import ear_vae
+ear_vae._card_full, tries[:] = lambda e: isinstance(e, torch.cuda.OutOfMemoryError), []
+
+
+def sound(device):
+    tries.append((str(device), session.kept))
+    if str(device) != "cpu" and (session.kept or small):
+        raise full
+    return "sound"
+
+
+for small, want in ((False, [("cuda:0", True), ("cuda:0", False)]), (True, [("cuda:0", True), ("cuda:0", False), ("cpu", False)])):
+    session.kept = True
+    assert ear_vae._there(card, sound) == "sound" and tries == want, tries
+    tries.clear()
+assert not back.let_go(torch.device("cpu")) and not back.let_go("cpu")
 session.kept, session.idle = True, False
 mm.unload_all_models()
 assert session.kept

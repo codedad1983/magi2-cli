@@ -26,7 +26,7 @@ One clip, the same seed: 5 seconds at 896×512, 8 steps with the LoRA, QTIP Mix,
 | auto | 118 s | 41 GB |
 | 50% | 108 s | 40 GB |
 
-With 50%, skin gets smoother, and eyes and hair lose detail. What people do and say stayed right in this clip.
+For a single shot, take *auto*: in this clip, nothing was lost to the eye or ear. With 50%, skin gets smoother, and eyes and hair lose detail.
 
 A film of 30 seconds with several shots at 720×512, with *Small Steps*, took 258 instead of 298 seconds with auto. But one hard cut became a dissolve, a fast movement blurred, and a second ribbon crossed the picture. For such films, stay with *all*.
 

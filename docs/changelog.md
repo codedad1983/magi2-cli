@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.9.5
+
+**New**
+
+- *Load Model*: `experts_per_token`. With 7 or 6 instead of 8, the card has a little less to do: 145 instead of 154 s for 5 seconds at 896×512 with 6 (RTX 5090). The clip comes out differently, and details can suffer. Experimental
+
+**Better**
+
+- *Change Shape*: a clip in 16:9 becomes 9:16 with a sharp picture all the way to the top and bottom. Before, the new parts stayed blurred. For your saved workflows: set `strength` to 1
+- *Camera Move*: the camera makes the move that you choose, and people walk, breathe and look around meanwhile. Open the example again: `latent` now goes straight into the sampler. Your saved workflows stay as they were. A finished clip gets another camera with `strength` 0.75. Experimental
+- *Decode*: `clean_cuts` now also finds double pictures where the shots move, and the movement goes on up to the cut instead of standing still
+- *Load Model*: 30 seconds at 1280×720 with 32 GB of RAM. If the RAM is too short, part of the model stays on the SSD by itself (the first time it writes 19 GB there)
+- Still pictures (`seconds` at 0) no longer have a pattern of fine dots. They look different than before, also with the same seed
+- *Scenes*: voices change less from one scene to the next, because the next scene hears the last 5 seconds
+- The next Run of the same workflow starts about 7 seconds sooner, if it has only our nodes and ComfyUI's own: the part of the model that every step needs stays on the card. *Unload Models* gives the card back, and other models get their room by themselves
+- *Empty Latent* says when `seconds` is over 30: clips that long in one go still show coloured stains. *Scenes* and *Continue Clip* make longer films
+
 ## 2.9.4
 
 **New**

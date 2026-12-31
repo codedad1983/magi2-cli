@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory() as folder:
     # one Run: a prompt, a seed and a picture for each scene
     got = scenes(every_scene="The fox is red.")
     video = got["latent"]["samples"].unbind()[0]
-    assert video.shape == (3, 48, 1, 8, 12) and got["seed"] == 42 and got["prompt"].several == [f"{T.WORDS}\n\nThe fox is red.\n\n{x}" for x in ("A fox wakes.", "It runs.", "It sleeps.")]
+    assert video.shape == (3, 48, 4, 8, 12) and got["seed"] == 42 and got["prompt"].several == [f"{T.WORDS}\n\nThe fox is red.\n\n{x}" for x in ("A fox wakes.", "It runs.", "It sleeps.")]
     asked = []
     P.encode_prompts, encode = lambda file, prompts, *a: asked.append(prompts) or [torch.zeros(4, 5120) + i for i in range(len(prompts))], P.encode_prompts
     text, = P.MAGI2HomeTextEncode().encode("q", got["prompt"])

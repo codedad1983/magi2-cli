@@ -99,7 +99,7 @@
   }
  },
  "MAGI2HomeCameraMove": {
-  "description": "Sperimentale. Decidi tu come si muove la camera: un'immagine e un movimento diventano un video di bozza, e il clip ne segue la camera. Collega rough_video a ref_1 di 'MAGI-2 Home References' e prompt a 'MAGI-2 Home Text Encode'.",
+  "description": "Sperimentale. Decidi tu come si muove la camera: scegli un movimento per un'immagine, o per un clip finito. Collega latent al sampler e prompt a 'MAGI-2 Home Text Encode'.",
   "inputs": {
    "camera_words": {
     "tooltip": "Mette nel prompt le parole per la camera. Disattivato: il prompt resta come l'hai scritto."
@@ -117,7 +117,7 @@
     "tooltip": "steady: la stessa velocità dal primo all'ultimo fotogramma."
    },
    "fps": {
-    "tooltip": "Fotogrammi al secondo del video di bozza. Il modello legge un video di riferimento a 12.5."
+    "tooltip": "Fotogrammi al secondo del clip."
    },
    "handheld": {
     "tooltip": "Aggiunge a qualsiasi movimento i piccoli movimenti di una mano. 0: nessuno."
@@ -138,30 +138,42 @@
     "tooltip": "Quanto le cose vicine si muovono più di quelle lontane. 0: tutto uguale, come se l'immagine fosse piatta."
    },
    "picture": {
-    "tooltip": "Il primo momento del clip. Collega la stessa immagine a first_frame di 'MAGI-2 Home Empty Latent'."
+    "tooltip": "Il primo momento del clip. Oppure un clip finito da 'Load Video', che riceve così un'altra camera."
    },
    "picture_is": {
-    "tooltip": "Quando il clip mostra la tua immagine. at the end: la camera vi arriva. Collegala allora a last_frame di 'MAGI-2 Home Empty Latent'."
+    "tooltip": "Quando il clip mostra la tua immagine così com'è. at the end: la camera vi arriva."
    },
    "prompt": {
     "tooltip": "Il tuo prompt. Le parole per la camera vi vengono messe, prima dei suoni."
    },
    "seconds": {
-    "tooltip": "La durata del tuo clip, la stessa che in 'MAGI-2 Home Empty Latent'. MAGI-2 è fatto per video di riferimento da 2 a 30 secondi."
+    "tooltip": "La durata del clip. Un clip finito più lungo termina lì."
+   },
+   "sound": {
+    "tooltip": "Per un clip finito. keep: il suo suono, invariato. new: creato dal prompt, come per un'immagine."
+   },
+   "strength": {
+    "tooltip": "Quanto viene creato da zero. 0.8: segue la camera con più precisione. 0.9: più vita, meno camera. Per un clip finito: 0.75."
+   },
+   "vae": {
+    "tooltip": "Il VAE di Wan 2.2: wan2.2_vae.safetensors. L'uscita latent ne ha bisogno."
    },
    "wait_seconds": {
     "tooltip": "Per quanto tempo la camera resta ferma prima di muoversi."
    },
    "width": {
-    "tooltip": "Solo per un clip di formato diverso dalla tua immagine: la sua larghezza e altezza. I bordi vengono tagliati, come fa frame_fit 'crop'. 0: il formato dell'immagine."
+    "tooltip": "Le dimensioni del clip. Ciò che non rientra nel suo formato viene tagliato. 0: il formato della tua immagine, con al massimo tanti pixel quanti 896 x 512. Un clip finito mantiene le sue dimensioni."
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "Per ref_1 di 'MAGI-2 Home References', con take su 'camera and cuts'."
+    "tooltip": "Il movimento come video di bozza. I workflow precedenti alla 2.9.5 lo collegano a 'MAGI-2 Home References'."
    },
    "1": {
     "tooltip": "Il tuo prompt con dentro la camera, per 'MAGI-2 Home Text Encode'."
+   },
+   "2": {
+    "tooltip": "Per latent_image di 'MAGI-2 Home Sampler', al posto di 'MAGI-2 Home Empty Latent'. Lascia denoise del sampler a 1."
    }
   }
  },
@@ -254,7 +266,7 @@
     "tooltip": "keep: il suono del clip, invariato; un clip muto resta muto. new: creato dal prompt, adatto all'immagine."
    },
    "strength": {
-    "tooltip": "Con quanta libertà viene dipinta la parte nuova. Più basso: più vicino ai bordi sfocati del clip, da cui parte. 1: solo dal prompt e dal clip."
+    "tooltip": "1: la parte nuova è dipinta solo dal prompt e dal clip. Più basso: vi traspaiono i bordi sfocati del clip."
    },
    "vae": {
     "tooltip": "Il VAE di Wan 2.2: wan2.2_vae.safetensors."
@@ -863,7 +875,7 @@
     "tooltip": "keep: il suono del clip, invariato; un clip muto resta muto. new: creato dal prompt, adatto all'immagine."
    },
    "strength": {
-    "tooltip": "Quanto viene rifatto. Meno resta più vicino al clip, di più corregge di più. Per qualcosa di nuovo in una zona: da 0.7 a 1. Un denoise sotto 1 nel sampler lo sostituisce."
+    "tooltip": "Quanto viene rifatto. Meno resta più vicino al clip, di più corregge di più. Per qualcosa di nuovo in una zona: da 0.7 a 0.9. Un denoise sotto 1 nel sampler lo sostituisce."
    },
    "vae": {
     "tooltip": "Il VAE di Wan 2.2: wan2.2_vae.safetensors."
@@ -1474,7 +1486,7 @@
     "tooltip": "GB della scheda video che restano liberi per lo schermo e gli altri programmi. Aumentalo se un clip si ferma perché la memoria della scheda è finita. Di più è un po' più lento."
    },
    "keep_ram": {
-    "tooltip": "Tiene i pesi in RAM, così il clip successivo parte prima. Disattivato: gli altri programmi riprendono la RAM dopo ogni clip. Lo fa anche 'Unload Models' (Scarica modelli) di ComfyUI."
+    "tooltip": "Tiene i pesi in RAM e sulla scheda, così il clip successivo parte prima. Disattivato: gli altri programmi riprendono entrambe dopo ogni clip. Lo fa anche 'Unload Models' (Scarica modelli) di ComfyUI."
    },
    "keep_timings": {
     "tooltip": "Ricorda dimensioni, impostazioni e tempi di ogni clip, così la stima del tempo migliora. Nessun prompt, nessun nome di file; resta su questo PC, in user/magi2_home/runs.jsonl."
@@ -1506,11 +1518,14 @@
    "ssd_gb_s": {
     "tooltip": "La velocità di lettura dell'SSD, in GB/s. Serve solo a pianificare il clip. 0: misurata una volta, in 1,5 secondi."
    },
+   "top_k": {
+    "tooltip": "Sperimentale. Quanti esperti calcolano ogni parte del clip. 8: come il modello è stato addestrato. Con 7 o 6, la scheda ha meno da fare in ogni passo, ma il clip cambia e i dettagli possono risentirne."
+   },
    "trunk": {
     "tooltip": "Il 4% del modello che ogni passo usa per intero. auto lo trova. Scegli un file solo per pesi che arrivano senza questa parte."
    },
    "trunk_from_ssd": {
-    "tooltip": "Per PC con poca RAM. auto: gli strati che non stanno né sulla scheda né in RAM vengono letti dall'SSD a ogni passo, il che è più lento; il clip resta lo stesso. off: vanno in RAM, e se si riempie, ComfyUI può chiudersi. more: sperimentale, per PC con 16 GB di RAM. Serve meno RAM e funziona anche con QTIP Mix, 4-bit ed EntroPack: per questi, circa 19 GB vengono scritti una volta nella cartella utente di ComfyUI."
+    "tooltip": "Per PC con poca RAM. auto: gli strati che non stanno né sulla scheda né in RAM vengono letti dall'SSD a ogni passo, il che è più lento; il clip resta lo stesso. Con QTIP Mix, 4-bit ed EntroPack, per questo circa 19 GB vengono scritti una volta nella cartella utente di ComfyUI. off: vanno in RAM, e se si riempie, ComfyUI può chiudersi. more: sperimentale, per PC con 16 GB di RAM. Serve meno RAM."
    },
    "trunk_layers": {
     "tooltip": "Quanti dei 40 livelli del trunk restano sulla scheda video; gli altri aspettano in RAM. Meno: spazio per clip più grandi, passi più lenti. -1: quanti ce ne stanno."
@@ -2686,10 +2701,10 @@
     "tooltip": "Un po' di rumore su ciò che il modello vede del clip vecchio, così luminosità e contrasto non salgono nella parte nuova. 0: nessuno. Richiede memory_seconds."
    },
    "memory_scale": {
-    "tooltip": "Per memory_seconds: le dimensioni in cui il modello vede quella parte del clip. 0.5: metà della larghezza e dell'altezza."
+    "tooltip": "Per memory_seconds: a quale grandezza il modello vede quei secondi. 0.05: li sente soltanto. 0.5: metà della larghezza e dell'altezza, per persone o cose che tornano dopo un po'."
    },
    "memory_seconds": {
-    "tooltip": "Quanti secondi in più del film fatto finora il modello vede e sente, in dimensioni più piccole. 0: nessuno. 5: per persone o cose che tornano dopo un po'. Di più richiede più tempo."
+    "tooltip": "Quanti secondi in più del film fatto finora il modello sente, così una voce cambia meno. memory_scale dice se li vede anche. 0: nessuno. Di più richiede più tempo."
    },
    "memory_until": {
     "tooltip": "Per memory_seconds: la parte dei passi in cui il modello vede quella parte del clip. 0.5: la prima metà, che decide il movimento e la luce. In tutti i passi (1.0) copia la trama delle immagini piccole e compaiono dei motivi."

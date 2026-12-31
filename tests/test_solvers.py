@@ -155,3 +155,28 @@ for name, cfg in (("uni_pc", 3.), ("heun", 1.), ("dpmpp_3m_sde", 1.)):
     assert run(name, cfg=cfg)[2] == ["theirs"], name
 print("cfg above 1 and the other samplers stay with ComfyUI's loop")
 print("all fine")
+
+# ---- beside a given clip at level 0.98, some cells begin from pure noise: after the first step all are where they belong
+
+want, voice, noise = torch.randn(48, 5, 4, 6), torch.randn(16, 64), torch.randn(48, 5, 4, 6)
+new = torch.zeros(5, 4, 6, dtype=torch.bool); new[2:, :, 4:] = True
+told = []
+
+
+class Knows:
+    def step(self, clips, states, tv, ta, plan, loader, tick, **timing):
+        told.append((states[0][0].clone(), tv, timing))
+        return [((states[0][0] - want) / tv.view(5, 4, 6).clamp_min(1e-9), (states[0][1] - voice) / ta)]
+
+
+a, b = [.98, .9, .6, 0.], [1., .8, .4, 0.]
+for name in steps.SOLVERS:
+    told.clear()
+    one = clip(torch.where(new, noise, .98 * noise + .02 * want), voice * 0 + 1)
+    one.new, one.frames = new, {0: want[:, :1]}
+    video, sound = steps.sample(Knows(), None, None, [one], (a, b), solver=name)[0]
+    (_, first, about), (then, second, usual) = told[:2]
+    assert torch.equal(first.view(5, 4, 6)[0], torch.zeros(4, 6)) and torch.allclose(first.view(5, 4, 6)[1:], torch.where(new, 1., .98)[1:]) and about == {"schedule_level": .98}, name
+    assert torch.allclose(second.view(5, 4, 6)[1:], torch.full((4, 4, 6), .9)) and not usual and torch.allclose(then[:, 1:], (.9 * noise + .1 * want)[:, 1:], atol=1e-5), name
+    assert torch.allclose(video, want, atol=1e-5) and torch.allclose(sound, voice, atol=1e-5), name
+print("cells that a given clip leaves open begin from pure noise, and go on with the others")

@@ -48,6 +48,34 @@ usual = clip(E.INDEX, 12, 9.5, more=None)
 assert not usual.fits and usual.places == 2 and "'more' for trunk_from_ssd" in usual.why       # nothing changes for those who did not choose it
 
 
+# ---- weights whose layers come from the SSD only through their own file there (QTIP Mix): trunk_from_ssd auto takes that way by itself where the RAM is too short, for the largest size of the clip
+def long(seconds, free, disk=None, can=True, width=1280, height=720, card=32):
+    """(plan, disk it was made with, how often it was asked whether the layers can be read) in 8 steps with Mamad-Attn on an RTX 5090."""
+    c, asked = E.read_clip(dict(width=width, height=height, seconds=seconds, steps=8)), []
+    one = P.clip_of(c.tokens, [1.583] * 8, 1, E.ONE["qtip15"]["gb"], c.frames * width * height * 12 / 1e9, .2 + P.MAMAD_GB * c.tokens, asked=None, quality="balanced", levels=c.levels, min_bits=1)
+    pc = P.pc_of(card * 1.0737 - 1.2, card * 1.0737, free, 6., E.SIZES, E.ONE["qtip15"], 50.)
+    (p,), way = P.with_ssd(lambda way: (P.choose(one, pc, {"disk": "more" if way == "more" else False}),), disk, lambda: asked.append(1) or can)
+    return p, way, len(asked)
+
+
+for free in (27., 24., 20.):                                         # 31 GB, less what the system and ComfyUI take
+    p, way, _ = long(30, free)
+    assert p.fits and way == "more" and p.disk and p.ram_gb + S.RAM_RESERVE <= free + 1e-6 and p.piece, (free, p)
+    assert sorted([*p.away, *p.disk]) == sorted({*p.away, *p.disk}) and "read from the SSD in every step" in p.why and "is missing" not in p.why, p.why
+    for disk, can in ((False, True), (None, False)):                 # "off" stays off, and a full drive changes nothing
+        old, way, _ = long(30, free, disk, can)
+        assert not old.fits and way is disk and not old.disk and old.lack > 1, (free, old)
+p, way, _ = long(60, 58.)                                            # 64 GB: a little of the card is missing, which the SSD doesn't change
+assert way is None and p == long(60, 58., False)[0] and "GB of RAM is missing" not in p.why, p
+p, way, _ = long(60, 27.)                                            # too much for 31 GB: it is tried with what lacks the least
+assert not p.fits and way == "more" and p.lack < long(60, 27., False)[0].lack - 10 and "GB of RAM is missing. Trying anyway. A full RAM can freeze the PC. A smaller or shorter clip needs less." in p.why, p
+assert long(60, 20.)[0].ram_gb >= p.ram_gb - .1                      # less RAM allowed (max_ram_gb) would not make it need less
+for seconds, free, size in ((5, 27., (1280, 720)), (5, 27., (896, 512)), (30, 90., (1280, 720))):      # enough RAM: the same plan as before, and nothing is asked
+    p, way, asked = long(seconds, free, width=size[0], height=size[1])
+    assert p.fits and way is None and not asked and p == long(seconds, free, False, width=size[0], height=size[1])[0], (seconds, free, p)
+print("30 s at 1280x720 with 31 GB of RAM:", long(30, 27.)[0].why)
+
+
 # ---- what each phase really takes
 def anon():
     with open("/proc/self/status") as f:

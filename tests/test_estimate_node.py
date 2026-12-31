@@ -348,7 +348,7 @@ def test_no_sampler_and_two():
 
 
 def test_frames():                                                    # 'frames' of Empty Latent counts instead of seconds
-    for frames, seconds, latents in ((75, 3, 20), (76, 3.04, 21), (1, 0, 1), (0, 3, None)):
+    for frames, seconds, latents in ((75, 3, 20), (76, 3.04, 21), (1, 0, 4), (0, 3, None)):
         g = graph()
         g["3"]["inputs"]["frames"] = frames
         f = N.find(g)
@@ -491,7 +491,7 @@ def test_kept_prompts():
     K.paths = lambda encoder, prompts, groups, device: asked.append((encoder, prompts)) or [os.path.join(home, str(zlib.crc32(p.encode()))) for p in prompts]
     mm = types.ModuleType("comfy.model_management"); mm.get_torch_device = lambda: "cpu"
     comfy = types.ModuleType("comfy"); comfy.model_management = mm
-    sys.modules.update({"comfy": comfy, "comfy.model_management": mm, "folder_paths": types.SimpleNamespace(**dict.fromkeys(("get_full_path", "get_full_path_or_raise"), lambda kind, name: f"/{kind}/{name}"))})
+    sys.modules.update({"comfy": comfy, "comfy.model_management": mm, "folder_paths": types.SimpleNamespace(models_dir=home, get_folder_paths=lambda kind: [home], get_filename_list=lambda kind: ["qwen.safetensors"], folder_names_and_paths={}, **dict.fromkeys(("get_full_path", "get_full_path_or_raise"), lambda kind, name: f"/{kind}/{name}"))})
     try:
         assert there(graph()) is False and asked == [("/text_encoders/qwen.safetensors", ["A fox jumps over a stream."])]
         open(os.path.join(home, str(zlib.crc32(b"A fox jumps over a stream."))), "w").close()

@@ -90,7 +90,7 @@ for w, h in ((720, 512), (1280, 720)):
         ask = lambda **more: E.estimate({"clip": dict(width=w, height=h, seconds=seconds, steps=8, bits="1.58*8", loras=1, attention=att, small=[(1, .5, True), (6, .75, True)], **more), "pc": pc})
         a, b = ask(), ask(nearby=4. if seconds > 30 else -1)                      # -1, automatic, is off for now
         if not b["fits"]:
-            assert w == 1280 and seconds > 50 and 50 < b["largest"]["clip"]["seconds"] < 60, (seconds, b["why"])          # the answer names the longest clip that fits
+            assert w == 1280 and seconds > 50 and b["largest"]["clip"]["seconds"] == E.LONG, (seconds, b["why"])          # 53 s would fit, but longer than this no clip is clean so far
             print(f"{w}x{h}, {seconds:3} s: {b['why']} At most {b['largest']['clip']['seconds']} s")
             continue
         print(f"{w}x{h}, {seconds:3} s: {a['total_s'] / 60:5.1f} min, nearby {b['total_s'] / 60:5.1f} min ({b['low_s'] / 60:.0f} to {b['high_s'] / 60:.0f}); card {b['plan']['card_gb']:.1f} GB, RAM {b['plan']['ram_gb']:.0f} GB, pieces {b['plan'].get('piece')}; {[(x['first'], x['last'], x['width'], x['attention']) for x in b['plan']['spans']]}")

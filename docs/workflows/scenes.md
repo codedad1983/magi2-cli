@@ -44,8 +44,7 @@ Set its seconds above its box. The other settings go into the box, above the tex
 | `take: 1` | Uses this earlier take. Its number is in the file name |
 | `cut: yes` | A new place: nothing goes on from the scene before. With `together`: a new shot in the same clip |
 | `still: beach.png` | Begins with this picture from ComfyUI's `input` folder, as a new shot |
-| `memory: 5` | How many seconds of the clip before the model also sees at half size. For things that come back after a while |
-| `memory: sound` | It also hears the 5 seconds before. For one person who goes on talking |
+| `memory: 5` | How many seconds of the clip before the model also sees at half size. For things that come back after a while. Without this line, it only hears those 5 seconds, so that a voice changes less |
 | `overlap: 2` | How many it sees at full size, 1 without this line |
 | `ending: yes` | The film ends here: the last sound dies away, 0.24 s longer |
 

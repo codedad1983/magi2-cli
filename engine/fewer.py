@@ -101,7 +101,7 @@ def planned(c):
     return {"own": count("auto")} if getattr(c, "keep_experts", None) == "auto" else given(c)
 
 
-def wanted(src, router, bias, scale, sizes, a=0):
+def wanted(src, router, bias, scale, sizes, a=0, top_k=8):
     """What the router would choose if all experts were there: the weight that each one gets, [16, 3, 256] for picture, sound and text.
     src [T, 16, 512]: the clip from token a on. sizes: tokens of each kind in the whole clip. Always the same tokens, and whole numbers, so that a clip in pieces gives the same sum."""
     from . import kernels as k
@@ -111,7 +111,7 @@ def wanted(src, router, bias, scale, sizes, a=0):
         first = low + (start - low) % step
         if first < high:
             some = src[first - a:high - a:step].contiguous()
-            _, weights, counts = k.route_all(some, router, bias, scale)
+            _, weights, counts = k.route_all(some, router, bias, scale, *(() if top_k == 8 else (top_k,)))
             which = torch.arange(HEADS * EXPERTS, device=src.device).repeat_interleave(counts.reshape(-1).long(), output_size=weights.numel())
             result[kind].index_add_(0, which, (weights.reshape(-1).double() * (1 << 20)).round_().long())
         start += n

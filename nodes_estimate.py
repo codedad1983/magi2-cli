@@ -227,15 +227,19 @@ def _media(graph, at, name):
         return None
 
 
-def _camera(graph, at):
-    """The same of the rough video that 'MAGI-2 Home Camera Move' will make, or None if the size of its picture is not known yet."""
-    from .engine.camera import size_for
-    seen = _pictures(graph, graph[at], "picture")[0]
+def _camera(graph, at, latent=False):
+    """The same of the rough video that 'MAGI-2 Home Camera Move' will make, or None if the size of its picture is not known yet. latent: of the clip that begins with it."""
+    from .engine.camera import most_for, size_for
+    source = _source(graph, graph[at], "picture")
+    film = _media(graph, source, "file") if source and graph[source]["class_type"] == "LoadVideo" else None
+    seen = [film[:2]] if film and film[0] else _pictures(graph, graph[at], "picture")[0]
     seconds, fps, width, height = (_number(_value(graph, at, n)[0]) for n in ("seconds", "fps", "width", "height"))
     if not seen or not seen[0] or not seconds:
         return None
-    fps = fps or 12.5
-    return *size_for(*seen[0], int(width or 0), int(height or 0)), max(1, round(seconds * fps)), fps, None
+    if film and film[2] and film[3]:
+        seconds = min(seconds, film[2] / film[3])
+    fps, width, height = fps or 12.5, int(width or 0), int(height or 0)
+    return *size_for(*seen[0], width, height, most_for(bool(film), latent, width, height)), max(1, round(seconds * fps)), fps, None
 
 
 def _pictures(graph, node, name="image"):
@@ -495,6 +499,9 @@ def _one(graph, at, wires, me):
             clip["seconds"] = {"value": round(exact / clip["fps"]["value"], 4) if exact > 1 else 0, "from": f"{exact:.0f} frame{'s' * (exact > 1)}"}
         elif exact is None:                                          # known only during the run
             clip["seconds"] = {"value": DEFAULT["seconds"], "from": "assumed"}
+    film = _camera(graph, source, True) if source and graph[source]["class_type"] == "MAGI2HomeCameraMove" else None
+    if film:                                                         # the clip has the size of its picture
+        clip.update(width={"value": film[0], "from": ""}, height={"value": film[1], "from": ""}, seconds={"value": round(film[2] / film[3], 2), "from": ""})
     result["latent"] = "" if source else "unread" if latent else "none"
     if result["latent"]:
         for key in ("width", "height", "seconds", "fps"):
@@ -660,7 +667,7 @@ def _one(graph, at, wires, me):
             more["self_test"] = False
         from .engine.settings import by_hand
         more.update(by_hand(**{n: given[n] for n in ("piece_tokens", "waiting_tokens", "trunk_from_ssd") if given.get(n) is not None and not _link(given[n])}))
-        more.update({n: given[n] for n in ("min_bits", "keep_free_gb", "keep_experts") if given.get(n) is not None and not _link(given[n])})
+        more.update({n: given[n] for n in ("min_bits", "keep_free_gb", "keep_experts", "top_k") if given.get(n) is not None and not _link(given[n])})
         result["files"] = given.get("experts"), given.get("trunk", "auto")
     text = wires["positive"] or next(filter(None, (_source(graph, node, n) for n in ("text", "positive", "guider"))), None)
     result["text"], result["prompts"] = _mark(graph, text) if text else None, _texts(graph, text)
@@ -1205,7 +1212,8 @@ def _test_full_size(body):
         if a["tried"] or a["test_unavailable"]:
             return dict(status="limit", message=a["test_unavailable"] or "Apply or undo the changes before testing.")
         from comfy import model_management as mm
-        from .engine import probe
+        from .engine import give_back, probe
+        give_back.make_room(mm, 1e30, mm.get_torch_device())                            # what stays there for the next clip would count as taken
         r = probe.run(mm.get_torch_device(), a["now"]["probe_sizes"], stop.is_set, _queued)
         if r["status"] == "ok":
             w, h = (a["clip"][k]["value"] for k in ("width", "height"))
@@ -1227,7 +1235,7 @@ def _cancel_full_size(body):
 
 def _measure(body):
     from comfy import model_management as mm
-    from .engine import measure
+    from .engine import give_back, measure
     from .engine.estimate import folder
     if not _gpu.acquire(False):
         return {"error": "A test is already running."}
@@ -1236,6 +1244,7 @@ def _measure(body):
             if _queued():
                 return {"error": "Wait until the ComfyUI queue is empty."}
             found = find(body.get("graph") or {}, body.get("sampler"), body.get("me"))
+            give_back.make_room(mm, 1e30, mm.get_torch_device())
             return measure.measure(mm.get_torch_device(), _paths(found["files"]), folder(), clip=_wish(found, {}, {}))
     finally:
         _gpu.release()

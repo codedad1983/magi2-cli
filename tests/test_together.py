@@ -93,6 +93,14 @@ layers = {i: N(i=i, moe=i >= 2, mixers=[(1.1, 0), (.9, 0)], router=None, bias=No
 embed, final = {n: (rand(4 * D, w), rand(4 * D) * .1) for n, w in (("video", 48), ("audio", 64), ("text", 5120))}, [rand(n, 4 * D) / 99 for n in (48, 64)]
 
 
+def again(self, file, check, loras=None, top_k=8):
+    self.embed["text"] = embed["text"]
+    for i, layer in self.layers.items():
+        layer.lora = (loras or {}).get(i) or {}
+    reused.append(None)
+    return self
+
+
 def Model(file, device, check, trunk, loras=None):
     model = object.__new__(M.Model)
     model.device, model.text, model.energy, model.embed, model.final, model.layers, model.shuttle = device, {}, {}, dict(embed), final, layers, None
@@ -101,6 +109,7 @@ def Model(file, device, check, trunk, loras=None):
     return model
 
 
+reused, M.Model.again = [], again
 session.Model = T.Model = Model
 cpu, FPS = torch.device("cpu"), 12.5
 comfy = sys.modules.setdefault("comfy", types.ModuleType("comfy"))
@@ -157,6 +166,17 @@ jobs = dict(
     rich=lambda home: euler(home, 3, B(3., 3), seed=1),
     fails=lambda home: second_order(home, 1, B(1.8, 6), number=3, fail=1),
 )
+
+
+def camera(home):
+    """Begins with a rough video. Some of its cells begin from pure noise."""
+    work, settings = home._begin(width=64, height=48, seconds=.5, levels=tuple([.98 * x for x in level] for level in steps.schedule(4)), bits=B(1.6, 4))
+    new = torch.zeros(M.Clip(probe, texts[0], 64, 48, .5, 7, FPS, None).grid, dtype=torch.bool)
+    new[1:, :, 3:] = True
+    return work.run(texts[0], seed=7, frames={0: torch.ones(48, 1, 3, 4)}, **({"new": new} if uncovered[0] else {}), **settings)
+
+
+jobs["camera"], uncovered = camera, [True]
 about = dict(seconds="5 s", steps="3 steps", sampler="euler simple")
 
 
@@ -193,9 +213,12 @@ def equal(results, names):
 truth = {n: alone(n) for n in jobs if n not in ("fails", "longer")}
 assert equal([alone("noisy")], ["noisy"]), "the stand-in itself is not steady"
 assert not equal([truth["moose"]], ["picture"]) and not equal([truth["station"]], ["uni"])
+uncovered[0] = False
+assert not equal([alone("camera")], ["camera"]), "the cells that begin from pure noise change nothing"
+uncovered[0] = True
 
 for names, at_once in ((["moose"], 0), (["moose", "station"], 0), (["station", "moose", "chess", "noisy", "picture"], 0), (["moose", "station", "chess", "noisy", "picture"], 2),
-                       (["picture", "noisy", "chess"], 1), (["moose", "moose"], 0), (["never_low", "chess"], 0), (["uni", "moose", "station"], 0)):
+                       (["picture", "noisy", "chess"], 1), (["moose", "moose"], 0), (["never_low", "chess"], 0), (["uni", "moose", "station"], 0), (["camera", "moose"], 0)):
     state = torch.get_rng_state()
     results, report = together(names, at_once=at_once)
     assert torch.equal(torch.get_rng_state(), state)
@@ -234,6 +257,28 @@ for wrong_one, words in ((torch.cuda.OutOfMemoryError("made up"), "FAILED: The c
 M.Model.step = real
 assert equal(together(["moose", "station"])[0], ["moose", "station"])
 print("the card or the SSD fails in round 4: the finished clip is kept")
+
+# before the first step their VAE may take the place of what the last clip left on the card. If it is full then, all of that goes and they start again
+work, rested, tries = home.session, [], []
+
+
+def prepares(home):
+    tries.append((work._active, bool(work.rests)))
+    if work.rests and len(tries) < 5:
+        raise torch.cuda.OutOfMemoryError("made up")
+    return jobs["moose"](home)
+
+
+jobs["prepares"], truth["prepares"] = prepares, truth["moose"]
+work.rests = (cpu, None), object(), 10 ** 9
+results, report = together(["station", "prepares"])
+assert equal(results, ["station", "prepares"]) and tries == [(0, True), (0, False)], tries
+jobs["never"] = lambda home: (_ for _ in ()).throw(torch.cuda.OutOfMemoryError("made up"))
+try:
+    together(["never"]); raise SystemExit("no error")
+except S.SetupError as e:
+    assert "out of memory" in str(e) and work._active == 0
+print("the card is full before the first step: what the last clip left there goes, and they start again")
 
 jobs["one"] = lambda home: euler(home, 2, [1.], number=1)
 truth["one"], rounds = alone("one"), 0

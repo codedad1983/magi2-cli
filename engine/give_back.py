@@ -3,9 +3,11 @@ ComfyUI's buttons 'Unload Models' and 'Free model and node cache' also give back
 no node that a button was pressed: both buttons only leave a mark in its queue. The queue reads it when nothing runs, and that is when the RAM goes."""
 import contextlib
 import functools
+import gc
 import logging
 import sys
 import threading
+import traceback
 
 log = logging.getLogger("MAGI-2 Home")
 
@@ -49,6 +51,26 @@ def make_room(mm, required, device):
         mm.soft_empty_cache()
 
 
+def let_go(device):
+    """Everything that the last clip left on this card goes. Returns its bytes: 0 while a clip runs, or if there is nothing."""
+    session = _holder()
+    return 0 if session is None or getattr(device, "type", device) in ("cpu", "mps") else session.yield_card(device, 1e30)
+
+
+def with_room(device, work):
+    """work(). If the card runs full while something of the last clip is still there, that goes, and the work is done once more."""
+    import torch
+    try:
+        return work()
+    except torch.cuda.OutOfMemoryError as e:
+        if not let_go(device):
+            raise
+        traceback.clear_frames(e.__traceback__)                      # they hold what the work had on the card
+    gc.collect()
+    torch.cuda.empty_cache()
+    return work()
+
+
 def watch_memory(mm):
     """Offer idle expert storage before ComfyUI starts moving models off the card."""
     free = mm.free_memory
@@ -72,11 +94,12 @@ def watch_memory(mm):
 def give_back(session=None):
     """GB that went back to the system. session: None is the one that holds RAM now."""
     session = session or _holder()
-    if session is None or (session.loader is None and session.trunk is None and getattr(session, "thread", None) is None):
+    if session is None or (session.loader is None and session.trunk is None and getattr(session, "thread", None) is None and getattr(session, "rests", None) is None):
         return 0.
     gb = ((session.loader.host_bytes if session.loader else 0) + (session.trunk.size if session.trunk else 0)) / 1e9
     session.close()
-    log.info("%.0f GB of RAM given back. The next clip reserves it again.", gb)
+    if gb:
+        log.info("%.0f GB of RAM given back. The next clip reserves it again.", gb)
     return gb
 
 
@@ -117,9 +140,25 @@ def files_of(graph):
     return found
 
 
+alone = True                                                         # whether this Run has only our nodes and ComfyUI's own. The trunk stays on the card only then
+
+
+def _others(graph):
+    """Whether a workflow has nodes of other extensions. Many of them take the card without asking ComfyUI, and would find it full."""
+    import nodes
+    known = getattr(nodes, "NODE_CLASS_MAPPINGS", {})
+    where = lambda name: str(getattr(known.get(name), "RELATIVE_PYTHON_MODULE", "nodes"))
+    return any(x.startswith("custom_nodes.") and x != where("MAGI2HomeLoadModel") for x in (where(node.get("class_type")) for node in graph.values()))
+
+
 def for_others(graph):
     """Before a Run. graph: its nodes. A workflow without our model gets our RAM if its own models don't fit beside it. Returns the GB."""
-    if any(node.get("class_type") == "MAGI2HomeLoadModel" for node in graph.values()):
+    global alone
+    ours, session = any(node.get("class_type") == "MAGI2HomeLoadModel" for node in graph.values()), _holder()
+    alone = ours and not _others(graph)
+    if not alone and hasattr(session, "leave_card"):
+        session.leave_card()
+    if ours:
         _before.clear()                                              # ComfyUI drops what this workflow doesn't use
         return 0.
     files = files_of(graph)

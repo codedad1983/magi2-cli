@@ -48,7 +48,7 @@
       "size": "as the clip",
       "zoom": 1.0,
       "place": "middle",
-      "strength": 0.9,
+      "strength": 1.0,
       "sound": "keep",
       "soft_edge": 32,
       "move_x": 0,

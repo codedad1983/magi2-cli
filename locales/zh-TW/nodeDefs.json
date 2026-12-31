@@ -99,7 +99,7 @@
   }
  },
  "MAGI2HomeCameraMove": {
-  "description": "實驗性。由您決定鏡頭怎麼動：一張圖片和一種運動變成粗略影片，片段跟隨它的鏡頭。把 rough_video 接到 'MAGI-2 Home References' 的 ref_1，把 prompt 接到 'MAGI-2 Home Text Encode'。",
+  "description": "實驗性。由您決定鏡頭怎麼動：為一張圖片或一個完成的片段選擇一種運動。把 latent 接到取樣器，把 prompt 接到 'MAGI-2 Home Text Encode'。",
   "inputs": {
    "camera_words": {
     "tooltip": "把鏡頭的描述加進提示詞。關閉：提示詞保持您寫的樣子。"
@@ -117,7 +117,7 @@
     "tooltip": "steady：從第一個影格到最後一個影格速度相同。"
    },
    "fps": {
-    "tooltip": "粗略影片的每秒影格數。模型以 12.5 讀取參考影片。"
+    "tooltip": "片段的每秒影格數。"
    },
    "handheld": {
     "tooltip": "給任何運動加上手持的細微晃動。0：沒有。"
@@ -138,30 +138,42 @@
     "tooltip": "近處的物體比遠處的多移動多少。0：全都一樣，就像圖片是平的。"
    },
    "picture": {
-    "tooltip": "片段的第一個瞬間。把同一張圖片接到 'MAGI-2 Home Empty Latent' 的 first_frame。"
+    "tooltip": "片段的第一個瞬間。或來自 'Load Video' 的完成的片段，它會得到另一種鏡頭。"
    },
    "picture_is": {
-    "tooltip": "片段在什麼時候顯示您的圖片。at the end：鏡頭最後到達它。這時請把它接到 'MAGI-2 Home Empty Latent' 的 last_frame。"
+    "tooltip": "片段在什麼時候原樣顯示您的圖片。at the end：鏡頭最後到達它。"
    },
    "prompt": {
     "tooltip": "您的提示詞。鏡頭的描述會加在聲音描述之前。"
    },
    "seconds": {
-    "tooltip": "片段的長度，與 'MAGI-2 Home Empty Latent' 中相同。MAGI-2 是為 2 到 30 秒的參考影片製作的。"
+    "tooltip": "片段的長度。更長的完成片段到此結束。"
+   },
+   "sound": {
+    "tooltip": "用於完成的片段。keep：它自己的聲音，不變。new：根據提示詞生成，與圖片的情況相同。"
+   },
+   "strength": {
+    "tooltip": "重新生成多少。0.8：更準確地跟隨鏡頭。0.9：更有生氣，鏡頭更弱。對完成的片段：0.75。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。輸出 latent 需要它。"
    },
    "wait_seconds": {
     "tooltip": "鏡頭開始運動之前靜止多久。"
    },
    "width": {
-    "tooltip": "僅用於形狀與圖片不同的片段：它的寬和高。邊緣會被裁掉，與 frame_fit 的 'crop' 相同。0：圖片的形狀。"
+    "tooltip": "片段的大小。不符合其形狀的部分會被裁掉。0：您圖片的形狀，像素最多與 896 x 512 相同。完成的片段保持自己的大小。"
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "接到 'MAGI-2 Home References' 的 ref_1，並把 take 設為 'camera and cuts'。"
+    "tooltip": "這種運動的粗略影片。2.9.5 之前的工作流程把它接到 'MAGI-2 Home References'。"
    },
    "1": {
     "tooltip": "帶有鏡頭描述的提示詞，接到 'MAGI-2 Home Text Encode'。"
+   },
+   "2": {
+    "tooltip": "接到 'MAGI-2 Home Sampler' 的 latent_image，代替 'MAGI-2 Home Empty Latent'。取樣器的 denoise 保持為 1。"
    }
   }
  },
@@ -254,7 +266,7 @@
     "tooltip": "keep：片段自己的聲音，不變；無聲的片段仍然無聲。new：根據提示詞生成，與畫面相配。"
    },
    "strength": {
-    "tooltip": "新的部分畫得有多自由。越低：越接近片段模糊的邊緣，它從那裡開始。1：只根據提示詞和片段。"
+    "tooltip": "1：新的部分只根據提示詞和片段來畫。更低：片段模糊的邊緣會透出來。"
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
@@ -863,7 +875,7 @@
     "tooltip": "keep：片段自己的聲音，不變；無聲的片段仍然無聲。new：根據提示詞生成，與畫面相配。"
    },
    "strength": {
-    "tooltip": "重做多少。越少越接近原片段，越多修復越多。要在某個區域加入新內容：0.7 到 1。取樣器中小於 1 的 denoise 會代替它。"
+    "tooltip": "重做多少。越少越接近原片段，越多修復越多。要在某個區域加入新內容：0.7 到 0.9。取樣器中小於 1 的 denoise 會代替它。"
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
@@ -1474,7 +1486,7 @@
     "tooltip": "為螢幕和其他程式留出多少 GB 顯示記憶體。如果片段因顯示記憶體不足而停止，請調高。越多會稍慢。"
    },
    "keep_ram": {
-    "tooltip": "把權重留在記憶體中，下一個片段更快開始。關閉：每個片段之後把記憶體還給其他程式。ComfyUI 的 'Unload Models'（卸載模型） 也能做到。"
+    "tooltip": "把權重留在記憶體和顯示卡記憶體中，下一個片段更快開始。關閉：每個片段之後把兩者還給其他程式。ComfyUI 的 'Unload Models'（卸載模型） 也能做到。"
    },
    "keep_timings": {
     "tooltip": "記住每個片段的尺寸、設定和用時，讓時間估計更準確。不記錄提示詞和檔名；只保存在這台電腦上，位於 user/magi2_home/runs.jsonl。"
@@ -1506,11 +1518,14 @@
    "ssd_gb_s": {
     "tooltip": "SSD 的讀取速度，單位 GB/s。僅用於規劃片段。0：測量一次，需 1.5 秒。"
    },
+   "top_k": {
+    "tooltip": "實驗性。影片的每個部分由多少個專家計算。8：與模型訓練時相同。選 7 或 6 時，顯示卡在每一步要做的事更少，但影片會改變，細節可能變差。"
+   },
    "trunk": {
     "tooltip": "每一步都完整使用的那 4% 模型。auto 會自動找到。只有權重不帶它時才需要選擇檔案。"
    },
    "trunk_from_ssd": {
-    "tooltip": "用於記憶體較少的電腦。auto：顯示卡和記憶體都放不下的層，每一步都從 SSD 讀取，這樣較慢；片段保持不變。off：它們放進記憶體，如果記憶體滿了，ComfyUI 可能會關閉。more：實驗性，用於 16 GB 記憶體的電腦。需要的記憶體更少，也適用於 QTIP Mix、4-bit 和 EntroPack：這時會在 ComfyUI 的使用者資料夾中寫入一次約 19 GB。"
+    "tooltip": "用於記憶體較少的電腦。auto：顯示卡和記憶體都放不下的層，每一步都從 SSD 讀取，這樣較慢；片段保持不變。使用 QTIP Mix、4-bit 和 EntroPack 時，會為此在 ComfyUI 的使用者資料夾中寫入一次約 19 GB。off：它們放進記憶體，如果記憶體滿了，ComfyUI 可能會關閉。more：實驗性，用於 16 GB 記憶體的電腦。需要的記憶體更少。"
    },
    "trunk_layers": {
     "tooltip": "主幹的 40 層中有多少留在顯示卡上；其餘在記憶體中等待。越少：越有空間做大尺寸片段，每步越慢。-1：放得下多少就放多少。"
@@ -2686,10 +2701,10 @@
     "tooltip": "在模型看到的舊片段上加一點雜訊，避免新部分的亮度和對比度越來越高。0：不加。需要 memory_seconds。"
    },
    "memory_scale": {
-    "tooltip": "用於 memory_seconds：模型看到那部分片段時的尺寸。0.5：寬和高各一半。"
+    "tooltip": "用於 memory_seconds：模型以多大的尺寸看到那幾秒。0.05：只聽不看。0.5：寬和高的一半，適合過一會兒又出現的人或物。"
    },
    "memory_seconds": {
-    "tooltip": "模型以較小尺寸再多看到和聽到已完成影片的多少秒。0：不看。5：適合過一會兒又出現的人或物。越多越慢。"
+    "tooltip": "模型再多聽到已完成影片的多少秒，這樣聲音變化更小。memory_scale 決定它是否也看到這些畫面。0：不聽。越多越慢。"
    },
    "memory_until": {
     "tooltip": "用於 memory_seconds：在多大比例的步中，模型能看到那部分片段。0.5：前一半的步，決定動作和光線。如果在所有步中（1.0），它會從縮小的畫面複製紋理，出現紋路。"

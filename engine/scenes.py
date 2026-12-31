@@ -58,6 +58,10 @@ class Scene:
         """How many seconds of the clip before it the model gets as its memory. seconds: from the node"""
         return seconds or 5. if self.memory == SOUND else seconds if self.memory is None else self.memory
 
+    def sees(self, scale):
+        """At which size it sees them. 'memory: sound': it only hears them. 'memory: 5': it sees them too, also where the node lets it only hear"""
+        return UNSEEN if self.memory == SOUND else .5 if self.memory and scale <= UNSEEN else scale
+
     @property
     def name(self):
         return f"Scene {self.first}" if self.first == self.last else f"Scenes {self.first} to {self.last}"
@@ -530,8 +534,8 @@ class MAGI2HomeScenes:
             "every_scene": ("STRING", {"multiline": True, "default": "", "advanced": True, "tooltip": "Stands before the prompt of every scene, for example how the people look."}),
             "first_seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "advanced": True, "tooltip": "Seed of the first scene. The second one gets the next number, and so on."}),
             "fps": (sizes["fps"][0], {**sizes["fps"][1], "advanced": True}),
-            "memory_seconds": (more["memory_seconds"][0], {**more["memory_seconds"][1], "default": 0., "tooltip": "How many more seconds of the film so far the model sees and hears, at a smaller size. 0: none. 5: for people or things that come back after a while. More takes longer."}),
-            "memory_scale": more["memory_scale"],
+            "memory_seconds": (more["memory_seconds"][0], {**more["memory_seconds"][1], "tooltip": "How many more seconds of the film so far the model hears, so that a voice changes less. memory_scale says whether it also sees them. 0: none. More takes longer."}),
+            "memory_scale": (more["memory_scale"][0], {**more["memory_scale"][1], "default": UNSEEN, "tooltip": "For memory_seconds: how large the model sees those seconds. 0.05: it only hears them. 0.5: half the width and height, for people or things that come back after a while."}),
             "seen_seconds": (more["seen_seconds"][0], {**more["seen_seconds"][1], "default": 1., "tooltip": "How many seconds of the scene before the model sees and hears at full size. 1: movement goes on at the same speed. 0: only the last picture. More takes longer."}),          # 5 seconds at half size and 0 at full size slowed the movement down where the scene began
         }, "optional": {
             "first_frame": INPUTS["first_frame"],
@@ -583,7 +587,7 @@ class MAGI2HomeScenes:
         seed = seed_of(one, project.takes, first_seed, last["id"] if last else "")
         W, H, rate = before[0]["made"] if before else start[:3]                      # all scenes of a clip have one size
         memory, overlap = one.remembers(memory_seconds), seen_seconds if one.overlap is None else one.overlap
-        memory_scale = UNSEEN if one.memory == SOUND else memory_scale
+        memory_scale = one.sees(memory_scale)
         if one.last > one.first and together != TOGETHER and graph:
             room_for(graph, node_id, W, H, rate, memory * memory_scale ** 2, remark, "Trying anyway.")(one.seconds, bool(last))
         late = [i for i in outdated(scenes, project.takes, before) if i > one.last]

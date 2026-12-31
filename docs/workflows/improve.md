@@ -21,7 +21,7 @@ In your own workflow, *Improve Clip* takes the place of *Empty Latent*. Leave `d
 
 1. Stop the clip in *Load Video* at a frame that shows the area well.
 2. Click *Paint the area* in *Improve Clip*, paint it in the mask editor, and save.
-3. Set `strength` to 0.7 or more, and say in the prompt what should be there.
+3. Set `strength` to 0.8, and say in the prompt what should be there.
 
 One mask counts for the whole clip. If the thing moves, connect one mask for each frame, from any node that follows objects.
 
@@ -29,7 +29,7 @@ One mask counts for the whole clip. If the thing moves, connect one mask for eac
 
 | Setting | What to do |
 |---|---|
-| `strength` | Start with 0.35. Less stays closer to the clip. For something new, 0.7 to 1. The sampler makes this share of its steps, at least 4 |
+| `strength` | Start with 0.35. Less stays closer to the clip. For something new in an area, 0.7 to 0.9. The sampler makes this share of its steps, at least 4 |
 | `size` | *as it is*, or larger: more detail, more time |
 | `sound` | *keep*, or *new*: made from the prompt, to fit the picture |
 | `soft_edge`, advanced | 32 pixels in which old and new blend around the area |
@@ -41,5 +41,6 @@ To make a clip twice as large with twice the frames, use the [refiner](refiner.m
 ## Problems
 
 - **Faces change.** Lower `strength`.
+- **A face no longer fits together.** Your area ends in the middle of it, and `strength` is near 1. Paint the whole face or nothing of it, or lower `strength`.
 - **Tiny details disappear,** such as snow crystals on a hat. A lower `strength` keeps more: at 0.2 they stayed, at 0.35 they were gone.
 - **Nothing changes.** Raise `strength`, and name the change in the prompt.

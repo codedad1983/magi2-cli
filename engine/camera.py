@@ -1,4 +1,4 @@
-"""A camera move through a still picture: the rough video of 'MAGI-2 Home Camera Move'. NumPy alone, on the processor.
+"""A camera move through a still picture, or through a finished clip: the rough video of 'MAGI-2 Home Camera Move'. NumPy alone, on the processor.
 
 Every pixel has a nearness, 1 for the nearest and FAR for the farthest: one through its distance. For each pixel of a new frame its ray is followed from near to far until it meets the picture's surface.
 With a depth picture there are two layers: what stands in front, and the scene without it, filled softly from what is around. Outside the picture its edge is mirrored, softer with every step away from it."""
@@ -33,12 +33,17 @@ START, END = "at the start", "at the end"                            # when the 
 
 # ---- where the camera is
 
-def size_for(w, h, width=0, height=0):
-    """The size of the rough video: the shape of the picture, or of width x height, in steps of 16, at most AREA."""
+def size_for(w, h, width=0, height=0, most=AREA):
+    """The size of the rough video: the shape of the picture, or of width x height, in steps of 16, at most `most` pixels. None: as many as it has."""
     if width or height:
         w, h = width or height * w / h, height or width * h / w
-    scale = min(1., math.sqrt(AREA / (w * h)))
+    scale = min(1., math.sqrt(most / (w * h))) if most else 1.
     return tuple(max(16, round(v * scale / 16) * 16) for v in (w, h))
+
+
+def most_for(clip, latent, width=0, height=0):
+    """size_for(most=): the clip begins with the rough video, so your own size counts, and a finished clip keeps its size. A picture, or a video that is only a reference: at most AREA."""
+    return None if latent and (clip or width or height) else AREA
 
 
 def path(frames, fps, distance=1., easing="soft start and end", start=0., duration=0., at=START):
@@ -162,8 +167,8 @@ def look(image, x, y):
 
 
 class Layer:
-    """picture: [h, w, 3 or 4], the fourth is how much there is of it. near: [rows, columns] on the coarse grid."""
-    def __init__(self, picture, near, pad):
+    """picture: [h, w, 3 or 4], the fourth is how much there is of it. near: [rows, columns] on the coarse grid. known: [h, w], 0 where a colour was only filled in."""
+    def __init__(self, picture, near, pad, known):
         self.near, self.low = near[..., None], float(near.min())
         self.high = float(near.max())
         (h, w), (py, px) = picture.shape[:2], pad
@@ -173,7 +178,8 @@ class Layer:
         for r, a, b in ((.008, 0, .02), (.03, .02, .1), (.09, .08, .3)):
             share = np.clip((out - a) / (b - a), 0, 1)[..., None].astype(np.float32)
             canvas = canvas * (1 - share) + soften(canvas, r * math.sqrt(w * h)) * share
-        self.canvas = canvas if picture.shape[2] == 3 else np.concatenate([canvas, np.pad(picture[..., 3:], ((py, py), (px, px), (0, 0)))], -1)
+        known = np.pad(known.astype(np.float32)[..., None], ((py, py), (px, px), (0, 0)))
+        self.canvas = np.concatenate([canvas, known] if picture.shape[2] == 3 else [canvas, known, np.pad(picture[..., 3:], ((py, py), (px, px), (0, 0)))], -1)
 
 
 class Scene:
@@ -196,14 +202,14 @@ class Scene:
             back = look(around(d, max(1, round(.3 * min(rows, columns))))[..., None], *self.up)[..., 0]
             front = np.clip((self._at(depth, w, h) - back - FRONT) / .05, 0, 1)
         if not .001 < front.mean() < .9:                             # nothing stands in front, or everything
-            self.layers = [Layer(self.picture, near(d), self.pad)]
+            self.layers = [Layer(self.picture, near(d), self.pad, np.ones((h, w)))]
             return
         sizes = [max(1, round(k * math.sqrt(w * h))) for k in (.004, .015, .05, .15)]
         coarse, small = self._at(front, columns, rows), [max(1, r // COARSE) for r in sizes]
         clear = soften(front[..., None], 2)[..., 0] < .02            # the pixels right beside a thing have some of its colour
         clear = clear if clear.any() else front < .5
-        self.layers = [Layer(filled(self.picture, clear, sizes), filled(near(d)[..., None], soften(coarse[..., None], 1)[..., 0] < .02, small)[..., 0], self.pad),
-                       Layer(np.concatenate([self.picture, front[..., None].astype(np.float32)], -1), filled(near(d)[..., None], coarse > .95, small)[..., 0], self.pad)]
+        self.layers = [Layer(filled(self.picture, clear, sizes), filled(near(d)[..., None], soften(coarse[..., None], 1)[..., 0] < .02, small)[..., 0], self.pad, clear),
+                       Layer(np.concatenate([self.picture, front[..., None].astype(np.float32)], -1), filled(near(d)[..., None], coarse > .95, small)[..., 0], self.pad, np.ones((h, w)))]
 
     @staticmethod
     def _at(x, w, h):
@@ -239,30 +245,38 @@ class Scene:
         return look(nearness[..., None].astype(np.float32), *self.up)[..., 0]
 
     def frame(self, place, yaw=0., pitch=0., roll=0.):
-        """The picture as the camera sees it from there, [H, W, 3]."""
+        """The picture as the camera sees it from there, [H, W, 3], and how much of every pixel was in the picture, [H, W]: 0 beside it, and where something stood in front."""
         if not any((*place, yaw, pitch, roll)):
-            return self.picture
+            return self.picture, np.ones(self.size, np.float32)
         turn, out, (h, w) = _turn(yaw, pitch, roll), None, self.size
         x, y, dx, dy = self._ways(self.grid, turn, place)
         for layer in self.layers:
             n = self._meets(layer, turn, place)
             new = look(layer.canvas, (x + n * dx) * self.focal + (w - 1) / 2 + self.pad[1], (y + n * dy) * self.focal + (h - 1) / 2 + self.pad[0])
-            out = new if out is None else out * (1 - new[..., 3:]) + new[..., :3] * new[..., 3:]
-        return out
+            out = new if out is None else out * (1 - new[..., 4:]) + new[..., :4] * new[..., 4:]
+        return out[..., :3], out[..., 3]
 
 
 def film(picture, move, frames, fps, distance=1., easing="soft start and end", start=0., duration=0., hand=0., seed=0, at=START, depth=None, parallax=1., tick=lambda i: None):
-    """The rough video, frame after frame, [H, W, 3] from 0 to 1."""
+    """The rough video, frame after frame, as Scene.frame() gives them, from 0 to 1. picture: [H, W, 3], or [frames, H, W, 3] of a clip in 8 bits, where every frame is seen from where the camera is at that moment.
+    depth: [H, W], or [frames, H, W]."""
     way = MOVES[move][0]
+    clip = picture.ndim == 4
+    then = lambda x, i: x[min(i, len(x) - 1)]
     if depth is None and way in ("slide", "orbit"):                  # a guess that is too bold lets upright people lean
         parallax *= .4
-    scene = Scene(picture, depth, parallax, .3 if way == "crane" else .8)         # seen from higher up, a standing middle would bend the horizon
+    seen = lambda i: Scene(then(picture, i).astype(np.float32) / 255 if clip else picture, then(depth, i) if depth is not None and depth.ndim == 3 else depth, parallax,
+                           .3 if way == "crane" else .8)             # seen from higher up, a standing middle would bend the horizon
+    scene = seen(0)
+    middle = scene.middle
     if move == HANDHELD:
         hand += distance
     trembles = shake(frames, fps, hand, seed, at)
     for i, (a, s) in enumerate(zip(path(frames, fps, distance, easing, start, duration, at), trembles)):
         tick(i)
-        place, yaw, pitch = pose(move, float(a), scene.middle)
+        if clip and i:
+            scene = seen(i)
+        place, yaw, pitch = pose(move, float(a), middle)
         yield scene.frame(tuple(p + float(q) for p, q in zip(place, s)), yaw + s[3], pitch + s[4], float(s[5]))
 
 

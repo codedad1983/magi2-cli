@@ -18,7 +18,7 @@ from engine.lora import Lora
 spec = importlib.util.spec_from_file_location("triton_src", os.path.join(here, "triton_src.py")); source = importlib.util.module_from_spec(spec); spec.loader.exec_module(source)
 for name, ready_kernel in vars(k).items():                                    # numbers that follow the length of the clip must not choose the machine code
     if isinstance(ready_kernel, k.Ready):
-        fn = getattr(source, name).fn; setattr(source, name, triton.jit(fn, do_not_specialize=[p for p, v in inspect.signature(fn).parameters.items() if v.annotation is inspect.Parameter.empty and (p in ("T", "n", "nb", "nr", "V", "VA") or "lora" in name and p in ("N", "R", "R1", "R2", "stride"))]))
+        fn = getattr(source, name).fn; setattr(source, name, triton.jit(fn, do_not_specialize=[p for p, v in inspect.signature(fn).parameters.items() if v.annotation is inspect.Parameter.empty and (p in ("T", "n", "nb", "nr", "V", "VA", "top_k") or "lora" in name and p in ("N", "R", "R1", "R2", "stride"))]))
 from triton.backends.nvidia.driver import CudaDriver
 from triton.runtime import driver
 card = CudaDriver(); card.get_current_device = lambda: 0; card.get_current_stream = lambda device: 0; card.get_current_target = lambda: GPUTarget("cuda", chip, 32); driver.set_active(card)
@@ -60,6 +60,7 @@ def dry(layer, sizes):
         sparse.attention(layer, x, clip)
     if layer.moe:
         k.route_all(src.view(-1, HEADS, 512).contiguous(), layer.router, layer.bias, 5.16)
+        k.route_all(src.view(-1, HEADS, 512).contiguous(), layer.router, layer.bias, 5.16, 6)
         k.quant_blocks(src[:, :2048].contiguous()); q, s = k.quant_blocks(src); k.mm8(q, s, *layer.merge(), out=ff, bm=256)
 
 

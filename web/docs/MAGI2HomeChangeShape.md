@@ -7,7 +7,7 @@ Experimental. Gives a finished clip another shape, such as 9:16 for phones: MAGI
 - **`zoom`** (default 1): 1 shows the whole clip. Higher: it is larger, its sides are cut off, and less is painted
 - **`place`** (default middle): where the clip lies in the new picture
 - **`follow`** (wire): with a `zoom` above 1, what stays in the picture where the sides are cut off. One mask for the whole clip, or one for each frame
-- **`strength`** (advanced, default 0.9): how freely the new part is painted. Lower: closer to the clip's blurred edges, from which it begins. 1: from the prompt and the clip alone
+- **`strength`** (advanced, default 1): 1 paints the new part from the prompt and the clip alone. Lower: the clip's blurred edges show through in it
 - **`sound`** (advanced, default keep): keep gives the clip's own sound back unchanged; a silent clip stays silent. new makes one from the prompt
 - **`soft_edge`** (advanced, default 32): pixels inside the clip's edge in which old and new blend
 - **`move_x`**, **`move_y`** (advanced): pixels by which the clip moves from its place, to the right and down

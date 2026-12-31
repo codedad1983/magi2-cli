@@ -26,7 +26,7 @@ class MAGI2HomeImprove:
         return {"required": {
             "video": ("VIDEO,IMAGE", {"tooltip": "The clip, from 'Load Video' or 'MAGI-2 Home Decode'."}),
             "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE: wan2.2_vae.safetensors."}),
-            "strength": ("FLOAT", {"default": 0.35, "min": 0.01, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "How much is made again. Less stays closer to the clip, more repairs more. For something new in an area: 0.7 to 1. A denoise below 1 in the sampler replaces it."}),
+            "strength": ("FLOAT", {"default": 0.35, "min": 0.01, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "How much is made again. Less stays closer to the clip, more repairs more. For something new in an area: 0.7 to 0.9. A denoise below 1 in the sampler replaces it."}),
             "size": (list(M.SIZES), {"default": "as it is", "tooltip": "A larger size gives more detail and takes longer. Clips of another shape keep it and get the same number of pixels."}),
             "sound": ([KEEP, NEW], {"default": KEEP, "tooltip": "keep: the clip's own sound, unchanged; a silent clip stays silent. new: made from the prompt, to fit the picture."}),
         }, "optional": {

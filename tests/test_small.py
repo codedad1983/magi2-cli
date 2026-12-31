@@ -251,6 +251,14 @@ for given in ({i: torch.randn(48, 1, 32, 48) for i in (0, 4)}, {}):
     for one, plain in zip(two(1., given), two(0., given)):
         clean = torch.randn(48, 5, *one.grid[1:]); out, was = one.finish(clean), plain.finish(clean)
         assert torch.equal(out, was) and one.way == plain.way and not one.light if given else one.way == plain.way + ", light 1" and torch.allclose(mean(out), mean(clean) + math.log2(one.full[1] / one.grid[2]) * torch.tensor(X.LIGHT), atol=1e-4), (bool(given), one.steps)
+# cells that begin from pure noise beside a given clip: at the small size too
+noise, given, new = torch.randn(1, 48, 5, 32, 48), torch.randn(1, 48, 5, 32, 48), torch.zeros(5, 32, 48, dtype=torch.bool); new[1:, :, 40:] = True
+low = [tuple(.9 * x for x in level) for level in steps.schedule(8)]
+one = X.for_clips([X.Choice(2, .5, None, lambda x, h, w: x)], noise, given, low, [None], {}, (7., 3.), cpu, new=new)
+begun, pure, level = one.states[0][0], X.part_noise(noise[0], *one.grid[1:]), one.levels[0]
+assert one.new.shape == one.grid and one.new[1:, :, 20:].all() and not one.new[0].any() and not one.new[:, :, :20].any() and level < 1
+assert torch.equal(begun[:, one.new], pure[:, one.new]) and torch.allclose(begun, torch.where(one.new, pure, level * pure + (1 - level) * X.shrink(None, given[0], *one.grid[1:], False, None)), atol=1e-5)
+assert X.for_clips([X.Choice(2, .5, None, lambda x, h, w: x)], noise, given, low, [None], {}, (7., 3.), cpu).new is None
 X.shrink = keep
 with tempfile.TemporaryDirectory() as d:                                                    # LBH's network trained further: it looks back, so it has to remember the frames before
     ours, lbh, net, clean = os.path.join(d, "ours.safetensors"), os.path.join(d, "lbh.safetensors"), U.Resizer(more=True, fine=64), torch.randn(48, 9, 6, 9)

@@ -15,6 +15,7 @@ SHIFT, SOUND_SHIFT = 7.0, 3.0             # of the noise schedule
 FPS, STEPS = 12.5, 16                     # defaults
 SOUND_FPS, TIME_FPS = 43.066, 5.0
 STILL = 2                                 # frames at the end of every clip that nearly stand still
+ALONE = 4                                 # latent frames that one picture is made with. Alone, the model covers it with a fine pattern of dots
 
 
 def lengths(seconds, fps=FPS):
@@ -87,11 +88,11 @@ def with_last(frames, first):
 
 
 def clip_frames(seconds, fps, first=False, last=False):
-    """(latent frames, still frames at the end, extra frames at the beginning) as 'Empty Latent' makes them. Decode takes the extra ones away again. 0 seconds: one picture.
+    """(latent frames, still frames at the end, extra frames at the beginning) as 'Empty Latent' makes them. Decode takes the extra ones away again. 0 seconds: one picture, the first of ALONE latent frames.
     first, last: whether a first and a last picture are given."""
     if last:
         return with_last(seconds * fps, first)
-    return (lengths(seconds + (STILL + (fps == 25)) / fps, fps)[0], STILL, 0) if seconds else (1, 0, 0)
+    return (lengths(seconds + (STILL + (fps == 25)) / fps, fps)[0], STILL, 0) if seconds else (ALONE, 4 * ALONE - 4, 0)
 
 
 def exact_frames(count, fps, first=False, last=False):

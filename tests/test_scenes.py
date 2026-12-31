@@ -31,6 +31,7 @@ assert (a.text, a.seconds, a.seed, a.cut) == ("A fox wakes.\nIt yawns.", 3., 7, 
 one, = S.parse("memory: 4 overlap: 1 take: 2\nHello -- there --- friend", 5, "Anna wears red.")
 assert (one.text, one.memory, one.overlap, one.take) == ("Anna wears red.\n\nHello -- there --- friend", 4., 1., 2)
 one, = S.parse("memory: Sound\nHello"); assert (one.memory, one.remembers(5.), one.remembers(0.), one.remembers(8.)) == (S.SOUND, 5., 5., 8.)      # it hears the seconds before it, but doesn't see them
+assert (one.sees(.5), one.sees(.3)) == (S.UNSEEN, S.UNSEEN) and [S.parse(t + "Hello")[0].sees(x) for t in ("", "memory: 0\n", "memory: 5\n") for x in (S.UNSEEN, .3)] == [S.UNSEEN, .3, S.UNSEEN, .3, .5, .3]      # 'memory: 5' above a scene also sees them where the node only hears
 assert S.parse("ending: yes\nBye.")[0] == S.Scene("Bye.", 5., ending=True) and S.parse("Ending: happy")[0].text == "Ending: happy" and [x.ending for x in S.parse("A.\n---\nB.\n---\nending: yes\nC.", 2, "", 4)] == [False, True]
 assert S.parse("Cut: the camera falls.")[0].text == "Cut: the camera falls." and S.parse("cut: black")[0].text == "cut: black" and S.parse("Take: one apple a day.")[0].text == "Take: one apple a day."
 refused(lambda: S.parse(" \n---\n"), "at least one scene"), refused(lambda: S.parse("A.\n---\nseconds: x\nB."), "Scene 2", "seconds"), refused(lambda: S.parse("seconds: 0\nA."), "too small"), refused(lambda: S.parse("A.\n---\nseed: 3"), "Scene 2", "no prompt")

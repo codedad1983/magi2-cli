@@ -159,7 +159,6 @@ Our names begin with *MAGI-2 Home*. ᴬ: under *Show advanced inputs*.
 ### Not here
 
 - `speed_mode` Balanced, Fast and Turbo
-- `top_k`
 - TurboVAED
 - a clip without ComfyUI
 

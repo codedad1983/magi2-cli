@@ -60,7 +60,8 @@ text = lambda: [[torch.rand(1, 6, 5120), {O.MARK: True, "pooled_output": None}]]
 settings = lambda latent, **more: {**dict(model={}, seed=1, steps=3, sampler_name="euler", scheduler="simple", positive=text(), latent_image=latent, denoise=1., quality="balanced"), **more}
 N._part = lambda *a: None
 V.decode = lambda file, stats, sound, device, interrupt=None: torch.zeros(1, 2, len(sound) * 1024)
-importlib.import_module(O.__package__ + ".frames").decode = lambda vae, z, *a: (torch.zeros((z.shape[2] - 1) * 4 + 1, 8, 8, 3), "")
+read = []                                                            # latent frames of every decoding
+importlib.import_module(O.__package__ + ".frames").decode = lambda vae, z, *a: read.append(z.shape[2]) or (torch.zeros((z.shape[2] - 1) * 4 + 1, 8, 8, 3), "")
 for fps in (.5, 3, 6.25, 7.3, 8, 12.4, 13.37, 23.976, 24, 26, 30, 60, 100):
     latent = make(5., fps)
     video, sound = shapes(latent)
@@ -90,15 +91,19 @@ P = importlib.import_module(O.__package__ + ".inputs")
 for fps in (12.5, 25., 6.25, 24):
     for sampler in ("euler", "heun"):
         latent = make(0., fps, batch_size=2)
-        assert shapes(latent)[0] == 1 and latent["magi2_still"] == latent["magi2_lead"] == 0
+        assert shapes(latent)[0] == L.ALONE and latent["magi2_still"] == 4 * L.ALONE - 4 and latent["magi2_lead"] == 0
         node = O.MAGI2HomeKSampler()
         node.home = Home()
         out = node.sample(**settings(latent, sampler_name=sampler))[0]
         N._part = V.decode = None                                    # the sound decoder has nothing to do
+        read.clear()
         pictures, waves, _ = N.MAGI2HomeDecode().decode([out], [Vae()])
+        assert read == [1, 1]                                        # the other latent frames are not decoded
         assert [len(p) for p in pictures] == [1, 1] and all(not w["waveform"].any() and w["waveform"].shape[-1] for w in waves)
         N._part, V.decode = lambda *a: None, lambda file, stats, sound, device, interrupt=None: torch.zeros(1, 2, len(sound) * 1024)
-    assert L.lengths(1 / fps, fps)[0] == 1                           # what the old sampler asks for
+    assert L.lengths((4 * L.ALONE - 3) / fps, fps)[0] == L.ALONE     # what the old sampler asks for
+    pictures, *_ = N.MAGI2HomeDecode().decode([make(0., fps)], [Vae()], drop_last_frames=[False])
+    assert len(pictures[0]) == 4 * L.ALONE - 3                       # the whole short clip, if somebody wants it
 Vae.encode = staticmethod(lambda x: torch.zeros(1, 48, (len(x) + 3) // 4, x.shape[1] // 16, x.shape[2] // 16))
 photo = torch.rand(1, 128, 192, 3)
 assert "nothing new is made" in make(0., 12.5, first_frame=photo, vae=Vae)[P.NOTES][0]
@@ -120,7 +125,7 @@ for fps in (12.5, 25., 6.25, 24):
             assert latent["magi2_still"] >= (0 if count == 1 and "last_frame" not in given else 2)
     for seconds in (0, .4, 5):
         assert shapes(make(seconds, fps, frames=0)) == shapes(make(seconds, fps))
-    assert shapes(make(9., fps, frames=1))[0] == 1 and shapes(make(9., 25., frames=75)) == shapes(make(3., 25.))
+    assert shapes(make(9., fps, frames=1))[0] == L.ALONE and shapes(make(9., 25., frames=75)) == shapes(make(3., 25.))
 
 O._made.clear()                                                      # a latent from elsewhere: the usual rates are recognised by their sound
 assert [O.clip_fps(31, O._sound(31, fps)) for fps in O.RATES] == list(O.RATES)

@@ -1,6 +1,10 @@
 # Still pictures
 
-MAGI-2 makes a picture instead of a clip when `seconds` in *Empty Latent* is 0. Several in one Run share the reading from the SSD. By calculation, six take little longer than one.
+MAGI-2 makes a picture instead of a clip when `seconds` in *Empty Latent* is 0. Several in one Run share the reading from the SSD: on an RTX 5090, two at 896×512 took 14.6 s per step, one took 14.3 s.
+
+![A woman in a green wool hat smiles at the camera, behind her stands a moose in a snowy forest](../../samples/still_picture.jpg)
+
+*896×512, 16 steps, seed 42. RTX 5090: 4 min 6 s.*
 
 ## One picture
 

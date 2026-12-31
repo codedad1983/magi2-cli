@@ -26,10 +26,12 @@ def dots(frame):
     return out
 
 
-def last(move, **more):
-    frames = list(C.film(plain, move, N, FPS, **{"distance": .6, "depth": depth, **more}))
+def last(move, picture=plain, **more):
+    frames, known = zip(*C.film(picture, move, N, FPS, **{"distance": .6, "depth": depth, **more}))
     assert len(frames) == N and all(f.shape == (H, W, 3) and np.isfinite(f).all() and f.min() >= -1e-4 and f.max() <= 1.0001 for f in frames), move
-    return frames
+    assert all(k.shape == (H, W) and k.min() >= -1e-4 and k.max() <= 1.0001 for k in known), move
+    last.known = known
+    return list(frames)
 
 
 away = dots(plain)
@@ -68,6 +70,26 @@ assert np.array_equal(trembling[-1], plain)
 one, two, three = (last("handheld", seed=s)[-1] for s in (1, 1, 2))
 assert np.array_equal(one, two) and not np.array_equal(one, three)
 
+# what was not in the picture: beside it, and behind what stands in front
+for move, side in (("pan right", np.s_[:, -12:]), ("pan left", np.s_[:, :12]), ("slide right", np.s_[-20:, -4:]), ("tilt up", np.s_[:8]), ("pull back", np.s_[-6:])):
+    last(move, depth=None, distance=1.)
+    assert last.known[0].min() == 1 and last.known[-1][side].max() < .01 and last.known[-1][H // 2, W // 2] > .99, move
+last("push in", depth=None)
+assert min(k.min() for k in last.known) > .99
+flat_back = np.full((H, W, 3), .5, np.float32); flat_back[40:100, 90:130] = 1, 0, 0
+stands = np.zeros((H, W), np.float32); stands[40:100, 90:130] = 1
+last("slide right", picture=flat_back, depth=stands, distance=1.)
+assert last.known[-1][70, 60:130].min() < .3 and last.known[-1][20, 60:130].min() > .9       # the thing has moved to the left: what it hid can be seen now
+
+# a finished clip: every frame from where the camera is at that moment
+clip = np.zeros((N, H, W, 3), np.uint8)
+for i in range(N):
+    clip[i] = 100 + i
+moved = last("pan right", picture=clip, depth=None)
+assert np.array_equal(moved[0], clip[0].astype(np.float32) / 255) and all(abs(f.mean() * 255 - 100 - i) < .01 for i, f in enumerate(moved))
+still = [f for f, _ in C.film((plain * 255).astype(np.uint8)[None].repeat(N, 0), "orbit left", N, FPS, depth=depth[None].repeat(N, 0))]
+assert max(np.abs(a - b).max() for a, b in zip(still, (f for f, _ in C.film((plain * 255).astype(np.uint8).astype(np.float32) / 255, "orbit left", N, FPS, depth=depth)))) < 1e-6
+
 # the way: waits, moves, rests
 way = C.path(63, 12.5, 2., "steady", 1., 2.)
 assert not way[:13].any() and abs(way[25] - 1) < 1e-9 and np.allclose(way[38:], 2) and np.all(np.diff(way) >= 0)
@@ -78,7 +100,7 @@ assert np.array_equal(C.path(1, 12.5), [0.]) and len(list(C.film(plain, "orbit l
 for move in C.MOVES:                                                 # as far as it goes: nothing breaks
     for shape in ((64, 112), (112, 64), (16, 256), (16, 16)):
         for d in (None, np.random.default_rng(1).random(shape).astype(np.float32), np.ones(shape, np.float32)):
-            for frame in C.film(np.random.default_rng(0).random((*shape, 3)).astype(np.float32), move, 3, 1., 3., hand=3., parallax=2., depth=d):
+            for frame, _ in C.film(np.random.default_rng(0).random((*shape, 3)).astype(np.float32), move, 3, 1., 3., hand=3., parallax=2., depth=d):
                 assert frame.shape == (*shape, 3) and np.isfinite(frame).all() and frame.min() >= -1e-3 and frame.max() <= 1.001, (move, shape)
 
 assert C.size_for(1920, 1080) == (896, 512) or C.size_for(1920, 1080)[0] % 16 == 0 and np.prod(C.size_for(1920, 1080)) <= C.AREA * 1.03
@@ -115,7 +137,7 @@ if len(sys.argv) > 1:
     picture = torch.rand(1, 360, 640, 3)
     for more in ({}, dict(depth=torch.rand(1, 90, 160, 3)), dict(depth=torch.rand(1, 360, 640), depth_colors="black is near"), dict(width=512, height=512, handheld=1.)):
         out = node().make(picture, "orbit left", 1., 2., "steady", "A fox. Audio: wind.", **more)
-        video, text = out["result"]
+        video, text, _ = out["result"]
         parts = video.get_components()
         assert parts.images.shape[0] == 25 and float(parts.frame_rate) == 12.5 and parts.images.shape[1] % 16 == parts.images.shape[2] % 16 == 0 and "orbit" in text and text.endswith("Audio: wind."), parts.images.shape
         shown = out["ui"]["images"][0]
@@ -133,6 +155,14 @@ if len(sys.argv) > 1:
     E._media = lambda graph, at, name: (640, 360, 1, None, None)
     found = E._references(graph, "4")
     assert E._camera(graph, "3")[:3] == (*C.size_for(640, 360), 25) and found["videos"] == 1 and found["unread"] == 0 and found["tokens"] > 0, found
+    graph.update({"5": {"class_type": "MAGI2HomeKSampler", "inputs": {"latent_image": ["3", 2], "steps": 8, "seed": 1}}, "6": {"class_type": "LoadVideo", "inputs": {"file": "a.mp4"}}})
+    asked = lambda: tuple(E.find(graph)["clip"][k]["value"] for k in ("width", "height", "seconds", "fps", "steps"))
+    big, size = (1920, 1080, 1, None, None), lambda graph, at, name: big if graph[at]["class_type"] == "LoadImage" else (1280, 720, 45, 30., None)
+    E._media = size                                                  # the clip that begins with it: the shape of the picture, your own size, a finished clip's size and length
+    assert asked() == (*C.size_for(1920, 1080), 2., 12.5, 8), asked()
+    graph["3"]["inputs"].update(width=1280, height=720); assert asked()[:2] == (1280, 720), asked()
+    graph["3"]["inputs"].update(picture=["6", 0], width=0, height=0); assert asked()[:3] == (1280, 720, 1.52), asked()
+    graph["3"]["inputs"]["picture"] = ["1", 0]
     E._media = lambda graph, at, name: None                          # the picture isn't there yet
-    assert E._references(graph, "4")["unread"] == 1
+    assert E._references(graph, "4")["unread"] == 1 and asked()[:2] == (896, 512)
 print("all moves go their way, the first frame is the picture, the words are in the prompt")

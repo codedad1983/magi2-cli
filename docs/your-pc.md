@@ -4,15 +4,13 @@ Leave the settings as they are: the nodes adapt to your card, RAM and SSD. You c
 
 ## What to take
 
-| Card memory | Workflow | Longest clip, with 32 GB of RAM ¹ |
+| Card memory | Workflow | Longest clip in one go, with 32 GB of RAM ¹ |
 |---|---|---|
 | 8 GB | [8 steps](workflows/lora-8-steps.md), with `size` *small* in *Empty Latent* | 12 seconds |
-| 12 GB | [The main workflow](workflows/main.md), or [1280×720](workflows/720p.md) | 44 seconds at 896×512, 21 at 1280×720 |
-| 16 GB | the same | 60 seconds at 896×512, 32 at 1280×720 |
-| 24 GB | the same | 60 seconds at 896×512, 43 at 1280×720 |
-| 32 GB | the same | 60 seconds at 896×512, 53 at 1280×720 |
+| 12 GB | [The main workflow](workflows/main.md), or [1280×720](workflows/720p.md) | 30 seconds at 896×512, 21 at 1280×720 |
+| 16 GB or more | the same | 30 seconds at 1280×720 |
 
-¹ What fits, calculated at 12.5 frames per second, if other programs use little of the card and the RAM. Over 30 seconds in one go, clips show coloured stains: [*Scenes*](workflows/scenes.md) makes clean longer films. [More RAM and sizes](#the-longest-clip)
+¹ What fits, calculated at 12.5 frames per second, if other programs use little of the card and the RAM. At most 30 seconds: longer clips in one go show coloured stains. [*Scenes*](workflows/scenes.md) makes longer films. [More RAM and sizes](#the-longest-clip)
 
 The rest of your PC:
 
@@ -58,7 +56,7 @@ What this means for 5 seconds at 896×512, calculated with 6.5 GB for the system
 
 | RAM | Card | Layers read from the SSD in every step | RAM for weights |
 |---|---|---|---|
-| 16 GB | 12 GB | nearly all ² | 5 GB |
+| 16 GB | 12 GB | nearly all | 5 GB |
 | 16 GB | 16 GB | most, about 34 of 40 (QTIP Mix: 24) | 5 GB |
 | 16 GB | 24 GB | 11 (QTIP Mix: none) | 5 GB |
 | 24 GB | 12 GB | 25 (QTIP Mix: 15) | 13 GB |
@@ -67,11 +65,11 @@ What this means for 5 seconds at 896×512, calculated with 6.5 GB for the system
 | 32 GB | 12 GB | 4 (QTIP Mix: none) | 21 GB |
 | 32 GB | 16 GB or more | none | 18 GB |
 
-² Only with `trunk_from_ssd` *more*, see below. So is every number for QTIP Mix above 0.
-
 By calculation, the text encoder takes about 1 GB of RAM and is gone before the steps begin. The finished pictures need 0.4 GB.
 
-**Experimental, if the RAM is still too short:** choose `trunk_from_ssd` *more* in *Load Model*. It saves up to 2 GB of RAM with our weights. With QTIP Mix, 4-bit and EntroPack, layers can come from the SSD only this way: the nodes then write about 19 GB to ComfyUI's user folder, once, and need 29 GB of free space there.
+With QTIP Mix, 4-bit and EntroPack, the nodes write about 19 GB to ComfyUI's user folder for this, once, and need 29 GB of free space there.
+
+**Experimental, if the RAM is still too short:** choose `trunk_from_ssd` *more* in *Load Model*. It saves up to 2 GB of RAM.
 
 ## A slow SSD
 
@@ -91,25 +89,19 @@ A smaller picture hardly helps, because the same experts are read.
 
 ## The longest clip
 
-What fits, calculated: seconds at 12.5 frames per second, if other programs use 0.5 GB of the card and 4 GB of RAM. At 25 frames per second, expect about half. Over 30 seconds in one go, clips show coloured stains: [*Scenes*](workflows/scenes.md) makes clean longer films.
+What fits, calculated: seconds at 12.5 frames per second, if other programs use 0.5 GB of the card and 4 GB of RAM. At 25 frames per second, expect about half. At most 30 seconds: longer clips in one go show coloured stains. [*Scenes*](workflows/scenes.md) makes longer films.
 
 | Card | RAM | 1280×720 | 896×512 | 640×368 |
 |---|---|---|---|---|
 | 8 GB | 16 GB | 1 | 4 | 9 |
 | 8 GB | 32 GB | 2 | 6 | 12 |
 | 12 GB | 16 GB | 6 | 12 | 25 |
-| 12 GB | 32 GB | 21 | 44 | 60 ¹ |
-| 16 GB | 16 GB | 11 | 23 | 46 |
-| 16 GB | 32 GB | 32 | 60 ¹ | 60 ¹ |
-| 16 GB | 64 GB | 41 | 60 ¹ | 60 ¹ |
-| 24 GB | 16 GB | 22 | 44 | 60 ¹ |
-| 24 GB | 32 GB | 43 | 60 ¹ | 60 ¹ |
-| 24 GB | 64 GB | 60 ¹ | 60 ¹ | 60 ¹ |
-| 32 GB | 16 GB | 32 | 60 ¹ | 60 ¹ |
-| 32 GB | 32 GB | 53 | 60 ¹ | 60 ¹ |
-| 32 GB | 64 GB | 60 ¹ | 60 ¹ | 60 ¹ |
-
-¹ Or more.
+| 12 GB | 32 GB | 21 | 30 | 30 |
+| 16 GB | 16 GB | 11 | 23 | 30 |
+| 16 GB | 32 GB or more | 30 | 30 | 30 |
+| 24 GB | 16 GB | 22 | 30 | 30 |
+| 24 GB | 32 GB or more | 30 | 30 | 30 |
+| 32 GB | 16 GB or more | 30 | 30 | 30 |
 
 **A clip that fits can still take more than an hour.** 16 steps of 30 seconds at 1280×720 take about 83 minutes on an RTX 5090, by calculation. [The workflow for 30 seconds](workflows/30-seconds.md) took 10 min 39 s.
 

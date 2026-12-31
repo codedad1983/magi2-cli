@@ -642,7 +642,7 @@ class Parts:
 
     def step(self, model, clips, states, tv, ta, plan, loader, tick):
         each = lambda t: t if isinstance(t, list) else [t] * len(clips)
-        self.bias, self.want = getattr(plan, "bias", None), plan.want if getattr(plan, "own", None) else None
+        self.bias, self.want, self.top_k = getattr(plan, "bias", None), plan.want if getattr(plan, "own", None) else None, getattr(model, "top_k", 8)
         cut, self.look = self.cut(clips), self._make_look(model)      # keeps a part of the card free without ~9,700 redundant driver queries
         try:
             for c, some, state, *t in zip(clips, cut, states, each(tv), each(ta)):
@@ -917,9 +917,10 @@ def attention(parts, layer, c, pieces, may=True):
 
             def route():
                 y = src.view(-1, HEADS, 512).contiguous()
-                p.tok, p.w, p.counts = k.route_all(y, layer.router, parts.bias(layer.i - 2, layer.bias) if parts.bias else layer.bias, ROUTE_SCALE)
+                top_k = getattr(parts, "top_k", 8)
+                p.tok, p.w, p.counts = k.route_all(y, layer.router, parts.bias(layer.i - 2, layer.bias) if parts.bias else layer.bias, ROUTE_SCALE, *(() if top_k == 8 else (top_k,)))
                 if parts.want:
-                    p.asked = fewer.wanted(y, layer.router, layer.bias, ROUTE_SCALE, c.sizes, p.a)
+                    p.asked = fewer.wanted(y, layer.router, layer.bias, ROUTE_SCALE, c.sizes, p.a, *(() if top_k == 8 else (top_k,)))
                 extra = layer.lora.get("experts")
                 p.raw = {h: y[:, h].clone() for h in extra.heads} if extra else {}
                 p.inputs = [[experts.quantise(y[:, h]) for h in range(first, first + 4)] for first in range(0, HEADS, 4)]
@@ -1160,7 +1161,7 @@ def _merge_routed(grp, h):
     a0 = grp[0].a
     offs = [p.a - a0 for p in grp]
     n_tok = sum(p.n for p in grp)
-    total_calls = 8 * n_tok
+    total_calls = sum(p.tok.shape[1] for p in grp)
     c_mat = torch.stack([p.counts[h] for p in grp], 0)
     counts = c_mat.sum(0)
     c_flat = c_mat.reshape(-1)
@@ -1189,7 +1190,7 @@ def head_group(layer, weights, grp, h, grp_now, g_idx):
     out = buf[:, h % 4]
     xq = torch.cat([p.inputs[h // 4][h % 4][0] for p in grp], 0)
     sx = torch.cat([p.inputs[h // 4][h % 4][1] for p in grp], 0)
-    energy = torch.empty((8 * n_tok, 8), device=dev)
+    energy = torch.empty((len(tok), 8), device=dev)
     most = torch.empty(1, device=dev)
     experts.apply(weights, xq, tok, w, counts, _into=out, _ready=(xq, sx), _most=most, _shares=(k.cuda("shares"), energy))
     del xq, sx

@@ -23,7 +23,7 @@ class MAGI2HomeChangeShape:
             "place": (C.PLACES, {"default": C.MIDDLE, "tooltip": "Where the clip lies in the new picture."}),
         }, "optional": {
             "follow": ("MASK", {"tooltip": "With a zoom above 1: what stays in the picture where the sides are cut off. One mask for the whole clip, or one for each frame."}),
-            "strength": ("FLOAT", {"default": 0.9, "min": 0.01, "max": 1.0, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "How freely the new part is painted. Lower: closer to the clip's blurred edges, from which it begins. 1: from the prompt and the clip alone."}),
+            "strength": ("FLOAT", {"default": 1.0, "min": 0.01, "max": 1.0, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "1: the new part is painted from the prompt and the clip alone. Lower: the clip's blurred edges show through in it."}),
             "sound": ([KEEP, NEW], {"default": KEEP, "advanced": True, "tooltip": "keep: the clip's own sound, unchanged; a silent clip stays silent. new: made from the prompt, to fit the picture."}),
             "soft_edge": ("INT", {"default": 32, "min": 0, "max": 1024, "step": 2, "advanced": True, "tooltip": "Pixels inside the clip's edge in which old and new blend."}),
             "move_x": ("INT", {"default": 0, "min": -16384, "max": 16384, "advanced": True, "tooltip": "Pixels by which the clip moves from its place. Above 0: to the right."}),

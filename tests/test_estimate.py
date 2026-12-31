@@ -106,8 +106,10 @@ for method, steps, first in (("mamad", 6, 3), ("mamad", 16, 7), ("spark", 16, 7)
 E.whole_plan.BUILT["disk"], disk = True, E.whole_plan.BUILT["disk"]                                # little RAM: layers of the trunk come from the SSD, and that time is only calculated
 b = ask(ram_free_gb=12)
 assert b["fits"] and b["plan"]["layers_from_ssd"] and not b["exact"] and "only calculated" in b["note"] and b["step"]["read_gb"] > a["step"]["read_gb"] and b["total_s"] > a["total_s"]
-for ram, card in ((7, 23.7), (12, 14.6)):                         # a file with one size is not read layer by layer
-    assert ask(ram_free_gb=ram + 4, card_free_gb=card)["plan"]["layers_from_ssd"] and not ask({"weights": "qtip"}, ram_free_gb=ram, card_free_gb=card)["fits"]
+for ram, card in ((7, 23.7), (12, 14.6)):                         # so do those of a file with one size, unless trunk_from_ssd is off
+    assert ask(ram_free_gb=ram + 4, card_free_gb=card)["plan"]["layers_from_ssd"] and not ask({"weights": "qtip", "disk": False}, ram_free_gb=ram, card_free_gb=card)["fits"]
+q = ask({"weights": "qtip"}, ram_free_gb=12, card_free_gb=14.6)
+assert q["fits"] and q["plan"]["layers_from_ssd"]
 E.whole_plan.BUILT["disk"] = disk
 
 # the plan is the sampler's own

@@ -11,8 +11,8 @@ Makes a film scene by scene. Every Run makes the next scene, which goes on where
 - **`every_scene`** (advanced): stands before the prompt of every scene, for example how the people look
 - **`first_seed`** (advanced, default 42): the second scene gets the next one, and so on
 - **`fps`** (advanced, default 12.5): frames per second
-- **`memory_seconds`** (advanced, default 0): how many more seconds of the film so far the model sees and hears, at a smaller size. 5: for people or things that come back after a while
-- **`memory_scale`** (advanced, default 0.5): that smaller size. 0.5: half the width and height
+- **`memory_seconds`** (advanced, default 5): how many more seconds of the film so far the model hears, so that a voice changes less. 0: none
+- **`memory_scale`** (advanced, default 0.05): how large it sees those seconds. 0.05: it only hears them. 0.5: half the width and height, for people or things that come back after a while
 - **`seen_seconds`** (advanced, default 1): how many seconds of the scene before it sees and hears at full size, so that movement goes on at the same speed. 0: only the last picture
 - **`memory_noise`** (advanced, default 0.08): a little noise on what it sees, so that brightness and contrast don't climb from scene to scene. 0: none
 - **`memory_until`** (advanced, default 0.5): the part of the steps in which the model sees the scene before at the smaller size. 0.5: the first half, which decides movement and light. In all steps (1) it copies texture from the small pictures, and patterns appear

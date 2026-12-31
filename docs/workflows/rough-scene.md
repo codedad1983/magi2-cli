@@ -4,7 +4,7 @@
 
 **In *Templates*:** *MAGI-2 A rough 3D scene becomes a film*, or the file `magi2_home_rough_scene.json`
 
-No 3D scene, only a camera move in mind? [Camera Move](camera-move.md) makes the rough video from one picture.
+No 3D scene, only a camera move in mind? [Camera Move](camera-move.md) needs only one picture.
 
 ## Steps
 

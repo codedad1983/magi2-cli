@@ -101,6 +101,16 @@ place.rmdir()
 hold(session)
 print("another workflow gets the RAM if its models need it")
 
+# the trunk stays on the card only in a workflow of our nodes and ComfyUI's own: others may take the card without asking
+G_ = importlib.import_module(O.__package__ + ".give_back")
+nodes.NODE_CLASS_MAPPINGS["Strange"] = type("Strange", (), {"RELATIVE_PYTHON_MODULE": "custom_nodes.strange"})
+load, usual, strange = ({"class_type": name, "inputs": {}} for name in ("MAGI2HomeLoadModel", "KSampler", "Strange"))
+for graph, alone in (({"1": load, "2": usual}, True), ({"1": load, "2": strange}, False), ({"1": load}, True), ({"2": usual}, False), ({"1": load, "2": {"class_type": "gone"}}, True)):
+    session.rests = object(), None, 1
+    assert run(graph) and G_.alone is alone and bool(session.rests) is alone, graph
+session.rests = None
+del nodes.NODE_CLASS_MAPPINGS["Strange"]
+
 
 # keep_ram off, and the run was stopped while the text was encoded: the experts were read ahead, and no sampler ran that could give them back
 session.keep_ram = False

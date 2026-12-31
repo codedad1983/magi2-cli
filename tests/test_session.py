@@ -44,6 +44,20 @@ S.check_trunk = lambda p: files
 
 
 class Model:
+    shuttle, weighs = None, 0                                         # weighs: bytes on the card, for what stays between two clips
+
+    def rest(self):
+        self.text = None
+        return self
+
+    def again(self, file, check, loras=None, top_k=8):
+        assert self.text is None
+        reused.append(None)
+        return self
+
+    def bytes(self):
+        return self.weighs
+
     def __init__(self, file, device, check, trunk, loras=None):
         assert trunk is None or trunk.open
         models.append(weakref.ref(self))
@@ -82,7 +96,7 @@ class Model:
 session.Model, session.Clip = Model, lambda model, text, w, h, s, seed, fps, noise, refs, frames, sound: seen.append(refs) or type("Clip", (), dict(T=1000,
     video=torch.ones(48, 2, 4, 4), audio=torch.ones(5, 64), grid=(2, 4, 4), frames=frames, sound=sound))()
 session.log.setLevel('ERROR')
-lines, calls, away, together, seen = [], [0], [], [], []
+lines, calls, away, together, seen, reused = [], [0], [], [], [], []
 
 
 def beside(gb):
@@ -116,7 +130,8 @@ def clean():
     assert not limits or limits[-1] == 1. and .49 < limits[-2] < .97, "PyTorch's limit"
     gc.collect()
     assert not [t for t in threading.enumerate() if "MAGI-2" in t.name], "threads left"
-    assert not [m for m in models if m()], "a model is still alive"
+    resting = [s.rests[1] for s in gc.get_objects() if type(s) is session.Session and s.rests]
+    assert len(resting) < 2 and not [m for m in models if m() and m() not in resting], "a model is still alive"
 
 
 def resident():
@@ -166,7 +181,79 @@ def resident():
     print("Second clip, same bytes on the card, zero reads. Pressure released the card and restored cold reads.")
 
 
+def trunk_stays():
+    """The trunk stays on the card for the next clip, and goes when it must."""
+    s, device, how, trunk = session.Session(), torch.device("cpu"), dict(card_gb=.20, bits=[1.] * 3), 10 ** 9
+    result = []
+
+    def fresh(**k):
+        """Whether this clip read the trunk from the SSD."""
+        before = len(reused)
+        result.append(run(s, **{**how, **k})); clean()
+        return len(reused) == before
+    with patch.object(Model, "weighs", trunk):
+        assert fresh() and not fresh() and not fresh(ram_gb=.04) and all(torch.equal(x, y) for r in result for x, y in zip(r, result[0]))
+        experts, model = len(s.loader.kept), s.rests[1]
+        assert experts < trunk and s.card_room(device) == ((int(32e9) + experts + trunk) / 1e9, 34.)
+        with s.working():
+            assert not s.yield_card(device, 1)
+        assert not s.yield_card(torch.device("cuda:1"), 1)
+        assert s.yield_card(device, 1) == experts and s.rests[1] is model and s.loader.kept is None              # as little as is enough
+        del model
+        assert s.yield_card(device, 1) == trunk and s.rests is None and s.card_room(device) is None and not s.yield_card(device, 1)
+        assert fresh() and s.yield_card(device, experts + 1) == trunk and s.rests is None and s.loader.kept is not None
+        assert fresh() and s.yield_card(device, trunk + 1) == experts + trunk and s.rests is None and s.loader.kept is None
+        assert fresh() and s.yield_card(device, 1e30) == experts + trunk and s.rests is None
+        assert fresh() and not fresh(card_gb=.10) and not fresh(levels=steps.schedule(4), bits=[1.] * 4) and not fresh(options=dict(top_k=7))
+        s.close(card=False)
+        assert s.loader is None and s.yield_card(device, 1e30) == trunk and s.rests is None
+        s.close(); clean()
+        assert fresh()
+        s.close(); clean()
+        assert s.rests is None and fresh()
+        given = []
+        with patch.object(session, "_back_to_all", lambda: given.append(bool(s.rests))):       # PyTorch gives what was freed to other programs, too
+            s.close(); assert given == [False]
+            s.close(); assert given == [False]
+            assert fresh(); s.leave_card(); assert given == [False] * 2 and not s.rests and s.loader and fresh()
+            s.loader.let_go(); s.close(); assert len(given) == 3 and fresh()
+            prepare(s, **how, trunk_layers=30); assert len(given) == 5 and given[-1] is False and not s.rests      # the experts, then the trunk
+            session.give_back.alone = False                              # nodes of other extensions are in this workflow
+            assert fresh() and not s.rests and fresh() and s.loader.kept is not None
+            session.give_back.alone = True
+        assert fresh() and s.rests
+        with s.working():
+            s.leave_card(); assert s.rests
+        prepare(s, **how, trunk_layers=30)                               # another part of the trunk: the old one is gone before the clip begins
+        assert s.rests is None
+        assert fresh(trunk_layers=30) and not fresh(trunk_layers=30) and fresh()
+        for error, kept in ((KeyboardInterrupt(), False), (type("InterruptProcessingException", (Exception,), {})(), True)):
+            def check():
+                calls[0] += 1
+                if calls[0] > 4:
+                    raise error
+            calls[0] = 0
+            try:
+                with torch.inference_mode():
+                    s.run(torch.zeros(5, 5120), root, "trunk", 896, 512, 5., 1, ram_gb=.06, levels=steps.schedule(3), **how, device=device, say=lines.append, check=check)
+            except type(error):
+                pass
+            else:
+                raise AssertionError("did not stop")
+            clean()
+            assert bool(s.rests) is kept, error
+        assert not fresh()
+        full[0] = 1
+        there = weakref.ref(s.rests[1])
+        assert not fresh() and there() is None and s.rests                # the card was full: the second try read it anew
+        with patch.object(session.give_back, "can_keep_card", lambda: False):
+            assert not fresh() and s.rests is None and fresh() and s.rests is None
+    s.close(); clean()
+    print("The trunk stays on the card between two clips, also after Stop, and goes when another model, another choice of layers or an error needs its place.")
+
+
 resident()
+trunk_stays()
 a = session.Session()
 v, u = run(a); clean()
 assert v.shape == (48, 2, 4, 4) and torch.isfinite(v).all() and not v.is_inference()
@@ -389,6 +476,13 @@ for gb, early in ((20., False), (60., True)):
     run(a); clean()
     assert a.report["read_ahead"][0] == early
 print("too little RAM for the text and the experts at once: read after the text;", a.report["read_ahead"][1])
+with patch.object(session, "can_read_each_step", lambda file, choice=None: choice == "more"), patch.object(torch.cuda, "mem_get_info", lambda d: (int(10e9), int(12e9))):          # trunk_from_ssd auto, with weights such as QTIP Mix
+    for gb, options, some in ((9., None, True), (9., {"disk": False}, False), (60., None, False)):
+        S.free_ram_gb = lambda: gb
+        b = session.Session(); b.prepare(root, "trunk", 896, 512, 5., ram_gb=None, levels=steps.schedule(3), device=torch.device("cpu"), ahead=False, say=lines.append, options=options)
+        assert bool(b.setup.from_ssd) == some and (b.setup.options["disk"] == "more") == some, (gb, options, b.setup.from_ssd, b.setup.plan)
+        b.close()
+print("layers from the SSD where the RAM is too short, unless that is off")
 S.free_ram_gb = lambda: 20.
 prepare(a, text_gb=1.)
 assert a.thread is not None and a.setup.read_ahead[0], a.setup.read_ahead

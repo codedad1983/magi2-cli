@@ -49,6 +49,7 @@ class Plan:
     fits: bool = True
     why: str = ""
     places: int = 2                                               # in RAM, through which the layers in `disk` come
+    lack: float = 0.                                              # GB of card and RAM that are missing by calculation
 
 
 def clip_of(tokens, bits, clips=1, whole=None, pictures_gb=0., lora_gb=0., lora_ram_gb=0., asked=None, quality=None, levels=None, min_bits=1, keep_experts=1.):
@@ -234,10 +235,21 @@ def choose(clip, pc, wish={}, now=None):
             closer = _search(clip, SimpleNamespace(**{**vars(pc), "keep_free_gb": TIGHT}), wish, now)
             if closer[1] < card:
                 plan, card, ram = closer
-    plan.step_s, plan.why = seconds(clip, pc, plan), _why(clip, pc, plan, card, ram)
+    plan.step_s, plan.why, plan.lack = seconds(clip, pc, plan), _why(clip, pc, plan, card, ram), card + ram
     if ram and not plan.fits and not wish.get("tight"):
         plan.why += " 'more' for trunk_from_ssd in Load Model needs less RAM."
     return plan
+
+
+def with_ssd(look, disk, can):
+    """What look(disk) finds, (plan, ...). Where nothing fits and trunk_from_ssd is auto (disk None), also as with "more": layers from the SSD in every step are slower than the RAM, but a full RAM ends
+    ComfyUI. The clip stays the same. can(): whether such weights can be read that way. Returns (what was found, the disk it was found with)."""
+    found = look(disk)
+    if disk is None and not (found[0] and found[0].fits) and can():
+        more = look("more")
+        if more[0] and (more[0].fits or found[0] and more[0].lack < found[0].lack - .05):
+            return more, "more"
+    return found, disk
 
 
 def smaller(plan, clip, pc, trunk=False):
@@ -299,4 +311,6 @@ def _why(clip, pc, p, card, ram):
         text += f" Not possible yet: {', '.join(missing)}."
     if not p.fits:
         text += " By our calculation " + " and ".join(f"{max(gb, .1):.1f} GB {of}" for gb, of in ((card, "of card memory"), (ram, "of RAM")) if gb) + " is missing. Trying anyway."
+        if ram:
+            text += " A full RAM can freeze the PC. A smaller or shorter clip needs less."
     return text

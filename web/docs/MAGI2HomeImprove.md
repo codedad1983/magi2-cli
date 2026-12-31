@@ -2,7 +2,7 @@ Experimental. Gives a finished clip cleaner detail, also one from another model,
 
 - **`video`** (wire): the clip, from *Load Video* or *Decode*
 - **`vae`** (wire): the Wan 2.2 VAE
-- **`strength`** (default 0.35): how much is made again. Less stays closer to the clip, more repairs more. For something new in an area: 0.7 to 1
+- **`strength`** (default 0.35): how much is made again. Less stays closer to the clip, more repairs more. For something new in an area: 0.7 to 0.9
 - **`size`** (default as it is): a larger size gives more detail and takes longer. Other shapes than 16:9 keep theirs and get the same number of pixels
 - **`sound`** (default keep): keep gives the clip's own sound back unchanged; a silent clip stays silent. new makes one from the prompt
 - **`area`** (wire): only this area is made again, everything else stays as it is. One mask for the whole clip, or one for each frame

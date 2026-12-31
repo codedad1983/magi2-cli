@@ -99,7 +99,7 @@ def _free_ram():
 def decode(vae, z, check=lambda: None, progress=lambda done, total: None, say=log.info):
     """latent [1, 48, T, h, w] -> (pictures [frames, H, W, 3] from 0 to 1, what was done, or None if it was the usual way)."""
     from comfy import model_management as mm
-    from . import fast_vae
+    from . import fast_vae, give_back
     if not fits_here(vae, z):
         images = vae.decode(z)
         return images.reshape(-1, *images.shape[-3:]), None
@@ -133,11 +133,14 @@ def decode(vae, z, check=lambda: None, progress=lambda done, total: None, say=lo
                     fast_vae.failed(e)
                 else:
                     mm.raise_non_oom(e)
-                if at + 1 == len(way) and not broken:
+                again = not broken and give_back.let_go(vae.device)       # what the last clip left on the card goes before the picture is cut into pieces
+                if at + 1 == len(way) and not broken and not again:
                     raise DecodeError("The card has too little free memory even for decoding in the smallest pieces. Close other programs that use the card and press Run again: the clip itself is still there, "
                                       "only the decoding is repeated.") from None
             gc.collect()                                          # outside of `except`: the error held the tensors
             mm.soft_empty_cache()
+            if again:
+                continue
             if broken:
                 fast = False
                 free = room()

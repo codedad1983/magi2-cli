@@ -57,6 +57,65 @@ def _scatter_k(Ids, Wt, Off, Tok, W, T, nb, B: tl.constexpr):
 
 
 @triton.jit
+def _route_tk_k(X, R, B, Ids, Wt, T, H, scale, top_k, BM: tl.constexpr, BK: tl.constexpr):
+    """Parameterised router for 1 <= top_k <= 8 with renormalised weights matching the reference."""
+    h = tl.program_id(1)
+    row = tl.program_id(0) * BM + tl.arange(0, BM)
+    c, k, j8 = tl.arange(0, 256), tl.arange(0, BK), tl.arange(0, 8)
+    m = row < T
+    xp = X + (row[:, None].to(tl.int64) * H + h) * 512 + k[None, :]
+    rp = R + (h * 256 + c[:, None]) * 512 + k[None, :]
+    acc = tl.zeros((BM, 256), tl.float32)
+    for t in range(0, 512, BK):
+        acc = tl.dot(tl.load(xp + t, mask=m[:, None], other=0.0), tl.trans(tl.load(rp + t)), acc)
+    s = tl.sigmoid(acc)
+    key = s + tl.load(B + h * 256 + c)[None, :]
+    ids = tl.zeros((BM, 8), tl.int32)
+    ws = tl.zeros((BM, 8), tl.float32)
+    for j in range(0, top_k):
+        i = tl.argmax(key, axis=1).to(tl.int32)
+        hit = c[None, :] == i[:, None]
+        w = tl.sum(tl.where(hit, s, 0.0), axis=1)
+        key = tl.where(hit, float("-inf"), key)
+        ids = tl.where(j8[None, :] == j, i[:, None], ids)
+        ws = tl.where(j8[None, :] == j, w[:, None], ws)
+    ws = ws / tl.maximum(tl.sum(ws, axis=1), 1e-12)[:, None] * scale
+    at = (h.to(tl.int64) * T + row[:, None]) * top_k + j8[None, :]
+    valid = m[:, None] & (j8[None, :] < top_k)
+    tl.store(Ids + at, ids.to(tl.uint8), mask=valid)
+    tl.store(Wt + at, ws, mask=valid)
+
+
+@triton.jit
+def _hist_tk_k(Ids, C, T, nb, top_k, B: tl.constexpr):
+    """Per-block 256-bin expert histogram for 1 <= top_k <= 8."""
+    b, h = tl.program_id(0), tl.program_id(1)
+    i = tl.arange(0, B * 8)
+    t, j = i // 8, i % 8
+    m = (b * B + t < T) & (j < top_k)
+    at = (h.to(tl.int64) * T + b * B + t) * top_k + j
+    n = tl.histogram(tl.load(Ids + at, mask=m, other=0).to(tl.int32), 256, mask=m)
+    tl.store(C + (h * 256 + tl.arange(0, 256)) * nb + b, n)
+
+
+@triton.jit
+def _scatter_tk_k(Ids, Wt, Off, Tok, W, T, nb, top_k, B: tl.constexpr):
+    """Stable per-expert scatter for 1 <= top_k <= 8 (masks inactive j >= top_k lanes before ranking)."""
+    b, h = tl.program_id(0), tl.program_id(1)
+    N: tl.constexpr = B * 8
+    i = tl.arange(0, N)
+    t, j = i // 8, i % 8
+    m = (b * B + t < T) & (j < top_k)
+    at = (h.to(tl.int64) * T + b * B + t) * top_k + j
+    e = tl.load(Ids + at, mask=m, other=0).to(tl.int32)
+    off = tl.load(Off + (h * 256 + e) * nb + b, mask=m, other=0)
+    before = (e[:, None] == e[None, :]) & (t[:, None] > t[None, :]) & m[None, :]
+    pos = h.to(tl.int64) * T * top_k + off + tl.sum(before.to(tl.int32), axis=1)
+    tl.store(Tok + pos, (b * B + t).to(tl.int64), mask=m)
+    tl.store(W + pos, tl.load(Wt + at, mask=m, other=0.0), mask=m)
+
+
+@triton.jit
 def _had(x, R: tl.constexpr):
     """x [R, 256] times the file's orthogonal matrix, (ones - 2 * antidiagonal of size 4) four times over, / 16."""
     y = tl.reshape(x, (R, 4, 64))

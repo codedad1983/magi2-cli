@@ -1,32 +1,4 @@
 {
-  "1": {
-    "inputs": {
-      "video_sound": false,
-      "too_long": "whole",
-      "several_pictures": "one video",
-      "fps": 12.5,
-      "detail": "all",
-      "leave_out": 0.5,
-      "take": "choose",
-      "take.ref_1": "camera and cuts",
-      "take.ref_2": "as written",
-      "take.ref_3": "as written",
-      "take.ref_4": "as written",
-      "take.ref_5": "as written",
-      "take.ref_6": "as written",
-      "take.ref_7": "as written",
-      "take.ref_8": "as written",
-      "take.ref_9": "as written",
-      "refs.ref_1": [
-        "41",
-        0
-      ]
-    },
-    "class_type": "MAGI2HomeReferences",
-    "_meta": {
-      "title": "MAGI-2 Home References"
-    }
-  },
   "2": {
     "inputs": {
       "image": "example.png"
@@ -66,10 +38,6 @@
       "prompt": [
         "41",
         1
-      ],
-      "references": [
-        "1",
-        0
       ]
     },
     "class_type": "MAGI2HomeTextEncode",
@@ -84,31 +52,6 @@
     "class_type": "VAELoader",
     "_meta": {
       "title": "Load VAE"
-    }
-  },
-  "22": {
-    "inputs": {
-      "video_scale": 0.5,
-      "image_scale": 0.5,
-      "longest_side": 0,
-      "video_fps": 12.5,
-      "image_fit": "pad",
-      "loudest": -31,
-      "references": [
-        "1",
-        0
-      ],
-      "vae": [
-        "21",
-        0
-      ],
-      "detail": "all",
-      "leave_out": 0.5,
-      "pictures_after": 0.1
-    },
-    "class_type": "MAGI2HomeEncodeReferences",
-    "_meta": {
-      "title": "MAGI-2 Home Encode References"
     }
   },
   "23": {
@@ -126,31 +69,6 @@
       "title": "MAGI-2 Home Load LoRA"
     }
   },
-  "24": {
-    "inputs": {
-      "width": 896,
-      "height": 512,
-      "seconds": [
-        "40",
-        0
-      ],
-      "fps": 12.5,
-      "frame_fit": "crop",
-      "batch_size": 1,
-      "first_frame": [
-        "2",
-        0
-      ],
-      "vae": [
-        "21",
-        0
-      ]
-    },
-    "class_type": "MAGI2HomeEmptyLatent",
-    "_meta": {
-      "title": "MAGI-2 Home Empty Latent"
-    }
-  },
   "25": {
     "inputs": {
       "model": [
@@ -162,8 +80,8 @@
         0
       ],
       "latent_image": [
-        "24",
-        0
+        "41",
+        2
       ]
     },
     "class_type": "MAGI2HomeTimeEstimate",
@@ -190,10 +108,6 @@
       "latent_image": [
         "25",
         2
-      ],
-      "ref_latents": [
-        "22",
-        0
       ]
     },
     "class_type": "MAGI2HomeKSampler",
@@ -273,23 +187,11 @@
       "title": "Save Video"
     }
   },
-  "40": {
-    "inputs": {
-      "value": 5.0
-    },
-    "class_type": "PrimitiveFloat",
-    "_meta": {
-      "title": "Seconds"
-    }
-  },
   "41": {
     "inputs": {
       "move": "push in",
       "distance": 1.0,
-      "seconds": [
-        "40",
-        0
-      ],
+      "seconds": 5.0,
       "easing": "soft start and end",
       "prompt": "The scene of the first picture begins to move: people breathe, look around and go on with what they do, cloth and hair move in the wind. Realistic film, natural skin and cloth. Audio: the sounds of the place, no music.",
       "move_seconds": 0.0,
@@ -306,7 +208,13 @@
       "picture": [
         "2",
         0
-      ]
+      ],
+      "vae": [
+        "21",
+        0
+      ],
+      "strength": 0.85,
+      "sound": "keep"
     },
     "class_type": "MAGI2HomeCameraMove",
     "_meta": {

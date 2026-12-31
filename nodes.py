@@ -9,7 +9,7 @@ from functools import partial
 from pathlib import Path
 
 from .engine import actual, anywhere, download
-from .engine.layout import STILL
+from .engine.layout import ALONE, STILL
 from .engine.alisson import SOUND_FILES, TEXT_TYPES, Samples, Text, carried, clips, frame_size, is_theirs, own_encoder, references_wire
 from .engine.labels import CONVERT, CONVERT_TOOLTIP
 from .engine.partial import NAME as CUT, added
@@ -525,21 +525,22 @@ def listed(kind):
         return {}
 
 
-DIRECT_BYTES = 2_000_000_000                     # text encoder (~1 GB plus references) or audio VAE, outside load_models_gpu
+DIRECT_BYTES = 2_000_000_000                     # text encoder (~1 GB) or audio VAE, outside load_models_gpu
+SEES_BYTES = 5_000_000_000                       # the text encoder when it looks at pictures and videos
 
 
-def _empty_card(direct=True):
-    """Moves ComfyUI's models off the card."""
+def _empty_card(direct=DIRECT_BYTES):
+    """Moves ComfyUI's models off the card. direct: what is needed there outside of ComfyUI's memory manager."""
     import gc
     from comfy import model_management as mm
-    from .engine.give_back import can_keep_card, make_room, our_unload
+    from .engine.give_back import make_room, our_unload
     mm.throw_exception_if_processing_interrupted()
     with our_unload():
         mm.unload_all_models()
     gc.collect()
     mm.soft_empty_cache()
-    if direct and can_keep_card():
-        make_room(mm, DIRECT_BYTES, mm.get_torch_device())
+    if direct:
+        make_room(mm, direct, mm.get_torch_device())
     return mm
 
 
@@ -584,8 +585,9 @@ def encode_prompts(text_encoder, prompts, node_id=None, references=None, keep=Tr
         raise FileNotFoundError(f"The text encoder {text_encoder} was not found. Choose another one, or refresh the page.")
 
     def make(some):
-        _empty_card()
-        return encode(path, some, mm.get_torch_device(), mm.throw_exception_if_processing_interrupted, lambda done, total: bar.update_absolute(done, total), groups)
+        from .engine.give_back import with_room
+        _empty_card(SEES_BYTES if any(g.kind != "audio" for g in groups) else DIRECT_BYTES)
+        return with_room(mm.get_torch_device(), lambda: encode(path, some, mm.get_torch_device(), mm.throw_exception_if_processing_interrupted, lambda done, total: bar.update_absolute(done, total), groups))
     try:
         texts, made = kept_texts.encode(make, path, prompts, groups, mm.get_torch_device(), keep)
         report.parts["text_seconds"] = time.time() - start if made == len(prompts) else None       # the time estimate learns from it
@@ -701,11 +703,12 @@ class MAGI2HomeLoadModel:
                                                                                      "Only for weights with 1, 2 and 4 bits."}),
             "piece_tokens": ("INT", {"display_name": "piece_tokens (0: auto)", "default": 0, "min": -1, "max": 10000000, "advanced": True, "tooltip": "How much of the clip the card computes at once, in tokens: 5 s at 896 x 512 has about 30,000. Smaller needs less of the card and takes longer; the clip stays the same. 0: the whole clip if it fits, otherwise pieces. -1: always the whole clip."}),
             "waiting_tokens": ("INT", {"display_name": "waiting_tokens (-1: auto)", "default": -1, "min": -1, "max": 10000000, "advanced": True, "tooltip": "Only used with piece_tokens above 0. While the card computes one piece of the clip, the others can wait in RAM: this is how many tokens may do so, 49 KB each. More frees more of the card and takes longer. -1: as many as needed."}),
-            "trunk_from_ssd": (["auto", "off", "more"], {"default": "auto", "advanced": True, "tooltip": "For PCs with little RAM. auto: layers that fit neither on the card nor in RAM are read from the SSD in every step, which is slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close. more: Experimental, for PCs with 16 GB of RAM. It needs less RAM, and works with QTIP Mix, 4-bit and EntroPack too: for them, about 19 GB are written to ComfyUI's user folder once."}),
-            "keep_ram": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Keeps the weights in RAM, so the next clip starts sooner. Off: other programs get the RAM back after every clip. ComfyUI's 'Unload Models' does that too."}),
+            "trunk_from_ssd": (["auto", "off", "more"], {"default": "auto", "advanced": True, "tooltip": "For PCs with little RAM. auto: layers that fit neither on the card nor in RAM are read from the SSD in every step, which is slower; the clip stays the same. For QTIP Mix, 4-bit and EntroPack, this writes about 19 GB to ComfyUI's user folder once. off: they go into RAM, and if that is full, ComfyUI may close. more: Experimental, for PCs with 16 GB of RAM. It needs less RAM."}),
+            "keep_ram": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Keeps the weights in RAM and on the card, so the next clip starts sooner. Off: other programs get both back after every clip. ComfyUI's 'Unload Models' does that too."}),
             "resume": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "After a cancel, a crash or a restart, the next Run with the same settings and seed goes on after the last finished step. The step is kept in magi2_home/resume in ComfyUI's user folder until the clip is done, at most a week."}),
             "max_ram_gb": ("INT", {"display_name": "max_ram_gb (0: all)", "default": 0, "min": 0, "max": 10000, "advanced": True, "tooltip": "GB of RAM that ComfyUI may use in all: weights, clip and finished pictures. The nodes divide it by themselves. 0: all that is free, which is right for most PCs. Set it if the mouse jumps or other programs get slow."}),
             "keep_experts": (["all", "auto", "75%", "50%"], {"default": "all", "display_name": "experts", "advanced": True, "tooltip": "Experimental. Fewer experts are faster on a PC that waits for its SSD, but details can suffer. For single shots. In stories with several shots, cuts can blur. auto: each step reads the half that it needs most. 75%, 50%: also with the smaller download."}),
+            "top_k": (["8", "7", "6"], {"default": "8", "display_name": "experts_per_token", "advanced": True, "tooltip": "Experimental. How many experts compute each part of the clip. 8: as the model was trained. With 7 or 6, the card has less to do in every step, but the clip changes and details can suffer."}),
         }}
 
     @classmethod
@@ -733,7 +736,7 @@ class MAGI2HomeLoadModel:
             return ""
 
     def load(self, experts, trunk, ram_gb, trunk_layers, card_gb=-1., ssd_gb_s=0., read_ahead="auto", retries=3, unload_models=True, self_test=True, keep_timings=True, keep_free_gb=1., min_bits="auto",
-             piece_tokens=0, waiting_tokens=-1, trunk_from_ssd="auto", keep_ram=True, resume=True, max_ram_gb=0, keep_experts="all"):
+             piece_tokens=0, waiting_tokens=-1, trunk_from_ssd="auto", keep_ram=True, resume=True, max_ram_gb=0, keep_experts="all", top_k="8"):
         from .engine.settings import by_hand
         other = _instead(experts)
         if other:
@@ -744,7 +747,7 @@ class MAGI2HomeLoadModel:
         weights = f"Model file: {name}" + (f" (chosen by auto{others})" if experts == AUTO else "")
         experts, trunk = _files(name or AUTO, trunk)
         return (dict(experts=experts, trunk=trunk, weights=weights, ram_gb=ram_gb or None, trunk_layers=None if trunk_layers < 0 else trunk_layers, card_gb=None if card_gb < 0 else card_gb,
-                     ssd_gb_s=ssd_gb_s or None, options=dict(read_ahead=read_ahead, retries=retries, keep_free_gb=keep_free_gb, resume=resume, keep_experts=keep_experts, **by_hand(piece_tokens, waiting_tokens, trunk_from_ssd)), unload_models=unload_models, self_test=self_test, keep_timings=keep_timings, keep_ram=keep_ram,
+                     ssd_gb_s=ssd_gb_s or None, options=dict(read_ahead=read_ahead, retries=retries, keep_free_gb=keep_free_gb, resume=resume, keep_experts=keep_experts, top_k=int(top_k), **by_hand(piece_tokens, waiting_tokens, trunk_from_ssd)), unload_models=unload_models, self_test=self_test, keep_timings=keep_timings, keep_ram=keep_ram,
                      min_bits=None if min_bits == "auto" else int(min_bits), **({"max_ram_gb": max_ram_gb} if max_ram_gb else {})),)
 
 
@@ -970,7 +973,7 @@ class MAGI2HomeSampler:
             model["options"] = {**options, "attention": replace(options["attention"], **own)}
         self.session = self.session or Session()
         self.session.keep_ram = self.keep_ram                        # for a run that is stopped before the sampler: engine/give_back.py
-        return self.session, dict(model, **size, seconds=seconds + STILL / fps if seconds else 1 / fps, fps=fps, levels=levels, bits=bits, device=device, say=say)
+        return self.session, dict(model, **size, seconds=seconds + STILL / fps if seconds else (4 * ALONE - 3) / fps, fps=fps, levels=levels, bits=bits, device=device, say=say)
 
     def _end(self, session):
         """After session.run(): the text of the 'report' output. Also keeps the timings, unless that is switched off."""
@@ -1044,6 +1047,7 @@ class MAGI2HomeSampler:
         for line in filter(None, notes):
             note(line)
         choice, shifts = settings["model"].get("small"), (settings["video_shift"], settings["audio_shift"])
+        still = STILL if settings["seconds"] else 4 * ALONE - 4
         session, settings = self._begin(node_id=node_id, **settings)
         small = None
         if choice:
@@ -1065,7 +1069,7 @@ class MAGI2HomeSampler:
                 video, sound = session.run(text, seed=seed, frames=frames, check=check, progress=progress, **({"small": small} if small else {}), **settings)
             mm.soft_empty_cache()
             stats = HERE / "engine" / "audio_latent_stats.safetensors"
-            return {"samples": Wan22().process_out(video.float()[None])}, Samples.of(video, sound, settings["fps"], stats, STILL), self._end(session)
+            return {"samples": Wan22().process_out(video.float()[None])}, Samples.of(video, sound, settings["fps"], stats, still), self._end(session)
 
 
 class MAGI2HomeDecode:
@@ -1145,7 +1149,9 @@ class MAGI2HomeDecode:
         from .engine.soft_limit import limit
         start = time.time()
         video, sound, fps, stats = samples
-        picture = video.shape[1] == 1                                # a still: it has no sound
+        picture = video.shape[1] == 1 or drop_last_frames and 4 * video.shape[1] - 3 - samples.lead - samples.still == 1        # a still: it has no sound
+        if picture and not samples.lead:                             # the first latent frame is the picture. The others only kept the pattern of dots away
+            video = video[:, :1]
         file, mm = None if picture else _part("ear_vae.pyt", "makes the sound"), _empty_card(direct=False)
         if getattr(vae, "latent_channels", 48) != 48:
             raise ValueError(WRONG_VAE)

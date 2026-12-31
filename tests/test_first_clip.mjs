@@ -50,6 +50,10 @@ seconds.value = 18; tick(); press(latent, "Only shots 1 and 2 (18 s)"); tick(); 
 seconds.options.max = 10; prompt.value = "Duration: 20 seconds\nA cat."; seconds.value = 5; tick(); assert.deepEqual(line(latent).map(e => e.textContent), ["The prompt describes 20 s.", "×"]);
 prompt.value = whole; seconds.value = 5; seconds.options = {}; tick(); assert.ok(line(latent)); latent.widgets.push({ name: "frames", value: 81, options: {} }); tick(); assert.equal(line(latent), undefined);      // frames counts, not seconds
 latent.widgets = latent.widgets.filter(x => x.name !== "frames"); seconds.value = 30;
+prompt.value = "Duration: 60 seconds\nA cat."; seconds.value = 60; tick(); assert.deepEqual(says(latent), ["Over 30 s in one go, clips get stains. For longer films: Scenes or Continue Clip.", "Set 30 s", "×"]);
+press(latent, "Set 30 s"); tick(); assert.equal(seconds.value, 30); assert.deepEqual(says(latent), ["The prompt describes 60 s.", "×"]);      // and no button that sets 60 s
+seconds.value = 60; tick(); press(latent, "×"); tick(); assert.deepEqual([line(latent), seconds.value], [undefined, 60]);                    // whoever wants it gets it
+prompt.value = whole; seconds.value = 30; tick();
 
 const picture = title => graph.nodes.find(n => n.title === title), choose = (n, name) => { const image = value(n, "image"); image.value = name; image.callback(name); };
 value(picture("ref_1: Bruno"), "image").callback("example.png"); assert.equal(picture("ref_1: Bruno").mode, 4);                                       // not another picture

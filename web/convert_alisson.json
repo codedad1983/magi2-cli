@@ -57,7 +57,7 @@
    "outputs": {"samples": ["@advanced.latent", "@sampler.latent"], "report": ["@advanced.report", "@sampler.report"]},
    "lost": [
     {"input": "speed_mode", "unless": ["Exact"], "if": {"@shortcuts": false}, "say": "speed_mode {0} has no counterpart: every step is computed in full, which is slower and closer to the model."},
-    {"input": "top_k", "unless": [8], "say": "top_k {0} has no counterpart: ours always uses all 8 experts, as the model was made."},
+    {"input": "top_k", "unless": [8], "say": "top_k {0}: here it is experts_per_token in Load Model, under More settings. It takes 8, 7 or 6."},
     {"input": "attention_backend", "unless": ["Default", "Spark", "Sol Sparse", "SageAttention", "Flash H8"], "say": "{0} has no counterpart: ours takes its usual attention. The node Attention offers cheaper ones."},
     {"input": "attention_backend", "unless": ["Default", "Flash H8", "SageAttention", "Similar"], "say": "{0}: the node Attention decides by itself from which step on. The steps before take our usual attention."},
     {"input": "grow", "unless": ["Off", "2 sizes"], "say": "grow {0}: Small Steps has one small size, here three quarters of the steps at 0.75 of the width and height."},
@@ -228,7 +228,7 @@
    "outputs": {"samples": "@sampler.latent"},
    "lost": [
     {"input": "cache_mode", "unless": ["Off (Exact)"], "if": {"@shortcuts": false}, "say": "cache_mode {0} has no counterpart: every step is computed in full, which is slower and closer to the model."},
-    {"input": "top_k", "unless": [8], "say": "top_k {0} has no counterpart: ours always uses all 8 experts, as the model was made."},
+    {"input": "top_k", "unless": [8], "say": "top_k {0}: here it is experts_per_token in Load Model, under More settings. It takes 8, 7 or 6."},
     {"input": "attention_backend", "unless": ["Default", "Spark", "Sol Sparse", "SageAttention", "Flash H8"], "say": "{0} has no counterpart: ours takes its usual attention. The node Attention offers cheaper ones."},
     {"input": "attention_backend", "unless": ["Default", "Flash H8", "SageAttention", "Similar"], "say": "{0}: the node Attention decides by itself from which step on. The steps before take our usual attention."},
     {"input": "preview_step", "unless": [0], "say": "preview_step {0} has no counterpart."}

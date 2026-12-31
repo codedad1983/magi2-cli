@@ -373,22 +373,32 @@ def _empty():
         torch.cuda.empty_cache()
 
 
+def _there(device, work):
+    """work(device). If the card is too full, first what the last clip left there goes. If that is not enough, the processor does it."""
+    from .give_back import let_go
+    while torch.device(device).type != "cpu":
+        try:
+            return work(device)
+        except Exception as e:
+            if not _card_full(e):
+                raise
+        _empty()
+        if not let_go(torch.device(device)):
+            log.info("The card is too full for the sound: the processor does it, which takes longer")
+            device = "cpu"
+        _empty()
+    return work(device)
+
+
 def decode(path, stats, audio, device, interrupt=None):
     """Normalised latents [A, 64] -> waveform [1, 2, A * 1024] on the CPU. A long clip takes no more of the card than a short one."""
     stats = load_file(stats)
     latent = (audio.float().cpu() * stats["std"].reshape(1, 64) + stats["mean"].reshape(1, 64))[None]
-    try:
-        return _load(AudioDecoder, lambda key: not key.startswith("encoder."), path, device)(latent.to(device), interrupt=interrupt)
-    except Exception as e:
-        if torch.device(device).type == "cpu" or not _card_full(e):
-            raise
-    _empty()
-    log.info("The card is too full for the sound: the processor decodes it, which takes longer")
-    return _load(AudioDecoder, lambda key: not key.startswith("encoder."), path, "cpu")(latent, interrupt=interrupt)
+    return _there(device, lambda device: _load(AudioDecoder, lambda key: not key.startswith("encoder."), path, device)(latent.to(device), interrupt=interrupt))
 
 
 def encode(path, stats, waveform, device, interrupt=None):
     """[2, samples] at 44.1 kHz -> normalised latents [A, 64] on the CPU."""
-    model = _load(AudioEncoder, lambda key: key.startswith("encoder."), path, device)
     stats = load_file(stats)
-    return (model(waveform[None], interrupt=interrupt)[0] - stats["mean"].reshape(1, 64)) / stats["std"].reshape(1, 64)
+    made = _there(device, lambda device: _load(AudioEncoder, lambda key: key.startswith("encoder."), path, device)(waveform[None], interrupt=interrupt))
+    return (made[0] - stats["mean"].reshape(1, 64)) / stats["std"].reshape(1, 64)

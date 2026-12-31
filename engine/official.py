@@ -141,6 +141,7 @@ def sampling_model(files, quality="balanced", bits="auto", audio_shift=SOUND_SHI
         shifts, calls, call, texts, raw, progress, check, numbers, fps = (SHIFT, audio_shift), None, None, (), None, None, None, None, None            # fps: None if only the shapes can tell
         early = False                                                # the user ended the last clip before its last step
         levels = None                                                # of video and sound, if they don't belong to the same place of the schedule: 'Improve Clip' with a new sound
+        new = None                                                   # [T, h, w] cells that begin from pure noise, although the others begin from a given clip: 'Camera Move'
         one_seed = False                                             # else every clip of a batch has the next seed
 
         def _both(self, latent, change, scale):
@@ -577,9 +578,11 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
         clean = super(type(m), m).process_latent_in(latent[0])
         mix = lambda level, n, x: n if level == 1 else level * n + (1 - level) * x                               # a denoise below 1 starts from the given clip
         (keep, heard), count = ({}, None) if mask is None else kept(mask, clean, latent[1]), video[0]
-        states = [(v, s.T.contiguous()) for v, s in zip(mix(start, noise[0], clean), mix(sound_start, noise[1], latent[1]))]
+        begun, new = mix(start, noise[0], clean), m.new if start < 1 and m.new is not None and tuple(m.new.shape) == tuple(video[2:]) else None
+        begun = begun if new is None else torch.where(new, noise[0], begun)
+        states = [(v, s.T.contiguous()) for v, s in zip(begun, mix(sound_start, noise[1], latent[1]))]
         seen = continued.beginning(keep)                                                                         # of a continued clip
-        small = for_clips(files.get("small"), noise[0], clean, levels, [s for _, s in states], {i: x for i, x in keep.items() if i not in seen}, (shift, sound_shift), mm.get_torch_device(), check)
+        small = for_clips(files.get("small"), noise[0], clean, levels, [s for _, s in states], {i: x for i, x in keep.items() if i not in seen}, (shift, sound_shift), mm.get_torch_device(), check, new)
         if small and seen:
             continued.small_beginning(small, files["small"], seen, check, clean[0])
             small.still()
@@ -605,7 +608,7 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
 
         texts, solver = [texts[i % len(texts)] for i in range(count)], _solver(sampler)
         with E.offer(steps, getattr(m.home, "screen", None) is None) as offer, screen:
-            m.raw = session.run(texts, seed=[(seed or 0) + (i if m.progress is not None and not m.one_seed else 0) for i in range(count)], noise=states, frames=keep, sound=heard, check=check, progress=progress, **({"small": small} if small else {}), **({"solver": solver} if solver != "euler" else {}), **settings)
+            m.raw = session.run(texts, seed=[(seed or 0) + (i if m.progress is not None and not m.one_seed else 0) for i in range(count)], noise=states, frames=keep, sound=heard, check=check, progress=progress, **({"small": small} if small else {}), **({"solver": solver} if solver != "euler" else {}), **({"new": new} if new is not None else {}), **settings)
         m.numbers, m.report, m.early = session.numbers, m.home._end(session), bool(offer and offer.taken)
         mm.soft_empty_cache()
         video, sound = torch.stack([v.float() for v, _ in m.raw]), torch.stack([s.T.float() for _, s in m.raw]).contiguous()
@@ -820,6 +823,8 @@ class MAGI2HomeKSampler:
         model = dict(model, loras=behind(model.get("loras") or [], start))
         patcher = sampling_model(model, quality, bits, audio_shift, self.home, refs)
         patcher.model.fps = latent.get(RATE)
+        if again and sigmas is not None:
+            patcher.model.new = latent[improve.KEY].get("new")
         if again and sigmas is not None and end >= steps and latent[improve.KEY]["sound"]:
             patcher.model.levels = again
         if video_shift != SHIFT:

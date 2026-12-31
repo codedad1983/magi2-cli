@@ -11,6 +11,7 @@ import { PICTURE } from "./shapes.js";
 
 const FILES = { LoadImage: "image", LoadAudio: "audio" };             // where one chooses a file: node -> its input
 const LATENT = "MAGI2HomeEmptyLatent", TEXT = "MAGI2HomeTextEncode", REFERENCES = "MAGI2HomeReferences", OFF = 4;
+const LONG = 30;                                                     // seconds in one go: longer clips get stains so far
 const rows = new WeakMap();
 const row = (node, name) => { if (!rows.has(node)) rows.set(node, new Row(node, name)); return rows.get(node); };
 const link = (graph, id) => id == null ? null : graph.getLink?.(id) ?? graph.links?.[id];
@@ -44,7 +45,7 @@ function tryFirst(node, prompt, seconds) {
 function idea(node, seconds, writer) {
   const own = writer?.comfyClass === "MAGI2HomeIdea" && writer.mode !== OFF && !(widget(writer, "scenes")?.value > 1) && widget(writer, "seconds");
   if (!own || Math.abs(own.value - seconds.value) < .05) return false;
-  row(node, "magi2_length").say(say`Idea writes for ${round(own.value)} s.`, [say`Set ${say`${round(own.value)} s`}`, () => change(node, [seconds, own.value]), say("Ctrl+Z undoes it.")],
+  row(node, "magi2_length").say(say`Idea writes for ${round(own.value)} s.`, ...own.value > LONG ? [] : [[say`Set ${say`${round(own.value)} s`}`, () => change(node, [seconds, own.value]), say("Ctrl+Z undoes it.")]],
     [say`Write for ${round(Number(seconds.value))} s`, () => change(writer, [own, Number(seconds.value)]), say("Changes the seconds in Idea.")]);
   return true;
 }
@@ -55,9 +56,10 @@ function length(node) {
   const seconds = counted ? null : widget(node, "seconds"), text = next(node).map(n => from(n, "positive")).find(n => n?.comfyClass === TEXT), prompt = text && widget(text, "prompt");
   const found = seconds && prompt ? compare(prompt.value ?? "", Number(seconds.value)) : null;
   if (prompt && node.properties?.[WHOLE] && prompt.value !== node.properties[WHOLE].now) delete node.properties[WHOLE];       // another prompt now: the old one must not stay in the file
+  if (Number(seconds?.value) > LONG) return row(node, "magi2_length").say(say("Over 30 s in one go, clips get stains. For longer films: Scenes or Continue Clip."), [say`Set ${say`${LONG} s`}`, () => change(node, [seconds, LONG]), say("Ctrl+Z undoes it.")]);
   if (!found && prompt && seconds && tryFirst(node, prompt, seconds)) return;
   if (!found) return seconds && idea(node, seconds, text && from(text, "prompt")) || rows.has(node) && row(node).say();
-  const fits = found.seconds <= (seconds.options?.max ?? Infinity), all = [say`Set ${say`${round(found.seconds)} s`}`, () => change(node, [seconds, found.seconds]), say("Ctrl+Z undoes it.")];
+  const fits = found.seconds <= Math.min(seconds.options?.max ?? Infinity, LONG), all = [say`Set ${say`${round(found.seconds)} s`}`, () => change(node, [seconds, found.seconds]), say("Ctrl+Z undoes it.")];
   if (!found.shots) return row(node, "magi2_length").say(say`The prompt describes ${round(found.seconds)} s.`, ...fits ? [all] : []);
   const until = round(found.until), which = found.shots > 2 ? say`Only shots 1 to ${found.shots} (${until} s)` : found.shots > 1 ? say`Only shots 1 and 2 (${until} s)` : say`Only shot 1 (${until} s)`;
   row(node, "magi2_length").say(say`The prompt describes ${round(found.seconds)} s.`,

@@ -291,7 +291,7 @@ class Small:
     states: what each clip starts from, [(video, sound)]. noise: the video noise of each clip at its own size. frames: the given latent frames at the small size.
     finish(clean, which): the enlarged clean video of a clip. gb: room on the card for that. rest(): gives the card back. seconds: how long the change took.
     into: (width, height) of the size that comes next, if that is a small one too. before: the Small in front of this one, whose steps count from the start of the clip too."""
-    before = None
+    before, new = None, None                                         # new: cells that begin from pure noise, see steps.sample()
 
     def __init__(self, choice, k, n, width, height, levels, device, T, check=lambda: None, into=None):
         self.steps, self.count, self.width, self.height, self.levels = k, n, *size_for(width, height, choice.scale), levels
@@ -431,9 +431,10 @@ def say_untested(what):
         not_tested(f"Small steps are not tested yet with {' and '.join(what) if len(what) < 3 else ', '.join(what[:-1]) + ' and ' + what[-1]}.")
 
 
-def for_clips(choices, noise, clean, levels, sounds, frames, shifts, device, check=lambda: None):
+def for_clips(choices, noise, clean, levels, sounds, frames, shifts, device, check=lambda: None, new=None):
     """The Small of clips that our own loop makes, with the smaller ones before it, or None. noise: [clips, 48, T, H, W]. clean: the given clips, normalised, only needed below noise level 1.
-    None: the noise is what they start from. levels: of video and sound in all steps. sounds: what each clip's sound starts from. frames: {number: given latent frame [48, 1, H, W]}. shifts: of video and sound."""
+    None: the noise is what they start from. levels: of video and sound in all steps. sounds: what each clip's sound starts from. frames: {number: given latent frame [48, 1, H, W]}. shifts: of video and sound.
+    new: [T, H, W] cells that begin from pure noise beside a given clip."""
     found, small, (H, W) = choose(choices, noise.shape, noise, levels[0]), None, noise.shape[-2:]
     sizes = [size_for(W * 16, H * 16, choice.scale) for choice, _ in found]
     for i, (choice, k) in enumerate(found):
@@ -446,9 +447,12 @@ def for_clips(choices, noise, clean, levels, sounds, frames, shifts, device, che
         one.frames = {i: shrink(choice.vae, x, h, w, i > 0, check) for i, x in frames.items()}
         if not one.before:                                                                  # the clip starts here
             one.states = []
+            if new is not None:
+                one.new = F.interpolate(new[:, None].float(), size=(h, w), mode="area")[:, 0] > .5
             for b, x in enumerate(noise):
                 x = part_noise(x.float().to(device), h, w).cpu()
-                one.states.append((x if start == 1 or clean is None else start * x + (1 - start) * shrink(choice.vae, clean[b], h, w, False, check), sounds[b]))
+                begun = x if start == 1 or clean is None else start * x + (1 - start) * shrink(choice.vae, clean[b], h, w, False, check)
+                one.states.append((begun if new is None else torch.where(one.new, x, begun), sounds[b]))
         if choice.vae is not None and (frames or start != 1 and clean is not None):
             leave_card(choice.vae)
     if small and frames:

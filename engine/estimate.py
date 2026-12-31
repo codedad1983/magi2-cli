@@ -61,6 +61,7 @@ LOOK = 1.33e-3                                                                # 
 PICTURE_S, VAE_START, ENCODE = .021, 1.5, 1.6e-5                              # seconds per million pixels to open a picture, to load the VAE, and per token that it makes: graph8 and graph8half
 VAE_GB, LEFT_GB, LEFT_CARD = 1.41, .5, .3                                     # what stays in RAM and on the card after the references are encoded: 3.3 GB of RAM with the 8 pictures (1.44 GB), 22.0 -> 21.7 GiB
 TRUNK_GB_S, TRUNK_WORK = 4., .8                                               # the trunk's way to the card: strict 5 s for 13 GB, whole 5.4 s for 18.7 GB, pro4500 4 to 9 s for 14 GB
+LONG = 30.                                                                    # seconds in one go. Longer clips show coloured stains so far
 FIRST = .6                                                                    # the first step, on top. strict .4, pod_U_896_1 1.1
 BITS_WORK = .33                                                               # card seconds more per bit above 1.58, RTX 5090. pro4500: 14.8 s at 1.58 bits, 15.9 to 16.3 s at 3.05, where SSD and card are also about equal
 # Mamad-Attn 0.3.1 against full attention, RTX 5090, ms per layer: saved per square of 10,000 picture tokens, lost per 10,000, always lost. T's table of five sizes, 15,640 to 61,200 tokens, with
@@ -71,6 +72,7 @@ MAMAD_SEEN = 15000, 62000                                                     # 
 LORA_GB = .18                                                                 # of the card, told by R
 LORA = .22                                                                    # card seconds per step at 30,814 tokens, linear. K's kernels of 2.3.3: +0.35 s at 61,650 tokens, +2.37 s at 343,755; before them +1.17 s at 61,650
 ATTENTION, SORTING = 2.32, .56                                                # of settings.gpu_seconds, attention at 30,814 tokens: what grows with the square, and what cheaper attention adds. A's times of one layer, by 40
+EXPERT_WORK = 1.8                                                             # of settings.gpu_seconds, routed MoE experts at 30,814 tokens (top_k=8): 28.99 GFLOPs/tok -> 893 TF / 500 TOPS = 1.79 s on RTX 5090; linear in top_k
 RESIZE = 1.9, .155, .035, 5.7                                                  # the VAE onto the card and off; per million small pixels, decoded and enlarged; per million large ones, encoded; the model off the card and back. U, 960 x 544 to 1280 x 720: 65 frames 9.2 s in all, 377 frames 41.8 s without the last part
 REFINE = 39.                                                                  # the refiner: 5 s at 1920 x 1088, 269,280 tokens, RTX 5090. Larger pictures are calculated from it
 VAE, VAE_MPX, SOUND, SAVE_MPX = 1.9, .11, 1., .025                             # decoding: whole 6.3 s for 28.9 million pixels, pro4500 7.5 to 7.8 s; U's clip of 30 s, 347 million: 41.0 s, and 9.0 s for the MP4
@@ -179,12 +181,14 @@ def _long(picture):
     return picture >= LONG_FROM
 
 
-def card_seconds(attention, i, tokens, picture, card, plan=None, link=25., even=0., near=1.):
+def card_seconds(attention, i, tokens, picture, card, plan=None, link=25., even=0., near=1., top_k=8):
     """(seconds that an RTX 5090 computes in step i, from 0, seconds that it waits for data from RAM), without LoRAs. plan: of plan.py, for a clip in pieces. near: the part of the pairs that is left where the picture sees only nearby seconds, calculated."""
     full, saved = S.gpu_seconds(tokens), attention_saved(attention, i, tokens, even, picture, card) if attention else 0.
     if near < 1:
         attention, saved = None, 0.
         full -= (1 - near) * 2.4 * (tokens / 30814) ** 2                                    # the part of settings.gpu_seconds that grows with the square
+    if top_k != 8:
+        full = max(.1, full - (1 - top_k / 8) * EXPERT_WORK * (tokens / 30814))
     if not getattr(plan, "piece", 0):
         return full - saved, 0.
     more = whole_plan.extra_s(tokens, plan, link)
@@ -446,7 +450,7 @@ def learn_around(lines, decoded, pc, ssd):
 
 DEFAULTS = dict(width=896, height=512, seconds=5., fps=FPS, latent_frames=None, steps=16, quality="balanced", bits=None, min_bits="auto", clips=1, sampler="euler", cfg=1., same_negative=False,
                 denoise=1., start_at_step=0, end_at_step=10000, leftover_noise=False, sigmas=None, scheduler="simple", provisional=False, add_noise=True, max_bits=4, loras=0, short=0, attention=None, first_frame=False, last_frame=False, text_tokens=None, small_steps=0, small_scale=.75, small=None,
-                reference_tokens=0, reference_text=0, reference_mp=0., reference_gb=0., begun=False, texts=1, self_test=True, decode=True, warm=False, read_ahead="auto", same_prompt=False, video_shift=7., audio_shift=3., trunk_layers=None, card_gb=None, keep_free_gb=None, weights=None, piece=None, waiting=None, disk=None, refine=None, nearby=None, keep_experts="all")
+                reference_tokens=0, reference_text=0, reference_mp=0., reference_gb=0., begun=False, texts=1, self_test=True, decode=True, warm=False, read_ahead="auto", same_prompt=False, video_shift=7., audio_shift=3., trunk_layers=None, card_gb=None, keep_free_gb=None, weights=None, piece=None, waiting=None, disk=None, refine=None, nearby=None, keep_experts="all", top_k=8)
 WORDS = dict(width="Width", height="Height", seconds="Length in seconds", fps="Frames per second", steps="Steps", clips="Clips at once", latent_frames="Latent frames", card_free_gb="Free card memory in GB",
              ram_free_gb="Free RAM in GB", ssd_gb_s="SSD speed in GB/s", pcie_gb_s="Speed between RAM and card in GB/s", card_speed="Speed of the card", lock_gb_s="Speed of reserving RAM in GB/s",
              video_shift="Video shift", audio_shift="Audio shift", text_tokens="Tokens of the prompt", reference_tokens="Tokens of the references")
@@ -565,6 +569,14 @@ def read_clip(wish):
     c.read_ahead = {True: "on", False: "off"}.get(c.read_ahead, c.read_ahead)
     if c.read_ahead not in ("auto", "on", "off"):
         raise S.SetupError(f"read_ahead: auto, on or off, not '{c.read_ahead}'.")
+    if isinstance(c.top_k, bool):
+        raise S.SetupError(f"experts_per_token (top_k): 8, 7 or 6, not {c.top_k!r}.")
+    try:
+        c.top_k = int(c.top_k)
+    except (TypeError, ValueError):
+        raise S.SetupError(f"experts_per_token (top_k): 8, 7 or 6, not {c.top_k!r}.") from None
+    if not 1 <= c.top_k <= 8:
+        raise S.SetupError(f"experts_per_token (top_k): 1 to 8 (8, 7 or 6), not {c.top_k!r}.")
     return _tokens(c)
 
 
@@ -599,7 +611,7 @@ def request(model, positive=None, latent=None, negative=None, sigmas=None, sampl
         model = inside["model"]
     for key, value in (("trunk_layers", model.get("trunk_layers")), ("card_gb", model.get("card_gb")), ("read_ahead", (model.get("options") or {}).get("read_ahead")), ("attention", model.get("attention") or (model.get("options") or {}).get("attention")), ("nearby", (model.get("options") or {}).get("nearby")),
                        ("keep_free_gb", (model.get("options") or {}).get("keep_free_gb")), ("min_bits", (model.get("options") or {}).get("min_bits", model.get("min_bits"))),
-                       *((k, (model.get("options") or {}).get(k)) for k in ("piece", "waiting", "disk", "keep_experts"))):
+                       *((k, (model.get("options") or {}).get(k)) for k in ("piece", "waiting", "disk", "keep_experts", "top_k"))):
         if value is not None:
             clip.setdefault(key, value)
     if model.get("small"):
@@ -701,15 +713,23 @@ def _whole(c, pc, index, bits, slow, spare, pictures, together):
     fixed = bits if bits and bits != "rise" else None
     usual = _raise(c, fixed, lambda: S.choose_bits(c.tokens, pc.disk, 0., c.quality, slow, c.levels)) if not c.one else fixed
     clip = whole_plan.clip_of(c.tokens, usual, c.clips, c.one and c.one["gb"], pictures, c.lora_gb, asked=bits, quality=c.quality, levels=c.levels, min_bits=1 if c.one or fixed else min(c.max_bits, max(c.least)), keep_experts=fewer.part(_experts(c)))
-    wish = {k: v for k, v in dict(together=together, trunk_layers=c.trunk_layers, card_gb=c.card_gb, ram_gb=pc.ram_gb, piece=c.piece, waiting=c.waiting if c.piece else None, disk=False if c.one and c.disk != "more" else c.disk).items() if v is not None}              # disk: as session._other_way, these files are not read layer by layer
     tabled = SimpleNamespace(**{**vars(clip), "lora_gb": clip.lora_gb + _tables(c, c.clips)})                   # in pieces there are no tables
-    p = whole_plan.choose(tabled, whole_plan.pc_of(pc.free, pc.total, pc.ram, pc.disk, SIZES, index, pc.link, slow, lock_gb=S.lockable_gb(), pin_gb=S.lockable_gb(.5), keep_free_gb=spare), {**wish, "piece": 0} if (cheaper := bool(c.attention) and c.attention["method"] != "full") else wish)
     clip.lora_gb += _near_gb(c)
-    if cheaper and (c.piece or not p.fits):                                               # as in the session
-        if c.attention["method"] == "mamad" and mamad_kernels(pc.card):
-            clip = SimpleNamespace(**{**vars(clip), "lora_gb": clip.lora_gb + whole_plan.MAMAD_GB * c.tokens})
-        q = whole_plan.choose(clip, whole_plan.pc_of(pc.free, pc.total, pc.ram, pc.disk, SIZES, index, pc.link, slow, lock_gb=S.lockable_gb(), pin_gb=S.lockable_gb(.5), keep_free_gb=spare), wish)
-        p = q if q.piece else p
+    cheaper, mamad = bool(c.attention) and c.attention["method"] != "full", clip
+    if cheaper and c.attention["method"] == "mamad" and mamad_kernels(pc.card):
+        mamad = SimpleNamespace(**{**vars(clip), "lora_gb": clip.lora_gb + whole_plan.MAMAD_GB * c.tokens})
+    choose = lambda clip, wish: whole_plan.choose(clip, whole_plan.pc_of(pc.free, pc.total, pc.ram, pc.disk, SIZES, index, pc.link, slow, lock_gb=S.lockable_gb(), pin_gb=S.lockable_gb(.5), keep_free_gb=spare), wish)
+
+    def look(way):                                                                        # as in the session
+        way = False if c.one and way != "more" else way                                   # as session._other_way: these files are not read layer by layer
+        wish = {k: v for k, v in dict(together=together, trunk_layers=c.trunk_layers, card_gb=c.card_gb, ram_gb=pc.ram_gb, piece=c.piece, waiting=c.waiting if c.piece else None, disk=way).items() if v is not None}
+        p = choose(tabled, {**wish, "piece": 0} if cheaper else wish)
+        if cheaper and (c.piece or not p.fits):
+            q = choose(mamad, wish)
+            p = q if q.piece else p
+        return p,
+
+    (p,), _ = whole_plan.with_ssd(look, c.disk, lambda: True)
     if not p.fits:
         raise DoesNotFit(p.why.split("By our calculation ")[-1].split(". Trying")[0])
     size = lambda layers: sum(SIZES[i] for i in layers) / 1e9
@@ -880,15 +900,15 @@ def work(c, pc, p, i):
     """The card's seconds for one clip in pass i."""
     now, x = _size_at(c, c.at[i]), c.levels[i]
     return one_step(c.attention, c.noise_at[i], now.work, now.video, c.video, pc.card, getattr(p, "chosen", None), getattr(p, "link", 25.), [c.loras[j] for j in c.active[i]], p.slow * getattr(pc, "own", NEUTRAL)["card"],
-                    bits_work(p.bits[i], c.one, now.work / 30814), x / (c.video_shift - (c.video_shift - 1) * x), _near(c, i))
+                    bits_work(p.bits[i], c.one, now.work / 30814), x / (c.video_shift - (c.video_shift - 1) * x), _near(c, i), c.top_k)
 
 
-def one_step(attention, i, tokens, picture, whole, card, plan, link, loras=(), slow=1., bits_s=0., even=0., near=1.):
+def one_step(attention, i, tokens, picture, whole, card, plan, link, loras=(), slow=1., bits_s=0., even=0., near=1., top_k=8):
     """The card's seconds for step i, from 0. picture: the picture tokens of this step's size, whole: those of the clip's own size. For the estimate and for the sampler's log."""
     attention = _active_attention(attention, i, picture, whole, card, plan)
     if getattr(plan, "piece", 0):
         plan = SimpleNamespace(piece=plan.piece, waiting=max(0, plan.waiting - (whole - picture)), parked=plan.parked if picture == whole else 0)     # as many tokens stay on the card at every size
-    own, wait = card_seconds(attention, i, tokens, picture, card, plan, link, even, near)
+    own, wait = card_seconds(attention, i, tokens, picture, card, plan, link, even, near, top_k)
     return slow * (own + lora_seconds(loras, tokens) + bits_s) + wait
 
 
@@ -1099,7 +1119,9 @@ def _largest(c, pc):
         return {"clips": 1}
     one = {"clips": 1} if c.clips > 1 else {}
     if fits(seconds=1., clips=1):
-        low, high = 2, math.ceil(c.seconds * 2)                                             # in halves of a second
+        if c.seconds > LONG and fits(seconds=LONG, clips=1):
+            return {"seconds": LONG, **one}
+        low, high = 2, math.ceil(min(c.seconds, LONG) * 2)                                  # in halves of a second
         while high - low > 1:
             mid = (low + high) // 2
             low, high = (mid, high) if fits(seconds=mid / 2, clips=1) else (low, mid)

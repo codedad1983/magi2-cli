@@ -76,7 +76,10 @@ class Ready:
         if Ready.index is None:
             with zipfile.ZipFile(file) as z:
                 Ready.index = json.loads(z.read("index.json"))
-        key, given = triton_key(self.name, Ready.index["roles"][self.name], args, warps, stages)
+        roles = Ready.index["roles"].get(self.name)
+        if roles is None:
+            raise RuntimeError(f"{os.path.basename(file)} has no kernel {self.name}. Build it with kernels/build_triton.py.")
+        key, given = triton_key(self.name, roles, args, warps, stages)
         if key not in self.made:
             entry = Ready.index["kernels"].get(key)
             if entry is None:
@@ -99,25 +102,58 @@ def triton_key(name, roles, args, warps, stages):
     return f"{name}|{types}|{fixed}|{warps}.{stages}|{'even' if even else 'any'}", given
 
 
-_route_k, _hist_k, _scatter_k, _quant_in_k, _quant_blocks_k, _mm_k, _up_k, _up2_k, _down_k, _quant_k, _pack_k, _qk_k, _gates_k, _qk, _lora_in_k, _lora_out_k, _up_lora_k, _qk_lora_k = map(Ready, ["_route_k", "_hist_k", "_scatter_k", "_quant_in_k", "_quant_blocks_k", "_mm_k", "_up_k", "_up2_k", "_down_k", "_quant_k", "_pack_k", "_qk_k", "_gates_k", "_qk", "_lora_in_k", "_lora_out_k", "_up_lora_k", "_qk_lora_k"])
+_route_k, _hist_k, _scatter_k, _route_tk_k, _hist_tk_k, _scatter_tk_k, _quant_in_k, _quant_blocks_k, _mm_k, _up_k, _up2_k, _down_k, _quant_k, _pack_k, _qk_k, _gates_k, _qk, _lora_in_k, _lora_out_k, _up_lora_k, _qk_lora_k = map(Ready, ["_route_k", "_hist_k", "_scatter_k", "_route_tk_k", "_hist_tk_k", "_scatter_tk_k", "_quant_in_k", "_quant_blocks_k", "_mm_k", "_up_k", "_up2_k", "_down_k", "_quant_k", "_pack_k", "_qk_k", "_gates_k", "_qk", "_lora_in_k", "_lora_out_k", "_up_lora_k", "_qk_lora_k"])
 
 
-def route_all(src, router, bias, scale):
-    """src [T, 16, 512] -> per head: tokens [8T] and weights [8T] grouped by expert (stable), and rows per expert [16, 256]."""
+def _route_ref(src, router, bias, scale, top_k):
+    """Exact PyTorch reference for route_all on CPU (matches Triton _route_k / _route_tk_k)."""
+    T, H, _ = src.shape
+    r = router.view(H, 256, 512)
+    s = torch.sigmoid(torch.einsum("thk,hek->the", src.float(), r.float()))
+    key = s + bias.float().view(H, 256)
+    at = key.topk(top_k, dim=2, largest=True, sorted=True).indices
+    w_sel = s.gather(2, at)
+    w_sel = w_sel / w_sel.sum(dim=2, keepdim=True).clamp_min(1e-12) * float(scale)
+    flat_ids = at.permute(1, 0, 2).reshape(H, -1)
+    flat_wt = w_sel.permute(1, 0, 2).reshape(H, -1)
+    tok_src = torch.arange(T, device=src.device, dtype=torch.int64).repeat_interleave(top_k).expand(H, -1)
+    order = flat_ids.argsort(dim=1, stable=True)
+    tok = tok_src.gather(1, order)
+    w = flat_wt.gather(1, order)
+    counts = torch.zeros((H, 256), dtype=torch.int64, device=src.device)
+    counts.scatter_add_(1, flat_ids, torch.ones_like(flat_ids, dtype=torch.int64))
+    return tok, w, counts
+
+
+def route_all(src, router, bias, scale, top_k=8):
+    """src [T, 16, 512] -> per head: tokens [top_k*T] and weights [top_k*T] grouped by expert (stable), and rows per expert [16, 256]."""
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or not 1 <= top_k <= 8:
+        raise ValueError(f"top_k must be an integer from 1 to 8, not {top_k!r}")
+    if src.device.type == "cpu":
+        return _route_ref(src, router, bias, scale, top_k)
     T, H, _ = src.shape
     d, B = src.device, 32
-    ids = torch.empty((H, T, 8), dtype=torch.uint8, device=d)
-    wt = torch.empty((H, T, 8), device=d)
-    _route_k[(cdiv(T, 16), H)](src, router, bias, ids, wt, T, H, float(scale), 16, 64, num_warps=4)
+    ids = torch.empty((H, T, top_k), dtype=torch.uint8, device=d)
+    wt = torch.empty((H, T, top_k), device=d)
+    if top_k == 8:
+        _route_k[(cdiv(T, 16), H)](src, router, bias, ids, wt, T, H, float(scale), 16, 64, num_warps=4)
+    else:
+        _route_tk_k[(cdiv(T, 16), H)](src, router, bias, ids, wt, T, H, float(scale), top_k, 16, 64, num_warps=4)
     nb = cdiv(T, B)
     c = torch.empty((H, 256, nb), dtype=torch.int32, device=d)
-    _hist_k[(nb, H)](ids, c, T, nb, B, num_warps=4)
+    if top_k == 8:
+        _hist_k[(nb, H)](ids, c, T, nb, B, num_warps=4)
+    else:
+        _hist_tk_k[(nb, H)](ids, c, T, nb, top_k, B, num_warps=4)
     flat = c.view(H, -1)
     off = flat.cumsum(1, dtype=torch.int32).sub_(flat)
     counts = c.sum(2)
-    tok = torch.empty((H, T * 8), dtype=torch.int64, device=d)
-    w = torch.empty((H, T * 8), device=d)
-    _scatter_k[(nb, H)](ids, wt, off, tok, w, T, nb, B, num_warps=4)
+    tok = torch.empty((H, T * top_k), dtype=torch.int64, device=d)
+    w = torch.empty((H, T * top_k), device=d)
+    if top_k == 8:
+        _scatter_k[(nb, H)](ids, wt, off, tok, w, T, nb, B, num_warps=4)
+    else:
+        _scatter_tk_k[(nb, H)](ids, wt, off, tok, w, T, nb, top_k, B, num_warps=4)
     return tok, w, counts
 
 

@@ -41,30 +41,34 @@
   }
  },
  "MAGI2HomeCameraMove": {
-  "description": "Experimental. You decide how the camera moves: a picture and a move become a rough video, and the clip follows its camera. Connect rough_video to ref_1 of 'MAGI-2 Home References' and prompt to 'MAGI-2 Home Text Encode'.",
+  "description": "Experimental. You decide how the camera moves: choose a move for a picture, or for a finished clip. Connect latent to the sampler and prompt to 'MAGI-2 Home Text Encode'.",
   "inputs": {
    "camera_words": "Puts the words for the camera into the prompt. Off: the prompt stays as you wrote it.",
    "depth": "A depth picture from any depth node: near things then move more than far ones, as they really stand. Without it, the depth is guessed.",
    "depth_colors": "white is near: bright parts of the depth picture are close to the camera. black is near: the other way round.",
    "distance": "How far. For pan and orbit, 1 is a turn of 20 degrees, for tilt 14. For handheld: how much it shakes.",
    "easing": "steady: the same speed from the first to the last frame.",
-   "fps": "Frames per second of the rough video. The model reads a reference video at 12.5.",
+   "fps": "Frames per second of the clip.",
    "handheld": "Adds the small movements of a hand to any move. 0: none.",
    "handheld_seed": "Another number gives other small movements.",
    "height": "0: from the width, or the shape of the picture.",
    "move": "push, pull, slide, crane: the camera travels. pan, tilt: it turns on the spot. orbit: it circles around what stands in the middle.",
    "move_seconds": "How long the move takes. Shorter is faster, and the camera then stays still. 0: until the end of the clip.",
    "parallax": "How much more near things move than far ones. 0: all alike, as if the picture were flat.",
-   "picture": "The first moment of the clip. Connect the same picture to first_frame of 'MAGI-2 Home Empty Latent'.",
-   "picture_is": "When the clip shows your picture. at the end: the camera arrives at it. Connect it to last_frame of 'MAGI-2 Home Empty Latent' then.",
+   "picture": "The first moment of the clip. Or a finished clip from 'Load Video', which then gets another camera.",
+   "picture_is": "When the clip shows your picture as it is. at the end: the camera arrives at it.",
    "prompt": "Your prompt. The words for the camera are put in, before the sounds.",
-   "seconds": "The length of your clip, the same as in 'MAGI-2 Home Empty Latent'. MAGI-2 was made for reference videos of 2 to 30 seconds.",
+   "seconds": "The length of the clip. A finished clip that is longer ends there.",
+   "sound": "For a finished clip. keep: its own sound, unchanged. new: made from the prompt, as for a picture.",
+   "strength": "How much is made new. 0.8: follows the camera more exactly. 0.9: more life, less camera. For a finished clip: 0.75.",
+   "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors. The output latent needs it.",
    "wait_seconds": "For how long the camera stays still before it moves.",
-   "width": "Only for a clip of another shape than your picture: its width and height. The edges are cut off, as frame_fit 'crop' does. 0: the shape of the picture."
+   "width": "The size of the clip. What does not fit its shape is cut off. 0: the shape of your picture, with at most as many pixels as 896 x 512. A finished clip keeps its size."
   },
   "outputs": {
-   "0": "For ref_1 of 'MAGI-2 Home References', with take on 'camera and cuts'.",
-   "1": "Your prompt with the camera in it, for 'MAGI-2 Home Text Encode'."
+   "0": "The move as a rough video. Workflows from before 2.9.5 connect it to 'MAGI-2 Home References'.",
+   "1": "Your prompt with the camera in it, for 'MAGI-2 Home Text Encode'.",
+   "2": "For latent_image of 'MAGI-2 Home Sampler', in place of 'MAGI-2 Home Empty Latent'. Leave the sampler's denoise at 1."
   }
  },
  "MAGI2HomeChangeSeconds": {
@@ -103,7 +107,7 @@
    "size": "as the clip: as many pixels as now, so the clip gets smaller in the picture. the clip keeps its size: the picture grows around it, which takes longer.",
    "soft_edge": "Pixels inside the clip's edge in which old and new blend.",
    "sound": "keep: the clip's own sound, unchanged; a silent clip stays silent. new: made from the prompt, to fit the picture.",
-   "strength": "How freely the new part is painted. Lower: closer to the clip's blurred edges, from which it begins. 1: from the prompt and the clip alone.",
+   "strength": "1: the new part is painted from the prompt and the clip alone. Lower: the clip's blurred edges show through in it.",
    "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
    "video": "The clip, from 'Load Video' or 'MAGI-2 Home Decode'.",
    "width": "Your own size instead of size. 0: from the height and shape, or as size says. With width and height, shape has no effect.",
@@ -376,7 +380,7 @@
    "size": "A larger size gives more detail and takes longer. Clips of another shape keep it and get the same number of pixels.",
    "soft_edge": "Pixels around the area in which new and old blend.",
    "sound": "keep: the clip's own sound, unchanged; a silent clip stays silent. new: made from the prompt, to fit the picture.",
-   "strength": "How much is made again. Less stays closer to the clip, more repairs more. For something new in an area: 0.7 to 1. A denoise below 1 in the sampler replaces it.",
+   "strength": "How much is made again. Less stays closer to the clip, more repairs more. For something new in an area: 0.7 to 0.9. A denoise below 1 in the sampler replaces it.",
    "vae": "The Wan 2.2 VAE: wan2.2_vae.safetensors.",
    "video": "The clip, from 'Load Video' or 'MAGI-2 Home Decode'.",
    "width": "Your own size instead of size. 0: from the height, or as size says."
@@ -617,7 +621,7 @@
    "experts": "The weights of MAGI-2. auto: the file made for these nodes, otherwise the smallest one installed. Smaller files are read faster, larger ones are more precise. Weights in several files: choose the 1-bit file, or the folder of MAGI-2-INT4-ConvRot or lf_progressive.",
    "keep_experts": "Experimental. Fewer experts are faster on a PC that waits for its SSD, but details can suffer. For single shots. In stories with several shots, cuts can blur. auto: each step reads the half that it needs most. 75%, 50%: also with the smaller download.",
    "keep_free_gb": "GB of the card that stay free for the screen and other programs. Raise it if a clip stops because the card's memory ran out. More is a little slower.",
-   "keep_ram": "Keeps the weights in RAM, so the next clip starts sooner. Off: other programs get the RAM back after every clip. ComfyUI's 'Unload Models' does that too.",
+   "keep_ram": "Keeps the weights in RAM and on the card, so the next clip starts sooner. Off: other programs get both back after every clip. ComfyUI's 'Unload Models' does that too.",
    "keep_timings": "Remembers size, settings and times of each clip, so the time estimate gets better. No prompt, no file names; it stays on this PC, in user/magi2_home/runs.jsonl.",
    "max_ram_gb": "GB of RAM that ComfyUI may use in all: weights, clip and finished pictures. The nodes divide it by themselves. 0: all that is free, which is right for most PCs. Set it if the mouse jumps or other programs get slow.",
    "min_bits": "The fewest bits per weight that any part of the model may get. Higher: cleaner details, slower. auto: 1, or 2 with a LoRA and fewer than 10 steps. Only for weights with 1, 2 and 4 bits.",
@@ -628,8 +632,9 @@
    "retries": "If the card's memory runs out, the clip goes on by itself, with 2.5 GB less for weights. This is how many times it may do so. Finished steps are kept.",
    "self_test": "Checks once that the card computes correctly, and again after a new driver, card, PyTorch or version of these nodes. Up to 30 s.",
    "ssd_gb_s": "How fast the SSD reads, in GB/s. Only used to plan the clip. 0: measured once, in 1.5 seconds.",
+   "top_k": "Experimental. How many experts compute each part of the clip. 8: as the model was trained. With 7 or 6, the card has less to do in every step, but the clip changes and details can suffer.",
    "trunk": "The 4% of the model that every step uses in full. auto finds it. Only choose a file for weights that come without it.",
-   "trunk_from_ssd": "For PCs with little RAM. auto: layers that fit neither on the card nor in RAM are read from the SSD in every step, which is slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close. more: Experimental, for PCs with 16 GB of RAM. It needs less RAM, and works with QTIP Mix, 4-bit and EntroPack too: for them, about 19 GB are written to ComfyUI's user folder once.",
+   "trunk_from_ssd": "For PCs with little RAM. auto: layers that fit neither on the card nor in RAM are read from the SSD in every step, which is slower; the clip stays the same. For QTIP Mix, 4-bit and EntroPack, this writes about 19 GB to ComfyUI's user folder once. off: they go into RAM, and if that is full, ComfyUI may close. more: Experimental, for PCs with 16 GB of RAM. It needs less RAM.",
    "trunk_layers": "How many of the trunk's 40 layers stay on the card; the others wait in RAM. Fewer: room for larger clips, slower steps. -1: as many as fit.",
    "unload_models": "Moves ComfyUI's other models off the card before the clip, which makes room. Off: they stay and need no reloading.",
    "waiting_tokens": "Only used with piece_tokens above 0. While the card computes one piece of the clip, the others can wait in RAM: this is how many tokens may do so, 49 KB each. More frees more of the card and takes longer. -1: as many as needed."
@@ -1089,8 +1094,8 @@
    "guide_audio": "Experimental. The sound of the whole clip, for example a speech or a song: every scene gets its part of it, unchanged. After its end, the model makes the sound. 'MAGI-2 Home Talk' cuts a speech at its pauses.",
    "match_detail": "Keeps the fine detail of the new part as strong as in the old one, so that no pattern appears where they meet. 0: off.",
    "memory_noise": "A little noise on what the model sees of the old clip, so that brightness and contrast don't climb in the new part. 0: none. Needs memory_seconds.",
-   "memory_scale": "For memory_seconds: the size at which the model sees that part of the clip. 0.5: half the width and height.",
-   "memory_seconds": "How many more seconds of the film so far the model sees and hears, at a smaller size. 0: none. 5: for people or things that come back after a while. More takes longer.",
+   "memory_scale": "For memory_seconds: how large the model sees those seconds. 0.05: it only hears them. 0.5: half the width and height, for people or things that come back after a while.",
+   "memory_seconds": "How many more seconds of the film so far the model hears, so that a voice changes less. memory_scale says whether it also sees them. 0: none. More takes longer.",
    "memory_until": "For memory_seconds: the part of the steps in which the model sees that part of the clip. 0.5: the first half, which decides movement and light. In all steps (1.0) it copies texture from the small pictures, and patterns appear.",
    "name": "The folder in output/magi2_scenes. Another name begins a new film.",
    "run": "What Run makes. next scene: the first one that is missing, or whose prompt, length or seed changed. scene again: one scene once more, with another seed; the next Runs then make the ones after it again too. all scenes: all that are missing, without stopping. still again: more stills of one scene.",

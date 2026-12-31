@@ -56,11 +56,10 @@ for seed in range(6):
         new, count = both(clip)
         n = len(weights)
         assert count == 1, (seed, weights, count)
-        first, last = clip[at - 1], clip[at + n]
-        for i in range(n):
-            assert np.array_equal(new[at + i], first if i + 1 <= n / 2 else last), (seed, weights, i)
-        same = [i for i in range(len(clip)) if not at <= i < at + n]
-        assert np.array_equal(new[same], clip[same])
+        shown = [next(j for j in range(len(clip)) if np.array_equal(p, clip[j])) for p in new]
+        assert not set(shown) & set(range(at, at + n)) and shown == sorted(shown), (seed, weights, shown)                    # clean pictures only, none backwards
+        assert at + n // 2 == sum(j < at for j in shown) and shown[at + n // 2 - 1] == at - 1 and shown[at + n // 2] == at + n, (seed, weights, shown)
+        assert max(shown.count(j) for j in shown) <= 2 and shown[:at - n] == list(range(at - n)) and shown[at + 2 * n + 1:] == list(range(at + 2 * n + 1, len(clip))), (seed, weights, shown)      # nothing stands still, and further away all stays
     stays = {"a clean cut": mixed(a, b, ())[0], "a dissolve": mixed(a, b, np.linspace(0, 1, 14)[1:-1])[0], "a short dissolve": mixed(a, b, np.linspace(0, 1, 10)[1:-1])[0], "one shot": eight(shot(seed, 24)), "fast": eight(shot(seed, 24, 25)),
              "very fast": eight(shot(seed, 24, 70)), "a flash": eight(np.concatenate([a[:7], a[7:8] * .3 + .7, a[8:9] * .6 + .4, a[9:]])), "one strange picture": eight(np.concatenate([a[:7], b[:1], a[8:]])),
              "one picture mixed with another shot": eight(np.concatenate([a[:7], a[7:8] * .5 + b[7:8] * .5, a[8:]])), "black before": eight(np.concatenate([a * 0, b * .5, b])), "noise": np.random.default_rng(seed).integers(0, 256, (12, H, W, 3), "u1"),
@@ -69,6 +68,24 @@ for seed in range(6):
     for name, clip in stays.items():
         new, count = both(clip)
         assert count == 0 and np.array_equal(new, clip), (seed, name, count)
+# shots that move: their own pictures soon look less alike, and the double ones fit less well
+for seed in range(6):
+    a, b = shot(seed, 20, 5), shot(seed + 100, 20, 5)
+    for weights in ((.3, .6), (.1, .25, .5, .75, .9), (.1, .2, .35, .55, .75, .9)):
+        clip, at = mixed(a, b, weights)
+        new, count = both(clip)
+        shown = [next(j for j in range(len(clip)) if np.array_equal(p, clip[j])) for p in new]
+        clear = {at + i for i, w in enumerate(weights) if .25 < w < .75}                 # a faint rest may stay
+        assert count == 1 and not set(shown) & clear and shown == sorted(shown), (seed, weights, count, shown)
+# two changes with a short shot between them: neither takes pictures of the other
+a, b, c = shot(1, 16), shot(101, 11), shot(201, 16)
+one, first = mixed(a, b, (.3, .7))
+short, second = mixed(b[2:], c, (.3, .7))
+film = np.concatenate([one[:first + 2], short])
+new, count = both(film)
+second += first + 2
+shown = [next(j for j in range(len(film)) if np.array_equal(p, film[j])) for p in new]
+assert count == 2 and shown == sorted(shown) and not set(shown) & {first, first + 1, second, second + 1}, (count, shown)
 # a new part that was made to go on after a clip, but begins with another shot
 for seed in range(6):
     a, b = shot(seed, 14), shot(seed + 100, 30)

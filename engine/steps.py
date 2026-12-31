@@ -57,6 +57,7 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
     active, start, offer = None, begin[0] if begin else 0, early.active()
     heard = None if sound is None else sound.isfinite().all(1)
     own_schedule = frames and (soft or len(frames) == grid[0])       # fixed noise on given frames can hide the generation's noise level
+    new = getattr(clips[0], "new", None)                             # [T, H, W]: cells that begin from pure noise, although the others begin from a given clip at levels[0][0]. After the first step all are at the same level
 
     def hold(states, given):
         for (video, audio, *_), frames in zip(states, given):
@@ -72,16 +73,19 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
     rough = [clip.rough if soft else frames for clip in clips]       # what the model sees of the given frames: with a little noise if a clip is continued
     for i in range(start, len(levels[0]) - 1) if clips else ():
         t = [level[i] for level in levels]
+        late = new is not None and i == 0
+        if late:
+            t[0] = torch.where(new, 1., t[0])
         times = list(t)
         hold(x, rough)
-        if frames:
-            times[0] = torch.full((grid[0],), t[0], device=x[0][0].device)
+        if frames or late:
+            times[0] = t[0].clone() if late else torch.full(grid, t[0], device=x[0][0].device)
             times[0][list(frames)] = soft
-            times[0] = times[0].repeat_interleave(grid[1] * grid[2])
+            times[0] = times[0].flatten()
         if n:
             times[1] = torch.full((len(x[0][1]),), t[1], device=x[0][1].device)
             times[1][:n][heard] = 0
-        timing = {"schedule_level": t[0]} if own_schedule else {}
+        timing = {"schedule_level": levels[0][i]} if own_schedule or late else {}
         v = model.step(clips, [state[:2] for state in x], *times, plan, loader, tick, **timing)
         clean = [[a - b * c for a, b, c in zip(*pair, t)] for pair in zip(x, v)]
         hold(clean, [frames] * len(clips))                                                  # so they also stay in the update below

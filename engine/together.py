@@ -161,7 +161,7 @@ class Seat:
         self.worker, self.bar, self.notes = worker, (0, 1), []
 
     def run(self, text, width, height, seconds, seed, levels, fps, frames=None, sound=None, noise=None, refs=None, drive=None, progress=lambda done, total, clean: None, bits=None,
-            min_bits=None, quality="balanced", check=None, say=None, device=None, small=None, solver="euler", **pc):
+            min_bits=None, quality="balanced", check=None, say=None, device=None, small=None, solver="euler", new=None, **pc):
         from .session import STATS, given_parts
         from .sparse import give
         several = isinstance(text, list)
@@ -184,12 +184,13 @@ class Seat:
             least=S.least_bits(min_bits, levels[0], pc.get("loras") or (), bits not in (None, "rise")), pixels_gb=fps * seconds * width * height * 12 / 1e9, size=f"{width}x{height}"))
         with torch.inference_mode(False), torch.no_grad():
             put = lambda x: x.detach().to(model.device, torch.float32, copy=True)
-            given = dict(refs=R.ready(refs, STATS, model.device) if R.count(refs) else None, frames={i: put(x) for i, x in frames.items()}, sound=None if sound is None else put(sound))
+            given = dict(refs=R.ready(refs, STATS, model.device) if R.count(refs) else None, frames={i: put(x) for i, x in frames.items()}, sound=None if sound is None else put(sound),
+                         **({} if new is None else {"new": new.to(model.device)}))
             clips, choice, near = [], (pc.get("options") or {}).get("attention"), (pc.get("options") or {}).get("nearby")
             for i, t in enumerate(texts):
                 clip, how = Clip(model, t, width, height, seconds, seeds[0], fps, noises[0], **given), (max(len(texts), self.many), f"Text {i + 1}: " if len(texts) > 1 else "", len(texts) > 1)
                 if small:
-                    tiny = [Clip(model, t, s.width, s.height, seconds, seeds[0], fps, s.states and s.states[0], **{**given, "frames": {i: put(x) for i, x in s.frames.items()}}) for s in small.chain()]
+                    tiny = [Clip(model, t, s.width, s.height, seconds, seeds[0], fps, s.states and s.states[0], **{**given, "frames": {i: put(x) for i, x in s.frames.items()}, **({} if s.new is None else {"new": s.new.to(model.device)})}) for s in small.chain()]
                     clips.append(small.dress(clip, tiny, choice, levels[0], give, *how))
                 else:
                     clips.append(give(clip, choice, levels[0], *how))
@@ -533,21 +534,23 @@ def run(home, jobs, exact=True, at_once=0, node_id=None, check=lambda: None, pro
     other = sessions._holder()
     if other is not None and other is not session:
         other.close()
-    with session.working():
-        return _batches(home, session, jobs, exact, at_once, node_id, check, progress, player, sessions)
+    return _batches(home, session, jobs, exact, at_once, node_id, check, progress, player, sessions)
 
 
 def _batches(home, session, jobs, exact, at_once, node_id, check, progress, player, sessions):
+    from comfy import model_management as mm
     tries = 0
     while True:
         crew, complete = [], False
         try:
-            with S.L.fewer_threads():
-                result = _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, 2.5 * tries, player)
+            with S.L.fewer_threads(), contextlib.ExitStack() as held:
+                result = _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, 2.5 * tries, player, held)
                 complete = session.setup is not None and not any(g.error for g in crew)
                 return result
         except torch.cuda.OutOfMemoryError as e:
             traceback.clear_frames(e.__traceback__)
+            if session.setup is None and session.yield_card(mm.get_torch_device(), 1e30):       # full before the first step, beside what the last clip left there
+                continue
             if session.setup is None or tries >= session.setup.options["retries"] or session.setup.passed > 2 or session.setup.tight:
                 now = getattr(session.setup, "together", 1)
                 if now > 1:                                          # fewer side by side take longer and give the same clips
@@ -573,7 +576,8 @@ def _batches(home, session, jobs, exact, at_once, node_id, check, progress, play
             torch.cuda.empty_cache()
 
 
-def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, extra, player):
+def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, extra, player, held):
+    """held: gets session.working() when the generations are prepared. Until then, their VAE may take the place of what the last clip left on the card."""
     from comfy import model_management as mm
     start, device = time.time(), mm.get_torch_device()
     cancel = C.active_cancel() or getattr(player, "cancel", None)
@@ -617,8 +621,16 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
     some = [fewer.shared(x) for x in some]
     if len(set(some)) > 1:
         S.changed(f"experts: {some[0]} for all, as in generation {requests[0].number}, because the generations share the model.")
+    from .session import _top_k
+    top_ks = [_top_k((g.request.pc.get("options") or {}).get("top_k", 8)) for g in requests]
+    if len(set(top_ks)) > 1:
+        S.changed(f"experts_per_token: {top_ks[0]} for all, as in generation {requests[0].number}, because the generations share the model.")
 
+    held.enter_context(session.working())
     c = _setup(session, requests, exact, at_once, extra, say, check, device)
+    c.top_k = top_ks[0]
+    if c.top_k != 8:
+        S.note(f"{c.top_k} experts instead of 8 compute each part of the clips (experts_per_token). The same seed gives another clip.")
     order = f"{len(requests)} generations, " + ("all at once" if c.together >= len(requests) else f"{c.together} at once; when one is finished, the next one starts")
     say(f"{order}. About {c.total:.0f} s for {len(c.rounds)} rounds; one after the other, about {sum(c.alone):.0f} s. Both calculated.")
     time_left.tell([c.total])
@@ -627,17 +639,23 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
         S.changed(unread)
     elif c.active is not None:
         S.note(fewer.line(c.options["keep_experts"]))
+    here = session.taken(c)
     with torch.inference_mode(False), torch.no_grad(), contextlib.nullcontext() if c.tight else S.CardLimit(device, c.options["keep_free_gb"]):       # the loader's threads must write into the plans
         for g, b in zip(requests, c.budgets):
             g.plan = make_plan(c.index, b, g.request.least, OwnPlan, **fewer.given(c))
         loader = session._open(say)
         check()
-        say("Loading the trunk")
+        if not here:
+            say("Loading the trunk")
         sets = {_loras(pc): lora.stages(pc.get("loras") or (), c.file, device, log.info) for pc in {_loras(g.request.pc): g.request.pc for g in requests}.values()}
         if len(sets) > 1:
             log.info("%d different choices of LoRAs in this run: every clip gets its own.", len(sets))
         only = next(iter(sets.values()))
-        model = Model(c.file, device, check, session.trunk, only[0][1] if len(sets) == 1 and len(only) == 1 else None, **fewer.given(c))
+        always = only[0][1] if len(sets) == 1 and len(only) == 1 else None
+        if here:
+            model, here = here.again(c.file, check, always, c.top_k), None
+        else:
+            model = Model(c.file, device, check, session.trunk, always, **fewer.given(c), **({"top_k": c.top_k} if c.top_k != 8 else {}))
         model.sets = sets
         model.project(*(t for g in requests for t in g.request.texts))
         model.look = spare = S.Spare(device, c.options["keep_free_gb"], max(c.tokens))
@@ -770,6 +788,8 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
         if any(g.error for g in crew):
             raise S.SetupError(" ".join(g.failed(g.error) for g in crew if g.error))
         C.stop()
+    if not any(g.error for g in crew):
+        session.stays(c, model)
     log.info("Generations finished: %d of %d, %.0f s. At least %.1f GB of the card stayed free.", len(ok), len(crew), time.time() - start, spare.least / 1e9)
     return [g.result for g in ok], _report(c, requests, order, ready, clock, read, bits, waited, bumped, spare)
 

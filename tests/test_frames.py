@@ -46,6 +46,13 @@ with torch.inference_mode():
     F.stream = full
     images, said = F.decode(vae, z, say=told.append)
     assert len(told) == 2 and "pieces" in said and images.isfinite().all(), (told, said)
+    from engine import give_back                                   # what the last clip left on the card goes first, and the picture stays whole
+    gave, was = [], give_back.let_go
+    give_back.let_go = lambda device: gave.append(device) or len(gave) == 1
+    calls[:], told = [None], []
+    images, said = F.decode(vae, z, say=told.append)
+    assert torch.equal(images, usual) and not said and not told and gave == [vae.device], (said, told, gave)
+    give_back.let_go = was
     F.stream = lambda model, z: (_ for _ in ()).throw(torch.cuda.OutOfMemoryError("out of memory"))
     try: F.decode(vae, z, say=told.append); raise SystemExit("no error")
     except F.DecodeError as e: assert "Run again" in str(e)

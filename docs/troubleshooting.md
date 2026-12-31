@@ -155,6 +155,8 @@ Undo any overclocking, install the newest driver and restart ComfyUI. If it fail
 
 Even in pieces, the clip may not fit. If it stops, make it smaller or shorter, or close other programs that use the card.
 
+If RAM is missing: a full RAM can freeze the PC. Make the clip smaller or shorter, or close other programs.
+
 ### By our calculation this needs … GB of the card, and … GB is free. Trying anyway.
 
 If the clip then stops, make it smaller or shorter, or close other programs that use the card. The end of the message says how many seconds should fit at this size, and which size at this length.

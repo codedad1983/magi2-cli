@@ -1,10 +1,10 @@
 # Decide how the camera moves
 
-Choose a picture and a move, such as push in, orbit or crane. *Camera Move* makes a rough video of it, and the clip follows its camera. **Experimental:** make several seeds and keep the best.
+Choose a picture and a move, such as push in, orbit or crane. The clip starts with your picture, and its camera makes this move. **Experimental.**
 
-![One picture of a woman on a pier, moved four ways: push in, pull back, slide right, crane up](../../samples/camera_move.webp)
+[![The camera comes closer to a woman in a yellow raincoat, who walks her dog on a harbour wall and looks around](../../samples/camera_move.webp)](../../samples/camera_move.mp4)
 
-*Four rough videos from one picture. The clip is meant to take their camera, not their look.*
+*One picture and the move “push in”. 640×368, 5 s, 8 steps. Click for the clip with sound.*
 
 **In *Templates*:** *MAGI-2 Decide how the camera moves*, or the file `magi2_home_camera_move.json`
 
@@ -34,10 +34,12 @@ Choose a picture and a move, such as push in, orbit or crane. *Camera Move* make
 |---|---|
 | `distance` | How far. 1 is a calm move; for pan and orbit, a turn of 20 degrees |
 | `easing` | *soft start and end*, or *steady* for the same speed from the first to the last frame |
-| The node *Seconds* | The length of the clip and of the rough video |
+| `seconds` | The length of the clip |
+| `strength`, advanced | 0.85 is the default. 0.8: follows the camera more exactly. 0.9: more life, less camera |
 | `move_seconds`, advanced | Shorter than the clip: a faster move, and then the camera stays still |
 | `handheld`, advanced | Adds the small movements of a hand to any move |
-| `picture_is`, advanced | *at the end*: the camera arrives at your picture. Connect the picture to `last_frame` of *Empty Latent* instead of `first_frame` |
+| `picture_is`, advanced | *at the end*: the camera arrives at your picture |
+| `width`, `height`, advanced | Your own size. At 0, the clip has the shape of your picture and at most as many pixels as 896×512 |
 
 [All settings](../reference/settings.md#magi-2-home-camera-move)
 
@@ -49,17 +51,22 @@ When a camera travels, near things pass by faster than far ones. For this, *Came
 |---|---|---|
 | How it knows | It guesses: the lower part of the picture is ground that comes closer, the middle stands halfway | Any depth node, such as Depth Anything, connected to `depth` |
 | Works well for | *push in*, *pull back*, *pan*, *tilt*, *handheld*, small moves of any kind | every move |
-| Can't do | People and trees do not come off their background. In a wide *orbit* or *slide*, they lean | See behind things: what was hidden is filled softly |
+| What to expect | People and trees do not come off their background. In a wide *orbit* or *slide*, they lean | MAGI-2 paints what was hidden behind things |
 
 If near and far are swapped, set `depth_colors` to *black is near*.
 
+## Another camera for a finished clip
+
+Connect *Load Video* to `picture`, set `strength` to 0.75 and describe the clip in the prompt. It keeps its length and its sound.
+
 ## In your own workflow
 
-Connect `rough_video` to `ref_1` of [*References*](references.md), choose *camera and cuts* under `take`, and connect `prompt` to *Text Encode*. People, places and voices follow as `ref_2`, `ref_3` and so on.
+*Camera Move* takes the place of *Empty Latent*: connect *Load VAE* to `vae`, `latent` to the sampler and `prompt` to *Text Encode*. Leave `denoise` in the sampler at 1.
 
 For a camera with cuts, or people who move in it, use [a rough 3D scene](rough-scene.md).
 
 ## Problems
 
-- **The edges of the clip are blurred.** The camera went far out of the picture. Lower `distance`.
+- **The camera hardly moves.** Set `strength` to 0.8, or raise `distance`.
 - **Nobody moves.** Say in the prompt what each person does.
+- **People stand still as in a photo.** Your workflow is from before 2.9.5. Open the example from *Templates* again.

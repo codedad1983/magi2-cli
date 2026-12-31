@@ -39,8 +39,10 @@ def scaled(parts, there, factor):
 def place(H, W, group):
     """Where even() computes: on the card if it has room."""
     from comfy import model_management as mm
-    device = mm.get_torch_device()
-    return device if device.type != "cpu" and mm.get_free_memory(device) > 500 * H * W * group else torch.device("cpu")
+    from .give_back import make_room
+    device, need = mm.get_torch_device(), 500 * H * W * group
+    make_room(mm, need + 1, device)                                  # what stays on the card for the next clip
+    return device if device.type != "cpu" and mm.get_free_memory(device) > need else torch.device("cpu")
 
 
 def even(old, new, fps, group=4, hold=0., fade=0., strength=1., device=None):

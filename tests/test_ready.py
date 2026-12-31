@@ -43,7 +43,7 @@ try: P.MAGI2HomeSampler.check_lazy_status(None, text="already encoded", node_id=
 except FileNotFoundError: pass
 source = open(os.path.join(ROOT, "engine", "official.py"), encoding="utf-8").read()
 body = source[source.index("        if any(isinstance(v, (list, tuple))"):source.index("        return sampling_model(model, quality, bits, audio_shift, refs=ref_latents)")]          # the module itself needs a whole ComfyUI
-used = lambda link: exec("if True:\n" + body, dict(graph={"3": {"inputs": {"audio_vae": link}}, "4": {"inputs": {"model": ["1", 0]}}}, node_id="1", _part=P._part))
+used = lambda link: exec("if True:\n" + body, dict(vars(P), graph={"3": {"inputs": {"audio_vae": link}}, "4": {"inputs": {"model": ["1", 0]}}}, node_id="1", text_encoder="qwen3.5_27b_w4a8_int.safetensors", changed=lambda line: None))
 used(["1", 2])                                                       # the file is there
 (home / "magi2" / "ear_vae.pyt").unlink()
 used(["1", 1]), used(["2", 2]), used("1")

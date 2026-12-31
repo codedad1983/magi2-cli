@@ -99,7 +99,7 @@
   }
  },
  "MAGI2HomeCameraMove": {
-  "description": "실험적. 카메라의 움직임을 직접 정합니다: 이미지와 움직임으로 대강의 비디오를 만들고, 클립이 그 카메라를 따라갑니다. rough_video를 'MAGI-2 Home References'의 ref_1에, prompt를 'MAGI-2 Home Text Encode'에 연결하세요.",
+  "description": "실험적. 카메라의 움직임을 직접 정합니다: 이미지나 완성된 클립에 쓸 움직임을 고르세요. latent를 샘플러에, prompt를 'MAGI-2 Home Text Encode'에 연결하세요.",
   "inputs": {
    "camera_words": {
     "tooltip": "카메라에 대한 말을 프롬프트에 넣습니다. 끄면: 프롬프트는 쓴 그대로입니다."
@@ -117,7 +117,7 @@
     "tooltip": "steady: 첫 프레임부터 마지막 프레임까지 같은 속도."
    },
    "fps": {
-    "tooltip": "대강의 비디오의 초당 프레임 수. 모델은 레퍼런스 비디오를 12.5로 읽습니다."
+    "tooltip": "클립의 초당 프레임 수."
    },
    "handheld": {
     "tooltip": "어떤 움직임에든 손의 작은 흔들림을 더합니다. 0: 없음."
@@ -138,30 +138,42 @@
     "tooltip": "가까운 것이 먼 것보다 얼마나 더 움직이는지. 0: 모두 같게, 이미지가 평평한 것처럼."
    },
    "picture": {
-    "tooltip": "클립의 첫 순간. 같은 이미지를 'MAGI-2 Home Empty Latent'의 first_frame에 연결하세요."
+    "tooltip": "클립의 첫 순간. 또는 'Load Video'의 완성된 클립. 그 클립은 다른 카메라를 얻습니다."
    },
    "picture_is": {
-    "tooltip": "클립이 내 이미지를 보여 주는 때. at the end: 카메라가 마지막에 그곳에 이릅니다. 그때는 'MAGI-2 Home Empty Latent'의 last_frame에 연결하세요."
+    "tooltip": "클립이 내 이미지를 그대로 보여 주는 때. at the end: 카메라가 마지막에 그곳에 이릅니다."
    },
    "prompt": {
     "tooltip": "내 프롬프트. 카메라에 대한 말은 소리 설명 앞에 들어갑니다."
    },
    "seconds": {
-    "tooltip": "클립의 길이. 'MAGI-2 Home Empty Latent'와 같게 하세요. MAGI-2는 2~30초의 레퍼런스 비디오에 맞춰 만들어졌습니다."
+    "tooltip": "클립의 길이. 더 긴 완성된 클립은 거기서 끝납니다."
+   },
+   "sound": {
+    "tooltip": "완성된 클립용. keep: 클립의 소리를 그대로 씁니다. new: 이미지일 때처럼 프롬프트로 만듭니다."
+   },
+   "strength": {
+    "tooltip": "새로 만드는 양. 0.8: 카메라를 더 정확히 따릅니다. 0.9: 더 생생하고 카메라는 약해집니다. 완성된 클립에는 0.75."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors. 출력 latent에 필요합니다."
    },
    "wait_seconds": {
     "tooltip": "카메라가 움직이기 전에 멈춰 있는 시간."
    },
    "width": {
-    "tooltip": "이미지와 모양이 다른 클립에만 씁니다: 그 너비와 높이. frame_fit의 'crop'처럼 가장자리가 잘립니다. 0: 이미지의 모양."
+    "tooltip": "클립의 크기. 모양에 맞지 않는 부분은 잘립니다. 0: 이미지의 모양이며, 픽셀 수는 최대 896 x 512만큼입니다. 완성된 클립은 제 크기를 유지합니다."
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "'MAGI-2 Home References'의 ref_1에 연결합니다. take는 'camera and cuts'로 하세요."
+    "tooltip": "이 움직임을 담은 대강의 비디오. 2.9.5 이전의 워크플로는 이것을 'MAGI-2 Home References'에 연결합니다."
    },
    "1": {
     "tooltip": "카메라가 들어간 프롬프트. 'MAGI-2 Home Text Encode'에 연결합니다."
+   },
+   "2": {
+    "tooltip": "'MAGI-2 Home Empty Latent' 대신 'MAGI-2 Home Sampler'의 latent_image에 연결합니다. 샘플러의 denoise는 1로 두세요."
    }
   }
  },
@@ -254,7 +266,7 @@
     "tooltip": "keep: 클립의 소리를 그대로 씁니다. 소리 없는 클립은 소리 없이 남습니다. new: 화면에 맞는 소리를 프롬프트로 만듭니다."
    },
    "strength": {
-    "tooltip": "새 부분을 얼마나 자유롭게 그리는지. 낮을수록 출발점인 클립의 흐린 가장자리에 가깝습니다. 1: 프롬프트와 클립만으로 그립니다."
+    "tooltip": "1: 새 부분을 프롬프트와 클립만으로 그립니다. 낮으면 클립의 흐린 가장자리가 비쳐 보입니다."
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
@@ -863,7 +875,7 @@
     "tooltip": "keep: 클립의 소리를 그대로 씁니다. 소리 없는 클립은 소리 없이 남습니다. new: 화면에 맞는 소리를 프롬프트로 만듭니다."
    },
    "strength": {
-    "tooltip": "다시 만드는 양. 적을수록 클립에 가깝고, 많을수록 더 많이 고칩니다. 영역에 새로운 것을 넣으려면 0.7에서 1. 샘플러의 denoise가 1보다 작으면 그 값을 대신 씁니다."
+    "tooltip": "다시 만드는 양. 적을수록 클립에 가깝고, 많을수록 더 많이 고칩니다. 영역에 새로운 것을 넣으려면 0.7에서 0.9. 샘플러의 denoise가 1보다 작으면 그 값을 대신 씁니다."
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
@@ -1474,7 +1486,7 @@
     "tooltip": "화면과 다른 프로그램을 위해 비워 두는 VRAM(GB). VRAM이 부족해 클립이 멈추면 높이세요. 많으면 조금 느려집니다."
    },
    "keep_ram": {
-    "tooltip": "가중치를 RAM에 남겨 다음 클립이 더 빨리 시작됩니다. 끄기: 클립마다 RAM을 다른 프로그램에 돌려줍니다. ComfyUI의 'Unload Models' (모델 언로드)로도 돌려줄 수 있습니다."
+    "tooltip": "가중치를 RAM과 그래픽 카드에 남겨 다음 클립이 더 빨리 시작됩니다. 끄기: 클립마다 둘 다 다른 프로그램에 돌려줍니다. ComfyUI의 'Unload Models' (모델 언로드)로도 돌려줄 수 있습니다."
    },
    "keep_timings": {
     "tooltip": "클립마다 크기, 설정, 시간을 기억해 시간 예측이 정확해집니다. 프롬프트와 파일 이름은 기억하지 않습니다. 이 PC의 user/magi2_home/runs.jsonl에만 남습니다."
@@ -1506,11 +1518,14 @@
    "ssd_gb_s": {
     "tooltip": "SSD의 읽기 속도(GB/s). 클립을 계획할 때만 씁니다. 0: 1.5초 동안 한 번 측정합니다."
    },
+   "top_k": {
+    "tooltip": "실험적. 클립의 각 부분을 전문가 몇 개로 계산할지 정합니다. 8: 모델이 학습된 그대로. 7이나 6이면 스텝마다 카드가 할 일이 줄지만, 클립이 달라지고 디테일이 나빠질 수 있습니다."
+   },
    "trunk": {
     "tooltip": "매 스텝에서 전체를 쓰는, 모델의 4%. auto가 찾아 줍니다. 이것이 없는 가중치일 때만 파일을 고르세요."
    },
    "trunk_from_ssd": {
-    "tooltip": "RAM이 적은 PC용. auto: 카드에도 RAM에도 들어가지 않는 층을 매 스텝 SSD에서 읽습니다. 더 느리지만 클립은 같습니다. off: RAM에 넣으며, 가득 차면 ComfyUI가 닫힐 수 있습니다. more: 실험적, RAM이 16 GB인 PC용. RAM이 덜 필요하고 QTIP Mix, 4-bit, EntroPack에서도 됩니다. 이 경우 ComfyUI의 사용자 폴더에 약 19 GB를 한 번 씁니다."
+    "tooltip": "RAM이 적은 PC용. auto: 카드에도 RAM에도 들어가지 않는 층을 매 스텝 SSD에서 읽습니다. 더 느리지만 클립은 같습니다. QTIP Mix, 4-bit, EntroPack에서는 이를 위해 ComfyUI의 사용자 폴더에 약 19 GB를 한 번 씁니다. off: RAM에 넣으며, 가득 차면 ComfyUI가 닫힐 수 있습니다. more: 실험적, RAM이 16 GB인 PC용. RAM이 덜 필요합니다."
    },
    "trunk_layers": {
     "tooltip": "trunk의 40개 레이어 중 카드에 두는 수. 나머지는 RAM에서 기다립니다. 적을수록 큰 클립을 위한 공간이 생기고 스텝이 느려집니다. -1: 들어가는 만큼."
@@ -2686,10 +2701,10 @@
     "tooltip": "모델이 보는 이전 클립에 노이즈를 조금 넣어, 새 부분에서 밝기와 대비가 점점 올라가지 않게 합니다. 0: 없음. memory_seconds가 필요합니다."
    },
    "memory_scale": {
-    "tooltip": "memory_seconds용: 모델이 그 부분을 볼 때의 크기. 0.5: 너비와 높이의 절반."
+    "tooltip": "memory_seconds 용: 모델이 그 몇 초를 보는 크기. 0.05: 듣기만 합니다. 0.5: 너비와 높이의 절반, 한참 뒤에 다시 나오는 사람이나 물건을 위해."
    },
    "memory_seconds": {
-    "tooltip": "모델이 지금까지의 영화를 몇 초 더 작은 크기로 보고 듣는지. 0: 없음. 5: 한참 뒤에 다시 나오는 사람이나 물건을 위해. 길수록 오래 걸립니다."
+    "tooltip": "모델이 지금까지의 영화를 몇 초 더 듣는지. 목소리가 덜 변합니다. 화면도 볼지는 memory_scale 값이 정합니다. 0: 없음. 길수록 오래 걸립니다."
    },
    "memory_until": {
     "tooltip": "memory_seconds용: 전체 스텝 중 모델이 그 부분을 보는 비율. 0.5: 움직임과 빛을 정하는 앞쪽 절반. 모든 스텝(1.0)에서 보면 작은 화면의 질감을 베껴 무늬가 생깁니다."

@@ -26,7 +26,7 @@ The defaults work as they are. ComfyUI shows the same texts beside each node: se
 | faster steps | `ram_gb` higher | RAM |
 | less read from a slow SSD | `experts` in *Load Model* | another clip, details may suffer |
 | less RAM used | `max_ram_gb` in *Load Model* | slower steps with a slow SSD |
-| the RAM back after a clip | ComfyUI's *Unload Models*, or `keep_ram` off | the next clip starts later |
+| the RAM and the card back after a clip | ComfyUI's *Unload Models*, or `keep_ram` off | the next clip starts later |
 | less card memory used | `keep_free_gb` higher, smaller `width`, `height` or `seconds` | fewer experts or layers on the card |
 | a longer or larger clip | nothing: [the nodes plan the memory](../your-pc.md#how-the-nodes-use-your-memory) | time |
 | cheaper attention | [*Attention*](../workflows/attention.md) | small changes in the picture |
@@ -55,11 +55,12 @@ Chooses the MAGI-2 weights, and how much RAM and card memory they may use. The a
 | `keep_free_gb` ᴬ | 1 | 0 to 10000, steps of 0.25 | GB of the card that stay free for the screen and other programs. If they take more during a clip, raise it |
 | `piece_tokens` ᴬ | 0 | -1 to 10,000,000 | How many tokens of a clip the card computes at once. 0: the whole clip if it fits, otherwise pieces. -1: always the whole clip. Smaller pieces need less card memory and take longer; the clip stays the same. 5 s at 896×512 has about 30,000 tokens |
 | `waiting_tokens` ᴬ | -1 | -1 to 10,000,000 | How many tokens wait in RAM meanwhile, 49 KB each. More frees more of the card and takes longer. -1: as many as needed. Only with `piece_tokens` above 0 |
-| `trunk_from_ssd` ᴬ | auto | auto, off, more | auto: layers of the trunk that fit neither on the card nor in RAM are read from the SSD in every step. Slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close. more (Experimental): [with less RAM](../your-pc.md#less-than-32-gb-of-ram), also for QTIP Mix, 4-bit and EntroPack |
-| `keep_ram` ᴬ | on | on, off | Keeps the RAM for the next clip, which then starts sooner. Off: other programs get it back after every clip. It also goes back with ComfyUI's *Unload Models*, and when a workflow without MAGI-2 needs it for its models |
+| `trunk_from_ssd` ᴬ | auto | auto, off, more | auto: layers of the trunk that fit neither on the card nor in RAM are read from the SSD in every step. Slower; the clip stays the same. For QTIP Mix, 4-bit and EntroPack, this writes about 19 GB to ComfyUI's user folder once. off: they go into RAM, and if that is full, ComfyUI may close. more (Experimental): [with less RAM](../your-pc.md#less-than-32-gb-of-ram) |
+| `keep_ram` ᴬ | on | on, off | Keeps the weights in RAM and on the card for the next clip, which then starts sooner. Off: other programs get both back after every clip. Both also go back with ComfyUI's *Unload Models*, and when other models need the room |
 | `resume` ᴬ | on | on, off | After a cancel, a crash or a restart, the next *Run* with the same settings and seed goes on after the last finished step. The step is kept in `user/magi2_home/resume` until the clip is done, at most a week |
 | `max_ram_gb` ᴬ | 0 | 0 to 10000 | GB of RAM that ComfyUI may use in all: weights, clip, finished pictures and ComfyUI itself. The nodes divide it by themselves. 0: all that is free. It is a plan, not a wall: other nodes can take more |
 | `experts` ᴬ (`keep_experts`) | all | all, auto, 75%, 50% | Experimental. How many of the model's experts are used. With fewer, less is read from the SSD, but the clip comes out differently and details may suffer. For single shots. In stories with several shots, cuts can blur. auto: the first step uses all, every other one the half that the step before asked for most. 75%, 50%: those that other clips needed most. Not with EntroPack. [Fewer experts](../workflows/fewer-experts.md) |
+| `experts_per_token` ᴬ (`top_k`) | 8 | 8, 7, 6 | Experimental. How many experts compute each part of the clip. 8: as the model was trained. With 7 or 6, the card has less to do in every step, but the clip changes and details can suffer. It helps where the card sets the pace, not the SSD: 145 instead of 154 s for 5 seconds at 896×512 with 6, on an RTX 5090 |
 | `min_bits` ᴬ | auto | auto, 1, 2, 4 | The fewest bits an expert may get: 1, 2 or 4. auto: 2 in steps with a LoRA if the clip has fewer than 10, otherwise 1. If you type `bits` in the sampler, such as `1.58*8`, auto leaves them as they are. 2 or 4 also raises typed bits |
 
 Only *MAGI-2 Home* samplers and *for KSampler* accept this `model`.
@@ -275,7 +276,7 @@ Size, length and number of clips. It fits our samplers and ComfyUI's own, and ca
 | `shape` | 16:9 | 16:9, 9:16 (phone), 1:1, 7:5, 4:3, 3:4, 21:9, as first_frame, custom | Fills in `width` and `height`. *as first_frame*: the shape of the picture connected there |
 | `size` | medium | small, medium, 720p, 1080p, custom | Fills in `width` and `height`. Larger shows more detail and takes longer |
 | `width`, `height` | 896, 512 | 16 to 16384, steps of 16 | The size in numbers. *Time Estimate* shows what a size costs |
-| `seconds` | 5 | 0 to 3600, steps of 0.1 | The length, rounded up to the next one possible. 0: one still picture, without sound |
+| `seconds` | 5 | 0 to 3600, steps of 0.1 | The length, rounded up to the next one possible. 0: one still picture, without sound. Over 30, clips show coloured stains: longer films are made with [Scenes](../workflows/scenes.md) |
 | `frames` ᴬ | 0 | 0 to 100,000 | Exactly this many frames instead of `seconds`. 0: `seconds` counts. 1: one still picture. *Decode* cuts to this number, ComfyUI's *VAE Decode* does not. With `first_frame` and `last_frame`, the clip can end up to three frames before the last one |
 | `fps` | 12.5 | 0.01 to 1000 | Frames per second. The model was made for 12.5 and 25. More take longer |
 | `batch_size` ᴬ | 1 | 1 to 4096 | Several clips: one prompt with `seed`, `seed` + 1 and so on, or one prompt per clip. With `cfg` 1 and the samplers euler, uni_pc, res_multistep or dpmpp_2m they share the reading from the SSD; with others they are computed one after the other. Each further clip takes 2.84 GB of the card's memory at 896×512. What doesn't fit runs in the next round. All clips get the same picture and sound |
@@ -339,7 +340,7 @@ Experimental. Gives a finished clip cleaner detail, also one from another model,
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `strength` | 0.35 | 0.01 to 1, steps of 0.05 | How much is made again. Less stays closer to the clip, more repairs more. For something new in an area: 0.7 to 1 |
+| `strength` | 0.35 | 0.01 to 1, steps of 0.05 | How much is made again. Less stays closer to the clip, more repairs more. For something new in an area: 0.7 to 0.9 |
 | `size` | as it is | as it is, 896 x 512, 1280 x 720, 1920 x 1088 | A larger size gives more detail and takes longer. Other shapes than 16:9 keep theirs and get the same number of pixels |
 | `sound` | keep | keep, new | keep gives the clip's own sound back unchanged; a silent clip stays silent. new makes one from the prompt |
 | `soft_edge` ᴬ | 32 | 0 to 1024, steps of 2 | Pixels around the area in which new and old blend |
@@ -362,7 +363,7 @@ Experimental. Gives a finished clip another shape, such as 9:16 for phones: MAGI
 | `size` | as the clip | as the clip, the clip keeps its size, 896 x 512, 1280 x 720, 1920 x 1088 | as the clip: as many pixels as now, so the clip gets smaller in the picture. the clip keeps its size: the picture grows around it, which takes longer |
 | `zoom` | 1 | 1 to 100, steps of 0.05 | 1: the whole clip can be seen. Higher: it is larger, its sides are cut off, and less is painted |
 | `place` | middle | middle, left, right, top, bottom | Where the clip lies in the new picture |
-| `strength` ᴬ | 0.9 | 0.01 to 1, steps of 0.05 | How freely the new part is painted. Lower: closer to the clip's blurred edges, from which it begins. 1: from the prompt and the clip alone |
+| `strength` ᴬ | 1 | 0.01 to 1, steps of 0.05 | 1: the new part is painted from the prompt and the clip alone. Lower: the clip's blurred edges show through in it |
 | `sound` ᴬ | keep | keep, new | keep gives the clip's own sound back unchanged; a silent clip stays silent. new makes one from the prompt |
 | `soft_edge` ᴬ | 32 | 0 to 1024, steps of 2 | Pixels inside the clip's edge in which old and new blend |
 | `move_x` ᴬ | 0 | −16,384 to 16,384 | Pixels by which the clip moves from its place, to the right |
@@ -461,7 +462,7 @@ Makes a film scene by scene. Every Run makes the next scene, which goes on where
 | `still_words` ᴬ | One still picture: how this scene begins. | text | Stands before the text of each still |
 | `first_seed` ᴬ | 42 | 0 to 2⁶⁴ − 1 | The second scene gets the next one, and so on |
 | `fps` ᴬ | 12.5 | 0.01 to 1000 | Frames per second |
-| `memory_seconds`, `memory_scale`, `seen_seconds`, `memory_noise`, `memory_until`, `match_detail` ᴬ | 0, 0.5, 1, 0.08, 0.5, 1 | | As in [*Continue Clip*](#magi-2-home-continue-clip) |
+| `memory_seconds`, `memory_scale`, `seen_seconds`, `memory_noise`, `memory_until`, `match_detail` ᴬ | 5, 0.05, 1, 0.08, 0.5, 1 | | As in [*Continue Clip*](#magi-2-home-continue-clip) |
 
 ## MAGI-2 Home Talk
 
@@ -557,27 +558,30 @@ The sound has its own noise level and is as far as the picture in every step.
 
 ## MAGI-2 Home Camera Move
 
-A picture and a move become a rough video, and the clip follows its camera. Experimental. Example: `magi2_home_camera_move.json`. [How to use it](../workflows/camera-move.md)
+The camera makes the move that you choose, through a picture or a finished clip. Experimental. Example: `magi2_home_camera_move.json`. [How to use it](../workflows/camera-move.md)
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `picture` | — | wire | The first moment of the clip |
+| `picture` | — | wire | The first moment of the clip. Or a finished clip from *Load Video*, which then gets another camera |
+| `vae` | — | wire | The Wan 2.2 VAE. The output `latent` needs it |
 | `depth` | — | wire | A depth picture from any depth node. Without it, the depth is guessed |
 | `move` | push in | push in, pull back, pan left, pan right, tilt up, tilt down, slide left, slide right, crane up, crane down, orbit left, orbit right, handheld, still | How the camera moves |
 | `distance` | 1 | 0.1 to 3 | How far. For pan and orbit, 1 is a turn of 20 degrees |
-| `seconds` | 5 | 0.1 to 3600 | The length of the clip |
+| `seconds` | 5 | 0.1 to 3600 | The length of the clip. A finished clip that is longer ends there |
 | `easing` | soft start and end | soft start and end, steady, soft start, soft end | How the speed changes |
 | `prompt` | — | text | What happens. The words for the camera are put in |
 | `move_seconds` ᴬ | 0 | 0 to 3600 | How long the move takes. 0: until the end |
 | `wait_seconds` ᴬ | 0 | 0 to 3600 | For how long the camera stays still before it moves |
 | `handheld` ᴬ | 0 | 0 to 3 | Adds the small movements of a hand |
 | `handheld_seed` ᴬ | 0 | 0 to 2⁶⁴ − 1 | Another number gives other small movements |
-| `picture_is` ᴬ | at the start | at the start, at the end | When the clip shows your picture |
+| `strength` ᴬ | 0.85 | 0.01 to 1 | How much is made new. 0.8: follows the camera more exactly. 0.9: more life, less camera. For a finished clip: 0.75 |
+| `sound` ᴬ | keep | keep, new | For a finished clip. keep: its own sound. new: made from the prompt |
+| `picture_is` ᴬ | at the start | at the start, at the end | When the clip shows your picture as it is |
 | `parallax` ᴬ | 1 | 0 to 2 | How much more near things move than far ones |
 | `depth_colors` ᴬ | white is near | white is near, black is near | white is near: bright parts of the depth picture are close to the camera |
 | `camera_words` ᴬ | on | on, off | Puts the words for the camera into the prompt |
-| `width`, `height` ᴬ | 0 | 0 to 16384 | Only for a clip of another shape than the picture |
-| `fps` ᴬ | 12.5 | 0.01 to 1000 | Frames per second of the rough video |
+| `width`, `height` ᴬ | 0 | 0 to 16384 | The size of the clip. 0: the shape of your picture, with at most as many pixels as 896×512. A finished clip keeps its size |
+| `fps` ᴬ | 12.5 | 0.01 to 1000 | Frames per second of the clip |
 
 ## MAGI-2 Home Variation
 

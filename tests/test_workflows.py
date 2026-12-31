@@ -45,11 +45,12 @@ def described(ours):
 
 
 # Inputs that came later than their node: the value with which an older workflow gives the same clip, if it isn't 0, off or empty
-SAME = {"upscaler": "pixels", "detail": "all", "leave_out": .5, "scenes": 1, "first_step": 1, "last_step": 10000, "sound_strength": "same", "keep": True, "keep_experts": "all", "keep_ram": True, "resume": True,
+SAME = {"upscaler": "pixels", "detail": "all", "leave_out": .5, "scenes": 1, "first_step": 1, "last_step": 10000, "sound_strength": "same", "keep": True, "keep_experts": "all", "top_k": "8", "keep_ram": True, "resume": True,
         "trunk_from_ssd": "auto", "waiting_tokens": -1, "show_settings": "off", "memory_until": 1, "end_percent": 1., "decoding": "same as before", "convert": "off", "format": "our nodes", "one_step_lora": "auto", "refine": True, "where": "after", "also": "nothing",
         **dict.fromkeys(("shot", "camera_moves", "light", "look", "sound"), "as written")}
 SAME["encoder"] = "processor"                                               # of Save Clip, since 2.9.0
 SAME["negative_strength"], SAME["negative_from"] = 2.5, .25                                               # nothing without a text in negative, which is empty
+SAME["strength"], SAME["sound"] = .85, ("as written", "keep")                                              # of Camera Move, for its output `latent`, which came with them
 ANNOUNCED = {"memory_noise": .08}                                     # changes older clips on purpose, says the changelog of 2.8.1
 UNUSED = {"stills_each", "still_words"}                               # mean nothing until stills_first is switched on, which is off
 FILLED = {"MAGI2HomeSmallSteps.upscaler": ("pixels", None), **{f"MAGI2HomeTextEncode{x}.convert": ("off", "off") for x in ("", "Several")}}           # page: web/download.js, in a workflow from before 2.7.0; web/continued.js, if one of its texts would change. API: small_node.py takes None as pixels
@@ -86,7 +87,8 @@ def as_before(ours, since):
             if f"{node}.{name}" in FILLED:
                 page, api = FILLED[f"{node}.{name}"][0], SAME[name] if api is FILLED[f"{node}.{name}"][1] else api
             for where, value in (("on the page", page), ("in a file for the API", api)):
-                if value and value not in (SAME.get(name), ANNOUNCED.get(name)):
+                same = SAME.get(name)
+                if value and value not in (*(same if isinstance(same, tuple) else (same,)), ANNOUNCED.get(name)):
                     yield f"{node}.{name}: a workflow from before {version} gets {value!r} {where}. Fill in the old way (BEFORE in web/continued.js, the default of the function), or add {value!r} to SAME above if the clip stays the same"
         then = [x for x in known if x in row]                         # in the order in which they came
         if row[:len(then)] != then:

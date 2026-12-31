@@ -47,6 +47,10 @@ class Stream:
         self.jobs.append(("record", e))
         return e
 
+    def synchronize(self):
+        while self.jobs:
+            one_job()
+
 
 streams, now, lock = [], [None], threading.Lock()
 main = Stream()
@@ -131,6 +135,23 @@ for away in ([*range(40)], [5], [0], [0, 39], [*range(2, 38)], [*range(0, 40, 3)
         t.close()
         print(len(disk), "of", len(away), "layers from the SSD in every step: every layer right in every order")
     print(len(away), "layers in RAM, room on the card", round(len(s.room) / 1e6, 2), "MB: every layer right in every order")
+for disk in ((), (3,), (2, 3, 4)):                                   # the clip is over, and the first layer of the next one is on its way to the card: its memory waits for it
+    t = T.Trunk(file, [2, 3, 4], device, disk=disk)
+    s, late = T.Shuttle(t, sizes, device), []
+    for i in (2, 3, 4):
+        s.get(i)
+        s.done(i)
+    play()
+    s._fetch(2) or s._fetch(2, True)
+    if not any(job[0] == "copy" for job in s.stream.jobs):           # it was there already: one more
+        s.held.clear(); s._fetch(3, True)
+    assert any(job[0] == "copy" for job in s.stream.jobs)
+    for part in filter(None, (t.memory, t.feed)):
+        part.close = lambda gone=part.close, stream=s.stream: (late.extend(job for job in stream.jobs if job[0] == "copy"), gone())
+    t.close()
+    assert not late and t.stream is t.memory is t.feed is None, "a layer's memory went while it was on its way to the card"
+    streams[1:] = []
+print("the memory of the layers goes only when nothing is on its way to the card any more")
 t = T.Trunk(file, [2, 3, 4], device, disk=[2, 3, 4])
 read, told, seen = t.feed._read, [], []
 

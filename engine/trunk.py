@@ -190,12 +190,20 @@ class Trunk:
             self.close()
             raise
 
+    stream = None                                                    # of the last Shuttle, whose copies read this memory
+
     def close(self):
-        if self.memory is not None:
-            self.memory.close()
-        if self.feed is not None:
-            self.feed.close()
-        self.memory = self.feed = None
+        """A layer may still be on its way to the card: its memory goes when it has arrived."""
+        stream, self.stream = self.stream, None
+        try:
+            if stream is not None:
+                stream.synchronize()
+        finally:
+            if self.memory is not None:
+                self.memory.close()
+            if self.feed is not None:
+                self.feed.close()
+            self.memory = self.feed = None
 
 
 class _Views:
@@ -215,6 +223,7 @@ class Shuttle:
         self.trunk, self.device, self.order = trunk, device, trunk.away
         self.room = torch.empty(room_size(sizes, trunk.away), dtype=torch.uint8, device=device)
         self.stream, self.next, self.held, self.ended = torch.cuda.Stream(device), 0, {}, []         # held: layer -> (start, end, event of its copy)
+        trunk.stream = self.stream
         self.stream.wait_stream(torch.cuda.current_stream(device))              # room may lie where the card is still at work: its first copy comes after that
         self._read_ahead(-1)                                                    # before the experts' loader fills the queue of the SSD
 

@@ -156,9 +156,11 @@ class Clip:
     near, close = None, False                                        # which keys the queries of a long clip see, and whether they do in this step: nearby.py
     against = None                                                   # its negative prompt, against.Against
     forgot = False                                                   # whether this step sees only noise in the place of the memory: when.forgets()
+    new = None                                                       # [T, H, W] cells that begin from pure noise, where the others begin from a given clip: steps.sample()
 
-    def __init__(self, model, text, width, height, seconds, seed, fps=FPS, start=None, refs=None, frames=None, sound=None):
+    def __init__(self, model, text, width, height, seconds, seed, fps=FPS, start=None, refs=None, frames=None, sound=None, new=None):
         """frames: given latent frames, {number: [48, 1, h, w]}. sound: the given one, [up to A, 64], NaN where there is none."""
+        self.new = new
         t, a = lengths(seconds, fps)
         self.grid = t, height // 16, width // 16
         self.V, self.A = t * self.grid[1] * self.grid[2], a
@@ -194,9 +196,9 @@ class Clip:
 class Model:
     look = staticmethod(lambda layer: None)                         # with several clips: called after each one's part of a layer, before the next one takes memory
 
-    def __init__(self, file, device="cuda", check=lambda: None, trunk=None, loras=None, active=None):
-        """trunk: the layers that wait in RAM, see trunk.py. All others stay on the card. loras: {layer: {part: Lora}}, always on the card. active: [36, 16, 256] bool mask from fewer.py, or None."""
-        self.loras, self.active = loras or {}, active
+    def __init__(self, file, device="cuda", check=lambda: None, trunk=None, loras=None, active=None, top_k=8):
+        """trunk: the layers that wait in RAM, see trunk.py. All others stay on the card. loras: {layer: {part: Lora}}, always on the card. active: [36, 16, 256] bool mask from fewer.py, or None. top_k: experts per token (1..8)."""
+        self.loras, self.active, self.top_k = loras or {}, active, top_k
         self.device, self.text, self.energy, away = torch.device(device), {}, {}, trunk.away if trunk else []
         keys, rest = layer_keys(file)
         sizes, file = layer_sizes(file), file.load(self.device, check, keys=rest + [key for i in range(LAYERS) if i not in away for key in keys[i]])
@@ -206,13 +208,46 @@ class Model:
         self.layers = {i: Layer(file, i, device, self.loras.get(i), self.active) for i in range(LAYERS) if i not in away}
         self.shuttle = Shuttle(trunk, sizes, self.device) if away else None
 
+    def rest(self):
+        """Between two clips: only the trunk stays on the card."""
+        self.text, self.energy, self.loras, self.stages, self.parts, self.known = {}, {}, {}, None, None, ()
+        self.embed.pop("text", None)
+        for name in ("look", "sets"):
+            self.__dict__.pop(name, None)
+        for layer in self.layers.values():
+            layer.lora = {}
+        if self.shuttle is not None:
+            self.shuttle.stream.synchronize()                        # the first layer of the next clip is on its way
+        return self
+
+    def again(self, file, check, loras=None, top_k=8):
+        """For the next clip. Only the text's matrix is read, see project()."""
+        self.top_k = top_k
+        names = [f"pre_adapter.text_embedder.{n}" for n in ("weight", "bias")]
+        read = file.load(self.device, check, keys=names)
+        self.embed["text"], self.loras = tuple(read.tensor(name).to(self.device) for name in names), loras or {}
+        for i, layer in self.layers.items():
+            layer.lora = self.loras.get(i) or {}
+        return self
+
+    def bytes(self):
+        """What it takes of the card, as PyTorch divides it: in blocks of 2 MB."""
+        found, some = {}, [self.embed, self.final, self.layers, self.shuttle and self.shuttle.room]
+        while some:
+            x = some.pop()
+            if torch.is_tensor(x):
+                found[x.untyped_storage().data_ptr()] = x.untyped_storage().nbytes()
+            else:
+                some += x.values() if isinstance(x, dict) else x if isinstance(x, (list, tuple)) else vars(x).values() if isinstance(x, (Layer, Matrix)) else ()
+        return sum(-(-n // (2 << 20)) * (2 << 20) if n > 1 << 20 else n for n in found.values())
+
     def leave(self):
         """Gives the card back for a while. back() loads everything again."""
         self.embed, self.final, self.layers, self.shuttle, self.energy = {}, [], {}, None, {}                # the LoRAs stay: they are small
 
     def back(self, file, check, trunk):
         texts = self.known
-        self.__init__(file, self.device, check, trunk, self.loras, **fewer.given(self))
+        self.__init__(file, self.device, check, trunk, self.loras, **fewer.given(self), **({"top_k": self.top_k} if self.top_k != 8 else {}))
         self.project(*texts)
 
     def project(self, *texts):
@@ -224,6 +259,7 @@ class Model:
 
     parts = None                                                    # parts.Parts for clips that are computed in pieces
     active = None                                                   # the experts that all clips use, see fewer.py. None: all
+    top_k = 8                                                       # experts per token per head (8, 7 or 6)
 
     def layer(self, i):
         return self.layers.get(i) or Layer(self.shuttle.get(i), i, self.device, self.loras.get(i), self.active)
@@ -298,9 +334,9 @@ class Model:
                 del x
                 if layer.moe:
                     src = src.view(-1, HEADS, 512).contiguous()      # every head's rows are replaced by its result
-                    waiting.append((src, *k.route_all(src, layer.router, bias(layer.i - 2, layer.bias) if bias else layer.bias, ROUTE_SCALE)))
+                    waiting.append((src, *k.route_all(src, layer.router, bias(layer.i - 2, layer.bias) if bias else layer.bias, ROUTE_SCALE, *(() if self.top_k == 8 else (self.top_k,)))))
                     if want and j < len(clips):
-                        asked.append(fewer.wanted(src, layer.router, layer.bias, ROUTE_SCALE, c.sizes))
+                        asked.append(fewer.wanted(src, layer.router, layer.bias, ROUTE_SCALE, c.sizes, *(() if self.top_k == 8 else (0, self.top_k))))
                     done[j] = first, (ff, post, res)
                 else:
                     k.mix(s, (ff, post, res), first=first)

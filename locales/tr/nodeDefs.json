@@ -99,7 +99,7 @@
   }
  },
  "MAGI2HomeCameraMove": {
-  "description": "Deneysel. Kameranın nasıl hareket edeceğine siz karar verirsiniz: bir resim ve bir hareket taslak video olur, klip de onun kamerasını izler. rough_video çıkışını 'MAGI-2 Home References' düğümünün ref_1 girişine, prompt çıkışını 'MAGI-2 Home Text Encode' düğümüne bağlayın.",
+  "description": "Deneysel. Kameranın nasıl hareket edeceğine siz karar verirsiniz: bir resim ya da bitmiş bir klip için bir hareket seçin. latent çıkışını sampler'a, prompt çıkışını 'MAGI-2 Home Text Encode' düğümüne bağlayın.",
   "inputs": {
    "camera_words": {
     "tooltip": "Kamera için gereken sözleri prompta ekler. Kapalı: prompt yazdığınız gibi kalır."
@@ -117,7 +117,7 @@
     "tooltip": "steady: ilk kareden son kareye aynı hız."
    },
    "fps": {
-    "tooltip": "Taslak videonun saniyedeki kare sayısı. Model bir referans videoyu 12.5 ile okur."
+    "tooltip": "Klibin saniyedeki kare sayısı."
    },
    "handheld": {
     "tooltip": "Her harekete bir elin küçük hareketlerini ekler. 0: hiçbiri."
@@ -138,30 +138,42 @@
     "tooltip": "Yakındaki şeylerin uzaktakilerden ne kadar daha çok hareket ettiği. 0: hepsi aynı, resim düzmüş gibi."
    },
    "picture": {
-    "tooltip": "Klibin ilk anı. Aynı resmi 'MAGI-2 Home Empty Latent' düğümünün first_frame girişine bağlayın."
+    "tooltip": "Klibin ilk anı. Ya da 'Load Video' düğümünden bitmiş bir klip; o zaman başka bir kamera alır."
    },
    "picture_is": {
-    "tooltip": "Klibin resminizi ne zaman gösterdiği. at the end: kamera ona varır. O zaman resmi 'MAGI-2 Home Empty Latent' düğümünün last_frame girişine bağlayın."
+    "tooltip": "Klibin resminizi olduğu gibi ne zaman gösterdiği. at the end: kamera ona varır."
    },
    "prompt": {
     "tooltip": "Promptunuz. Kamera için gereken sözler içine, seslerden önceye konur."
    },
    "seconds": {
-    "tooltip": "Klibinizin süresi, 'MAGI-2 Home Empty Latent' içindekiyle aynı. MAGI-2, 2 ila 30 saniyelik referans videolar için yapıldı."
+    "tooltip": "Klibin süresi. Daha uzun olan bitmiş bir klip orada biter."
+   },
+   "sound": {
+    "tooltip": "Bitmiş bir klip için. keep: kendi sesi, değişmeden. new: bir resimde olduğu gibi prompttan yapılır."
+   },
+   "strength": {
+    "tooltip": "Ne kadarının yeni yapıldığı. 0.8: kamerayı daha tam izler. 0.9: daha canlı, daha az kamera. Bitmiş bir klip için: 0.75."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors. latent çıkışı buna ihtiyaç duyar."
    },
    "wait_seconds": {
     "tooltip": "Kameranın hareket etmeden önce ne kadar sabit durduğu."
    },
    "width": {
-    "tooltip": "Yalnızca resminizden başka biçimdeki bir klip için: onun genişliği ve yüksekliği. Kenarlar, frame_fit 'crop' gibi kesilir. 0: resmin biçimi."
+    "tooltip": "Klibin boyutu. Biçimine sığmayan kısım kesilir. 0: resminizin biçimi, en çok 896 x 512 kadar piksel ile. Bitmiş bir klip boyutunu korur."
    }
   },
   "outputs": {
    "0": {
-    "tooltip": "'MAGI-2 Home References' düğümünün ref_1 girişi için; take değeri 'camera and cuts' olsun."
+    "tooltip": "Taslak video olarak hareket. 2.9.5 öncesi iş akışları onu 'MAGI-2 Home References' düğümüne bağlar."
    },
    "1": {
     "tooltip": "İçinde kamerayla birlikte promptunuz, 'MAGI-2 Home Text Encode' için."
+   },
+   "2": {
+    "tooltip": "'MAGI-2 Home Empty Latent' yerine, 'MAGI-2 Home Sampler' düğümünün latent_image girişi için. Sampler'ın denoise değerini 1'de bırakın."
    }
   }
  },
@@ -254,7 +266,7 @@
     "tooltip": "keep: klibin kendi sesi, değişmeden; sessiz bir klip sessiz kalır. new: görüntüye uysun diye prompttan yapılır."
    },
    "strength": {
-    "tooltip": "Yeni kısmın ne kadar özgürce boyandığı. Düşüğü: başlangıç noktası olan, klibin bulanık kenarlarına daha yakın. 1: yalnızca prompttan ve klipten."
+    "tooltip": "1: yeni bölüm yalnızca istemden ve klipten çizilir. Daha düşük: klibin bulanık kenarları içinde görünür."
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
@@ -863,7 +875,7 @@
     "tooltip": "keep: klibin kendi sesi, değişmeden; sessiz bir klip sessiz kalır. new: görüntüye uysun diye prompttan yapılır."
    },
    "strength": {
-    "tooltip": "Ne kadarının yeniden yapıldığı. Azı klibe daha yakın kalır, fazlası daha çok onarır. Bir alanda yeni bir şey için: 0.7 ile 1 arası. Sampler'da 1'den küçük bir denoise bunun yerine geçer."
+    "tooltip": "Ne kadarının yeniden yapıldığı. Azı klibe daha yakın kalır, fazlası daha çok onarır. Bir alanda yeni bir şey için: 0.7 ile 0.9 arası. Sampler'da 1'den küçük bir denoise bunun yerine geçer."
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
@@ -1474,7 +1486,7 @@
     "tooltip": "Ekran kartında ekran ve diğer programlar için boş kalan GB. Kartın belleği bittiği için bir klip durursa artırın. Fazlası biraz daha yavaştır."
    },
    "keep_ram": {
-    "tooltip": "Ağırlıkları RAM'de tutar, böylece sonraki klip daha erken başlar. Kapalı: diğer programlar her klipten sonra RAM'i geri alır. ComfyUI'deki 'Unload Models' (Modelleri Boşalt) de bunu yapar."
+    "tooltip": "Ağırlıkları RAM'de ve ekran kartında tutar, böylece sonraki klip daha erken başlar. Kapalı: diğer programlar her klipten sonra ikisini de geri alır. ComfyUI'deki 'Unload Models' (Modelleri Boşalt) de bunu yapar."
    },
    "keep_timings": {
     "tooltip": "Her klibin boyutunu, ayarlarını ve sürelerini hatırlar, böylece süre tahmini iyileşir. Prompt yok, dosya adı yok; bu bilgisayarda, user/magi2_home/runs.jsonl içinde kalır."
@@ -1506,11 +1518,14 @@
    "ssd_gb_s": {
     "tooltip": "SSD'nin okuma hızı, GB/sn olarak. Yalnızca klibi planlamak için kullanılır. 0: bir kez, 1,5 saniyede ölçülür."
    },
+   "top_k": {
+    "tooltip": "Deneysel. Klibin her parçasını kaç uzmanın hesapladığı. 8: modelin eğitildiği gibi. 7 veya 6 ile kartın her adımda yapacağı iş azalır, ama klip değişir ve ayrıntılar bozulabilir."
+   },
    "trunk": {
     "tooltip": "Modelin her adımda tamamı kullanılan %4'lük kısmı. auto onu bulur. Yalnızca bu kısım olmadan gelen ağırlıklar için bir dosya seçin."
    },
    "trunk_from_ssd": {
-    "tooltip": "RAM'i az olan bilgisayarlar için. auto: ne karta ne RAM'e sığan katmanlar her adımda SSD'den okunur, bu daha yavaştır; klip aynı kalır. off: RAM'e giderler, RAM dolarsa ComfyUI kapanabilir. more: deneysel, 16 GB RAM'li bilgisayarlar için. Daha az RAM ister ve QTIP Mix, 4-bit ve EntroPack ile de çalışır: onlar için ComfyUI'nin kullanıcı klasörüne bir kez yaklaşık 19 GB yazılır."
+    "tooltip": "RAM'i az olan bilgisayarlar için. auto: ne karta ne RAM'e sığan katmanlar her adımda SSD'den okunur, bu daha yavaştır; klip aynı kalır. QTIP Mix, 4-bit ve EntroPack ile bu amaçla ComfyUI'nin kullanıcı klasörüne bir kez yaklaşık 19 GB yazılır. off: RAM'e giderler, RAM dolarsa ComfyUI kapanabilir. more: deneysel, 16 GB RAM'li bilgisayarlar için. Daha az RAM ister."
    },
    "trunk_layers": {
     "tooltip": "trunk'ın 40 katmanından kaçının ekran kartında kalacağı; diğerleri RAM'de bekler. Azı: daha büyük klipler için yer, daha yavaş adımlar. -1: sığdığı kadar."
@@ -2686,10 +2701,10 @@
     "tooltip": "Modelin eski klipten gördüğüne biraz gürültü ekler, böylece yeni kısımda parlaklık ve kontrast yükselmez. 0: yok. memory_seconds gerektirir."
    },
    "memory_scale": {
-    "tooltip": "memory_seconds için: modelin klibin o kısmını gördüğü boyut. 0.5: genişliğin ve yüksekliğin yarısı."
+    "tooltip": "memory_seconds için: modelin bu saniyeleri ne büyüklükte gördüğü. 0.05: yalnızca duyar. 0.5: genişliğin ve yüksekliğin yarısı, bir süre sonra geri gelen kişiler ya da nesneler için."
    },
    "memory_seconds": {
-    "tooltip": "Modelin şimdiye kadarki filmin kaç saniyesini daha, küçük boyutta, gördüğü ve duyduğu. 0: hiç. 5: bir süre sonra geri gelen kişiler ya da nesneler için. Fazlası daha uzun sürer."
+    "tooltip": "Modelin şimdiye kadarki filmin kaç saniyesini daha duyduğu; böylece bir ses daha az değişir. memory_scale bunları görüp görmediğini belirler. 0: hiç. Fazlası daha uzun sürer."
    },
    "memory_until": {
     "tooltip": "memory_seconds için: modelin klibin o kısmını gördüğü adımların payı. 0.5: hareketi ve ışığı belirleyen ilk yarı. Tüm adımlarda (1.0) küçük görüntülerin dokusunu kopyalar ve desenler oluşur."

@@ -582,7 +582,13 @@ def run_torch_tests(folder=None):
         def fresh_init(self, file, device, check, trunk, loras=None):
             self.__dict__.update({k: v for k, v in FakeModel(None, cpu, None, None).__dict__.items() if k not in ("parts", "look", "sets")})
 
-        M.Model.__init__ = fresh_init
+        def again(self, file, check, loras=None, top_k=8):
+            self.embed["text"] = embed["text"]
+            for i, layer in self.layers.items():
+                layer.lora = (loras or {}).get(i) or {}
+            return self
+
+        M.Model.__init__, M.Model.again = fresh_init, again
         session.Model = T.Model = FakeModel
         cpu, FPS = torch.device("cpu"), 12.5
         comfy = sys.modules.setdefault("comfy", types.ModuleType("comfy"))

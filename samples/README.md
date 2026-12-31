@@ -14,6 +14,26 @@ Generated with MAGI-2 (AI). Not made or endorsed by Sand.ai.
 
 **Workflow:** [the main workflow](../docs/workflows/main.md). It opens with this prompt
 
+## Station, from 16:9 to 9:16
+
+[![A railway hall in 16:9. Beside it the same clip in 9:16, now with a glass roof, a tiled floor and the people's legs](station_tall.webp)](station_tall.mp4)
+
+[A finished clip](station.mp4) becomes tall: MAGI-2 paints the roof, the floor and the missing legs. 512×896, 5 s, 8 steps with [Alissonerdx's LoRA](../docs/workflows/lora-8-steps.md), 75% of the experts, seed 42. RTX 5090, 31 GB of RAM: **2 min 12 s**
+
+**Workflow:** [another shape](../docs/workflows/change-shape.md). It opens with this prompt
+
+> A woman in a green coat and a man in a grey suit stand in a large, busy station hall and smile at each other. Travellers with suitcases walk past behind them. High above them the arched glass roof of the hall, bright with daylight. Below them their legs and shoes on the shiny stone floor, with soft reflections. The camera stays still. Audio: rolling suitcases, footsteps, an echoing announcement. No music, no captions.
+
+## The camera comes closer
+
+[![A woman in a yellow raincoat walks her dog on a harbour wall and looks around while the camera comes closer](camera_move.webp)](camera_move.mp4)
+
+One picture and the move *push in*. 640×368, 5 s, 8 steps with [Alissonerdx's LoRA](../docs/workflows/lora-8-steps.md), seed 42. RTX 5090, 31 GB of RAM: **2 min 8 s**
+
+**Workflow:** [you decide how the camera moves](../docs/workflows/camera-move.md). It opens with this prompt
+
+> The scene of the first picture begins to move: people breathe, look around and go on with what they do, cloth and hair move in the wind. Realistic film, natural skin and cloth. Audio: the sounds of the place, no music.
+
 ## Moose at 1280×720
 
 [![A woman whispers to the camera while a moose walks past behind her](moose_720p.webp)](moose_720p.mp4)

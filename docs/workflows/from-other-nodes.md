@@ -17,6 +17,6 @@ You open a workflow or a video from somebody who uses [MAGI-2-ComfyUI](https://g
 - *Spark*, *Sol Sparse*, *SageAttention* and *Flash H8* become the node [Attention](attention.md).
 - *grow* and *Small Start* become [Small Steps](small-steps.md), *Refiner* becomes [our Refiner](refiner.md), *EntroPack Builder* becomes *EntroPack Mix*.
 - LatentFlow weights stay: the folder `lf_progressive` in *Load Model*, the bits in `bits` of the sampler. `tile_size` goes to *Decode*.
-- Clips of more than 30 s from *Long Video* have no counterpart: set `seconds` in *Empty Latent*, and add more with [Continue Clip](continue.md).
+- *Long Video*: up to 30 s, set `seconds` in *Empty Latent*. For more, add parts with [Continue Clip](continue.md) or write [Scenes](scenes.md).
 
 To keep both packs and connect their nodes: [With other MAGI-2 nodes](other-packs.md)

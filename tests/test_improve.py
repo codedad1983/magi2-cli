@@ -77,11 +77,11 @@ seen = {}
 class Session:
     numbers = None
 
-    def run(self, text, noise=None, frames=None, sound=None, drive=None, **k):
+    def run(self, text, noise=None, frames=None, sound=None, drive=None, new=None, **k):
         if drive is not None:
             seen["led by"] = "ComfyUI"
             return drive(lambda which, video, heard, a, b: (video * 0 - 5, heard * 0))
-        seen.update({"led by": "us", "noise": noise})
+        seen.update({"led by": "us", "noise": noise, "frames": frames, "new": new})
         out = []
         for v, s in noise:
             s = s.float().clone()
@@ -185,4 +185,43 @@ out = decode(sample(make(clip, area=walk))[0])[0]
 assert torch.equal(out[:10], images[:10]) and torch.equal(out[12:], images[12:]) and not torch.equal(out[10], images[10])
 assert "area is empty" in make(clip, area=torch.zeros(1, 64, 64))[I.NOTES][0]
 assert len(decode(sample(make(clip, area=area, size="896 x 512"))[0])[0]) == 25
-print("a clip goes through the last steps once more, keeps its length and sound, and outside of an area every pixel")
+
+# 'Camera Move': the clip begins with the rough video. The picture stays, and what the camera uncovers begins from pure noise
+Move, Blocked = nodes.NODE_CLASS_MAPPINGS["MAGI2HomeCameraMove"], importlib.import_module("comfy_execution.graph_utils").ExecutionBlocker
+torch.manual_seed(3)
+picture = torch.nn.functional.interpolate(torch.rand(1, 3, 8, 12), size=(128, 192), mode="bicubic").clamp(0, 1).movedim(1, -1)
+move = lambda what="push in", picture=picture, seconds=2., vae=Vae, prompt="A fox. Audio: wind.", **k: Move().make(picture, what, 1., seconds, "steady", prompt, vae=vae, **k)["result"]
+old = move(vae=None)
+assert isinstance(old[2], Blocked) and "Load VAE" in old[2].message and old[0].get_components().images.shape == (25, 128, 192, 3)       # a workflow from before: as it was
+left, right, low = (slice(None), slice(0, 1)), (slice(None), slice(-1, None)), (slice(-1, None), slice(None))
+for what, sides in (("push in", (None, low)), ("pan right", (right, left)), ("pull back", (low, None))):       # a camera that arrives at the picture by a push in starts further away
+    for at, side in zip(("at the start", "at the end"), sides):
+        rough, words, latent = move(what, picture_is=at)
+        given, mask = Wan22().process_in(latent["samples"].unbind()[0].float())[0], latent["noise_mask"].unbind()[0][0, 0]
+        first, far = (0, -1) if at == "at the start" else (-1, 0)
+        assert not mask[first].any() and (mask.sum() == mask[0].numel() * (len(mask) - 1)) and latent[M.KEY]["strength"] == .9 and latent[M.KEY]["sound"] and torch.equal(rough.get_components().images[first], picture[0].clamp(0, 1))
+        new = latent[M.KEY].get("new")
+        assert (new is None) == (side is None) and (new is None or new[(far, *side)].all() and not new[first].any() and not new[:, 4, 6].any() and new.shape == mask.shape), (what, at)
+        sample(latent)
+        (v, s), = seen["noise"]
+        assert seen["led by"] == "us" and seen["steps"] == 8 and abs(seen["levels"][0][0] - 6.3 / 6.4) < 1e-6 and seen["levels"][1][0] == 1 and (seen["new"] is new or torch.equal(seen["new"], new)), seen["levels"]
+        assert list(seen["frames"]) == [first % len(mask)] and torch.allclose(seen["frames"][first % len(mask)], given[:, first % len(mask)][:, None].cpu(), atol=1e-4)
+        level = torch.where(new, 1., seen["levels"][0][0]) if new is not None else seen["levels"][0][0]
+        left = (v - (1 - level) * given) / level
+        assert abs(left.mean()) < .03 and abs(left.std() - 1) < .03, (what, left.std())
+        out, heard, rate = decode(sample(latent)[0])
+        assert len(out) == 25 and rate == 12.5
+for more in (dict(steps=4), dict(steps=16), dict(sampler="heun"), dict(scheduler="beta"), dict(n=2), dict(denoise=.5), dict(loras=[dict(path="x", strength=1., first=5, last=None)])):       # other ways through the sampler
+    assert len(decode(sample(move("pull back")[2], **more)[0])[0]) == 25, more
+assert move("pan left", torch.rand(1, 1080, 1920, 3))[2]["samples"].unbind()[0].shape[-2:] == (32, 56) and move(width=1280, height=720)[2]["samples"].unbind()[0].shape[-2:] == (45, 80)       # the size comes from the picture, or from what was typed
+assert move(width=1280, height=720, vae=None)[0].get_dimensions() == (896, 512)
+
+# a finished clip gets another camera: every moment from where the camera is then, its sound stays
+clip, images, audio = video(40, 25, seconds=1.6)
+rough, words, latent = move("pan right", clip, seconds=9.)
+parts = rough.get_components()
+assert parts.images.shape == (20, 128, 192, 3) and torch.allclose(parts.images[0], images[0], atol=.003) and torch.equal(parts.audio["waveform"], audio["waveform"]) and not latent[M.KEY]["sound"]
+out, heard, rate = decode(sample(latent)[0])
+assert len(out) == 20 and torch.equal(heard["waveform"], audio["waveform"][..., :heard["waveform"].shape[-1]]) and heard["waveform"].abs().max() > .1
+assert move("push in", clip, seconds=1., sound="new")[2][M.KEY]["sound"] and len(move("push in", clip, seconds=1.)[0].get_components().images) == 12
+print("a clip goes through the last steps once more, keeps its length and sound, and outside of an area every pixel. A camera move begins with its rough video")
