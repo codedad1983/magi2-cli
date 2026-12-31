@@ -251,7 +251,7 @@
 "1. Press *Run*: two stills for every scene, all together. *Save Scene* shows them side by side. *Scenes* says beforehand how long they take.": "1. Нажмите *Запустить*: по два кадра на каждую сцену, все вместе. *Save Scene* показывает их рядом. *Scenes* заранее говорит, сколько это займёт.",
 "2. In *Scenes*, below each scene: click the still that begins it. *Make more stills* makes at least four more, *Use my picture…* takes one of yours.": "2. В *Scenes*, под каждой сценой: щёлкните кадр, с которого она начинается. *Сделать ещё кадры* делает ещё не меньше четырёх, *Взять мою картинку…* берёт вашу картинку.",
 "3. Press *Run* for the first clip, which begins with its still. Again for the next one, or set `run` to *all scenes*.": "3. Нажмите *Запустить* для первого клипа, он начинается со своего кадра. Снова для следующего, или поставьте `run` на *all scenes*.",
-"`every_scene` (advanced) stands before every scene: say there how people look, so that they look alike.": "`every_scene` (в дополнительных настройках) стоит перед каждой сценой: опишите там внешность людей, чтобы они выглядели одинаково.",
+"`people` says how everybody looks, one line each. A scene gets the lines of those that it names, so write *the woman*, not *she*.": "`people` описывает каждого, по одной строке. Сцена получает строки тех, кого она называет, поэтому пишите *женщина*, а не *она*.",
 "Another film? Change `name`.": "Другой фильм? Измените `name`.",
 "Needs version {0} of these nodes or newer. *Scenes* and the stills are still experimental.": "Нужна версия {0} этих узлов или новее. *Scenes* и кадры ещё экспериментальные.",
 "5 seconds at 896×512 in 16 steps.": "5 секунд при 896×512 за 16 шагов.",

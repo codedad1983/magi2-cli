@@ -52,11 +52,11 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
     of the clips. After 'Take it now' (early.py) the clean estimates are the result. Clean estimates D = x - t v are kept, not velocities. begin: (step, states) to go on from; keep gets the same before every step but the first.
     solver: one of SOLVERS. Behind video and sound, a state then holds the last clean estimates, the newest first."""
     x, grid, frames, sound = [[clip.video, clip.audio] for clip in clips], clips[0].grid, clips[0].frames, clips[0].sound
-    n, soft = 0 if sound is None else len(sound), getattr(clips[0], "soft", 0.)
+    n, soft, loose = 0 if sound is None else len(sound), getattr(clips[0], "soft", 0.), getattr(clips[0], "loose", [])      # loose: the given frames that the model sees with a little noise, see model.Clip
     ctl = C.active_cancel() if cancel is None else cancel
     active, start, offer = None, begin[0] if begin else 0, early.active()
     heard = None if sound is None else sound.isfinite().all(1)
-    own_schedule = frames and (soft or len(frames) == grid[0])       # fixed noise on given frames can hide the generation's noise level
+    own_schedule = frames and (loose or len(frames) == grid[0])       # fixed noise on given frames can hide the generation's noise level
     new = getattr(clips[0], "new", None)                             # [T, H, W]: cells that begin from pure noise, although the others begin from a given clip at levels[0][0]. After the first step all are at the same level
 
     def hold(states, given):
@@ -70,7 +70,7 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
         x = [[a.to(own[0].device, copy=True) for a in state] for state, own in zip(begin[1], x)]
     if start < len(levels[0]) - 1 and ctl and (ctl.requested or ctl.cancelled):
         clips, x, active = C.drop(ctl, clips, x, active, start)
-    rough = [clip.rough if soft else frames for clip in clips]       # what the model sees of the given frames: with a little noise if a clip is continued
+    rough = [clip.rough if loose else frames for clip in clips]      # what the model sees of the given frames: with a little noise if a clip is continued
     for i in range(start, len(levels[0]) - 1) if clips else ():
         t = [level[i] for level in levels]
         late = new is not None and i == 0
@@ -80,7 +80,8 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
         hold(x, rough)
         if frames or late:
             times[0] = t[0].clone() if late else torch.full(grid, t[0], device=x[0][0].device)
-            times[0][list(frames)] = soft
+            times[0][list(frames)] = 0
+            times[0][loose] = soft
             times[0] = times[0].flatten()
         if n:
             times[1] = torch.full((len(x[0][1]),), t[1], device=x[0][1].device)
@@ -113,7 +114,7 @@ def sample(model, loader, plan, clips, levels, tick=lambda: None, after=lambda s
             clips, x, active = C.drop(ctl, clips, x, active, i + 1)
             if not clips:
                 break
-            rough = [clip.rough if soft else frames for clip in clips]
+            rough = [clip.rough if loose else frames for clip in clips]
         if i + 2 < len(levels[0]):
             keep(i + 1, x)
         if offer and offer.wanted and levels[0][i + 1] > 0:

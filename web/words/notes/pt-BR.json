@@ -251,7 +251,7 @@
 "1. Press *Run*: two stills for every scene, all together. *Save Scene* shows them side by side. *Scenes* says beforehand how long they take.": "1. Clique em *Executar*: duas imagens paradas por cena, todas juntas. *Save Scene* mostra lado a lado. *Scenes* diz antes quanto tempo levam.",
 "2. In *Scenes*, below each scene: click the still that begins it. *Make more stills* makes at least four more, *Use my picture…* takes one of yours.": "2. Em *Scenes*, abaixo de cada cena: clique na imagem parada que a começa. *Fazer mais imagens paradas* cria pelo menos mais quatro, *Usar minha imagem…* pega uma sua.",
 "3. Press *Run* for the first clip, which begins with its still. Again for the next one, or set `run` to *all scenes*.": "3. Clique em *Executar* para o primeiro clipe, que começa com a imagem parada dele. De novo para o próximo, ou coloque `run` em *all scenes*.",
-"`every_scene` (advanced) stands before every scene: say there how people look, so that they look alike.": "`every_scene` (avançado) fica antes de cada cena: diga ali como são as pessoas, para que fiquem iguais.",
+"`people` says how everybody looks, one line each. A scene gets the lines of those that it names, so write *the woman*, not *she*.": "`people` descreve cada um, uma linha por pessoa. Uma cena recebe as linhas de quem ela nomeia, então escreva *a mulher*, não *ela*.",
 "Another film? Change `name`.": "Outro filme? Mude `name`.",
 "Needs version {0} of these nodes or newer. *Scenes* and the stills are still experimental.": "Precisa da versão {0} destes nós ou mais nova. *Scenes* e as imagens paradas ainda são experimentais.",
 "5 seconds at 896×512 in 16 steps.": "5 segundos em 896×512 em 16 passos.",

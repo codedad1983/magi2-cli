@@ -9,9 +9,12 @@ x86_64-w64-mingw32-gcc -O2 -shared -static-libgcc -s reader.c -o ../engine/reade
 "$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math attn.cu -o ../engine/attn.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 mix.cu -o ../engine/mix.cubin
 "$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math part.cu -o ../engine/part.cubin
+"$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math part512.cu -o ../engine/part512.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math -DVEC -DTMA -DSHARES experts7.cu -o ../engine/shares.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math wan_vae.cu -o ../engine/wan_vae.cubin
 for a in 80 86 89; do "$NVCC" -cubin -O3 -std=c++17 -arch=sm_$a -use_fast_math wan_vae.cu -o ../engine/wan_vae.sm$a.cubin; done
+"$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 stream_int10.cu -o ../engine/stream_int10.cubin
+for a in 80 86 89; do "$NVCC" -cubin -O3 -std=c++17 -arch=sm_$a stream_int10.cu -o ../engine/stream_int10.sm$a.cubin; done
 # Mamad-Attn, RTX 50
 for n in pick table units; do "$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math mamad_$n.cu -o ../engine/mamad_$n.cubin; done
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math mamad_sort.cu -o ../engine/mamad_sort.cubin

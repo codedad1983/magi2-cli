@@ -1,5 +1,40 @@
 # Changelog
 
+## 2.9.6
+
+**New**
+
+- *Small Steps*: a new upscaler, v4 (234 MB). One file for every enlargement in place of two, and a sharper picture. It stays in latent space: no decoding, no encoding. [Compared](workflows/small-steps.md#which-upscaler)
+- *Scenes*: `people`. Write once how each person or thing looks, one line each. Each scene gets only the lines of those that it names, so that nobody appears where they don't belong
+- [A LoRA for the sound](workflows/lora-8-steps.md#a-lora-for-the-sound), experimental v1: clearer voices, fuller footsteps. Choose it in a second *Load LoRA*, and the right strengths are filled in
+
+**Better**
+
+- *Small Steps* with clips that don't fit on the card as a whole, such as 30 seconds at 1280×720: the last steps are faster and need less RAM, because less of the clip goes back and forth between RAM and card
+- *Sampler (Advanced)* with your own `sigmas`: the first clip starts sooner, because the weights are read while the prompt is encoded
+- *Idea*, and the text for your own AI assistant: every shot now says exactly how many people there are and where each one stands. Otherwise the same person can appear twice
+- *Talk*: the last word of a scene is no longer cut off. Finished scenes are made again
+- *Improve Clip*, *Change Shape*, *Change Seconds*, *Continue Clip* and *Bridge*: before you press Run, the line in the sampler gives the time for the clip that you loaded. Before, it gave the time for 5 seconds at 896×512
+- If a Run can't start, ComfyUI's red message now says why, for example that a file is missing. Before, it said that *Load Model* "rejected the value for experts"
+- If files are missing, the line in the sampler and *Load Model* no longer give two different numbers
+- *Time Estimate* knows the A100 of Google Colab
+- The second Run of a session: the sampler's time before the first step is right. Before, it counted as if every expert had to be read from the SSD again
+
+**Fixed**
+
+- *Scenes*, and *Continue Clip* with `seen_seconds`: no more coloured patches in the first half second of the new part, at larger sizes such as 896×512. With the same seed, new scenes and clips come out differently than in 2.9.5, also in your saved workflows. Finished scenes stay
+
+**Changed**
+
+- *Continue Clip*: new nodes and the example now see the last second of your clip at full size, so that movements go on at the same speed. Before, it was only the last picture. Your saved workflows keep their values
+- Our workflows with *Small Steps*, and *Fast* in *Choose Quality*, use v4. The same seed gives a slightly different clip. Your saved workflows with v1, v2 or v3 make the same clip as before; if you don't have the file, v4 takes its place
+- *Small Steps*: `detail` stands under *More settings*. With v4 it is not needed
+- Long clips, from about 30 seconds at 960×544: Mamad-Attn looks at more of the clip while there is still much noise. The same seed gives a slightly different clip
+
+**Known**
+
+- With `experts` at 75% or 50%, clips that go on from another one (*Continue Clip*, *Scenes*) can get light dots. Use *all* or *auto* there. The sampler's report says so, too
+
 ## 2.9.5
 
 **New**
@@ -257,7 +292,7 @@ A clip with `mamad`, `sol` or `spark` that was stopped before the update starts 
 - [Several short scenes made as one clip](workflows/scenes.md): in *Scenes*, set `together` to 10. Scenes of up to 10 seconds in all are then made at once, as far as it fits your PC
 - *Compare Clips*: choose how many clips stand in one row
 - [What to take for your PC](your-pc.md#what-to-take), from 8 to 32 GB of graphics memory, and [answers to common questions](faq.md)
-- [A second upscaler to choose](workflows/30-seconds.md#the-upscaler) in *Small Steps*, v2: cleaner edges, a softer picture. v1 stays the default
+- [A second upscaler to choose](workflows/small-steps.md#which-upscaler) in *Small Steps*, v2: cleaner edges, a softer picture. v1 stays the default
 
 **Better**
 

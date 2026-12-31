@@ -199,12 +199,12 @@ for what, sides in (("push in", (None, low)), ("pan right", (right, left)), ("pu
         rough, words, latent = move(what, picture_is=at)
         given, mask = Wan22().process_in(latent["samples"].unbind()[0].float())[0], latent["noise_mask"].unbind()[0][0, 0]
         first, far = (0, -1) if at == "at the start" else (-1, 0)
-        assert not mask[first].any() and (mask.sum() == mask[0].numel() * (len(mask) - 1)) and latent[M.KEY]["strength"] == .9 and latent[M.KEY]["sound"] and torch.equal(rough.get_components().images[first], picture[0].clamp(0, 1))
+        assert not mask[first].any() and (mask.sum() == mask[0].numel() * (len(mask) - 1)) and latent[M.KEY]["strength"] == .85 and latent[M.KEY]["sound"] and torch.equal(rough.get_components().images[first], picture[0].clamp(0, 1))
         new = latent[M.KEY].get("new")
         assert (new is None) == (side is None) and (new is None or new[(far, *side)].all() and not new[first].any() and not new[:, 4, 6].any() and new.shape == mask.shape), (what, at)
         sample(latent)
         (v, s), = seen["noise"]
-        assert seen["led by"] == "us" and seen["steps"] == 8 and abs(seen["levels"][0][0] - 6.3 / 6.4) < 1e-6 and seen["levels"][1][0] == 1 and (seen["new"] is new or torch.equal(seen["new"], new)), seen["levels"]
+        assert seen["led by"] == "us" and seen["steps"] == 7 and abs(seen["levels"][0][0] - 5.95 / 6.1) < 1e-6 and seen["levels"][1][0] == 1 and (seen["new"] is new or torch.equal(seen["new"], new)), seen["levels"]
         assert list(seen["frames"]) == [first % len(mask)] and torch.allclose(seen["frames"][first % len(mask)], given[:, first % len(mask)][:, None].cpu(), atol=1e-4)
         level = torch.where(new, 1., seen["levels"][0][0]) if new is not None else seen["levels"][0][0]
         left = (v - (1 - level) * given) / level

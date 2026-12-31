@@ -251,7 +251,7 @@
 "1. Press *Run*: two stills for every scene, all together. *Save Scene* shows them side by side. *Scenes* says beforehand how long they take.": "1. 點擊 *執行*：每個場景兩張靜態圖，一次全部生成。*Save Scene* 把它們並排顯示。*Scenes* 會事先告訴您需要多久。",
 "2. In *Scenes*, below each scene: click the still that begins it. *Make more stills* makes at least four more, *Use my picture…* takes one of yours.": "2. 在 *Scenes* 裡每個場景的下方：點選作為開頭的靜態圖。*再生成靜態圖* 至少再生成四張，*使用我的圖片…* 使用您自己的圖片。",
 "3. Press *Run* for the first clip, which begins with its still. Again for the next one, or set `run` to *all scenes*.": "3. 點擊 *執行* 生成第一個片段，它從自己的靜態圖開始。下一個片段再點擊一次，或把 `run` 設為 *all scenes*。",
-"`every_scene` (advanced) stands before every scene: say there how people look, so that they look alike.": "`every_scene`（進階）放在每個場景之前：在那裡寫人物的外貌，這樣他們看起來一致。",
+"`people` says how everybody looks, one line each. A scene gets the lines of those that it names, so write *the woman*, not *she*.": "`people` 寫每個人的外貌，每行一個。一個場景只得到它提到的人的那幾行，所以請寫*女人*，不要寫*她*。",
 "Another film? Change `name`.": "另一部電影？修改 `name`。",
 "Needs version {0} of these nodes or newer. *Scenes* and the stills are still experimental.": "需要這些節點的 {0} 版或更新版本。*Scenes* 和靜態圖仍是實驗性的。",
 "5 seconds at 896×512 in 16 steps.": "896×512，5 秒，16 步。",

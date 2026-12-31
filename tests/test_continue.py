@@ -278,6 +278,21 @@ both = K.with_past(I.R.Latents(images=[torch.zeros(48, 1, 2, 2)]), latent)
 assert len(both.images) == 1 and both.before == 4.8 and K.with_past(None, {}) is None
 both = K.with_past(I.R.Latents(images=[torch.zeros(48, 1, 2, 2)], keep=[torch.tensor([0])]), latent)
 assert len(both.keep) == 1 + len(both.videos) and both.keep[0] is not None and both.keep[-1] is None        # what 'leave out what looks alike' chose stays chosen
+# memory_scale 0.05: it hears those seconds, at the same place on the timeline, and sees no small pictures of them
+heard = Continue().make(clip(63, 128, 192), Vae, 5., audio=tone(5.04), seen_seconds=0., memory_seconds=5., memory_scale=.05)[0]
+deaf = Continue().make(clip(63, 128, 192), Vae, 5., seen_seconds=0., memory_seconds=5., memory_scale=.05)[0]
+assert K.PAST not in deaf and heard[K.PAST].before == 4.8 and torch.equal(heard[K.PAST].audios[0], past.audios[0]) and [len(x) for x in heard[K.PAST].keep] == [0], heard[K.PAST].keep
+A = importlib.import_module(O.__package__ + ".alike")
+places = []
+for old in (None, I.R.Latents(images=[torch.zeros(48, 1, 2, 2)]), I.R.Latents(images=[torch.zeros(48, 1, 2, 2)], keep=[torch.tensor([0, 3])])):
+    for one in (latent, heard):
+        refs = I.R.ready(K.with_past(old, one), None, "cpu")
+        rows = L.rope((new, 8, 12), sound, 3, "cpu", 12.5, refs)
+        rows = A.positions(rows, refs, new * 8 * 12)
+        n = 0 if old is None else 4 if old.keep is None else 2
+        assert A.count(refs) == n + (0 if one is heard else 16 * 4 * 6) and len(rows) == new * 96 + A.count(refs) + sound + len(refs.audios[-1]) + 3, (A.count(refs), len(rows))
+        places.append(torch.cat((rows[:new * 96 + n], rows[new * 96 + A.count(refs):])))
+    assert torch.equal(*places[-2:])                                 # everything else stands where it stood
 
 # through the Refiner of MAGI-2-ComfyUI: a frame between every two, twice the frame rate, the same length
 own = K.Before(None, 0, 0., None, torch.zeros(20, 4, 4, 3), 20, 12.5, 5, 10, 12.5, None, "crop", False)
@@ -331,6 +346,23 @@ for soft in (0., .25):
     assert schedule_level == (.5 if soft else None)
     assert (level[:8] == soft).all() and (level[8:] == .5).all() and (seen == 1).all() == (not soft) and torch.equal(found[-2][0], seen)
     assert all((video[:, 0] == 1).all() for video, _ in done)       # the finished clip has the given frame without noise
+# frames in a row are seen as they are, whatever memory_noise says: with 0.08 there were coloured patches in the first half second of the new part. Only a picture that stands alone gets the noise
+class Whole(Look):
+    def step(self, some, states, tv, ta, *rest, schedule_level=None):
+        found.append((states[0][0].clone(), states[0][1].clone(), tv.clone(), schedule_level))
+        return [[torch.zeros_like(x) for x in state] for state in states]
+def seen_of(soft, given, heard):
+    own = I.R.Latents(videos=[torch.ones(48, 2, 1, 2)], video_fps=[12.5], keep=[torch.zeros(0, dtype=torch.int64)] if heard else None)
+    own.before, own.soft, found[:] = .64, soft, []
+    c = M.Clip(fake, torch.zeros(3, 8), 64, 32, 1., 1, 12.5, refs=I.R.ready(K.with_past(I.R.Latents(images=[torch.ones(48, 1, 2, 2)]), {K.PAST: own}), None, "cpu"), frames={i: torch.full((48, 1, 2, 4), i + 1.) for i in given})
+    return c, Steps.sample(Whole(), None, None, [c], ((1., .5, 0.), (1., .5, 0.))), list(found)
+for heard in (True, False):
+    (a, one, plain), (b, two, noisy) = (seen_of(soft, (0, 1), heard) for soft in (0., .08))
+    assert len(plain) == len(noisy) == 2 and all(x is y is None or torch.equal(x, y) for p, q in zip(plain, noisy) for x, y in zip(p, q)) and all(torch.equal(x, y) for p, q in zip(one, two) for x, y in zip(p, q))
+    assert b.past == (0 if heard else 4) and torch.equal(a.refs[0], b.refs[0]) == heard and b.loose == []
+b, _, noisy = seen_of(.08, (0, 1, 3), True)
+for video, _, times, level in noisy:
+    assert b.loose == [3] and level is not None and (times.view(-1, 8)[:2] == 0).all() and (times.view(-1, 8)[3] == torch.tensor(.08)).all() and all((video[:, i] == i + 1).all() for i in (0, 1)) and not (video[:, 3] == 4).any()
 
 # in the later steps the memory is pure noise. The level of the step decides, whatever the schedule. Seen in all steps, nothing changes
 Parts, When = (importlib.import_module(O.__package__ + "." + name) for name in ("parts", "when"))
@@ -362,5 +394,6 @@ for soft, levels, wanted in ((.08, Steps.schedule(8), {0.: 0, .5: 4, .85: 7}), (
             assert other == ([] if i < seen else list(range(c.S - c.past, c.S))), (until, soft, i, other)
 assert Continue.INPUT_TYPES()["optional"]["memory_until"][1]["default"] == .5 and Continue().make(clip(63, 128, 192), Vae, 5., memory_until=.25)[0][K.PAST].until == .25
 assert Continue().make(clip(63, 128, 192), Vae, 5.)[0][K.PAST].until == 1      # a saved run without it stays as it was
+assert Continue.INPUT_TYPES()["optional"]["memory_noise"][1]["default"] == 0
 
 print("a continued clip has every frame once, and the old part is unchanged")

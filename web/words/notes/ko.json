@@ -251,7 +251,7 @@
 "1. Press *Run*: two stills for every scene, all together. *Save Scene* shows them side by side. *Scenes* says beforehand how long they take.": "1. *실행* 버튼을 누르세요: 장면마다 정지 이미지 두 장을 한꺼번에 만듭니다. *Save Scene*에 나란히 나옵니다. 걸리는 시간은 *Scenes*가 미리 알려 줍니다.",
 "2. In *Scenes*, below each scene: click the still that begins it. *Make more stills* makes at least four more, *Use my picture…* takes one of yours.": "2. *Scenes*의 각 장면 아래에서 시작할 정지 이미지를 클릭하세요. *정지 이미지 더 만들기* 버튼은 네 장 이상을 더 만들고, *내 이미지 사용…* 버튼은 내 이미지를 씁니다.",
 "3. Press *Run* for the first clip, which begins with its still. Again for the next one, or set `run` to *all scenes*.": "3. *실행* 버튼을 누르면 첫 클립이 고른 정지 이미지로 시작합니다. 다음 클립은 다시 누르거나, `run`을 *all scenes*로 하세요.",
-"`every_scene` (advanced) stands before every scene: say there how people look, so that they look alike.": "`every_scene` (고급)은 모든 장면 앞에 붙습니다: 인물의 생김새를 거기에 쓰면 모습이 같게 유지됩니다.",
+"`people` says how everybody looks, one line each. A scene gets the lines of those that it names, so write *the woman*, not *she*.": "`people`에는 모두의 생김새를 한 줄에 한 명씩 씁니다. 장면에는 그 장면에 이름이 나오는 사람의 줄만 들어가므로, *그녀*가 아니라 *여자*라고 쓰세요.",
 "Another film? Change `name`.": "다른 영상을 만드나요? `name`을 바꾸세요.",
 "Needs version {0} of these nodes or newer. *Scenes* and the stills are still experimental.": "이 노드의 {0} 버전 이상이 필요합니다. *Scenes*와 정지 이미지는 아직 실험 기능입니다.",
 "5 seconds at 896×512 in 16 steps.": "896×512, 5초, 16스텝.",

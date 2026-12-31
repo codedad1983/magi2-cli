@@ -13,7 +13,7 @@ plain, six, all_, none = ask(), ask(small_steps=6), ask(small_steps=99), ask(sma
 assert part(plain, "steps") > part(six, "steps") > part(all_, "steps") and part(six, "change") > 0 and not part(plain, "change") and none["total_s"] == plain["total_s"]
 assert "at 960 × 544, " in six["sentence"] and "at 1280 × 720." in six["sentence"] and not six["exact"] and six["low_s"] < six["total_s"] < six["high_s"], six
 direct = E.estimate({"clip": dict(width=1280, height=720, seconds=5., steps=8, quality="balanced", small=[(6, .75, True)]), "pc": pc})
-assert part(direct, "change") < 1 and part(direct, "steps") == part(six, "steps"), direct["parts"]                    # a network enlarges the latents
+assert part(direct, "change") < part(six, "change") / 2 and part(direct, "steps") == part(six, "steps"), direct["parts"]                    # a network enlarges the latents
 several = E.estimate({"clip": dict(width=1280, height=720, seconds=5., steps=8), "generations": [dict(small_steps=6), dict()], "pc": pc})
 assert several["fits"] and part(several, "change") > 0
 print("time estimate, 5 s at 1280 x 720, 8 steps:", plain["total_s"], "s; 6 of them small:", six["total_s"], "s. Steps", part(plain, "steps"), "and", part(six, "steps"), "s, change", part(six, "change"), "s")

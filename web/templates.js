@@ -143,15 +143,16 @@ export async function openMain() {
   }
 }
 
+let away = null;                                                     // closes the notice below
+const inside = graph => (graph?.nodes ?? []).some(n => n.comfyClass?.startsWith("MAGI2Home") || inside(n.subgraph));
 const KNOWN = "MAGI2Home.Known";                                     // in this browser: somebody has seen the way to the main workflow
 /** Once after the installation: ComfyUI itself says nothing about new nodes. Not to somebody who works with them already. */
 export function welcome() {
   let known;
   try { known = localStorage.getItem(KNOWN); localStorage.setItem(KNOWN, "1"); } catch { return; }
-  const inside = graph => (graph?.nodes ?? []).some(n => n.comfyClass?.startsWith("MAGI2Home") || inside(n.subgraph));
   if (!known && !inside(app.rootGraph ?? app.graph)) {
     const red = (app.rootGraph ?? app.graph)?.nodes?.some(n => n.has_errors);                      // ComfyUI's own example, whose models are not there: "3 issues found", "Download all"
-    notice([say("MAGI-2 is ready. The main workflow leads to your first clip."), red && say("The red nodes here are not part of it.")].filter(Boolean).join(" "), "info", [say("Open it"), openMain]);
+    away = notice([say("MAGI-2 is ready. The main workflow leads to your first clip."), red && say("The red nodes here are not part of it.")].filter(Boolean).join(" "), "info", [say("Open it"), openMain]);
   }
 }
 
@@ -165,5 +166,8 @@ app.registerExtension?.({
     coming = false;
     try { toChoose(flow, offered); } catch (e) { console.warn("MAGI-2 Home:", e); }
   },
-  afterConfigureGraph() { closer().catch(e => console.warn("MAGI-2 Home:", e)); },
+  afterConfigureGraph() {
+    if (away && inside(app.rootGraph ?? app.graph)) { away(); away = null; }                       // somebody found the way: under Templates, or with a file
+    closer().catch(e => console.warn("MAGI-2 Home:", e));
+  },
 });

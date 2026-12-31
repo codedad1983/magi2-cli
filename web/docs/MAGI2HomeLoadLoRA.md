@@ -6,12 +6,14 @@ Faster, but below the quality of 16 steps. With fewer than 8 steps, movement and
 
 **Start without the LoRA:** with `steps` 10 and `first_step` 5, steps 1 to 4 run without it and 5 to 10 with it. Movements and hard cuts then stay closer to those without the LoRA.
 
+**A better sound, experimental:** `magi2_sound_lora_v1_experimental_mamad8.safetensors` from [our page](https://huggingface.co/Mamad8/MAGI-2-sound-lora) (123 MB), in a second *Load LoRA* behind the first. `strength_model` goes to 0 and `sound_strength` to 1 by themselves.
+
 **Several sets in one file:** some LoRAs hold other weights for the first steps than for the last. Load the file once: every step gets its set, and the report names them. `strength_model` counts for all of them.
 
 Below 10 steps, every expert gets at least 2 bits (`min_bits` in *Load Model*), because experts at 1 bit left colored streaks. Typed `bits`, such as `1.58*8`, switch this off.
 
 - **`model`** (wire): from *Load Model* or another *Load LoRA*
-- **`lora_name`**: a file from `models/loras` or `models/magi2/loras`. From any other folder: right-click the node, *Files from another folder*. It costs 0.2 s per step at 896×512 and 0.4 s at 1280×720 (rank 32, 5 s, RTX 5090)
+- **`lora_name`**: a file from `models/loras` or `models/magi2/loras`. From any other folder: right-click the node, *Files from another folder*. It costs 0.2 s per step at 896×512 and 0.4 s at 1280×720 (rank 32, 5 s, RTX 5090). If a LoRA names its own strengths, they are filled in when you choose it. What you typed stays
 - **`strength_model`** (default 1): how strongly it works. 0 switches it off, unless `sound_strength` is a number
 - **`skip_layers`** (advanced, default empty): layers of the model, 0 to 39, that this LoRA leaves unchanged, such as `0,1,38,39` or `0-1,38-39`. `38:0.5` gives layer 38 half of the strength. `auto` leaves out the layers known to do harm: 0 and 1 in Alissonerdx's DMD2 v3 and v4, none in other files. The report names them
 - **`first_step`** (advanced, default 1): the LoRA works from this step on. The steps before it run without it and are as long as in a clip of 16 steps. Only the scheduler *simple* changes the length of the steps

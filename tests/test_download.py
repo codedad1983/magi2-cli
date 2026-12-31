@@ -187,6 +187,7 @@ try:
     begun = lambda key, gb_: Path(root, "diffusion_models", REAL[key].name + ".part.json").write_text(json.dumps(dict(sha=REAL[key].sha, piece=1, pieces=[[gb_ * 10**9, 0]]))) and Path(root, "diffusion_models", REAL[key].name + ".part").touch()
     for name in (".part", ".part.json"): os.rename(f"{root}/diffusion_models/{REAL['mix'].name}{name}", f"{root}/{name}")
     begun("mix_50", 3); _, got = D.survey(pc()); assert got["weights"] == "mix_50" and got["why"].endswith("are there already."), (got["weights"], got["why"])                     # after ComfyUI started again: not the 75% that need it too
+    two = {"diffusion_models": [f"{root}/first", f"{root}/diffusion_models"]}; assert [(f.name, at) for f, at, _ in D._place(["mix_50", "mix_75"], two, set(), 0)] == [(REAL[k].name, f"{root}/diffusion_models") for k in ("mix_50", "mix_75")]        # the parts of one model lie together, also where the first is unfinished
     for name in (".part", ".part.json"): os.unlink(f"{root}/diffusion_models/{REAL['mix_50'].name}{name}"); os.rename(f"{root}/{name}", f"{root}/diffusion_models/{REAL['mix'].name}{name}")
     for wrong in (dict(weights="../x"), dict(weights="https://example.com/x"), dict(where=7), dict(where=-1), dict(where="/etc")): fails(lambda: D.survey(pc(), **wrong), "not on the list")
     print("the smallest weights first, others on request; only keys of the list")
@@ -250,11 +251,11 @@ try:
     assert not set(X) & set(REAL) and all(len(f.sha) == 64 and len(f.source[1]) == 40 for f in X.values())
     xroot = str(home / "extras"); free[xroot] = 10**12; two = [f"{xroot}/a", f"{xroot}/b"]
     state_x = dict(one=["refiner_int8", "refiner_bf16"], others=["refiner_lora"], cut={}, folders={kind: [f"{r}/{kind}" for r in two] for kind in kinds_x}); seen = []
-    D.finders.update(refiner=lambda values: seen.append(values) or state_x, upscaler=lambda values: dict(state_x, one=[], others=["upscaler_ours"]))
+    D.finders.update(refiner=lambda values: seen.append(values) or state_x, upscaler=lambda values: dict(state_x, one=[], others=["upscaler_v4"]))
     plan, got = D.survey_extra("refiner"); assert got["need"] == 7010257912 + 1175556185 and got["weights"] == "refiner_int8" and [c["key"] for c in got["choices"]] == ["refiner_int8", "refiner_bf16"]
     assert [os.path.join(folder, f.name) for f, folder, _ in plan] == [f"{xroot}/a/diffusion_models/magi2_refiner/magi2_refiner_int8_convrot.safetensors", f"{xroot}/a/loras/refiner_w1t7_1step_r128/adapters.pt"]
     assert D.survey_extra("refiner", weights="refiner_bf16")[1]["need"] == 13484643144 + 1175556185 and D.gb(102338840) == "102 MB"
-    plan, got = D.survey_extra("upscaler"); assert [(f.name, folder) for f, folder, _ in plan] == [("wan2.2_latent_upscaler_v1_mamad8.safetensors", f"{xroot}/a/latent_upscale_models")] and got["choices"] == []
+    plan, got = D.survey_extra("upscaler"); assert [(f.name, folder) for f, folder, _ in plan] == [("wan2.2_latent_upscaler_v4_mamad8.safetensors", f"{xroot}/a/latent_upscale_models")] and got["choices"] == []
     free[xroot] = 3 * 10**9; assert "Not enough space" in D.survey_extra("refiner")[1]["why"] and not D.survey_extra("upscaler")[1]["lack"]; fails(lambda: D.start_extra("refiner"), "Not enough space")
     free.clear(); free.update({f"{xroot}/a": 10**9, f"{xroot}/b": 10**11, xroot: 10**11, root: 10**12}); assert all(folder.startswith(f"{xroot}/b") for _, folder, _ in D.survey_extra("refiner")[0])          # the first with room
     free.clear(); free.update({xroot: 10**12, root: 10**12})
@@ -300,12 +301,11 @@ try:
             if "with_magi2_comfyui" not in path.name:                # ComfyUI would offer to download these before it opens the example, without MAGI-2 itself: 'Load Model' fetches all
                 assert not models, f"{path.name}, {x['type']}: no list of files"
                 if x["type"] == "MAGI2HomeSmallSteps":
-                    assert x["widgets_values"][2] == D.upscaler(x["widgets_values"][0], 8), f"{path.name}: after {x['widgets_values'][0]} of 8 steps it is {D.upscaler(x['widgets_values'][0], 8)}"
-                    assert (*x["widgets_values"], 0.)[3] == D.detail(x["widgets_values"][0], 8), f"{path.name}: detail"
+                    assert x["widgets_values"][2:4] == [D.NEWEST, 0.], f"{path.name}: one upscaler for every enlargement"
                 continue
             assert models == {v: links[v] for v in named}, f"{path.name}, {x['type']}: its links aren't those of engine/download.py"
     page = (ROOT / "web/download.js").read_text("utf-8")
-    assert f'LORA = "{REAL["lora"].name}"' in page and f'UPSCALER = "{D.upscaler(1, 8)}", LAST = "{D.upscaler(6, 8)}"' in page and f"DETAIL = {D.DETAIL:g};" in page and f"LoRA for {REAL['lora'].does.replace(' steps', '', 1)}" in page
+    assert f'LORA = "{REAL["lora"].name}"' in page and f'NEWEST = "{D.NEWEST}", CRISP = "{D.CRISP}"' in page and f"LoRA for {REAL['lora'].does.replace(' steps', '', 1)}" in page
     assert all(f'"{name}"' in page for name in D.EXTRAS)
     print("the example workflows leave the files to 'Load Model'")
 finally:

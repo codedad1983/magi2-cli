@@ -173,7 +173,7 @@ def test_two_measured_runs_with_eight_pictures():
                     assert a["references"] is None and "8 reference pictures" in a["also"]
                     assert next(p for p in r["parts"] if p["key"] == "text")["label"] == "Prompt and references"
                     assert ("only 1 of the 2 clips fits at once" in r["sentence"] or "It is close" in r["sentence"]) == (scale == 1)
-            E._this_card, S.free_ram_gb = lambda: ("NVIDIA GeForce RTX 5090", 170, 24.4, 33.67), lambda: 29.               # at the edge: both times are in the range
+            E._this_card, S.free_ram_gb = lambda: ("NVIDIA GeForce RTX 5090", 170, 25.4, 33.67), lambda: 29.               # at the edge: both times are in the range
             g["10"]["inputs"]["image_scale"] = 1.
             r = N.answer(g, me="9")["now"]
             assert "It is close" in r["sentence"] and 2 * r["low_s"] <= r["total_s"] and 2 * r["high_s"] > 1.3 * r["total_s"], r

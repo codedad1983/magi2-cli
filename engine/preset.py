@@ -1,5 +1,5 @@
 """What Fast, Good and Best stand for. The only place for these numbers: saved workflows with values left at auto follow it."""
-from .download import FILES, detail, upscaler
+from .download import FILES, NEWEST
 
 LORA = FILES["lora"].name
 CHOICES = {                                                          # small: so many first steps at SCALE of the size
@@ -21,6 +21,11 @@ def recipe(quality=DEFAULT, steps=0, small_steps=-1, vae=True):
     r["wants_vae"] = bool(r["small"]) and not vae
     r["small"] = min(r["small"], r["steps"] - 1) if vae else 0
     return r
+
+
+def light(r):
+    """`light` of 'Small Steps' for this recipe: after few steps the clip has little light of its own."""
+    return .3 if 2 * r["small"] > r["steps"] else 1.
 
 
 def words(r):
@@ -54,7 +59,7 @@ def plain(graph, named=lambda name: name):
                                  "skip_layers": given.get("skip_layers", "0,1"), "first_step": given.get("first_step", 5)}}
             above = [f"{at}:lora", 0]
         if r["small"]:
-            out[f"{at}:small"] = {"class_type": "MAGI2HomeSmallSteps", "title": None, "inputs": {"model": above, "vae": given["vae"], "small_steps": r["small"], "scale": SCALE, "upscaler": upscaler(r["small"], r["steps"]), "detail": detail(r["small"], r["steps"])}}
+            out[f"{at}:small"] = {"class_type": "MAGI2HomeSmallSteps", "title": None, "inputs": {"model": above, "vae": given["vae"], "small_steps": r["small"], "scale": SCALE, "upscaler": NEWEST, "light": light(r)}}
             above = [f"{at}:small", 0]
         last[at] = above
 

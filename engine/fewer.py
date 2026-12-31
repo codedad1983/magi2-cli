@@ -14,6 +14,7 @@ TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fewer_experts.
 CHOICES = ("all", "auto", "75%", "50%")
 OWN = .5                                                             # auto: the part that every step after the first one uses
 LOOK = 8192                                                          # tokens of a kind that wanted() asks: enough to rank 256 experts
+GOES_ON = "A clip that goes on from another one can get light dots with {} of the experts. If it does, set 'experts' to all or auto in 'Load Model'."
 HEADS, EXPERTS, LEAST = 16, 256, 8                                              # per head; every token takes 8
 GAP = 64 << 10                                                       # bytes between two kept experts that are read along: cheaper than another read
 
@@ -99,6 +100,18 @@ def given(c):
 def planned(c):
     """The same for its plans. own: see loader.Plan."""
     return {"own": count("auto")} if getattr(c, "keep_experts", None) == "auto" else given(c)
+
+
+def follows(refs, frames, length):
+    """Whether a clip of this length goes on from another one, or leads to it: it has the memory of that clip, or latent frames in a row are given. Not if all are given: then only the sound is new."""
+    at = set(frames or ())
+    return getattr(refs, "before", None) is not None or len(at) < length and any(i + 1 in at for i in at)
+
+
+def goes_on(choice, other):
+    """What to tell somebody whose clip goes on from another one, see follows(). Seen on 31 December 2026: light dots on everybody who walks, or patches from the second clip on, with 75%. With all and with auto, the same clip was clean."""
+    if other and choice != "auto" and count(choice) < EXPERTS:
+        return GOES_ON.format(label(choice))
 
 
 def wanted(src, router, bias, scale, sizes, a=0, top_k=8):

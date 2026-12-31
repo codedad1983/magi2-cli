@@ -50,7 +50,7 @@ curl -L --create-dirs -o magi2/ear_vae.pyt https://huggingface.co/earlab/EAR_VAE
 | `wan2.2_vae` | 1.4 GB | makes the pictures |
 | `ear_vae.pyt` | 0.6 GB | makes the sound |
 
-Optional: the [LoRA for 8 steps](workflows/lora-8-steps.md), the [refiner](workflows/refiner.md), and the [two networks that enlarge small steps](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler), `wan2.2_latent_upscaler_v1_mamad8.safetensors` (60 MB) and `wan2.2_latent_upscaler_v3_mamad8.safetensors` (234 MB), for [*Small Steps*](workflows/small-steps.md).
+Optional: the [LoRA for 8 steps](workflows/lora-8-steps.md), the [refiner](workflows/refiner.md), and the [upscaler](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) for [*Small Steps*](workflows/small-steps.md), `wan2.2_latent_upscaler_v4_mamad8.safetensors` (234 MB). An experiment: our [LoRA for the sound](workflows/lora-8-steps.md#a-lora-for-the-sound) (123 MB).
 
 ## A text encoder you already have
 

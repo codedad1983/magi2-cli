@@ -34,7 +34,7 @@ kept = {}                                                                       
 
 
 FILM = """This is a film of {n} scenes, each {s:g} seconds long. Write {n} prompts, one for each scene, all in one code block, with a line of three dashes (---) between two scenes. This replaces the rules about several scenes.
-- MAGI-2 makes them one after the other and sees only one prompt at a time. So each one stands alone: name again, in the same words, every person with age, hair and clothes, the place, the light and the look. Never write "as before". Begin with the style, without a title or label such as "Shot 1", "Scene 2" or "Style:".
+- MAGI-2 makes them one after the other and sees only one prompt at a time. So each one stands alone: say exactly how many people there are and where each one stands, and name again, in the same words, every person with age, hair and clothes, the place, the light and the look. Never write "as before". Begin with the style, without a title or label such as "Shot 1", "Scene 2" or "Style:".
 - Each scene goes on in the same shot, exactly where the last one ended: the people are where they were and hold what they held.
 - If a scene is in another place, or closer or wider than the last one, it begins a new shot. Then its first line is: cut: yes
 - Together they tell one story: a beginning, something that changes, an end. Every scene brings something new."""

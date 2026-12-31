@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import torch
 import torch.nn.functional as F
 
-from . import experts, fewer, kernels as k, nearby
+from . import experts, fewer, kernels as k, nearby, stream_int10 as S10
 from .layout import HEADS, LAYERS, ROUTE_SCALE, STREAMS, WIDTH, time_features, tokens
 from .loader import lock, locked
 from .when import looks
@@ -63,22 +63,24 @@ class Piece:
         for n in clip.sizes:
             self.sizes.append(max(0, min(b, start + n) - max(a, start)))
             start += n
-        self.s = self.room = self.last = self._d2h_ev = None
+        self.s = self.sq = self.ssc = self.room = self.last = self._d2h_ev = None
 
 
 class Parts:
-    """piece: tokens computed at once, a multiple of 128. waiting: tokens, from the end of the clip, whose streams wait in RAM. Lives as long as a clip."""
+    """piece: tokens computed at once, a multiple of 128. waiting: tokens, from the end of the clip, whose streams wait in RAM. together: tokens for the experts at once. Lives as long as a clip."""
     trouble = staticmethod(lambda layer, tries: None)               # only for tests: may raise torch.cuda.OutOfMemoryError before any part of the work
     layer = -1                                                      # the layer at work, -1 at both ends of a step
     bias = want = None                                              # the plan's, for a clip that chooses its own experts: see loader.Plan
 
-    def __init__(self, piece, waiting=0, device="cuda", memory=None):
+    def __init__(self, piece, waiting=0, device="cuda", memory=None, stream_int10=None, together=0):
         if piece < TILE or piece % TILE:
             raise ValueError(f"piece must be a multiple of {TILE}, not {piece}.")
         self.piece, self.waiting, self.device, self.pieces, self.moved = piece, waiting, torch.device(device), None, []
+        self.stream_int10 = (S10.mode() == "on") if stream_int10 is None else bool(stream_int10)
+        self._unpack_buf = None
         self.memory, self.rooms, self.free, self.shapes = memory, [], [], None                         # memory(bytes): locked RAM
         self.copied = self.copy_seconds = self.repeated = 0
-        self._expert_batch_tokens = int(os.environ.get("MAGI2_EXPERTS_BATCH_TOKENS", "122880"))
+        self._expert_batch_tokens = int(os.environ.get("MAGI2_EXPERTS_BATCH_TOKENS") or min(together, 122880))      # tokens that the experts take at once, if more than a piece
         self._h2d_stream = self._d2h_stream = self._spare = None
         self._slots, self._slot_state, self._slot_d2h_ev, self._slot_d2h_busy, self._slot_next = [], [], [], [], 0
         self._prefetched, self._active_slot, self._d2h_pending = {}, {}, []
@@ -124,8 +126,19 @@ class Parts:
         self._slot_next = 0
         self._kept_h2d = None
         self._kept_d2h_ev.clear()
+        self._unpack_buf = None
         for p in (p for some in self.pieces or [] for p in some):
             p._d2h_ev = None
+
+    def _is_resident(self, p):
+        return p.s is not None or p.sq is not None
+
+    def _unpack_into_buf(self, p):
+        if self._unpack_buf is None or self._unpack_buf.shape[0] < p.n:
+            self._unpack_buf = None
+            self._unpack_buf = torch.empty((p.n, STREAMS * WIDTH), dtype=torch.bfloat16, device=self.device)
+        dst = self._unpack_buf[:p.n]
+        return S10.unpack_stream_int10(p.sq, p.ssc, out=dst)
 
     def _can_alloc_second_slot(self, slot_bytes):
         """Returns True if allocating a 2nd piece slot fits in already-reserved pool or leaves comfortable headroom above keep_free_gb."""
@@ -212,6 +225,8 @@ class Parts:
     def load_slot(self, p):
         """Loads piece p into a double-buffered slot (consuming any completed H2D prefetch). Must be paired with store() or release()."""
         if p.room is None:
+            if self.stream_int10 and p.sq is not None:
+                return self._unpack_into_buf(p)
             return p.s
         if not self._use_async():
             return self.load(p)
@@ -249,7 +264,8 @@ class Parts:
     def release(self, p, s):
         """Releases a slot whose streams were read-only (unmodified in mix_in), skipping a redundant D2H copy."""
         if p.room is None:
-            p.s = s
+            if not (self.stream_int10 and p.sq is not None):
+                p.s = s
             return
         if not self._use_async():
             return
@@ -281,6 +297,7 @@ class Parts:
 
     def release_slots(self):
         """Stream-orders and immediately frees all phase-scoped piece slots on the default stream so zero 1.2 GB buffers leak into chosen_pairs/experts."""
+        self._unpack_buf = None
         if not self._slots and not self._prefetched:
             self._reap_d2h(force_order=True)
             return
@@ -457,7 +474,7 @@ class Parts:
                     self.lock(p)
                     left -= self.piece
         for p in (p for some in self.pieces for p in some):
-            p.s = p.last = p._d2h_ev = None
+            p.s = p.sq = p.ssc = p.last = p._d2h_ev = None
         return self.pieces
 
     def lock(self, p):
@@ -485,7 +502,7 @@ class Parts:
         """Gives the RAM back."""
         self._drain_async()
         for p in (p for some in self.pieces or [] for p in some):
-            p.s = p.room = p.last = p._d2h_ev = None
+            p.s = p.sq = p.ssc = p.room = p.last = p._d2h_ev = None
         for room in self.rooms:
             room.close()
         self.rooms, self.free, self.pieces = [], [], None
@@ -503,6 +520,8 @@ class Parts:
 
     def load(self, p):
         if p.room is None:
+            if self.stream_int10 and p.sq is not None:
+                return S10.unpack_stream_int10(p.sq, p.ssc)
             return p.s
         if p._d2h_ev is not None and self.device.type == "cuda":
             cur = torch.cuda.current_stream(self.device)
@@ -518,7 +537,14 @@ class Parts:
 
     def store(self, p, s):
         if p.room is None:
-            p.s = s
+            if self.stream_int10:
+                if p.sq is None:
+                    p.sq, p.ssc = S10.pack_stream_int10(s)
+                else:
+                    S10.pack_stream_int10(s, out_q=p.sq, out_sc=p.ssc)
+                p.s = None
+            else:
+                p.s = s
             return
         if not self._use_async():
             self.copy(p.room, s)
@@ -572,7 +598,7 @@ class Parts:
                 error = e.with_traceback(None)
             self._drain_async()
             if tries:
-                p = next((p for some in reversed(self.pieces) for p in reversed(some) if p.s is not None and p is not here), None)
+                p = next((p for some in reversed(self.pieces) for p in reversed(some) if self._is_resident(p) and p is not here), None)
                 if p is not None and not self.free and self.ram() < p.n * ROW / 1e9 + LEAVE:
                     p = None                                            # the system would close the program: better slower, or a message
                 if p is None:
@@ -581,8 +607,22 @@ class Parts:
                     finally:
                         del error                                       # else it would keep itself, and all that this step holds on the card
                 self.lock(p)
-                self.copy(p.room, p.s)
-                p.s = None
+                if p.sq is not None:
+                    evict = 512
+                    for i in range(0, p.n, evict):
+                        j = min(p.n, i + evict)
+                        try:
+                            tmp = S10.unpack_stream_int10(p.sq[i:j], p.ssc[i:j])
+                            self.copy(p.room[i:j], tmp)
+                            del tmp
+                        except torch.cuda.OutOfMemoryError as e_ev:
+                            traceback.clear_frames(e_ev.__traceback__)
+                            p.room[i:j].copy_(S10.unpack_stream_int10(p.sq[i:j].cpu(), p.ssc[i:j].cpu()))
+                            self.copied += p.room[i:j].nbytes
+                    p.sq = p.ssc = None
+                else:
+                    self.copy(p.room, p.s)
+                    p.s = None
                 self.waiting += self.piece
             tries, self.repeated = tries + 1, self.repeated + 1
             if self.device.type == "cuda":
@@ -622,15 +662,23 @@ class Parts:
         parts, open_ = [], {}
         def make(w, a, b):
             t = torch.empty((b - a, STREAMS * WIDTH), device=self.device)
-            for p, s in open_.items():
-                t[max(p.a, a) - a:min(p.b, b) - a] = s[max(a - p.a, 0):min(p.b, b) - p.a]
+            for p in pieces:
+                if p.a < b and a < p.b:
+                    i0, i1 = max(a - p.a, 0), min(p.b, b) - p.a
+                    d0, d1 = max(p.a, a) - a, min(p.b, b) - a
+                    if self.stream_int10 and p.room is None and p.sq is not None:
+                        t[d0:d1] = S10.unpack_stream_int10(p.sq[i0:i1], p.ssc[i0:i1])
+                    elif p in open_:
+                        t[d0:d1] = open_[p][i0:i1]
+                    else:
+                        t[d0:d1] = p.room[i0:i1].to(self.device)
             for rows in t.split(1024):                              # in place and in small parts: a third of the memory
                 rows.mul_(torch.rsqrt(rows.pow(2).mean(-1, keepdim=True) + 1e-6))
             return F.linear(t, w)
 
         for w, a, b in spans:
             for p in pieces:
-                if p.a < b and a < p.b and p not in open_:
+                if p.a < b and a < p.b and p not in open_ and not (self.stream_int10 and p.room is None and p.sq is not None):
                     open_[p] = self.safe(lambda: self.load(p), p)
             for p in [p for p in open_ if p.b <= a]:
                 del open_[p]
@@ -671,7 +719,7 @@ class Parts:
             self._spare = None
             self._drain_async()
             for p in (p for some in cut for p in some):
-                p.s = p.last = None
+                p.s = p.sq = p.ssc = p.last = None
         if self.moved:
             torch.cuda.synchronize()
         self.timed()
@@ -680,7 +728,7 @@ class Parts:
     def experts(self, model, layer, clips, pieces, plan, loader):
         split, note = getattr(plan, "split", None), getattr(plan, "note", None)
         async_mode = self._use_async()
-        megabatch_on = self.device.type == "cuda" and _flag("MAGI2_EXPERTS_MEGABATCH", False)
+        megabatch_on = self.device.type == "cuda" and self._expert_batch_tokens > self.piece and _flag("MAGI2_EXPERTS_MEGABATCH")
         by_clip = [[p for p in pieces if p.j == j] for j in range(len(clips))]
         if self.want:
             self.want(layer.i - 2, torch.stack([sum(p.asked for p in some) for some in by_clip]))
@@ -797,7 +845,7 @@ def attention(parts, layer, c, pieces, may=True):
             modified = p.last is not None
             x, post, res = k.mix(s, p.last, layer.mixers[0], p.sizes)
             p.last, p.post, p.res = None, post, res                         # the streams have it now
-            if modified or not parts._use_async():
+            if modified or (not parts._use_async() and not (parts.stream_int10 and p.room is None and p.sq is not None)):
                 parts.store(p, s)
             else:
                 parts.release(p, s)

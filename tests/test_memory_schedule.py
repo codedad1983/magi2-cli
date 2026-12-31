@@ -21,9 +21,9 @@ model.project = lambda text: text
 model.embed = {"video": (torch.zeros(64, 48), None), "audio": (torch.zeros(64, 64), None)}
 
 
-def given_clip(soft, levels, hold_video=False):
+def given_clip(soft, levels, hold_video=False, given=1):
     duration = .64
-    given = lengths(duration, FPS)[0] if hold_video else 1
+    given = lengths(duration, FPS)[0] if hold_video else given
     frames = {i: torch.full((48, 1, 1, 2), float(i + 1)) for i in range(given)}
     refs, sound = None, None
     if not hold_video:
@@ -44,7 +44,7 @@ def check_embedding(clip, state):
     times[:clip.V] = video
     frame_tokens = clip.grid[1] * clip.grid[2]
     for frame in clip.frames:
-        times[frame * frame_tokens:(frame + 1) * frame_tokens] = clip.soft
+        times[frame * frame_tokens:(frame + 1) * frame_tokens] = clip.soft if len(clip.frames) == 1 else 0        # frames in a row are seen without noise
     times[clip.S - clip.past:clip.S] = clip.soft
     times[clip.S:clip.S + clip.A] = audio
     if clip.sound is not None:
@@ -79,8 +79,8 @@ levels = ((1., .4, .1, 0.), (1., .3, .05, 0.))
 model.velocities = check_embedding
 for part in (None, SimpleNamespace(step=embed_in_pieces)):
     model.parts = part
-    for soft, hold_video in ((1., False), (0., True)):
-        clip = given_clip(soft, levels, hold_video)
+    for soft, hold_video, given in ((1., False, 1), (1., False, 2), (0., True, 0)):
+        clip = given_clip(soft, levels, hold_video, given)
         result, = steps.sample(model, None, None, [clip], levels)
         check_finished(clip, result)
 

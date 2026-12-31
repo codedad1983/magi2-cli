@@ -49,11 +49,22 @@ python engine/lora_sets.py new.safetensors first.safetensors 1-0.79 last.safeten
 
 The numbers are noise levels, from 1, pure noise, to 0, the finished clip. A set works in the steps that begin between its two numbers. With 4 steps, these begin at 1, 0.955, 0.875 and 0.7, so here `last.safetensors` makes step 4. The top of `engine/lora_sets.py` describes the format.
 
+## A LoRA for the sound
+
+Experimental v1. It aims at clearer voices and fuller footsteps. In some scenes the gain is still small, and a slightly metallic echo can remain. [Listen to four scenes, before and after](https://huggingface.co/Mamad8/MAGI-2-sound-lora)
+
+1. Put [magi2_sound_lora_v1_experimental_mamad8.safetensors](https://huggingface.co/Mamad8/MAGI-2-sound-lora/resolve/0a7f47f6c601e4fbdc458df564be0251fec748ba/magi2_sound_lora_v1_experimental_mamad8.safetensors) (123 MB) into `models/loras` and press R.
+2. Add a second *Load LoRA* behind the first and choose the file. `strength_model` goes to 0 and `sound_strength` to 1 by themselves.
+
+The picture changes a little too, because MAGI-2 makes picture and sound together. The loudness can change by up to 5 dB.
+
 ## Other LoRAs
 
 *Load LoRA* takes every LoRA made for MAGI-2, without converting it. Put several nodes in a row to combine them. For ComfyUI's *KSampler*, use *MAGI-2 Home Load LoRA (KSampler)*.
 
 Alissonerdx's newer v4, `magi2_dmd2_v4_4-6step_WIP_g0120`, makes darker clips than v3. The [current v3](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/main/loras), 113 MB, has the same name as ours and lacks layers 0, 1, 38 and 39.
+
+If you make LoRAs: write `"use": "strength_model 0.8, first_step 5"` into the header of the file (`__metadata__`), and *Load LoRA* fills these values in when somebody chooses it.
 
 ## Problems
 

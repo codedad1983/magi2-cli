@@ -79,6 +79,7 @@ function fold(node) {
     node.graph?.setDirtyCanvas(true, true);
   };
 
+  node.magi2Fold = () => show();                                     // for lora_use.js, which fills in values that nobody typed
   for (const w of values) after(w, "callback", () => node.showAdvanced && show());  // else a value would vanish under the mouse
   if (method) after(method, "callback", () => show());
   let filling = false;                                               // copied: ComfyUI fills in one node, and app.configuringGraph says nothing

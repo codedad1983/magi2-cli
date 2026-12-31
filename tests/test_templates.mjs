@@ -7,9 +7,9 @@ const root = new URL("../", import.meta.url), files = readdirSync(new URL("workf
 const packs = { "Our Folder": [...files, "magi2_home_new"], other: ["b", "a"] };
 globalThis.api = { getWorkflowTemplates: async () => structuredClone(packs), apiURL: route => "/api" + route };
 const code = readFileSync(new URL("web/templates.js", root), "utf-8").replace(/^import .*$/gm, "");
-globalThis.app = {};
+let pack; globalThis.app = { registerExtension: e => pack = e };
 globalThis.say = say;
-const notices = [], store = {}; globalThis.notice = (...all) => notices.push(all); globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v };
+const notices = [], store = {}; let closed = 0; globalThis.notice = (...all) => { notices.push(all); return () => closed++; }; globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v };
 const { beginning, openMain, toChoose, welcome } = await import("data:text/javascript," + encodeURIComponent(code));
 const list = await api.getWorkflowTemplates(), names = list["Our Folder"];
 assert.deepEqual(list.other, ["b", "a"]);
@@ -38,6 +38,8 @@ for (const file of files) {                                         // the promp
   }
 }
 welcome(); welcome(); assert.equal(notices.length, 1); assert.equal(notices[0][2][0], "Open it");      // once
+pack.afterConfigureGraph(); assert.equal(closed, 0);      // another workflow opens: the notice stays
+app.graph = { nodes: [{ comfyClass: "MAGI2HomeLoadModel" }] }; pack.afterConfigureGraph(); pack.afterConfigureGraph(); assert.equal(closed, 1);      // one of ours is open: it goes, also when it was found under Templates
 delete store["MAGI2Home.Known"]; app.graph = { nodes: [{ subgraph: { nodes: [{ comfyClass: "MAGI2HomeLoadModel" }] } }] }; welcome(); assert.equal(notices.length, 1);      // not to somebody who has our nodes open
 let asked, opened; api.fetchApi = async route => (asked = route, { ok: true, json: async () => ({}) }); app.loadGraphData = async (...all) => opened = all;
 await openMain(); assert.equal(asked, "/workflow_templates/Our%20Folder/magi2_home_main.json"); assert.equal(opened[3], "MAGI-2 Main workflow");

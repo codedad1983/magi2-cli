@@ -830,16 +830,19 @@ def table(s, V):
 
 
 def shares(level, layer, name=None):
-    """How many groups and keys each head gets [64], [64]: those of the nearest noise level in the file that is not above this one, so rather too many than too few."""
+    """How many groups and keys each head gets [64], [64]. More noise needs more keys: between two noise levels of the file it is a straight line, beyond the last one the last one."""
     name = name or SHARES
     if name not in _shares:
         file = SafeFile(os.path.join(HERE, name))
         _shares[name] = {n: file.tensor(n).clone() for n in ("levels", "layers", "read", "chosen")}
     kept = _shares[name]
-    levels, layers = kept["levels"].tolist(), kept["layers"].tolist()
-    below = [i for i, v in enumerate(levels) if v <= level + 1e-4]
-    i, j = max(below, key=levels.__getitem__) if below else levels.index(min(levels)), min(range(len(layers)), key=lambda j: abs(layers[j] - layer))
-    return kept["read"][i, j], kept["chosen"][i, j]
+    levels, layers = kept["levels"].tolist(), kept["layers"].tolist()       # the levels rise
+    j = min(range(len(layers)), key=lambda j: abs(layers[j] - layer))
+    above = next((i for i, v in enumerate(levels) if v >= level - 1e-4), len(levels) - 1)
+    if not above or level >= levels[above] - 1e-4:
+        return kept["read"][above, j], kept["chosen"][above, j]
+    part = (level - levels[above - 1]) / (levels[above] - levels[above - 1])
+    return tuple(torch.lerp(kept[n][above - 1, j], kept[n][above, j], part) for n in ("read", "chosen"))
 
 
 def fits(layer, clip):

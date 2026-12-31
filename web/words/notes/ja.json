@@ -251,7 +251,7 @@
 "1. Press *Run*: two stills for every scene, all together. *Save Scene* shows them side by side. *Scenes* says beforehand how long they take.": "1. *実行する* を押します：場面ごとに静止画 2 枚を、まとめて作ります。*Save Scene* に並んで出ます。かかる時間は前もって *Scenes* に出ます。",
 "2. In *Scenes*, below each scene: click the still that begins it. *Make more stills* makes at least four more, *Use my picture…* takes one of yours.": "2. *Scenes* の各場面の下で、始まりにする静止画をクリックします。*静止画を増やす* は 4 枚以上を追加し、*自分の画像を使う…* はあなたの画像を使います。",
 "3. Press *Run* for the first clip, which begins with its still. Again for the next one, or set `run` to *all scenes*.": "3. *実行する* を押すと最初のクリップができ、選んだ静止画から始まります。次のクリップにはもう一度押すか、`run` を *all scenes* にします。",
-"`every_scene` (advanced) stands before every scene: say there how people look, so that they look alike.": "`every_scene`（詳細）はすべての場面の前に付きます：人物の見た目をそこに書くと、同じ姿になります。",
+"`people` says how everybody looks, one line each. A scene gets the lines of those that it names, so write *the woman*, not *she*.": "`people` には全員の見た目を 1 行に 1 人ずつ書きます。場面には、そこに名前が出てくる人の行だけが入るので、*彼女* ではなく *女性* と書いてください。",
 "Another film? Change `name`.": "別の映像を作る？ `name` を変えます。",
 "Needs version {0} of these nodes or newer. *Scenes* and the stills are still experimental.": "このノード集のバージョン {0} 以降が必要です。*Scenes* と静止画はまだ実験的です。",
 "5 seconds at 896×512 in 16 steps.": "896×512、5 秒、16 ステップ。",

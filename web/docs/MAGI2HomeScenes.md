@@ -8,13 +8,14 @@ Makes a film scene by scene. Every Run makes the next scene, which goes on where
 - **`seconds`** (default 5): the length of a scene that has none of its own
 - **`vae`** (wire): the Wan 2.2 VAE
 - **`first_frame`** (wire): the first scene starts with this picture
-- **`every_scene`** (advanced): stands before the prompt of every scene, for example how the people look
+- **`every_scene`**: stands before the prompt of every scene
+- **`people`**: who and what comes back, one line each: the name, a colon, how they look. Each scene gets only the lines of those that it names, so that nobody appears where they don't belong. Two names for one: *woman, nurse: about sixty*
 - **`first_seed`** (advanced, default 42): the second scene gets the next one, and so on
 - **`fps`** (advanced, default 12.5): frames per second
 - **`memory_seconds`** (advanced, default 5): how many more seconds of the film so far the model hears, so that a voice changes less. 0: none
 - **`memory_scale`** (advanced, default 0.05): how large it sees those seconds. 0.05: it only hears them. 0.5: half the width and height, for people or things that come back after a while
 - **`seen_seconds`** (advanced, default 1): how many seconds of the scene before it sees and hears at full size, so that movement goes on at the same speed. 0: only the last picture
-- **`memory_noise`** (advanced, default 0.08): a little noise on what it sees, so that brightness and contrast don't climb from scene to scene. 0: none
+- **`memory_noise`** (advanced, default 0): a little noise on the smaller pictures of `memory_seconds`, and on a single given picture. 0: none
 - **`memory_until`** (advanced, default 0.5): the part of the steps in which the model sees the scene before at the smaller size. 0.5: the first half, which decides movement and light. In all steps (1) it copies texture from the small pictures, and patterns appear
 - **`together`** (default 0, every scene by itself): 10: scenes of up to 10 s in all are made in one Run, without a join, as far as it fits your PC. Another number is used as you type it. *scene again* makes all of them again. Finished scenes stay as they are
 - **`match_detail`** (advanced, default 1): keeps fine detail as strong as in the scene before, so that no pattern appears where they meet. 0: off

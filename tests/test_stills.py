@@ -80,6 +80,26 @@ with tempfile.TemporaryDirectory() as folder:
     assert take["start"] == [192, 128, 12.5, ""] and "stills" not in json.load(open(S.Project("Old").file))
     assert S.MAGI2HomeScenes().make(FILM, "Old", S.NEXT, 0, 192, 128, 3., Vae)[3]["number"] == 2             # a workflow from before
 
+    # people: each scene gets the lines of those that it names, also several scenes in one pass
+    PEOPLE = "The woman, nurse: about sixty,\nwith grey hair\ndog: small\n\nKöchin: tall\n\u5973\u4eba\uff1a\u77ed\u53d1\ncat: black"
+    always = S.Always(" At dawn. ", PEOPLE)
+    says = lambda text: S.together_as([S.Scene(text, 1.)], always)
+    assert always == "At dawn." and [names for names, _ in always.people] == [["woman", "nurse"], ["dog"], ["Köchin"], ["\u5973\u4eba"], ["cat"]]
+    assert says("The dog's bowl.") == "At dawn.\n\nDog: small\n\nThe dog's bowl." and says("Rain on a hotdog stand.") == "At dawn.\n\nRain on a hotdog stand."
+    assert says("Dogs follow the NURSE.") == "At dawn.\n\nWoman: about sixty, with grey hair\nDog: small\n\nDogs follow the NURSE." and says("Eine köchin.").startswith("At dawn.\n\nKöchin: tall\n\n")
+    assert says("\u4e00\u4e2a\u5973\u4eba\u8d70\u8def") == "At dawn.\n\n\u5973\u4eba: \u77ed\u53d1\n\n\u4e00\u4e2a\u5973\u4eba\u8d70\u8def" and always.unnamed([S.Scene("A dog and a woman, \u5973\u4eba", 1.)]) == ["Köchin", "cat"]
+    assert S.together_as([S.Scene("A dog.", 1.)], S.Always("", PEOPLE)) == "Dog: small\n\nA dog." and S.Always("x", "no colon here\ncat - black\nowl = white").people == [(["cat"], "Cat: black"), (["owl"], "Owl: white")] and S.Always("x", "no colon here\ncat: black") == "x\n\nno colon here" and S.Always(None, None) == ""
+    one, = S.parse("A dog.\n---\nA cat.", 1., always, together=2.)
+    assert "At dawn.\n\nDog: small\nCat: black\n\nFirst, from 0 to 1 seconds: A dog." in one.text, one.text
+    got = scenes(name="People", every_scene="At dawn.", people="fox: red\nowl: white")
+    assert got["prompt"].several == [f"{T.WORDS}\n\nAt dawn.\n\nFox: red\n\nA fox wakes.", f"{T.WORDS}\n\nAt dawn.\n\nIt runs.", f"{T.WORDS}\n\nAt dawn.\n\nIt sleeps."] and "people: no scene names owl" in got["latent"][S.NOTES]
+    keep(got, 1, 2, 3)
+    page = dict(name="People", run=S.NEXT, scene=0, width=192, height=128, fps=12.5, seconds=3., every_scene="At dawn.", people="fox: red\nowl: white", together=0., stills_first=True, scenes=FILM)
+    import server
+    server.PromptServer.instance = type("Server", (), dict(prompt_queue=type("Queue", (), dict(currently_running={}))(), send_progress_text=lambda *a: None))()
+    assert [x["still"]["chosen"] for x in S.progress(page)] == [1, 2, 3] and [x["still"]["chosen"] for x in S.progress({**page, "people": "fox: blue"})] == [None, 2, 3]      # another look: only the scene with the fox gets a new still
+    assert str(scenes(name="People", every_scene="At dawn.", people="fox: red")["prompt"]) == "At dawn.\n\nFox: red\n\nA fox wakes."
+
     # one Run: a prompt, a seed and a picture for each scene
     got = scenes(every_scene="The fox is red.")
     video = got["latent"]["samples"].unbind()[0]

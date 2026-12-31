@@ -117,7 +117,7 @@ def make(video, vae, seconds, seen_seconds, width, height, model_fps, fit, batch
     own = Later(None, 0, 0., torch.zeros(0, 64), clip, new, rate, fit, match_colors, match_detail)
     many = lambda some: NestedTensor([x.repeat(batch, *[1] * (x.ndim - 1)) for x in some])
     change = "" if (W, H) == (w, h) else f" {w} x {h} -> {W} x {H}."
-    more = "" if past is None else f" and the {past.before:.2f} s after that at {past.videos[0].shape[-1] * 16} x {past.videos[0].shape[-2] * 16}"
+    more = "" if past is None else f", hears the {past.before:.2f} s after that" if past.keep else f" and the {past.before:.2f} s after that at {past.videos[0].shape[-1] * 16} x {past.videos[0].shape[-2] * 16}"
     line = f"Makes what happens before a clip of {clip.seconds:.2f} s: the model sees its first {4 * seen / rate:.2f} s{more}{'' if clip.sound else ', without sound,'} and adds {new / rate:.2f} s in front, at {rate:g} frames per second.{change}"
     known = {C.AFTER: "before" + B.key(pick)}
     if past is not None:
@@ -139,9 +139,14 @@ def memory(vae, clip, W, H, rate, given, start, seconds, scale, fit):
     k = min(round(seconds * rate / 4), (len(there) - 1) // 4)
     if k < 1:
         return None
-    small = lambda x: max(16, round(x * scale / 16) * 16)
-    pick = fitted(clip.head[there[:4 * k + 1]], W, H, fit)
-    out = R.Latents(videos=[wan(vae, fitted(pick, small(W), small(H), "stretch")).cpu()], video_fps=[rate])
+    if scale <= C.UNSEEN:                                            # only their sound, as in C._past
+        if not clip.sound:
+            return None
+        out = R.Latents(videos=[torch.zeros(48, k + 1, 1, 1)], video_fps=[rate], keep=[torch.zeros(0, dtype=torch.int64)])
+    else:
+        small = lambda x: max(16, round(x * scale / 16) * 16)
+        pick = fitted(clip.head[there[:4 * k + 1]], W, H, fit)
+        out = R.Latents(videos=[wan(vae, fitted(pick, small(W), small(H), "stretch")).cpu()], video_fps=[rate])
     out.before, out.later = 4 * k / rate, True
     if clip.sound:
         heard = B.hear(clip.sound, start, math.floor(out.before * R.SOUND_HZ / 1024))

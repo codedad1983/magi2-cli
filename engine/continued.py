@@ -20,6 +20,7 @@ AREA = 1280 * 720                                                    # a larger 
 GROUP = 4                                                            # frames in a latent frame
 AFTER = "magi2_after"                                                # key in a LATENT: stands for the old clip's last picture. The noise depends on it too: with the noise that the old clip was made from, the model exaggerates every detail
 PAST = "magi2_past"                                                  # key in a LATENT: what the model sees of the old clip at a smaller size
+UNSEEN = .05                                                         # memory_scale: from this size down, the model only hears those seconds
 LEVELS = 9                                                           # points of a tone curve
 HALO = 16                                                            # sound tokens beside the given ones that the encoder also hears
 NEAR = 1.06                                                          # 24 and 25 frames per second: taken one by one, a movement has no stutter
@@ -226,7 +227,7 @@ def with_past(refs, latent):
         return refs
     old = refs or R.Latents()
     out = R.Latents([*old.audios, *past.audios], old.images, [*old.videos, *past.videos], [*old.audio_parents, *(len(old.videos) for _ in past.audios)], [*(old.video_fps or [12.5] * len(old.videos)), *past.video_fps],
-                    [*old.keep, *(None for _ in past.videos)] if getattr(old, "keep", None) else None)
+                    [*(getattr(old, "keep", None) or [None] * (len(old.images) + len(old.videos))), *(getattr(past, "keep", None) or [None] * len(past.videos))])
     out.audio_normalized, out.before, out.soft = getattr(old, "audio_normalized", True), past.before, past.soft
     out.until, out.later = past.until, past.later
     out.pictures_after = getattr(old, "pictures_after", 0.)
@@ -353,19 +354,19 @@ class MAGI2HomeContinue:
             "video": ("VIDEO,IMAGE", {"tooltip": "The clip to continue, from 'Load Video' or 'MAGI-2 Home Decode'."}),
             "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE: wan2.2_vae.safetensors."}),
             "seconds": ("FLOAT", {"default": 5.0, "min": 0.1, "max": 3600.0, "step": 0.1, "tooltip": "How much to add."}),
-            "seen_seconds": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3600.0, "step": 0.1, "advanced": True, "tooltip": "How much of the clip the model sees at full size beside the new part. 0: only the last picture, or the first 8 frames if 'where' is before. Higher: takes longer, and contrast rises in the new part."}),
+            "seen_seconds": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 3600.0, "step": 0.1, "advanced": True, "tooltip": "How many seconds of the clip the model sees at full size beside the new part. 1: movement goes on at the same speed. 0: only the last picture, or the first 8 frames if 'where' is before. More takes longer."}),
             "width": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "0: as the clip, at most 1280 x 720 in area. The old part gets this size too."}),
             "height": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "0: as the clip."}),
             "model_fps": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1000.0, "step": 0.5, "round": 0.001, "advanced": True, "tooltip": "Frames per second that the model makes. 0: 12.5 or 25, whichever is nearer to the clip's own. The finished clip keeps its own."}),
             "frame_fit": (fit[0], {**fit[1], "advanced": True, "tooltip": "What happens to the old part if the new size has another shape."}),
             "batch_size": ("INT", {"default": 1, "min": 1, "max": 4096, "advanced": True, "tooltip": "Several continuations to choose from."}),
             "match_colors": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Gives the new part the brightness, contrast and colors of the old one, so that nothing jumps where they meet."}),
-            "memory_seconds": ("FLOAT", {"default": 5.0, "min": 0.0, "max": 3600.0, "step": 0.5, "advanced": True, "tooltip": "How many seconds of the old clip the model sees and hears, at a smaller size, so that movement, voice and light go on. More takes longer."}),
-            "memory_scale": ("FLOAT", {"default": 0.5, "min": 0.05, "max": 1.0, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "For memory_seconds: the size at which the model sees that part of the clip. 0.5: half the width and height."}),
+            "memory_seconds": ("FLOAT", {"default": 5.0, "min": 0.0, "max": 3600.0, "step": 0.5, "advanced": True, "tooltip": "How many more seconds of the clip the model hears, so that a voice changes less. memory_scale says whether it also sees them. 0: none. More takes longer."}),
+            "memory_scale": ("FLOAT", {"default": 0.5, "min": UNSEEN, "max": 1.0, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "For memory_seconds: how large the model sees those seconds. 0.05: it only hears them. 0.5: half the width and height, for people or things that come back after a while."}),
         }, "optional": {
             "audio": ("AUDIO", {"tooltip": "The sound of a clip that comes as frames. Beside a video, it replaces the video's own."}),
             "fps": ("FLOAT", {"default": 12.5, "min": 1.0, "max": 240.0, "step": 0.01, "advanced": True, "tooltip": "Only for a clip that comes as frames."}),
-            "memory_noise": ("FLOAT", {"default": 0.08, "min": 0.0, "max": 1.0, "step": 0.01, "round": 0.0001, "advanced": True, "tooltip": "A little noise on what the model sees of the old clip, so that brightness and contrast don't climb in the new part. 0: none. Needs memory_seconds."}),
+            "memory_noise": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "round": 0.0001, "advanced": True, "tooltip": "A little noise on the smaller pictures of memory_seconds, and on a single given picture. 0: none."}),
             "memory_until": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05, "round": 0.0001, "advanced": True, "tooltip": "For memory_seconds: the part of the steps in which the model sees that part of the clip. 0.5: the first half, which decides movement and light. In all steps (1.0) it copies texture from the small pictures, and patterns appear."}),
             "match_detail": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "Keeps the fine detail of the new part as strong as in the old one, so that no pattern appears where they meet. 0: off."}),
             "where": (["after", "before"], {"default": "after", "tooltip": "after: what happens next. before: what happened until then. The new part then comes in front and ends in the clip's first picture."}),
@@ -407,8 +408,8 @@ class MAGI2HomeContinue:
             voice[:, :, :len(heard)], masks[1][:, :, :len(heard)] = heard.T, 0
         many = lambda some: NestedTensor([x.repeat(batch_size, *[1] * (x.ndim - 1)) for x in some])
         change = "" if (W, H) == (w, h) else f" {w} x {h} -> {W} x {H}."
-        sees = [f"its last {given / rate:.2f} s" if given > 1 else "its last picture"] + ([] if past is None else [f"{past.before:.2f} s before that at {past.videos[0].shape[-1] * 16} x {past.videos[0].shape[-2] * 16}"])
-        line = f"Continues a clip of {count / own_fps:.2f} s: the model sees {' and the '.join(sees)}{'' if sound else ', without sound,'} and adds {new / rate:.2f} s at {rate:g} frames per second.{change}"
+        sees = [f"its last {given / rate:.2f} s" if given > 1 else "its last picture"] + ([] if past is None or past.keep else [f"{past.before:.2f} s before that at {past.videos[0].shape[-1] * 16} x {past.videos[0].shape[-2] * 16}"])
+        line = f"Continues a clip of {count / own_fps:.2f} s: the model sees {' and the '.join(sees)}{'' if sound else ', without sound,'}{f', hears the {past.before:.2f} s before that' if past is not None and past.keep else ''} and adds {new / rate:.2f} s at {rate:g} frames per second.{change}"
         known = {AFTER: hashlib.sha256(seen[-1].float().mul(255).round().byte().cpu().contiguous().numpy().tobytes()).hexdigest()}
         if past is not None:
             past.soft, past.until = memory_noise, memory_until
@@ -430,9 +431,14 @@ class MAGI2HomeContinue:
         k = min(round(seconds * rate / 4), (len(there) - 1 - first) // 4)
         if k < 1:
             return None
-        small = lambda x: max(16, round(x * scale / 16) * 16)
-        pick = fitted(frames[there[-4 * k - 1:]], W, H, fit)
-        out = R.Latents(videos=[wan(vae, fitted(pick, small(W), small(H), "stretch")).cpu()], video_fps=[rate])
+        if scale <= UNSEEN:                                          # only their sound. Pictures of a few points are no help, and they left coloured patches in the first half second of the new part
+            if sound is None:
+                return None
+            out = R.Latents(videos=[torch.zeros(48, k + 1, 1, 1)], video_fps=[rate], keep=[torch.zeros(0, dtype=torch.int64)])
+        else:
+            small = lambda x: max(16, round(x * scale / 16) * 16)
+            pick = fitted(frames[there[-4 * k - 1:]], W, H, fit)
+            out = R.Latents(videos=[wan(vae, fitted(pick, small(W), small(H), "stretch")).cpu()], video_fps=[rate])
         out.before = 4 * k / rate
         if sound is not None:
             end = frames.count / fps - given / rate

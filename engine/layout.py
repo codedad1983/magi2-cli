@@ -4,6 +4,7 @@
 video, reference sounds behind the sound. The model's attention knows no order of rows: only their positions count."""
 import hashlib
 import math
+import os
 
 import torch
 
@@ -14,6 +15,7 @@ ROUTE_SCALE = 5.16
 SHIFT, SOUND_SHIFT = 7.0, 3.0             # of the noise schedule
 FPS, STEPS = 12.5, 16                     # defaults
 SOUND_FPS, TIME_FPS = 43.066, 5.0
+LONG, KNOWN, WAVE = 30.5, 30., 4              # seconds up to which every clip has the times that the model learned, what a longer one is told, and the first wave of time that it slows down: see rope()
 STILL = 2                                 # frames at the end of every clip that nearly stand still
 ALONE = 4                                 # latent frames that one picture is made with. Alone, the model covers it with a fine pattern of dots
 
@@ -208,4 +210,6 @@ def rope(grid, sound, text, device, fps=FPS, refs=None):
     pos = torch.cat([coords[:, :1], (thw - centers) * scales], dim=-1)
     bands = (1.0 / (10000.0 ** (torch.arange(0, 12, dtype=torch.int64).to(torch.float32) / 12))).to(device)  # 4 axes x 12, sine and cosine: 96
     proj = pos.unsqueeze(-1) * bands
+    if length > LONG and os.environ.get("MAGI2_LONG_TIMES") != "0":  # MAGI-2 learned clips of up to 30 s. A longer one is told as if it took 30 s: these waves run slower, so none of them repeats or reaches values that the model never saw. long_times.py does the same with the prompt
+        proj[:, 1, WAVE:] = pos[:, 1:2] * bands[WAVE:] * (KNOWN / length)
     return torch.cat([proj.sin(), proj.cos()], dim=1).flatten(1).float()

@@ -6,18 +6,19 @@ const shown = [];
 /** Closes the notices of the last run. */
 export const clear = () => { for (const away of shown.splice(0)) away(); };
 
-/** button: [text, what happens] */
+/** button: [text, what happens]. Returns what closes the notice. */
 export function notice(detail, severity = "error", button = null) {
     try {
         const toast = app.extensionManager.toast, life = 60000; // for a minute, until it is closed, or until the next run
         if (toast.dismiss && (severity === "error" || button)) { // newer ComfyUI: only this way takes a button and gives the number that closes the notice
             const number = toast[severity]("MAGI-2 Home", { description: detail, duration: life, ...(button ? { action: { label: button[0], onClick: () => { toast.dismiss(number); button[1](); } } } : {}) });
             if (severity === "error") shown.push(() => toast.dismiss(number));
-            return;
+            return () => toast.dismiss(number);
         }
         const message = { severity, summary: "MAGI-2 Home", detail, life };
         toast.add(message);
         if (severity === "error") shown.push(() => toast.remove?.(message));
+        return () => toast.remove?.(message);
     } catch (e) {
         console.warn("MAGI-2 Home:", detail, e); // a notice must never stop anything else
     }

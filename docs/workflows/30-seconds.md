@@ -44,7 +44,3 @@ If the cuts of your story come out as short dissolves, start the LoRA later. In 
 | `steps`, `bits` | *Sampler (Advanced)* | 10, `1.58*10` |
 | `first_step` | *Load LoRA* and *Attention* | 5 |
 | `small_steps`, `scale` | the two *Small Steps* | 4 and 0.5, then 8 and 0.75 |
-
-## The upscaler
-
-v1 after step 1, v3 after step 6. [Why, and all others compared](small-steps.md#which-upscaler)

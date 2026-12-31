@@ -50,19 +50,20 @@
         "4",
         0
       ],
-      "every_scene": "Realistic film, soft morning light. The woman is about sixty, with short grey hair and a yellow raincoat. Her dog is small and brown, with a red collar. No music, no captions.",
+      "every_scene": "Realistic film, soft morning light. No music, no captions.",
       "first_seed": 42,
       "fps": 12.5,
       "memory_seconds": 5.0,
       "memory_scale": 0.05,
       "seen_seconds": 1.0,
-      "memory_noise": 0.08,
+      "memory_noise": 0.0,
       "memory_until": 0.5,
       "together": 0.0,
       "match_detail": 1.0,
       "stills_first": true,
       "stills_each": 2,
-      "still_words": "One still picture: how this scene begins."
+      "still_words": "One still picture: how this scene begins.",
+      "people": "woman: about sixty, with short grey hair and a yellow raincoat\ndog: a small brown terrier with a red collar\nboat: a small blue rowing boat\nkitten: tiny, grey and white"
     },
     "_meta": {
       "title": "MAGI-2 Home Scenes"

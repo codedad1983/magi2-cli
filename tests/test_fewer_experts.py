@@ -29,6 +29,10 @@ for choice, n, least in (("75%", 192, (.87, .98, .96)), ("50%", 128, (.64, .95, 
     assert all(a > b for a, b in zip(kept, least)), kept
 for index in ({"entropack": True}, {"latentflow": 1}):
     assert fewer.fitting("50%", index)[0] == "all" and "all are used" in fewer.fitting("50%", index)[1]
+memory = SimpleNamespace(before=5.)
+assert "with 75% of the experts" in fewer.goes_on("75%", True) and "with 50%" in fewer.goes_on("50%", True) and not any((fewer.goes_on("all", True), fewer.goes_on("auto", True), fewer.goes_on("75%", False)))
+assert fewer.follows(memory, {}, 17) and fewer.follows(None, {0: 1, 1: 1, 2: 1}, 17) and fewer.follows(None, {15: 1, 16: 1}, 17)          # Continue Clip, also in front of a clip, and Scenes: the memory, or seconds of it
+assert not any(fewer.follows(*x, 17) for x in ((None, {0: 1}), (None, {0: 1, 16: 1}), (SimpleNamespace(videos=[1]), {}), (None, None), (None, dict.fromkeys(range(17)))))              # pictures, a reference, New Sound
 assert fewer.fitting("50%", {"bits": 1.58}) == ("50%", "") and fewer.fitting("all", {"entropack": True}) == ("all", "")
 
 # ---- the router: the 8 best of score + bias
@@ -185,6 +189,7 @@ for ram, card_heads in ((0, 0), (whole // 3, 0), (whole // 3, 1), (2 * whole, 0)
     o = new(ram, card_heads)
     first, second = step(o, None), step(o, None)
     assert first == whole and abs(second - max(0, whole - len(o.arena) - card_heads * card_size)) < whole // 20, (ram, card_heads, second)
+    assert abs(whole - o.there_gb * 1e9 - second) < whole // 20, (ram, card_heads, o.there_gb)           # what the next clip's time counts as read
     most = mask(192, 1)
     a, b = step(o, most), step(o, most)
     size = sum(o._length(k) for k in range(4))
@@ -195,7 +200,7 @@ for ram, card_heads in ((0, 0), (whole // 3, 0), (whole // 3, 1), (2 * whole, 0)
     size = sum(o._length(k) for k in range(4))
     assert size < .57 * whole and d <= c <= size, (c / whole, size / whole)
     if ram == whole // 3 and not card_heads:
-        assert c < size - .3 * len(o.arena), (c / whole, size / whole)                          # and is not read again
+        assert c < size - .6 * len(o.arena), (c / whole, size / whole)                          # and is not read again: two thirds of what lay there
     other = mask(192, 5)
     step(o, other), step(o, None), step(o, None)
 every, half = torch.ones(1, 16, 256, dtype=torch.bool), mask(128, 7)
@@ -239,4 +244,9 @@ assert auto(10.) == [100., 43.4, 41.8] and all(a > b for x, y in ((10., 45.), (4
 own = estimate.estimate({"clip": {**clip, "keep_experts": "auto"}, "pc": here})["total_s"]
 print("auto:", own)
 assert s[2]["total_s"] < own < s[0]["total_s"]
+pc = SimpleNamespace(card="RTX PRO 6000", disk=7., link=25., beside=1.3)                          # the time by calculation: with many experts on the card, less than nothing had to be copied there
+for n in (1., .75, .5):
+    p = SimpleNamespace(bits=[1.58] * 3, stay=10., share=70., whole=113., away_gb=0., parts=[1., n, n])
+    rounds = estimate._rounds(pc, p, [5.] * 3, 0., False)
+    assert all(link >= 0 and card >= 5. for _, _, card, link, _ in rounds) and abs(rounds[1][3] - n * (113 - 70) / 25) < 1e-6, (n, rounds)
 print("fewer experts: all good")

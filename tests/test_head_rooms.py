@@ -95,8 +95,10 @@ class HeadRoomTests(unittest.TestCase):
 
         self.assertEqual(room_units(loader), [384, 640])
         need = pieces_for(1)
+        self.assertEqual(loader.there_gb, 0.)
         self.assertEqual(keep(loader, 0, loader.regions[0], need), (need[:192], need[192:]))
         self.assert_retained(loader, 1, need)
+        self.assertAlmostEqual(loader.there_gb, (384 + 512) * UNIT / 1e9)
 
     def test_floor_change_reassigns_rooms_at_the_same_budget(self):
         loader = make_loader(TWO_BIT_ROOMS, ram_units=1024)

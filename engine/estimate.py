@@ -37,9 +37,9 @@ CARDS = {"RTX 5090": (170, 32, 50), "RTX 5080": (84, 16, 50), "RTX 5070 Ti": (70
          "RTX 4090": (128, 24, 25), "RTX 4080 SUPER": (80, 16, 25), "RTX 4080": (76, 16, 25), "RTX 4070 Ti SUPER": (66, 16, 25), "RTX 4070 Ti": (60, 12, 25), "RTX 4070 SUPER": (56, 12, 25), "RTX 4070": (46, 12, 25), "RTX 4060 Ti": (34, 16, 12.5), "RTX 4060": (24, 8, 12.5),
          "RTX 3090 Ti": (84, 24, 25), "RTX 3090": (82, 24, 25), "RTX 3080 Ti": (80, 12, 25), "RTX 3080": (68, 10, 25), "RTX 3070 Ti": (48, 8, 25), "RTX 3070": (46, 8, 25), "RTX 3060 Ti": (38, 8, 25), "RTX 3060": (28, 12, 25),
          "RTX 5090 Laptop": (82, 24, 25), "RTX 5080 Laptop": (60, 16, 25), "RTX 5070 Ti Laptop": (46, 12, 25), "RTX 5070 Laptop": (36, 8, 25), "RTX 4090 Laptop": (76, 16, 25), "RTX 4080 Laptop": (58, 12, 25), "RTX 4070 Laptop": (36, 8, 12.5), "RTX 4060 Laptop": (24, 8, 12.5),
-         "RTX PRO 4500": (82, 32, 50), "RTX PRO 6000": (188, 96, 50), "RTX PRO 5000": (110, 48, 50), "RTX PRO 4000": (70, 24, 50), "RTX 4000 Ada": (48, 20, 25), "A40": (84, 48, 25), "RTX 6000 Ada": (142, 48, 25), "RTX A6000": (84, 48, 25), "RTX A5000": (64, 24, 25)}
+         "RTX PRO 4500": (82, 32, 50), "RTX PRO 6000": (188, 96, 50), "RTX PRO 5000": (110, 48, 50), "RTX PRO 4000": (70, 24, 50), "RTX 4000 Ada": (48, 20, 25), "A40": (84, 48, 25), "A100": (108, 40, 25), "RTX 6000 Ada": (142, 48, 25), "RTX A6000": (84, 48, 25), "RTX A5000": (64, 24, 25)}
 MEASURED = {"RTX 5090": 1., "RTX PRO 4500": 14.78 / 7., "RTX PRO 4000": 21.9 / 7.}   # times slower than the RTX 5090. noahead1507 and chain1452_fox; pro4_fox158
-OLDER = {"RTX 4090": 10.3 / 7., "RTX 4000 Ada": 4.6, "A40": 24.7 / 7.}          # without the waiting for the SSD: 896 x 512 with 2.0.0, next-2 and 2.1.0. Few PCs, so these cards keep the wide range
+OLDER = {"RTX 4090": 10.3 / 7., "RTX 4000 Ada": 4.6, "A40": 24.7 / 7., "A100": 16.6 / 7.}          # without the waiting for the SSD: 896 x 512 with 2.0.0, next-2, 2.1.0 and 2.9.5. Few PCs, so these cards keep the wide range
 OLD = {40: 1.2, 30: 1.75}                                                       # times slower than their processors say, for cards of these generations that nobody measured: the RTX 4090 1.11, the RTX 4000 Ada 1.3, the A40 1.74
 SUM = 1.02                                                                     # a real step / the sum of its kernels in "Measure this PC": 0.99 to 1.04 in six cases on four cards
 TOGETHER = 2.5                                                                  # reading and computing need a little longer together than the slower one alone, most when both are equal: (a^2.5 + b^2.5)^(1/2.5). RTX 4090 and 4000 Ada, seven clips. Not seen on RTX 50 cards
@@ -74,6 +74,7 @@ LORA = .22                                                                    # 
 ATTENTION, SORTING = 2.32, .56                                                # of settings.gpu_seconds, attention at 30,814 tokens: what grows with the square, and what cheaper attention adds. A's times of one layer, by 40
 EXPERT_WORK = 1.8                                                             # of settings.gpu_seconds, routed MoE experts at 30,814 tokens (top_k=8): 28.99 GFLOPs/tok -> 893 TF / 500 TOPS = 1.79 s on RTX 5090; linear in top_k
 RESIZE = 1.9, .155, .035, 5.7                                                  # the VAE onto the card and off; per million small pixels, decoded and enlarged; per million large ones, encoded; the model off the card and back. U, 960 x 544 to 1280 x 720: 65 frames 9.2 s in all, 377 frames 41.8 s without the last part
+NETWORK = .6, .032                                                               # an enlargement by our network for latents, and more per million pixels of its result. RTX 5090: 2.4 s for 56 (5 s at 1280 x 720), 5 s for 138 (30 s at 720 x 512)
 REFINE = 39.                                                                  # the refiner: 5 s at 1920 x 1088, 269,280 tokens, RTX 5090. Larger pictures are calculated from it
 VAE, VAE_MPX, SOUND, SAVE_MPX = 1.9, .11, 1., .025                             # decoding: whole 6.3 s for 28.9 million pixels, pro4500 7.5 to 7.8 s; U's clip of 30 s, 347 million: 41.0 s, and 9.0 s for the MP4
 KEPT = {"low": (0, 0, .135, .073, .06, .05, .044, .04, .036, .033, .03, .03, .03, .03, .03, .03),              # part of what is kept that a step cannot use: strict, 10% kept
@@ -192,10 +193,11 @@ def card_seconds(attention, i, tokens, picture, card, plan=None, link=25., even=
     if not getattr(plan, "piece", 0):
         return full - saved, 0.
     more = whole_plan.extra_s(tokens, plan, link)
-    wait = more - whole_plan.extra_s(tokens, SimpleNamespace(piece=plan.piece, waiting=0, parked=0), link)
+    s10 = whole_plan.COST["stream_int10"] * max(0, tokens - getattr(plan, "waiting", 0)) if getattr(plan, "stream_int10", False) else 0.
+    wait = (whole_plan.COST["waiting"] * getattr(plan, "waiting", 0) + whole_plan.COST["parked"] * getattr(plan, "parked", 0)) / 1e9 / link
     if not attention or attention["method"] != "mamad" or not mamad_kernels(card):          # spark, sol and plain PyTorch: full attention in pieces
         saved = 0.
-    return full - saved + (0. if saved and _long(picture) else more - wait), wait
+    return full - saved + (s10 if saved and _long(picture) else more - wait), wait
 
 
 def attention_saved(attention, i, tokens, even=0., picture=None, card="RTX 5090"):
@@ -450,7 +452,8 @@ def learn_around(lines, decoded, pc, ssd):
 
 DEFAULTS = dict(width=896, height=512, seconds=5., fps=FPS, latent_frames=None, steps=16, quality="balanced", bits=None, min_bits="auto", clips=1, sampler="euler", cfg=1., same_negative=False,
                 denoise=1., start_at_step=0, end_at_step=10000, leftover_noise=False, sigmas=None, scheduler="simple", provisional=False, add_noise=True, max_bits=4, loras=0, short=0, attention=None, first_frame=False, last_frame=False, text_tokens=None, small_steps=0, small_scale=.75, small=None,
-                reference_tokens=0, reference_text=0, reference_mp=0., reference_gb=0., begun=False, texts=1, self_test=True, decode=True, warm=False, read_ahead="auto", same_prompt=False, video_shift=7., audio_shift=3., trunk_layers=None, card_gb=None, keep_free_gb=None, weights=None, piece=None, waiting=None, disk=None, refine=None, nearby=None, keep_experts="all", top_k=8)
+                reference_tokens=0, reference_text=0, reference_mp=0., reference_gb=0., begun=False, texts=1, self_test=True, decode=True, warm=False, read_ahead="auto", same_prompt=False, video_shift=7., audio_shift=3., trunk_layers=None, card_gb=None, keep_free_gb=None, weights=None, piece=None, waiting=None, disk=None, refine=None, nearby=None, keep_experts="all", top_k=8,
+                strength=1., past=0, until=1., read=0)                     # a finished clip, see finished.py
 WORDS = dict(width="Width", height="Height", seconds="Length in seconds", fps="Frames per second", steps="Steps", clips="Clips at once", latent_frames="Latent frames", card_free_gb="Free card memory in GB",
              ram_free_gb="Free RAM in GB", ssd_gb_s="SSD speed in GB/s", pcie_gb_s="Speed between RAM and card in GB/s", card_speed="Speed of the card", lock_gb_s="Speed of reserving RAM in GB/s",
              video_shift="Video shift", audio_shift="Audio shift", text_tokens="Tokens of the prompt", reference_tokens="Tokens of the references")
@@ -465,8 +468,9 @@ def _tokens(c):
         c.seconds = max(0, c.frames - STILL - tail) / c.fps
     c.video = first * (c.width // 16) * (c.height // 16)
     c.audio = lengths(c.frames / c.fps, c.fps)[1]
-    own = c.video + c.audio + int(c.reference_tokens or 0)
-    c.tokens, c.work = own + S.TEXT, own + int(S.TEXT if c.text_tokens is None else c.text_tokens)
+    c.beside = int(c.reference_tokens or 0) + int(c.past)                                     # what the model sees beside the clip
+    own = c.video + c.audio + c.beside
+    c.tokens, c.work = own + S.TEXT, own - round(c.past * (1 - c.until)) + int(S.TEXT if c.text_tokens is None else c.text_tokens)      # the old clip counts in some steps: its share of all
     c.pixels, c.sizes = c.width * c.height * c.frames / 1e6, []
     for few, scale, network in sorted(((int(k), float(x), any(net)) for k, x, *net in c.wanted if k and k > 0), key=lambda some: some[0]):        # as small.choose()
         from .small import size_for
@@ -557,6 +561,10 @@ def read_clip(wish):
     if any(x.get("invalid_skip") for x in c.loras):
         raise S.SetupError("skip_layers: use layers from 0 to 39, for example 0-1,38-39.")
     c.short = c.short or when.short_steps(c.loras)
+    if c.strength < 1 and c.sigmas is None and c.denoise > .9999 and c.add_noise and not c.start_at_step:          # as in official.py: what was typed in the sampler counts more
+        from . import improve
+        model, _, (c.sigmas, _), _ = improve.begin({improve.KEY: {"strength": max(.001, c.strength), "sound": False}}, {"loras": c.loras}, c.steps, c.short, c.video_shift)
+        c.loras = model["loras"]
     levels = noise_levels(c.steps, c.video_shift, c.denoise, c.start_at_step, c.end_at_step, c.leftover_noise, c.sigmas, c.short if c.scheduler == "simple" else 0)
     c.steps = len(levels) - 1
     if c.attention and not c.attention["first"]:
@@ -570,13 +578,13 @@ def read_clip(wish):
     if c.read_ahead not in ("auto", "on", "off"):
         raise S.SetupError(f"read_ahead: auto, on or off, not '{c.read_ahead}'.")
     if isinstance(c.top_k, bool):
-        raise S.SetupError(f"experts_per_token (top_k): 8, 7 or 6, not {c.top_k!r}.")
+        raise S.SetupError(f"experts_per_token (top_k): choose 8, 7 or 6, not {c.top_k!r}.")
     try:
         c.top_k = int(c.top_k)
     except (TypeError, ValueError):
-        raise S.SetupError(f"experts_per_token (top_k): 8, 7 or 6, not {c.top_k!r}.") from None
+        raise S.SetupError(f"experts_per_token (top_k): choose 8, 7 or 6, not {c.top_k!r}.") from None
     if not 1 <= c.top_k <= 8:
-        raise S.SetupError(f"experts_per_token (top_k): 1 to 8 (8, 7 or 6), not {c.top_k!r}.")
+        raise S.SetupError(f"experts_per_token (top_k): choose 8, 7 or 6, not {c.top_k!r}.")
     return _tokens(c)
 
 
@@ -695,17 +703,17 @@ def _tables(c, clips=1):
     if not c.attention or c.attention["method"] != "mamad":
         return _near_gb(c)
     from .sparse import tables_gb
-    return _near_gb(c) + tables_gb(c.tokens, clips, getattr(c, "reference_tokens", 0) or 0)
+    return _near_gb(c) + tables_gb(c.tokens, clips, getattr(c, "beside", 0))
 
 
 def _near_gb(c):
-    return nearby.room_gb(c.nearby, c.tokens, c.video, (c.frames - 1) // 4 + 1, c.fps, int(c.reference_tokens or 0)) if c.nearby else 0.
+    return nearby.room_gb(c.nearby, c.tokens, c.video, (c.frames - 1) // 4 + 1, c.fps, c.beside) if c.nearby else 0.
 
 
 def _near(c, i):
     """The part of the pairs of tokens that pass i computes, 1 for all: see nearby.py."""
     now = _size_at(c, c.at[i])
-    return nearby.share(c.nearby, now.work, now.video, (c.frames - 1) // 4 + 1, c.fps, int(c.reference_tokens or 0)) if nearby.works(c.nearby, c.levels[i]) else 1.
+    return nearby.share(c.nearby, now.work, now.video, (c.frames - 1) // 4 + 1, c.fps, c.beside) if nearby.works(c.nearby, c.levels[i]) else 1.
 
 
 def _whole(c, pc, index, bits, slow, spare, pictures, together):
@@ -812,6 +820,8 @@ def before(c, pc, p):
     text *= getattr(pc, "own", NEUTRAL)["text"]
     if c.reference_gb and not c.same_prompt:
         text += PICTURE_S * c.reference_mp + (VAE_START + ENCODE * c.reference_tokens / pc.speed if c.reference_tokens > 0 else 0)
+    if getattr(c, "read", 0):                                                               # a finished clip goes through the VAE first
+        text += (0 if c.reference_gb and c.reference_tokens > 0 else VAE_START) + ENCODE * c.read / pc.speed
     return {**({"check": SELF_TEST} if getattr(pc, "new", False) and c.self_test and not c.warm else {}), "load": START + (0 if c.warm or getattr(pc, "tested", False) else SSD_TEST) + (max(0., lock - text) if p.early else lock) + trunk, "text": text}, ahead
 
 
@@ -848,7 +858,7 @@ def _size_at(c, i):
 
 def _guessed_mamad(c, pc):
     """Whether Mamad-Attn's time was never measured for this kind of card or clip."""
-    return bool(c.attention) and c.attention["method"] == "mamad" and (mamad_kernels(pc.card) != 50 or bool(c.reference_tokens) or not MAMAD_SEEN[0] <= c.video <= MAMAD_SEEN[1])
+    return bool(c.attention) and c.attention["method"] == "mamad" and (mamad_kernels(pc.card) != 50 or bool(c.beside) or not MAMAD_SEEN[0] <= c.video <= MAMAD_SEEN[1])
 
 
 def _active_attention(attention, i, picture, whole, card, plan):
@@ -916,11 +926,11 @@ def resizing(c, pc, p):
     """Seconds between the small and the large steps: decoding, enlarging, encoding, and moving the model off the card and back if there is no room beside it."""
     if not c.last:
         return 0.
+    speed = p.own["decode"] * (p.decode or DECODE.get(p.card, p.slow ** .45))
     if c.last.network:
-        return .3 * len(c.sizes)
+        return NETWORK[0] * len(c.sizes) + speed * NETWORK[1] * sum(pixels for pixels in (*(size.pixels for size in c.sizes[1:]), c.pixels))
     need = max(8.4 * c.last.width * c.last.height / (960 * 544), 6.1 * c.width * c.height / (1280 * 720)) + VAE_GB + 1          # U's clip, ComfyUI's own numbers
     held = p.share + sum(SIZES) / 1e9 - p.away_gb - getattr(p, "disk_gb", 0.) + .53 + (S.KEEP if c.keep_free_gb is None else c.keep_free_gb)          # what the card keeps between two steps
-    speed = p.own["decode"] * (p.decode or DECODE.get(p.card, p.slow ** .45))
     return RESIZE[0] + speed * (RESIZE[1] * c.last.pixels + RESIZE[2] * c.pixels) + (RESIZE[3] if held + need > pc.free else 0.) + .3 * (len(c.sizes) - 1)
 
 
@@ -948,9 +958,11 @@ def after(c, p):
 def _rounds(pc, p, cards, ahead, warm):
     """Per step (seconds, reading, card, link, GB read). cards: the card's seconds. All clips on the card share the reading."""
     disk, out = pc.disk * (ONE_SSD if p.whole else 1.) / getattr(pc, "own", NEUTRAL)["ssd"], []
-    for i, ((gb, need), card) in enumerate(zip(reads(p.bits, p.stay, p.share, ahead, warm, p.whole, getattr(p, "parts", None)), cards)):
+    parts = getattr(p, "parts", None) or [1.] * len(p.bits)
+    for i, ((gb, need), card, part) in enumerate(zip(reads(p.bits, p.stay, p.share, ahead, warm, p.whole, parts), cards, parts)):
         again = getattr(p, "disk_gb", 0.)                                                  # layers that found no room in RAM
-        gb, link = gb + again, (need - p.share + p.away_gb + again) / pc.link
+        there = p.share * (part if p.whole else 1.)                                        # a head on the card keeps the room of the experts that are left out
+        gb, link = gb + again, (max(0., need - there) + p.away_gb + again) / pc.link
         card += (1 - 1 / getattr(pc, "beside", 1.)) * min(link, card)                        # copies slow the card's own work down on some PCs: measure.py times both at once
         out.append((max(pace(gb / disk, card, hinder(pc.card, getattr(pc, "own", NEUTRAL))), link) + (FIRST if i == 0 else 0), gb / disk, card, link, gb))
     return out
@@ -1320,7 +1332,7 @@ def estimate(request, files=None, where=None, held=0.):
     if not several:
         detail = dict(number=c.at[mid] + 1, expert_gb=round(reads(p.bits, p.stay, p.share, 0., whole=p.whole, parts=getattr(p, "parts", None))[mid][1], 1))
         # Full attention sees all reference rows too. Reuse the largest grid even with small first steps.
-        video = c.video + int(c.reference_tokens or 0)
+        video = c.video + c.beside
         answer["probe_sizes"] = [video, c.audio, c.work - video - c.audio]
         answer["probe_seconds"] = round(S.gpu_seconds(c.work) / pc.speed, 1)
     (low, high), (whole, read, card, link, gb) = _spread(c, pc, seen, p, parts, steps), step

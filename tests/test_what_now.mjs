@@ -78,6 +78,14 @@ on.execution_error({ detail: { node_id: "3", node_type: "LoadImage", exception_m
 // refused before the start: the same line, and the error goes on
 refuse = Object.assign(new Error("no"), { response: { node_errors: { 1: { class_type: "MAGI2HomeKSampler", errors: [{ type: "custom_validation_failed", details: "width - Width and height must be multiples of 16, not 900 x 500." }] } } } });
 await assert.rejects(api.queuePrompt(0, {})); assert.deepEqual(buttons(), ["Width and height must be multiples of 16.", "Set 896×496", "Help", "×"]);
+{ // ComfyUI's own message: "X rejected the value for Y." Y is the name that stands in the node, with the reason
+  const errors = [{ type: "custom_validation_failed", details: "experts - This sampler needs an NVIDIA card.", extra_info: { input_name: "experts" } }, { type: "custom_validation_failed", details: "x - y", extra_info: {} }, { type: "value_not_in_list", extra_info: { input_name: "trunk" } }], before = refuse;
+  graph.nodes[0].widgets.unshift({ name: "experts", label: "model", value: "auto", options: {} });
+  refuse = Object.assign(new Error("no"), { response: { node_errors: { 1: { class_type: "MAGI2HomeKSampler", errors } } } }); await assert.rejects(api.queuePrompt(0, {}));
+  assert.deepEqual(errors.map(x => x.extra_info.input_name), ["model: ComfyUI finds no NVIDIA card", undefined, "trunk"]); graph.nodes[0].widgets.shift();
+  const other = [{ type: "custom_validation_failed", details: "image - Invalid image file: x.png", extra_info: { input_name: "image" } }]; refuse = Object.assign(new Error("no"), { response: { node_errors: { 3: { class_type: "LoadImage", errors: other } } } });
+  await assert.rejects(api.queuePrompt(0, {})); assert.equal(other[0].extra_info.input_name, "image"); refuse = before; await assert.rejects(api.queuePrompt(0, {}));        // another pack's node: as ComfyUI says it
+}
 const said = (n, ...errors) => refused(n, { class_type: n.type, errors }), missing = (name) => ({ type: "required_input_missing", extra_info: { input_name: name } });
 assert.deepEqual(said(picture, { type: "custom_validation_failed" }), ["Choose a picture first."]); assert.match(said({ type: "LoadVideo", widgets: [{ name: "file", value: "a.mp4", options: { values: ["a.mp4"] } }] }, { type: "custom_validation_failed" })[0], /copy the file itself/); assert.equal(said(node(9, "SaveVideo"), missing("video")), null);
 assert.deepEqual(said(sampler, missing("positive"), missing("model")), ["Connect positive and model."]); assert.deepEqual(names(said(node(9, "VAELoader"), { type: "value_not_in_list", extra_info: { received_value: "a/x.safetensors" } })), ["Go to Load Model"]);

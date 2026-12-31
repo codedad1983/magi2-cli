@@ -158,6 +158,11 @@ try:
     half = "magi2_qtip_15_mix_50.safetensors"
     scene(FOUR); write(disk / half, MAKE[QTIP], 1.); assert half in P._found("experts") and auto() == FOUR                 # a whole model comes before a part of its experts
     scene(); write(disk / half, MAKE[QTIP], 1.); assert auto() == half
+    second = disk / half.replace("_50.", "_50_to_75."); second.touch()                                                   # a model in three files: Download fetches the broken one again, not the first
+    with patch.object(P, "_fault", lambda name, path: P._faults[path][1]):
+        for named, wanted in ((second, second), (disk / half, disk / half), ("layer 3", disk / half)):
+            P._faults[disk / half] = None, f"{named} has empty parts: 3 of 64 samples hold only zeros."
+            assert P.installed()["broken"] == {str(wanted)}, P.installed()["broken"]
     print("auto takes ours, otherwise the smallest of theirs, in one file or in 41 parts")
 
     # ---- EntroPack

@@ -40,6 +40,8 @@ HEARD = [
     "Close other programs that use the card", "More RAM", "More RAM, as long as ram_gb sets a limit", "A faster or second SSD", "Another card", "Other weights",
     "The smallest one with all experts.", "Experimental.", "The clip comes out differently than with all.", "Skin gets smoother, and eyes and hair lose detail.", "You can add the other experts later.",
     "It makes the clip on our start page.", "{0} to {1} bits: quality in the sampler sets how many.", "More: cleaner details, slower.",
+    "What is the same in every scene: the place, the light, the style",
+    "People and things that come back, one line each:\nwoman: about sixty, short grey hair, yellow raincoat\ndog: small and brown, red collar",
     "Your idea in one sentence, in any language", "The written prompt appears here.", "You can change it.",
     "One name per line", "A folder of clips", "Prompt {0}: what happens in clip {1}\nOr paste a whole list of prompts here.", "Prompt {0}: what happens in clip {1}",
 ]

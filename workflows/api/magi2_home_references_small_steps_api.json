@@ -217,7 +217,7 @@
       ],
       "small_steps": 1,
       "scale": 0.5,
-      "upscaler": "wan2.2_latent_upscaler_v1_mamad8.safetensors",
+      "upscaler": "wan2.2_latent_upscaler_v4_mamad8.safetensors",
       "detail": 0.0,
       "light": 1.0
     },
@@ -238,8 +238,8 @@
       ],
       "small_steps": 6,
       "scale": 0.75,
-      "upscaler": "wan2.2_latent_upscaler_v3_mamad8.safetensors",
-      "detail": 0.3,
+      "upscaler": "wan2.2_latent_upscaler_v4_mamad8.safetensors",
+      "detail": 0.0,
       "light": 0.3
     },
     "_meta": {

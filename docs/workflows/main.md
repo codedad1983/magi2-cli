@@ -99,6 +99,6 @@ These nodes stand to the right of the video. *More settings* in a node shows the
 | `strength_model`, `skip_layers` | *Load LoRA* | 0.8, `0,1,38,39` | with the LoRA, 8 steps are enough |
 | `method`, `first_step` | *Attention* | `mamad`, 5 | the early steps decide what happens and see everything, [Mamad-Attn](attention.md#mamad-attn) from step 5 saves time |
 | `small_steps`, `scale` | the two *Small Steps* | 1 and 0.5, then 6 and 0.75 | step 1 at half the size, steps 2 to 6 at three quarters: this saves time too |
-| `upscaler`, `detail` | the two *Small Steps* | v1, then v3 with 0.3 | v1 keeps the contrast of the blurred start, v3 the clean lines and fine detail near the end. [More](30-seconds.md#the-upscaler) |
+| `upscaler` | the two *Small Steps* | v4 | enlarges the clip in latent space, without decoding it. [Compared](small-steps.md#which-upscaler) |
 | `light` | the two *Small Steps* | 1, then 0.3 | gives the clip nearly the light of one made at full size |
 | `steps`, `bits` | *Sampler (Advanced)* | 8, `2.25*8` | 2.25 bits per weight in every step |

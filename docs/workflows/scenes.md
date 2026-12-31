@@ -8,7 +8,7 @@ Experimental: fine textures come out a little sharper from scene to scene.
 
 ## Steps
 
-1. In *Scenes*, write what happens, one box for each scene. Name the people as they look, in every scene. Or let *Idea* write [all scenes from one sentence](idea.md#a-film-from-one-sentence).
+1. In *Scenes*, write what happens, one box for each scene. How the people look goes into `people`, and what is the same in every scene into `every_scene`. Or let *Idea* write [all scenes from one sentence](idea.md#a-film-from-one-sentence).
 2. Give the clip a `name`.
 3. Press Run. *Save Scene* shows the clip so far.
 4. Good: press Run for the next scene. Bad: set `run` to *scene again* and press Run. It gets another seed, and `run` goes back to *next scene*. Scenes made in one Run are made again together. A take that you ended with *Take it now* is made in full by *scene again*, with the same seed.
@@ -27,7 +27,8 @@ All in *Scenes*.
 | `scene` | Which one *scene again* makes. 0: the last one |
 | `width`, `height` | The size of all scenes |
 | `seconds` | The length of a scene that has none of its own |
-| `every_scene`, advanced | Stands before every scene, for example how the people look |
+| `every_scene` | Stands before every scene: the place, the light, the style |
+| `people` | Who and what comes back, one line each: `woman: about sixty, short grey hair`. Each scene gets only the lines of those that it names, so that nobody appears where they don't belong. So write *the woman*, not *she*. Two names for one: `woman, nurse: about sixty` |
 | `first_frame` | The first scene starts with this picture |
 | `guide_audio` | One sound for the whole clip, unchanged: every scene gets its part. For a speech, take [Talk](talk.md) |
 | `stills_first` | Makes stills of every scene, before the clips: [Storyboard](storyboard.md) |

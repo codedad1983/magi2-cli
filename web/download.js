@@ -46,8 +46,7 @@ const nodes = graph => (graph?.nodes ?? []).flatMap(n => [n, ...(n.subgraph ? no
 const needsLora = n => LORAS.includes(n.comfyClass) || n.comfyClass === "MAGI2HomeQuality" && n.widgets?.find(w => w.name === "quality")?.value !== "Best";
 const usesLora = name => nodes(app.rootGraph ?? app.graph).some(n => needsLora(n) && n.widgets?.some(w => String(w.value).replaceAll("\\", "/").split("/").at(-1) === name));
 const LORA = "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors";          // as in engine/download.py, test_download.py compares them
-const UPSCALER = "wan2.2_latent_upscaler_v1_mamad8.safetensors", LAST = "wan2.2_latent_upscaler_v3_mamad8.safetensors";     // as upscaler() there: after the first steps, and when the picture is nearly finished
-const CRISP = UPSCALER, DETAIL = 0.3;                                // what `detail` of 'Small Steps' needs beside v2 and later ones, and its value after LAST in 'Choose Quality', as there
+const NEWEST = "wan2.2_latent_upscaler_v4_mamad8.safetensors", CRISP = "wan2.2_latent_upscaler_v1_mamad8.safetensors";     // as there: the upscaler of 'Choose Quality', and what `detail` of 'Small Steps' needs beside the chosen one
 
 /** The missing files of some kinds of nodes, and their download. name: one of EXTRAS in engine/download.py, "" for 'Load Model'. widget: the input that chooses the file. own: every node shows only the file that it chose. */
 class Files {
@@ -80,21 +79,20 @@ class Files {
     if (node.subgraph) node = nodes(node.subgraph).find(n => this.types.includes(n.comfyClass)) ?? node;                    // a block: onBlock()
     const of = name => node.widgets?.find(w => w.name === name)?.value;
     if (node.comfyClass === "MAGI2HomeEntroPackMix") return ["gb", "more_bits_for", "layers"].map(name => of(name) ?? "").join("|");
-    if (node.comfyClass === "MAGI2HomeQuality") return { "0": "", "1": UPSCALER, "2": LAST }[this.place(of)];
+    if (node.comfyClass === "MAGI2HomeQuality") return this.small(of) ? NEWEST : "";
     return String(of(this.widget) ?? "");
   }
 
-  /** Where 'Choose Quality' enlarges, as recipe() in engine/preset.py. 0: nowhere, 1: after the first steps, 2: when the picture is nearly finished. */
-  place(of) {
-    const steps = of("steps") > 0 ? of("steps") : of("quality") === "Best" ? 16 : 8, small = Math.min(of("small_steps") >= 0 ? of("small_steps") : of("quality") === "Fast" ? 6 : 0, steps - 1);
-    return small > 0 ? 2 * small > steps ? 2 : 1 : 0;
+  /** Whether 'Choose Quality' makes small steps, as recipe() in engine/preset.py. */
+  small(of) {
+    return of("steps") !== 1 && (of("small_steps") >= 0 ? of("small_steps") : of("quality") === "Fast" ? 6 : 0) > 0;
   }
 
   /** What this node chose. With `detail` it may need our crisp upscaler too: small_node.py knows it from the kind of network. */
   values(node) {
     const file = this.value(node), inner = node.subgraph ? nodes(node.subgraph).find(n => this.types.includes(n.comfyClass)) ?? node : node;
     const of = name => inner.widgets?.find(w => w.name === name)?.value;
-    return (inner.comfyClass === "MAGI2HomeQuality" ? this.place(of) === 2 ? DETAIL : 0 : of("detail")) > 0 ? [file, "detail:" + file] : [file];
+    return inner.comfyClass !== "MAGI2HomeQuality" && of("detail") > 0 ? [file, "detail:" + file] : [file];
   }
 
   wish() {

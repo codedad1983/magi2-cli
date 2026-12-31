@@ -38,11 +38,10 @@ def _found():
 
 
 def _upscalers():
-    """The first one is the default: the first network of engine/download.py."""
+    """The newest one is the default, also if it is not there yet: press Download, go on. The older ones stand at the end, and only if they are on this PC."""
     found = _found()
-    there = {_leaf(name): name for name in found}
-    ours = [there.get(name, name) for name in KNOWN]                 # also those that are not there yet: choose, press Download, go on
-    return [*ours, OWN, PIXELS, *(name for name in found if name not in ours)]
+    newest = next((name for name in found if _leaf(name) == download.NEWEST), download.NEWEST)
+    return [newest, OWN, PIXELS, *(name for known in KNOWN for name in found if _leaf(name) == known != download.NEWEST), *(name for name in found if _leaf(name) not in KNOWN)]
 
 
 def _path(name):
@@ -56,23 +55,14 @@ def _path(name):
 
 
 def first(name, node="MAGI-2 Home Choose Quality"):
-    """name, for nodes that have no list of their own. While its file is missing: another network of ours for latents, or the one that comes with these nodes, with a note."""
+    """name. While its file is missing: our newest network for latents on this PC, or the one that comes with these nodes, with a note."""
     if _path(name):
         return name
     from .engine.settings import changed
     other = next((_leaf(path) for path in _spares(name)), OWN)
-    why = f"missing. Press Download in '{node}'." if _leaf(name) in KNOWN else "not installed."
+    why = "not installed." if _leaf(name) not in KNOWN else "missing." if other == download.NEWEST else f"missing. Press Download in '{node}'."        # nobody needs an older one beside the newest
     changed(f"Small steps: {other}, because {_leaf(name)} is {why}")
     return other
-
-
-def crisp(name, share):
-    """share, for nodes that have no `detail` of their own. 0 with a network that it doesn't work with, and with a note while the file of v1 is missing."""
-    if not share or not _takes_detail(name) or _path(download.CRISP):
-        return share if share and _takes_detail(name) else 0.
-    from .engine.settings import changed
-    changed(f"Small steps: detail 0 instead of {share:g}, because {download.CRISP} is missing. Press Download in 'MAGI-2 Home Choose Quality'.")
-    return 0.
 
 
 def _takes_detail(name):
@@ -140,9 +130,9 @@ class MAGI2HomeSmallSteps:
             "small_steps": ("INT", {"default": 4, "min": 0, "max": 10000, "tooltip": "How many steps, from the first on, are small. More is faster and a little softer. 0: none."}),
             "scale": ("FLOAT", {"default": 0.75, "min": 0.01, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "Size of the small steps: 0.75 is three quarters of the width and height. Smaller is faster, but below 0.75 fine details suffer."}),
         }, "optional": {
-            "upscaler": (names, {"default": names[0], "tooltip": "What enlarges the clip after the small steps. v1: after the first step. v3: after most of them. Choose one, then press Download. pixels and picture upscaler (mamad8) need no download, but take longer."}),
-            "detail": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "How crisp the enlarged clip is, with v2 and v3. 0: as they make it. 1: as crisp as v1. 0.3 looks closest to a clip made at full size. Needs the file of v1 too."}),
-            "light": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3.0, "step": 0.1, "round": 0.001, "advanced": True, "tooltip": "How far light and colour go to what MAGI-2 has at this size. 0: as the upscaler makes them. 1: all the way. Higher: further. Best: 1 after the first step, 0.3 later with v2 or v3. With a first or last picture, a clip before or a kept area it does nothing."}),
+            "upscaler": (names, {"default": names[0], "tooltip": "What enlarges the clip after the small steps. v4 works on the latents, without decoding. picture upscaler (mamad8) and pixels need no download, but they decode the clip and encode it again, so they take longer."}),
+            "detail": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "For older workflows with v2 or v3: how much of v1, our first upscaler, is mixed in. It is crisper, but lines get less clean. 0: nothing. v4 does not need it. Needs the file of v1 too."}),
+            "light": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3.0, "step": 0.1, "round": 0.001, "advanced": True, "tooltip": "How far light and colour go to what MAGI-2 has at this size. 0: as the upscaler makes them. 1: all the way. Higher: further. Best: 1 after the first step, 0.3 later. With a first or last picture, a clip before or a kept area it does nothing."}),
         }}
 
     @classmethod

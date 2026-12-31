@@ -135,7 +135,7 @@ await settle();
 assert.equal(button.textContent, "Missing: the model's weights");
 reply.files.items.push({ state: "missing", name: "vae.safetensors" });
 await settle();
-assert.equal(button.textContent, "Missing: 2 files");
+assert.equal(button.textContent, "Files are missing");
 let selected;
 Object.assign(app.canvas, { selectNode: n => { selected = n; }, setDirty() {} });
 fix.onclick();

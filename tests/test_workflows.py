@@ -72,7 +72,7 @@ def as_before(ours, since):
         for name, (part, kind, options) in inputs.items():
             choices = kind if isinstance(kind, (list, tuple)) else options.get("options", ()) if kind == "COMBO" else ()
             if choices and name not in COMFYUIS:
-                yield from (f"{node}.{x} is gone: workflows that have it cannot run" for x in known if x.startswith(name + "=") and x not in {f"{name}={y}" for y in choices})
+                yield from (f"{node}.{x} is gone: workflows that have it cannot run" for x in known if x.startswith(name + "=") and x not in {f"{name}={y}" for y in choices} and not re.search(r"\.[a-z]\w+$", x))          # a file that isn't there may still be chosen
             version, widget = known.get(name, "the next one"), choices or kind in ("INT", "FLOAT", "STRING", "BOOLEAN", "COMFY_DYNAMICCOMBO_V3") and not options.get("forceInput")
             row += [name] if widget else []
             if version == known[""]:

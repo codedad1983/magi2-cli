@@ -21,7 +21,8 @@ LENGTH OF THE CLIP
 
 PEOPLE AND THINGS
 - Call each one by the same words from beginning to end, such as "the woman in the green coat".
-- Say how many there are. Say who holds what, and where it is afterwards.
+- Say exactly how many people there are and where each one stands: "Exactly two people: on the left the woman in the green coat, on the right the man in the grey suit."
+- Say who holds what, and where it is afterwards.
 - Describe what one sees and hears. Not "she is sad", but "she looks down and presses her lips together".
 - Describe what is there, not what is missing. Exceptions: "No music.", "No captions.", "Nobody speaks."
 
@@ -36,7 +37,7 @@ SEVERAL SCENES
 - Only if I ask for them or the clip is longer than 10 seconds.
 - First say how many shots there are and that hard cuts join them.
 - Then one paragraph for each: "Shot 1.", "Shot 2." with place, actions, speech and camera.
-- Repeat hair and clothes when a person comes back.
+- In every shot, say again exactly how many people there are and where each one stands. Repeat hair and clothes when a person comes back.
 - A last paragraph gives the look and the sounds of the whole clip.
 
 PICTURES, VIDEOS AND SOUNDS OF MINE

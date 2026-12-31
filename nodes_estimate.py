@@ -242,6 +242,36 @@ def _camera(graph, at, latent=False):
     return *size_for(*seen[0], width, height, most_for(bool(film), latent, width, height)), max(1, round(seconds * fps)), fps, None
 
 
+FINISHED = {"MAGI2HomeImprove", "MAGI2HomeChangeShape", "MAGI2HomeContinue", "MAGI2HomeChangeSeconds", "MAGI2HomeBridge"}       # begin with a finished clip and take its size
+
+
+def _finished(graph, at):
+    """engine/finished.py made() for such a node, or {} if something of it is known only during the run."""
+    if at is None or graph[at]["class_type"] not in FINISHED:
+        return {}
+
+    def film(name):
+        source = _source(graph, graph[at], name)
+        found = _media(graph, source, "file") if source and graph[source]["class_type"] == "LoadVideo" else None
+        return found if found and all(found[:4]) else None
+
+    def value(name, default):
+        if name not in graph[at]["inputs"]:
+            return default
+        x = _value(graph, at, name)[0]
+        if x is None:
+            raise LookupError(name)
+        return x if isinstance(default, str) else float(x)
+
+    try:
+        from .engine.finished import made
+        clip, after = film("video"), film("next_video")
+        return made(graph[at]["class_type"], clip, after, value) if clip and (after or not _link(graph[at]["inputs"].get("next_video"))) else {}
+    except Exception as e:
+        log.debug("Time estimate: the clip of %s is not known: %s", graph[at]["class_type"], e)
+        return {}
+
+
 def _pictures(graph, node, name="image"):
     """([(width, height) of every picture that comes through this input, None for a size that only a run can tell], whether their number is certain). Nodes with one wire are taken
     to keep the number, but not the size."""
@@ -502,6 +532,17 @@ def _one(graph, at, wires, me):
     film = _camera(graph, source, True) if source and graph[source]["class_type"] == "MAGI2HomeCameraMove" else None
     if film:                                                         # the clip has the size of its picture
         clip.update(width={"value": film[0], "from": ""}, height={"value": film[1], "from": ""}, seconds={"value": round(film[2] / film[3], 2), "from": ""})
+    old = _finished(graph, source)
+    if old:                                                          # the size, and mostly the length, of a finished clip
+        from .engine.layout import STILL
+        clip.update({k: {"value": old[k], "from": ""} for k in ("width", "height", "fps")})
+        more["latent_frames"] = old["frames"]
+        if "seconds" not in graph[source]["inputs"]:
+            clip["seconds"] = {"value": round(max(0, old["frames"] * 4 - 3 - STILL) / old["fps"], 2), "from": ""}
+        more.update({k: old[k] for k in ("past", "until", "read") if old[k]})
+        if old["strength"] < 1:
+            more["strength"] = old["strength"]
+            also.append(f"strength {old['strength']:g}")
     result["latent"] = "" if source else "unread" if latent else "none"
     if result["latent"]:
         for key in ("width", "height", "seconds", "fps"):
@@ -873,7 +914,8 @@ def _kept(found):
     try:
         from comfy import model_management as mm
         from . import nodes
-        from .engine import kept_texts
+        from .engine import kept_texts, long_times
+        prompts = [long_times.told(p)[0] for p in prompts]
         return all(os.path.exists(path) for path in kept_texts.paths(nodes._text_path(*encoders), prompts, (), mm.get_torch_device()))
     except Exception:                                                # it only makes the estimate a little too long
         return False

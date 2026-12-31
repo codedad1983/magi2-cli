@@ -96,6 +96,7 @@ def _free_ram():
         return float("inf")
 
 
+@torch.inference_mode()
 def decode(vae, z, check=lambda: None, progress=lambda done, total: None, say=log.info):
     """latent [1, 48, T, h, w] -> (pictures [frames, H, W, 3] from 0 to 1, what was done, or None if it was the usual way)."""
     from comfy import model_management as mm
@@ -153,6 +154,7 @@ def decode(vae, z, check=lambda: None, progress=lambda done, total: None, say=lo
     return out, "; ".join(notes)
 
 
+@torch.inference_mode()
 def pieces(vae, z, deep=False, first=0, last=None, check=lambda: None, progress=lambda done, total: None):
     """The frames first to last of decode(vae, z), one latent frame after the other as they leave the card: numpy [frames, H, W, 3] with 8 or 16 bits per colour.
     Only for the whole picture at once. If the card is too small for that, or anything else goes wrong: film.Again, and decode() finds a way."""

@@ -18,7 +18,9 @@ import torch
 
 from . import cuts, early, system
 from .alisson import OWN
+from .continued import UNSEEN
 from .inputs import INPUTS, NOTES, _resample, guide
+from .long_times import Timed
 from .settings import SetupError
 from ..nodes import _samples, _say
 from . import stills
@@ -31,7 +33,7 @@ HEADER = re.compile(r"\s*(seconds|seed|take|cut|memory(?:_seconds)?|overlap|seen
 YES, NO = ("yes", "true", "on", "1"), ("no", "false", "off", "0")
 FLAGS = "cut", "ending"
 NAMES = {"memory_seconds": "memory", "seen_seconds": "overlap"}
-SOUND, UNSEEN = "sound", .05                                         # 'memory: sound': the scene hears the seconds before it, but sees only their last picture. The pictures of that sound then have 32 x 32 points, too few for a second view
+SOUND = "sound"                                                      # 'memory: sound': the scene hears the seconds before it, but sees only the last ones of them
 RETAKE = 1000                                                        # how much the seed grows from take to take: the scenes themselves are 1 apart
 SPARE = 1.                                                           # seconds more than asked for that lie ready for the next scene
 TAIL = .24                                                           # seconds made in addition and cut off: at the end of a clip, the model lets the sound die away and the movement stop. 'ending: yes' keeps them: else the last word of a film can lose its last sound
@@ -67,8 +69,46 @@ class Scene:
         return f"Scene {self.first}" if self.first == self.last else f"Scenes {self.first} to {self.last}"
 
 
+class Always(str):
+    """What stands before every scene, and `people`: [(names, line)], each only for the scenes that name one of them. A model that reads of somebody shows them, also where they don't belong."""
+    def __new__(cls, text="", people=""):
+        found, text = [], (text or "").strip()
+        for line in filter(None, map(str.strip, (people or "").splitlines())):
+            names, look = (re.split(r"\s*[:\uff1a]\s*|\s+[=\u2013\u2014-]\s+", line, maxsplit=1) + [""])[:2]
+            names = [re.sub(r"^(?:the|an?)\s+", "", n.strip(), flags=re.I) for n in re.split(r"[,/\u3001\uff0c]", names) if n.strip()]
+            if names and look:
+                found.append((names, f"{names[0][:1].upper()}{names[0][1:]}: {look}"))
+            elif found:                                                                           # goes on with the line before
+                found[-1] = found[-1][0], f"{found[-1][1]} {line}"
+            else:                                                                                 # nobody's look: for every scene
+                text = f"{text}\n\n{line}".strip()
+        it = super().__new__(cls, text)
+        it.people = found
+        return it
+
+    def unnamed(self, scenes):
+        """The people that no scene names."""
+        said = "\n".join(one.text for one in scenes)
+        return [names[0] for names, _ in self.people if not any(named(n, said) for n in names)]
+
+
+def named(name, text):
+    """Whether a text names somebody: the whole word, also as 'dogs' or 'the dog's'. In writing without spaces: anywhere."""
+    if re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", name):
+        return name in text
+    return re.search(rf"(?<!\w){re.escape(name)}s?(?!\w)", text, re.I) is not None
+
+
+def before(parts, always):
+    """What stands before these scenes: the text for every scene, then those of its people that one of them names."""
+    said = "\n".join(one.text for one in parts)
+    some = [line for names, line in getattr(always, "people", ()) if any(named(n, said) for n in names)]
+    return "\n\n".join(filter(None, (str(always), "\n".join(some))))
+
+
 def together_as(parts, always=""):
     """Several scenes as one prompt for one pass. parts: [Scene]. Those with 'cut: yes' begin a new shot, the others go on in the same one."""
+    always = before(parts, always)
     if len(parts) == 1:
         return f"{always}\n\n{parts[0].text}" if always else parts[0].text
     shots, at, lines = [], 0., []
@@ -95,7 +135,7 @@ def parse(text, seconds=5., always="", together=0., takes=(), start=None, room=N
     room: room(seconds, whether a scene comes before) -> whether the card and the RAM are enough for that in one pass.
     pictures: [Scene] -> the same with the picture that each begins with. Such a scene is made by itself or begins a pass."""
     scenes = one_by_one(text, seconds)
-    return grouped(pictures(scenes) if pictures else scenes, always.strip(), together, takes, start, room)
+    return grouped(pictures(scenes) if pictures else scenes, always if isinstance(always, Always) else always.strip(), together, takes, start, room)
 
 
 def one_by_one(text, seconds=5.):
@@ -478,7 +518,7 @@ def progress(values):
         start[3] = next((t["start"][3] for t in reversed(project.takes) if t["scene"] == 1 and t["start"][:3] == start[:3]), "")
     if values.get("sound"):
         start += next((t["start"][4:] for t in reversed(project.takes) if t["start"][:3] == start[:3]), [])
-    quiet, always, wanted, first = lambda text: None, (values.get("every_scene") or "").strip(), values.get("stills_first") is True or values.get("run") == STILL, bool(values.get("picture"))
+    quiet, always, wanted, first = lambda text: None, Always(values.get("every_scene"), values.get("people")), values.get("stills_first") is True or values.get("run") == STILL, bool(values.get("picture"))
     pictures = lambda some: stills.given(some, project, always, *start[:2], wanted, first, quiet)
     scenes = parse(values["scenes"], float(values["seconds"]), always, float(values.get("together") or 0), project.takes, start, pictures=pictures)
     singles = pictures(one_by_one(values["scenes"], float(values["seconds"])))
@@ -501,7 +541,8 @@ def routes(server):
     @server.routes.post("/magi2_home/scenes")
     async def look(request):
         try:
-            return web.json_response({"scenes": progress(await request.json())})
+            values = await request.json()
+            return web.json_response({"scenes": progress(values), "unnamed": Always("", values.get("people")).unnamed(one_by_one(values["scenes"], 1.))})
         except SetupError as e:
             return web.json_response({"wrong": str(e)})
         except (KeyError, TypeError, ValueError, OSError) as e:
@@ -524,14 +565,14 @@ class MAGI2HomeScenes:
         from .continued import MAGI2HomeContinue
         sizes, more = (c.INPUT_TYPES()["required"] for c in (MAGI2HomeEmptyLatent, MAGI2HomeContinue))
         return {"required": {
-            "scenes": ("STRING", {"multiline": True, "default": "", "tooltip": "What happens in each scene, with a line --- between two. Describe people by their look, in every scene. A scene can begin with lines such as seconds: 8, seed: 7, take: 1 or cut: yes."}),
+            "scenes": ("STRING", {"multiline": True, "default": "", "tooltip": "What happens in each scene, with a line --- between two. What is the same in all of them goes into every_scene, how people look into people. A scene can begin with lines such as seconds: 8, seed: 7, take: 1 or cut: yes."}),
             "name": ("STRING", {"default": "scenes", "tooltip": "The folder in output/magi2_scenes. Another name begins a new film."}),
             "run": (list(RUNS), {"tooltip": "What Run makes. next scene: the first one that is missing, or whose prompt, length or seed changed. scene again: one scene once more, with another seed; the next Runs then make the ones after it again too. all scenes: all that are missing, without stopping. still again: more stills of one scene."}),
             "scene": ("INT", {"default": 0, "min": 0, "max": 10000, "tooltip": "For 'scene again' and 'still again': which one. 0: the last one made, or the stills of all scenes."}),
             "width": sizes["width"], "height": sizes["height"],
             "seconds": ("FLOAT", {"default": 5.0, "min": 0.1, "max": 3600.0, "step": 0.1, "tooltip": "Length of a scene that has no 'seconds:' of its own."}),
             "vae": ("VAE", {"tooltip": "The Wan 2.2 VAE: wan2.2_vae.safetensors."}),
-            "every_scene": ("STRING", {"multiline": True, "default": "", "advanced": True, "tooltip": "Stands before the prompt of every scene, for example how the people look."}),
+            "every_scene": ("STRING", {"multiline": True, "default": "", "placeholder": "What is the same in every scene: the place, the light, the style", "tooltip": "Stands before the prompt of every scene."}),
             "first_seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "advanced": True, "tooltip": "Seed of the first scene. The second one gets the next number, and so on."}),
             "fps": (sizes["fps"][0], {**sizes["fps"][1], "advanced": True}),
             "memory_seconds": (more["memory_seconds"][0], {**more["memory_seconds"][1], "tooltip": "How many more seconds of the film so far the model hears, so that a voice changes less. memory_scale says whether it also sees them. 0: none. More takes longer."}),
@@ -546,36 +587,39 @@ class MAGI2HomeScenes:
             "stills_first": ("BOOLEAN", {"default": False, "tooltip": "Experimental. On: the first Run makes still pictures of every scene. Choose from them, then press Run for the clips. Every scene begins with its still, as a new shot."}),
             "stills_each": ("INT", {"default": 2, "min": 1, "max": 100, "advanced": True, "tooltip": "For stills_first: how many stills of each scene, to choose from. All stills of a Run share the reading from the SSD. 'still again' makes at least 4 for one scene."}),
             "still_words": ("STRING", {"default": stills.WORDS, "advanced": True, "tooltip": "For the stills: stands before the text of the scene. Empty: the text alone."}),
+            "people": ("STRING", {"multiline": True, "default": "", "placeholder": "People and things that come back, one line each:\nwoman: about sixty, short grey hair, yellow raincoat\ndog: small and brown, red collar", "tooltip": "Who and what comes back, one line each: the name, a colon, how they look. Each scene gets only the lines of those that it names, so that nobody appears where they don't belong. Two names for one: woman, nurse: about sixty."}),
         }, "hidden": {"node_id": "UNIQUE_ID", "graph": "PROMPT", "extra": "EXTRA_PNGINFO"}}
 
     @classmethod
     def IS_CHANGED(cls, name=None, **others):
         return Project(name).state() if name is not None else float("nan")
 
-    def make(self, scenes, name, run, scene, width, height, seconds, vae, every_scene="", first_seed=42, fps=12.5, memory_seconds=5., memory_scale=.5, seen_seconds=0., first_frame=None, memory_noise=.08, memory_until=1., together=0., match_detail=0., guide_audio=None, stills_first=False, stills_each=1, still_words=stills.WORDS, node_id=None, graph=None, extra=None):    # without memory_until, together and match_detail: a workflow from before 2.8.3
+    def make(self, scenes, name, run, scene, width, height, seconds, vae, every_scene="", first_seed=42, fps=12.5, memory_seconds=5., memory_scale=.5, seen_seconds=0., first_frame=None, memory_noise=.08, memory_until=1., together=0., match_detail=0., guide_audio=None, stills_first=False, stills_each=1, still_words=stills.WORDS, people="", node_id=None, graph=None, extra=None):    # without memory_until, together and match_detail: a workflow from before 2.8.3
         from .continued import MAGI2HomeContinue
         from .official import MAGI2HomeEmptyLatent
         say, project, fps = _say(node_id), Project(name), float(fps)
         start = [width // 16 * 16, height // 16 * 16, fps, picture(first_frame), *([picture(guide_audio)] if guide_audio is not None else [])]
-        notes = []                                                   # for the sampler's report
+        notes, always = [], Always(every_scene, people)              # notes: for the sampler's report
         remark = lambda line: (say(line), notes.append(line))
         room = room_for(graph, node_id, *start[:3], memory_seconds * memory_scale ** 2, remark) if together == TOGETHER and graph else None     # another number is the user's own: it is used as typed
         wanted, first = stills_first or run == STILL, first_frame is not None
-        pictures = lambda some, tell=lambda line: None: stills.given(some, project, every_scene.strip(), *start[:2], wanted, first, tell)
+        pictures = lambda some, tell=lambda line: None: stills.given(some, project, always, *start[:2], wanted, first, tell)
         singles = pictures(one_by_one(scenes, seconds), changed)
+        if lost := always.unnamed(singles):
+            remark(f"people: no scene names {', '.join(lost)}")
         todo = stills.to_make(singles, run == STILL, scene, first, remark) if wanted else []
         if todo:
             count, todo = len(todo), stills.each(todo, stills_each, run == STILL, scene)
-            seed = stills.first_seed(todo, every_scene.strip(), project.stills, first_seed)
+            seed = stills.first_seed(todo, always, project.stills, first_seed)
             _making[project.name] = "still", [s.first for s in todo]
-            texts, job = stills.job(project, todo, every_scene.strip(), still_words, seed, *start[:2], scene if run == STILL else None)
+            texts, job = stills.job(project, todo, always, still_words, seed, *start[:2], scene if run == STILL else None)
             made = f"{len(todo)} still{'s' if len(todo) > 1 else ''}, for {todo[0].name.lower() if count == 1 else 'scenes ' + ', '.join(dict.fromkeys(str(s.first) for s in todo))}, seed {seed}"
             if not stills_first:
                 notes.append("stills_first is off: the scenes don't begin with their stills yet")
             say(made + "".join(f". {x.rstrip('.')}" for x in notes))
             latent, = MAGI2HomeEmptyLatent().make(*start[:2], 0, fps, batch_size=len(todo), node_id=None)
             return texts, {**latent, NOTES: [made, *notes, *latent.get(NOTES, ())]}, seed, job
-        scenes = parse(scenes, seconds, every_scene, together, project.takes, start, room, pictures)
+        scenes = parse(scenes, seconds, always, together, project.takes, start, room, pictures)
         n, before = choose(scenes, project.takes, start, run, scene)
         if n is None:
             from comfy_execution.graph import ExecutionBlocker
@@ -607,7 +651,7 @@ class MAGI2HomeScenes:
         latent = {**latent, NOTES: [*notes, *latent.get(NOTES, ())]}
         job = dict(project=project.name, scenes=scenes, start=start, number=n, seed=seed, after=last["id"] if last else "", before=[t["id"] for t in before], old=last["end"] if last else 0,
                    made=[W, H, rate], fps=last["fps"] if last else rate, film=before[0]["fps"] if before else None, keep=max([memory_seconds + seen_seconds, *(s.remembers(memory_seconds) + (s.overlap if s.overlap is not None else seen_seconds) for s in scenes)]) + SPARE, all=run == ALL, again=scene if run == AGAIN else None)
-        return one.text, latent, seed, job
+        return Timed(one.text, one.seconds), latent, seed, job
 
 
 def with_sound(latent, sound, at, fps, say):

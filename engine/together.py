@@ -17,7 +17,7 @@ import torch
 
 from . import fewer, lora, nearby, precision, references as R, settings as S, when
 from . import cancel as C
-from .layout import LAYERS, token_count
+from .layout import LAYERS, lengths, token_count
 from .loader import UNIT, Plan, make_plan
 from .model import HEADS, Clip, Model
 from .preview import Place
@@ -180,7 +180,7 @@ class Seat:
         if pc.get("options"):
             pc["options"] = nearby.fitted(pc["options"], token_count(width, height, seconds, S.TEXT, fps, refs), width, height, seconds, fps, R.count(refs))
         model = self.worker.ask("ready", SimpleNamespace(             # comes back when its first round begins
-            texts=texts, passes=passes, levels=levels, bits=bits, quality=quality, pc=pc, tokens=token_count(width, height, seconds, S.TEXT, fps, refs), refs=R.count(refs),
+            texts=texts, passes=passes, levels=levels, bits=bits, quality=quality, pc=pc, tokens=token_count(width, height, seconds, S.TEXT, fps, refs), refs=R.count(refs), follows=fewer.follows(refs, frames, lengths(seconds, fps)[0]),
             least=S.least_bits(min_bits, levels[0], pc.get("loras") or (), bits not in (None, "rise")), pixels_gb=fps * seconds * width * height * 12 / 1e9, size=f"{width}x{height}"))
         with torch.inference_mode(False), torch.no_grad():
             put = lambda x: x.detach().to(model.device, torch.float32, copy=True)
@@ -639,6 +639,8 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
         S.changed(unread)
     elif c.active is not None:
         S.note(fewer.line(c.options["keep_experts"]))
+        if line := fewer.goes_on(c.options["keep_experts"], any(g.request.follows for g in requests)):
+            S.note(line)
     here = session.taken(c)
     with torch.inference_mode(False), torch.no_grad(), contextlib.nullcontext() if c.tight else S.CardLimit(device, c.options["keep_free_gb"]):       # the loader's threads must write into the plans
         for g, b in zip(requests, c.budgets):

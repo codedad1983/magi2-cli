@@ -59,7 +59,7 @@ Chooses the MAGI-2 weights, and how much RAM and card memory they may use. The a
 | `keep_ram` ᴬ | on | on, off | Keeps the weights in RAM and on the card for the next clip, which then starts sooner. Off: other programs get both back after every clip. Both also go back with ComfyUI's *Unload Models*, and when other models need the room |
 | `resume` ᴬ | on | on, off | After a cancel, a crash or a restart, the next *Run* with the same settings and seed goes on after the last finished step. The step is kept in `user/magi2_home/resume` until the clip is done, at most a week |
 | `max_ram_gb` ᴬ | 0 | 0 to 10000 | GB of RAM that ComfyUI may use in all: weights, clip, finished pictures and ComfyUI itself. The nodes divide it by themselves. 0: all that is free. It is a plan, not a wall: other nodes can take more |
-| `experts` ᴬ (`keep_experts`) | all | all, auto, 75%, 50% | Experimental. How many of the model's experts are used. With fewer, less is read from the SSD, but the clip comes out differently and details may suffer. For single shots. In stories with several shots, cuts can blur. auto: the first step uses all, every other one the half that the step before asked for most. 75%, 50%: those that other clips needed most. Not with EntroPack. [Fewer experts](../workflows/fewer-experts.md) |
+| `experts` ᴬ (`keep_experts`) | all | all, auto, 75%, 50% | Experimental. How many of the model's experts are used. With fewer, less is read from the SSD, but the clip comes out differently and details may suffer. For single shots. In stories with several shots, cuts can blur. Clips that go on from another one can get light dots with 75% or 50%: use all or auto there. auto: the first step uses all, every other one the half that the step before asked for most. 75%, 50%: those that other clips needed most. Not with EntroPack. [Fewer experts](../workflows/fewer-experts.md) |
 | `experts_per_token` ᴬ (`top_k`) | 8 | 8, 7, 6 | Experimental. How many experts compute each part of the clip. 8: as the model was trained. With 7 or 6, the card has less to do in every step, but the clip changes and details can suffer. It helps where the card sets the pace, not the SSD: 145 instead of 154 s for 5 seconds at 896×512 with 6, on an RTX 5090 |
 | `min_bits` ᴬ | auto | auto, 1, 2, 4 | The fewest bits an expert may get: 1, 2 or 4. auto: 2 in steps with a LoRA if the clip has fewer than 10, otherwise 1. If you type `bits` in the sampler, such as `1.58*8`, auto leaves them as they are. 2 or 4 also raises typed bits |
 
@@ -73,7 +73,7 @@ For 8 steps instead of 16, see [8 steps with a LoRA](../workflows/lora-8-steps.m
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `lora_name` | — | installed files | A file from `models/loras` or `models/magi2/loras`. It costs less than 0.5 s per step |
+| `lora_name` | — | installed files | A file from `models/loras` or `models/magi2/loras`. It costs less than 0.5 s per step. If a LoRA names its own strengths, such as our [LoRA for the sound](../workflows/lora-8-steps.md#a-lora-for-the-sound), they are filled in when you choose it. What you typed stays |
 | `strength_model` | 1 | -100 to 100 | How strongly it works. 0 switches it off, unless `sound_strength` is a number |
 | `skip_layers` ᴬ | empty | text | Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as `0,1,38,39` or `0-1,38-39`. `38:0.5` gives layer 38 half of the strength. `auto` leaves out the layers known to do harm: 0 and 1 in Alissonerdx's DMD2 v3 and v4, none in other files. The report names them |
 | `first_step` ᴬ | 1 | 1 to 10000 | The LoRA works from this step on. The steps before it run without it and are as long as in a clip of 16 steps. Only the scheduler *simple* changes the length of the steps |
@@ -299,17 +299,17 @@ Continues a clip with its movement, light and voice. Takes the place of *Empty L
 | `video` | — | wire | The clip to continue: from *Load Video*, or the frames from *Decode* |
 | `vae` | — | wire | The Wan 2.2 VAE |
 | `seconds` | 5 | 0.1 to 3600, steps of 0.1 | How much to add |
-| `seen_seconds` ᴬ | 0 | 0 to 3600, steps of 0.1 | How much of the clip's end the model sees at full size. 0: only the last picture; with `where` at *before*, its first 8 frames. More takes longer and lets contrast rise in the new part |
+| `seen_seconds` ᴬ | 1 | 0 to 3600, steps of 0.1 | How many seconds of the clip the model sees at full size beside the new part. 1: movement goes on at the same speed. 0: only the last picture; with `where` at *before*, its first 8 frames. More takes longer |
 | `width`, `height` ᴬ | 0, 0 | 0 to 16384, steps of 16 | 0: as the clip, at most 1280×720 in area. The old part gets this size too |
 | `model_fps` ᴬ | 0 | 0 to 1000 | Frames per second that the model makes. 0: 12.5 or 25, whichever is nearer to the clip's own. The finished clip keeps its own |
 | `frame_fit` ᴬ | crop | crop, pad, stretch | If the new size has another shape |
 | `batch_size` ᴬ | 1 | 1 to 4096 | Several continuations to choose from |
 | `match_colors` ᴬ | on | on, off | Gives the new part the brightness, contrast and colors of the old one, so that nothing jumps where they meet |
-| `memory_seconds` ᴬ | 5 | 0 to 3600, steps of 0.5 | How many seconds of the old clip the model sees and hears, at a smaller size, so that movement, voice and light go on. More takes longer |
-| `memory_scale` ᴬ | 0.5 | 0.05 to 1, steps of 0.05 | That smaller size. 0.5: half the width and height |
+| `memory_seconds` ᴬ | 5 | 0 to 3600, steps of 0.5 | How many more seconds of the clip the model hears, so that a voice changes less. `memory_scale` says whether it also sees them. 0: none. More takes longer |
+| `memory_scale` ᴬ | 0.5 | 0.05 to 1, steps of 0.05 | How large it sees those seconds. 0.05: it only hears them. 0.5: half the width and height, for people or things that come back after a while |
 | `audio` | — | wire | The sound of a clip that comes as frames. Beside a video, it replaces the video's own |
 | `fps` ᴬ | 12.5 | 1 to 240 | Only for a clip that comes as frames |
-| `memory_noise` ᴬ | 0.08 | 0 to 1, steps of 0.01 | A little noise on what the model sees of the old clip, so that brightness and contrast don't climb in the new part. 0: none. Needs `memory_seconds` |
+| `memory_noise` ᴬ | 0 | 0 to 1, steps of 0.01 | A little noise on the smaller pictures of `memory_seconds`, and on a single given picture. 0: none |
 | `memory_until` ᴬ | 0.5 | 0 to 1, steps of 0.05 | The part of the steps in which the model sees the clip at the smaller size. 0.5: the first half, which decides movement and light. In all steps (1) it copies texture from the small pictures, and patterns appear |
 | `match_detail` ᴬ | 1 | 0 to 1, steps of 0.05 | Keeps the fine detail of the new part as strong as in the old one, so that no pattern appears where they meet. 0: off |
 | `where` | after | after, before | after: what happens next. before: what happened until then. The new part then comes in front and ends in the clip's first picture |
@@ -388,7 +388,7 @@ Experimental. Makes the seconds between two clips, with the movement, light and 
 | `next_seconds` ᴬ | 1 | 0.1 to 3600, steps of 0.1 | How much of the next clip's start the model sees, picture and sound: so the new part ends in its movement |
 | `memory_seconds` ᴬ | 5 | 0 to 3600, steps of 0.5 | How much of the first clip's end the model sees at a smaller size, picture and sound |
 | `memory_scale` ᴬ | 0.5 | 0.05 to 1, steps of 0.05 | The size at which it sees that. 0.5: half the width and height |
-| `memory_noise` ᴬ | 0 | 0 to 1 | A little noise on what the model sees of both clips |
+| `memory_noise` ᴬ | 0 | 0 to 1 | A little noise on the smaller pictures of `memory_seconds`, and on a single given picture. 0: none |
 | `match_colors` ᴬ | on | on, off | The new part begins with the brightness, contrast and colors of the first clip and ends with those of the next |
 | `width` ᴬ | 0 | 0 to 16,384, steps of 16 | 0: as the first clip, at most 1280×720 in area. Both clips get this size |
 | `height` ᴬ | 0 | 0 to 16,384, steps of 16 | 0: as the first clip, at most 1280×720 in area. Both clips get this size |
@@ -453,16 +453,17 @@ Makes a film scene by scene. Every Run makes the next scene, which goes on where
 | `width`, `height` | 896, 512 | 16 to 16384, steps of 16 | The size of all scenes |
 | `seconds` | 5 | 0.1 to 3600, steps of 0.1 | The length of a scene that has none of its own |
 | `vae` | — | wire | The Wan 2.2 VAE |
+| `every_scene` | — | text | Stands before the prompt of every scene |
+| `people` | — | text | Who and what comes back, one line each: `woman: about sixty, short grey hair`. Each scene gets only the lines of those that it names. Two names for one: `woman, nurse: about sixty` |
 | `first_frame` | — | wire | The first scene starts with this picture |
 | `guide_audio` | — | wire | Experimental. The sound of the whole clip: every scene gets its part, unchanged. After its end, the model makes the sound |
 | `together` | 0 | 0 to 3600 | 10: scenes of up to 10 s in all are made in one Run, without a join, as far as it fits your PC. Another number is used as you type it. *scene again* makes all of them again. Finished scenes stay as they are. 0: every scene by itself |
 | `stills_first` | off | on, off | Experimental. The first Run makes still pictures of every scene, to choose from. Every scene then begins with its still: [Storyboard](../workflows/storyboard.md) |
-| `every_scene` ᴬ | — | text | Stands before the prompt of every scene, for example how the people look |
 | `stills_each` ᴬ | 2 | 1 to 100 | How many stills of each scene. *still again* makes at least 4 for one scene |
 | `still_words` ᴬ | One still picture: how this scene begins. | text | Stands before the text of each still |
 | `first_seed` ᴬ | 42 | 0 to 2⁶⁴ − 1 | The second scene gets the next one, and so on |
 | `fps` ᴬ | 12.5 | 0.01 to 1000 | Frames per second |
-| `memory_seconds`, `memory_scale`, `seen_seconds`, `memory_noise`, `memory_until`, `match_detail` ᴬ | 5, 0.05, 1, 0.08, 0.5, 1 | | As in [*Continue Clip*](#magi-2-home-continue-clip) |
+| `memory_seconds`, `memory_scale`, `seen_seconds`, `memory_noise`, `memory_until`, `match_detail` ᴬ | 5, 0.05, 1, 0, 0.5, 1 | | As in [*Continue Clip*](#magi-2-home-continue-clip) |
 
 ## MAGI-2 Home Talk
 
@@ -699,9 +700,9 @@ For two smaller sizes, connect the node twice.
 | `small_steps` | 4 | 0 to 10000 | How many steps are small, counted from the start of the clip, also in a second node. More: faster and a little softer. The last step always has the clip's own size. 0: none |
 | `scale` | 0.75 | 0.01 to 1, steps of 0.05 | Width and height of the small steps, as a part of the clip's own. 0.5 damages fine details if it is used for more than the first step |
 | `vae` | — | wire | `wan2.2_vae.safetensors`, from *Load VAE*. It enlarges the clip |
-| `upscaler` | wan2.2_latent_upscaler_v1_mamad8.safetensors | files in `models/latent_upscale_models`, picture upscaler (mamad8), pixels | What enlarges the clip. The files need no decoding: [wan2.2_latent_upscaler_v1_mamad8.safetensors](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) (60 MB, 0.2 s) gives the crisper picture. v3 (234 MB, 1.9 s) is meant for the last enlargement: it keeps straight lines straight, such as window bars, and fine detail such as fur. v2 (224 MB, 1.2 s) is the one before it, a little softer. Both need ComfyUI's own *Load VAE* with `wan2.2_vae.safetensors`. All three are ours, [wan2.2_latent_resizer_fp16.safetensors](https://huggingface.co/LBH-123-AI/Wan-latent-Resizer) (102 MB) is LBH's. Choose one, then press *Download*. pixels and *picture upscaler (mamad8)* decode the clip, enlarge it and encode it again: 5.4 s. All times are for 5 s of video at 1280×720 on an RTX 5090 |
-| `detail` | 0 | 0 to 1, steps of 0.05 | How crisp the enlarged clip is, with v2 and v3. 0: as they make it. 1: as crisp as v1. 0.3 looks closest to a clip made at full size. Needs the file of v1 too, 0.4 s more |
-| `light` ᴬ | 0 | 0 to 3, steps of 0.1 | How far light and color go to what MAGI-2 has at this size. 0: as the upscaler makes them. 1: all the way. Higher: further. Best: 1 after the first step, 0.3 later with v2 or v3. With a first or last picture, a clip before or a kept area it does nothing. |
+| `upscaler` | wan2.2_latent_upscaler_v4_mamad8.safetensors | files in `models/latent_upscale_models`, picture upscaler (mamad8), pixels | What enlarges the clip. [wan2.2_latent_upscaler_v4_mamad8.safetensors](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler) is ours and needs no decoding: 2.4 s. It needs ComfyUI's own *Load VAE* with `wan2.2_vae.safetensors`. If it is missing, press *Download* (234 MB). pixels and *picture upscaler (mamad8)* need no file, but decode the clip and encode it again: 5.4 s. Both times are for 5 s of video at 1280×720 on an RTX 5090. Older files that are on your PC stand at the end of the list |
+| `detail` ᴬ | 0 | 0 to 1, steps of 0.05 | For older workflows with v2 or v3: how much of v1, our first upscaler, is mixed in. It is crisper, but lines get less clean. 0: nothing. v4 does not need it. Needs the file of v1 too |
+| `light` ᴬ | 0 | 0 to 3, steps of 0.1 | How far light and color go to what MAGI-2 has at this size. 0: as the upscaler makes them. 1: all the way. Higher: further. Best: 1 after the first step, 0.3 later. With a first or last picture, a clip before or a kept area it does nothing. |
 | `model` | — | wire | From *Load Model*, *Load LoRA*, *Attention* or another *Small Steps* |
 
 ## MAGI-2 Home Encode Clip

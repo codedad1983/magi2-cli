@@ -53,10 +53,10 @@
     "tooltip": "La parte nuova inizia con la luminosità, il contrasto e i colori del primo clip e finisce con quelli del successivo."
    },
    "memory_noise": {
-    "tooltip": "Un po' di rumore su ciò che il modello vede dei due clip. 0: nessuno."
+    "tooltip": "Un po' di rumore sulle immagini più piccole di memory_seconds, e su una singola immagine data. 0: nessuno."
    },
    "memory_scale": {
-    "tooltip": "Per memory_seconds: le dimensioni in cui il modello vede quella parte. 0.5: metà della larghezza e dell'altezza."
+    "tooltip": "Per memory_seconds: la grandezza a cui il modello vede quella parte. 0,5: metà larghezza e altezza. 0,05: la sente soltanto."
    },
    "memory_seconds": {
     "tooltip": "Quanto della fine del primo clip il modello vede in dimensioni più piccole, immagine e suono."
@@ -383,13 +383,13 @@
     "tooltip": "Mantiene i dettagli fini della parte nuova marcati come in quella vecchia, così non appare nessun motivo dove si uniscono. 0: disattivato."
    },
    "memory_noise": {
-    "tooltip": "Un po' di rumore su ciò che il modello vede del clip vecchio, così luminosità e contrasto non salgono nella parte nuova. 0: nessuno. Richiede memory_seconds."
+    "tooltip": "Un po' di rumore sulle immagini più piccole di memory_seconds, e su una singola immagine data. 0: nessuno."
    },
    "memory_scale": {
-    "tooltip": "Per memory_seconds: le dimensioni in cui il modello vede quella parte del clip. 0.5: metà della larghezza e dell'altezza."
+    "tooltip": "Per memory_seconds: a quale grandezza il modello vede quei secondi. 0.05: li sente soltanto. 0.5: metà della larghezza e dell'altezza, per persone o cose che tornano dopo un po'."
    },
    "memory_seconds": {
-    "tooltip": "Quanti secondi del vecchio clip il modello vede e sente, in dimensioni più piccole, così continuano movimento, voce e luce. Di più richiede più tempo."
+    "tooltip": "Quanti altri secondi del clip il modello sente, perché una voce cambi meno. memory_scale dice se li vede anche. 0: nessuno. Di più richiede più tempo."
    },
    "memory_until": {
     "tooltip": "Per memory_seconds: la parte dei passi in cui il modello vede quella parte del clip. 0.5: la prima metà, che decide il movimento e la luce. In tutti i passi (1.0) copia la trama delle immagini piccole e compaiono dei motivi."
@@ -401,7 +401,7 @@
     "tooltip": "Quanto aggiungere."
    },
    "seen_seconds": {
-    "tooltip": "Quanto del clip il modello vede a grandezza piena accanto alla parte nuova. 0: solo l'ultima immagine, o i primi 8 fotogrammi se 'where' è before. Più alto: richiede più tempo, e il contrasto aumenta nella parte nuova."
+    "tooltip": "Quanti secondi del clip il modello vede a grandezza piena accanto alla parte nuova. 1: il movimento prosegue alla stessa velocità. 0: solo l'ultima immagine, o i primi 8 fotogrammi se 'where' è su before. Di più richiede più tempo."
    },
    "vae": {
     "tooltip": "Il VAE di Wan 2.2: wan2.2_vae.safetensors."
@@ -1480,7 +1480,7 @@
     "tooltip": "I pesi di MAGI-2. auto: il file fatto per questi nodi, altrimenti il più piccolo installato. I file piccoli si leggono più in fretta, quelli grandi sono più precisi. Pesi in più file: scegli il file 1-bit, oppure la cartella di MAGI-2-INT4-ConvRot o di lf_progressive."
    },
    "keep_experts": {
-    "tooltip": "Sperimentale. Con meno esperti un PC che aspetta l'SSD è più veloce, ma i dettagli possono peggiorare. Per inquadrature singole. Nelle storie con più inquadrature, gli stacchi possono risultare sfocati. auto: ogni passo legge la metà di cui ha più bisogno. 75%, 50%: anche con il download più piccolo."
+    "tooltip": "Sperimentale. Con meno esperti un PC che aspetta l'SSD è più veloce, ma i dettagli possono peggiorare. Per inquadrature singole. Nelle storie con più inquadrature, gli stacchi possono risultare sfocati. Le clip che ne continuano un'altra possono mostrare puntini chiari con 75% o 50%: lì usa all o auto. auto: ogni passo legge la metà di cui ha più bisogno. 75%, 50%: anche con il download più piccolo."
    },
    "keep_free_gb": {
     "tooltip": "GB della scheda video che restano liberi per lo schermo e gli altri programmi. Aumentalo se un clip si ferma perché la memoria della scheda è finita. Di più è un po' più lento."
@@ -2680,7 +2680,7 @@
   "description": "Crea un film scena per scena: ogni esecuzione fa la successiva, che continua da dove finisce l'ultima.",
   "inputs": {
    "every_scene": {
-    "tooltip": "Sta prima del prompt di ogni scena, per esempio l'aspetto delle persone."
+    "tooltip": "Sta prima del prompt di ogni scena."
    },
    "first_frame": {
     "tooltip": "Sperimentale. Il clip inizia con questa immagine."
@@ -2698,7 +2698,7 @@
     "tooltip": "Mantiene i dettagli fini della parte nuova marcati come in quella vecchia, così non appare nessun motivo dove si uniscono. 0: disattivato."
    },
    "memory_noise": {
-    "tooltip": "Un po' di rumore su ciò che il modello vede del clip vecchio, così luminosità e contrasto non salgono nella parte nuova. 0: nessuno. Richiede memory_seconds."
+    "tooltip": "Un po' di rumore sulle immagini più piccole di memory_seconds, e su una singola immagine data. 0: nessuno."
    },
    "memory_scale": {
     "tooltip": "Per memory_seconds: a quale grandezza il modello vede quei secondi. 0.05: li sente soltanto. 0.5: metà della larghezza e dell'altezza, per persone o cose che tornano dopo un po'."
@@ -2712,6 +2712,9 @@
    "name": {
     "tooltip": "La cartella in output/magi2_scenes. Un altro nome inizia un film nuovo."
    },
+   "people": {
+    "tooltip": "Chi e che cosa ritorna, una riga ciascuno: il nome, due punti, l'aspetto. Ogni scena riceve solo le righe di quelli che nomina, così nessuno appare dove non deve. Due nomi per uno: donna, infermiera: sui sessant'anni."
+   },
    "run": {
     "tooltip": "Che cosa fa un'esecuzione. next scene: la prima che manca, o il cui prompt, durata o seed è cambiato. scene again: una scena ancora una volta, con un altro seed; le esecuzioni successive rifanno allora anche quelle dopo. all scenes: tutte quelle che mancano, senza fermarsi. still again: altre immagini ferme di una scena."
    },
@@ -2719,7 +2722,7 @@
     "tooltip": "Per 'scene again' e 'still again': quale. 0: l'ultima fatta, o le immagini ferme di tutte le scene."
    },
    "scenes": {
-    "tooltip": "Che cosa succede in ogni scena, con una riga --- tra due. Descrivi le persone dal loro aspetto, in ogni scena. Una scena può iniziare con righe come seconds: 8, seed: 7, take: 1 o cut: yes."
+    "tooltip": "Che cosa succede in ogni scena, con una riga --- tra due. Ciò che è uguale in tutte va in every_scene, l'aspetto delle persone in people. Una scena può iniziare con righe come seconds: 8, seed: 7, take: 1 o cut: yes."
    },
    "seconds": {
     "tooltip": "Durata di una scena che non ha un suo 'seconds:'."
@@ -2765,10 +2768,10 @@
   "description": "Sperimentale. Fa i primi passi in dimensioni più piccole, ed è più veloce. Poi il clip viene ingrandito e finito nelle sue dimensioni. Collegane un secondo per una dimensione intermedia.",
   "inputs": {
    "detail": {
-    "tooltip": "La nitidezza della clip ingrandita, con v2 e v3. 0: come la danno loro. 1: nitida come v1. 0.3 è il più vicino a una clip fatta a dimensione piena. Serve anche il file di v1."
+    "tooltip": "Per i vecchi workflow con v2 o v3: quanto di v1, il nostro primo upscaler, viene mescolato. È più nitido, ma le linee sono meno pulite. 0: niente. v4 non ne ha bisogno. Serve anche il file di v1."
    },
    "light": {
-    "tooltip": "Quanto luce e colore si avvicinano a quelli che MAGI-2 ha a questa dimensione. 0: come li produce l'upscaler. 1: fino in fondo. Più alto: oltre. Meglio: 1 dopo il primo passo, 0.3 più avanti con v2 o v3. Con una prima o ultima immagine, un clip precedente o un'area conservata non fa nulla."
+    "tooltip": "Quanto luce e colore si avvicinano a quelli che MAGI-2 ha a questa dimensione. 0: come li produce l'upscaler. 1: fino in fondo. Più alto: oltre. Meglio: 1 dopo il primo passo, 0.3 più avanti. Con una prima o ultima immagine, un clip precedente o un'area conservata non fa nulla."
    },
    "scale": {
     "tooltip": "Dimensione dei passi piccoli: 0.75 sono tre quarti di larghezza e altezza. Più piccolo è più veloce, ma sotto 0.75 i dettagli fini ne soffrono."
@@ -2777,7 +2780,7 @@
     "tooltip": "Quanti passi, a partire dal primo, sono piccoli. Di più è più veloce e un po' più morbido. 0: nessuno."
    },
    "upscaler": {
-    "tooltip": "Ciò che ingrandisce il clip dopo i passi piccoli. v1: dopo il primo passo. v3: dopo la maggior parte. Scegline uno, poi premi Scarica. pixels e picture upscaler (mamad8) non richiedono download, ma ci mettono di più."
+    "tooltip": "Che cosa ingrandisce il clip dopo i passi piccoli. v4 lavora sui latenti, senza decodificare. picture upscaler (mamad8) e pixels non richiedono download, ma decodificano il clip e lo codificano di nuovo, quindi ci mettono di più."
    },
    "vae": {
     "tooltip": "Il VAE di Wan 2.2. Ingrandisce il clip tra i passi piccoli e quelli grandi."

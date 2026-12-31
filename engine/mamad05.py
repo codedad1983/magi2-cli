@@ -25,34 +25,55 @@ PIECE = 32768                                                        # tokens at
 CLIP = 6.0                                                           # the largest key in INT8, in units of the keys' rms: all keys of a head share one scale
 TAIL = 2048                                                          # exact queries (sound, text, references) at a time: 0.14 GB
 CUTS = 8                                                             # rounds for each cut of the sorting
+UNITS = 12                                                           # RTX 50: tiles with many blocks are cut into units of so many in keysu1
 LOG = math.log2(math.e) / 128 ** .5
 FILES = {card: {name: file.format(name) for name in ("sort", "table", "pick", "near")} for card, file in ((50, "mamad_{}.cubin"), (40, "mamad_{}.sm89.cubin"), (30, "mamad.sm86.cubin"))}
 FILES[30]["sort"] = FILES[40]["sort"] = "mamad_sort.sm86.cubin"                       # the same code
-FILES[50]["near"], FILES[40]["near"] = "mamad05_near.cubin", "mamad05_near.sm89.cubin"           # as published; mamad.py has newer ones
+FILES[50]["units"] = "mamad_units.cubin"                             # RTX 50 load-balanced units + keysu1 (optional on older cards)
 SHARES, LONG = "mamad_shares.safetensors", "mamad_shares_long.safetensors"
 LONG_FROM = 190000                                                   # picture tokens: LONG was tested at 193,800 (30 s at 960x544) and 342,000 (1280x720). With fewer tokens the same share of the keys gives a larger error
 TEST = [z for z in os.environ.get("MAMAD_TEST", "").split(":", 1) if z]             # only for tests: "40:/folder" runs the kernels for RTX 40 (or 30) on an RTX 50, from the PTX files in that folder
 P, I = ctypes.c_void_p, ctypes.c_int
-_modules, _shares, _turn, _pieces, _plans, _has_kv = {}, {}, {}, {}, {}, {}
+_modules, _shares, _turn, _pieces, _plans, _fn_cache = {}, {}, {}, {}, {}, {}
 
 
-def has_near4_kv():
-    """Whether the compiled near kernel for this card exports near4_kv (compact per-KV-group output)."""
+def _flag(name, default=True):
+    """Runtime env toggle (0/false/off/no -> False, 1/true/on/yes -> True)."""
+    v = os.environ.get(name)
+    return default if v is None or v == "" else v.strip().lower() not in ("0", "false", "off", "no")
+
+
+def _load_mod(file):
+    file = cu.file_for(file)
+    if file not in _modules:
+        with open(os.path.join(TEST[1], file.replace(".cubin", ".ptx")) if TEST else os.path.join(HERE, file), "rb") as f:
+            _modules[file] = cu.Module(f.read() + b"\0" * bool(TEST))
+    return _modules[file]
+
+
+def has_fn(file_key, name):
+    """Whether the compiled cubin/ptx for this card exports `name` in module `file_key`."""
     try:
         c = card()
     except Exception:
         return False
-    if c not in _has_kv:
-        file = cu.file_for(FILES[c]["near"])
+    key = (c, file_key, name)
+    if key not in _fn_cache:
+        file = FILES[c].get(file_key)
+        if not file:
+            _fn_cache[key] = False
+            return False
         try:
-            if file not in _modules:
-                with open(os.path.join(TEST[1], file.replace(".cubin", ".ptx")) if TEST else os.path.join(HERE, file), "rb") as f:
-                    _modules[file] = cu.Module(f.read() + b"\0" * bool(TEST))
-            _modules[file].fn("near4_kv")
-            _has_kv[c] = True
+            _load_mod(file).fn(name)
+            _fn_cache[key] = True
         except Exception:
-            _has_kv[c] = False
-    return _has_kv[c]
+            _fn_cache[key] = False
+    return _fn_cache[key]
+
+
+def has_near4_kv():
+    """Whether the compiled near kernel for this card exports near4_kv (compact per-KV-group output)."""
+    return has_fn("near", "near4_kv")
 
 
 def card():
@@ -67,7 +88,8 @@ def ready(device="cuda"):
     """Why it cannot run here, or None."""
     if not cu.made_for(device):
         return f"Mamad-Attn is made for {cu.CARDS}, and this is {torch.cuda.get_device_name(device)}. Choose spark or sol."
-    lacking = [name for name in (*dict.fromkeys(map(cu.file_for, FILES[card()].values())), SHARES, LONG) if not os.path.exists(os.path.join(HERE, name))]
+    req = [cu.file_for(v) for k_name, v in FILES[card()].items() if k_name != "units"]
+    lacking = [name for name in (*dict.fromkeys(req), SHARES, LONG) if not os.path.exists(os.path.join(HERE, name))]
     return f"engine/ lacks {', '.join(lacking)}. Install this pack again." if lacking else None
 
 
@@ -97,13 +119,9 @@ def _struct(kind, **v):
 
 
 def _go(file, name, grid, threads, memory, *args):
-    file = cu.file_for(FILES[card()][file])
-    if file not in _modules:
-        with open(os.path.join(TEST[1], file.replace(".cubin", ".ptx")) if TEST else os.path.join(HERE, file), "rb") as f:
-            _modules[file] = cu.Module(f.read() + b"\0" * bool(TEST))
-    m = _modules[file]
+    m = _load_mod(FILES[card()][file])
     m.smem(name, memory)
-    vals = [a if isinstance(a, (ctypes.Structure, ctypes.Array)) else P(a.data_ptr()) if torch.is_tensor(a) else I(a) for a in args]
+    vals = [a if isinstance(a, (ctypes.Structure, ctypes.Array, P)) else P(a.data_ptr()) if torch.is_tensor(a) else I(a) for a in args]
     ptrs = (P * len(vals))(*[ctypes.addressof(v) for v in vals])
     cu._ck(cu._d().cuLaunchKernel(m.fn(name), grid, 1, 1, threads, 1, 1, memory, P(torch.cuda.current_stream().cuda_stream), ptrs, None), name)
 
@@ -139,10 +157,31 @@ def _against_outliers(device):
     return _turn[device]
 
 
+def quant_kv_strided(out_kv, x8, s8, kv):
+    """Bit-exact 1-pass H256 + row amax + INT8 quant directly from [V, 1024] BF16 into x8[V, 8192] & s8[V, 8] for KV group `kv`."""
+    V = out_kv.shape[0]
+    if V == 0:
+        return
+    _go("near", "quant_kv_strided", V, 128, 0, out_kv.contiguous(), x8, s8, V, kv)
+
+
+def lora_down_kv_add(out_kv, a_weight, low, kv):
+    """Direct BF16 Tensor Core MMA LoRA down-projection for KV group `kv`: low[:V] (+)= out_kv @ a_weight[:, kv*1024:(kv+1)*1024].T in FP32."""
+    V, R = out_kv.shape[0], a_weight.shape[0]
+    if V == 0 or R == 0:
+        return
+    _go("near", "lora_down_kv_add", _up(V, 64) * (R // 32), 128, 0, out_kv.contiguous(), a_weight.contiguous(), low, V, R, kv, 1 if kv > 0 else 0)
+
+
 def pack_keys(key, k_norm):
-    """[8, T, 128] BF16, after norm and rotation -> INT8 [8, n, 128, 128] and one scale for each head."""
+    """[8, T, 128] BF16, after norm and rotation -> INT8 [8, n, 128, 128] and one scale for each head (exact 0.5 CLIP = 6.0)."""
     (H, T, D), n = key.shape, _up(key.shape[1], 128)
     scale = k_norm.float().square().mean().sqrt() * (CLIP / 127)
+    if key.is_cuda and D == 128 and key.dtype == torch.bfloat16 and _flag("MAGI2_MAMAD_FAST", True) and _flag("MAGI2_PACK_KEYS_H128", True) and has_fn("near", "pack_keys_swapped"):
+        Tn = n * 128
+        out = torch.empty((H, Tn, D), dtype=torch.int8, device=key.device)
+        _go("near", "pack_keys_swapped", H * (Tn // 4), 128, 0, key.contiguous(), scale.contiguous(), out, T, Tn)
+        return out.view(H, n, 128, D), scale.expand(H).contiguous()
     out, turn = torch.zeros((H, n * 128, D), dtype=torch.int8, device=key.device), _against_outliers(key.device)
     for h in range(H):
         out[h, :T] = (key[h].float() @ turn / scale).round_().clamp_(-127, 127).to(torch.int8)
@@ -152,6 +191,16 @@ def pack_keys(key, k_norm):
 def pack_values(v):
     """[8, T, 128] BF16 -> INT8 [8, n, 128, 128] in rows like the keys, and one scale for each head and feature."""
     (H, T, D), n = v.shape, _up(v.shape[1], 128)
+    if v.is_cuda and D == 128 and v.dtype == torch.bfloat16 and _flag("MAGI2_MAMAD_FAST", True) and has_fn("near", "pack_values_amax") and has_fn("near", "pack_values_swapped"):
+        Tn = n * 128
+        v_c = v.contiguous()
+        scale = torch.full((H, D), 1e-30, dtype=torch.float32, device=v.device)
+        if T > 0:
+            _go("near", "pack_values_amax", H * 64, 128, 0, v_c, scale, T)
+        scale.div_(127)
+        out = torch.empty((H, Tn, D), dtype=torch.int8, device=v.device)
+        _go("near", "pack_values_swapped", H * (Tn // 32), 128, 0, v_c, scale, out, T, Tn)
+        return out.view(H, n, 128, D), scale
     scale = v.abs().amax(1).float().clamp_(min=1e-30).div_(127)
     out = torch.zeros((H, n * 128, D), dtype=torch.int8, device=v.device)
     for h in range(H):
@@ -174,11 +223,17 @@ def value_matrix(w, sw):
 
 def value_sizes(v, size, V, n):
     """log2 of the length of value x output matrix [64, n * 128]. The exact tokens count as endless, so that they are always read."""
-    T, s = v.shape[1], torch.full((64, n * 128), -1e30, device=v.device)
-    s[:, V:T] = 1e30
+    T, Tn = v.shape[1], n * 128
+    s = torch.empty((64, Tn), device=v.device)
+    if V < T:
+        s[:, V:T] = 1e30
+    if T < Tn:
+        s[:, T:] = -1e30
     for a in range(0, V, PIECE):
-        y = torch.bmm(v[:, a:min(V, a + PIECE)], size).float().view(8, -1, 8, 32)
-        s[:, a:a + y.shape[1]] = y.square().sum(-1).clamp_min_(1e-30).log2_().mul_(.5).transpose(1, 2).reshape(64, -1)
+        b = min(V, a + PIECE)
+        y = torch.bmm(v[:, a:b], size)
+        yf = y.float().view(8, -1, 8, 32)
+        s[:, a:a + yf.shape[1]] = yf.square().sum(-1).clamp_min_(1e-30).log2_().mul_(.5).transpose(1, 2).reshape(64, -1)
     return s
 
 
@@ -190,7 +245,9 @@ def _query_directions(q, key, V):
     kk = _swap(key.view(8, -1, 128))[:, _spread(V, 8192, d)].float()
     M = kk.transpose(1, 2) @ kk
     M /= M.diagonal(dim1=1, dim2=2).mean(1)[:, None, None]
-    L = torch.linalg.cholesky(M + 1e-4 * torch.eye(128, device=d)).repeat_interleave(8, 0)
+    one = torch.eye(128, device=d)
+    L, wrong = torch.linalg.cholesky_ex(M + 1e-4 * one)              # cholesky() would wait for the card, to look whether it worked
+    L = torch.where(wrong[:, None, None] == 0, L, one).repeat_interleave(8, 0)
     z = q[:, _spread(V, 4096, d)].float() @ L
     z /= z.norm(dim=2, keepdim=True).clamp_min(1e-20)
     z -= z.mean(1, keepdim=True)
@@ -228,18 +285,22 @@ def _cut(y, V):
     d, H, go, i32 = y.device, len(y), lambda *a: _go("sort", *a), torch.int32
     order, chunks = torch.arange(V, dtype=i32, device=d).expand(H, -1).contiguous(), V // 128
     rounds, last, c_last = _halves(V, d)
-    for parts, c, m in rounds:
-        way = torch.empty((H, parts, 17), device=d)
-        go("dirs", H * parts, 256, 83968, y, order, c, way, V, parts, CUTS)
-        pos, hist, lim = torch.empty((H, V), dtype=torch.uint16, device=d), torch.zeros((H, parts, 1024), dtype=i32, device=d), torch.empty((H, parts, 2), dtype=i32, device=d)
-        go("spread", H * _up(V, 4096), 256, 4096, y, order, c, way, pos, hist, V, parts)
-        go("border", H * parts, 256, 4096, hist, c, m, lim, parts)
-        count, new = torch.empty((H, chunks, 2), dtype=i32, device=d), torch.empty((H, V), dtype=i32, device=d)
-        go("sides", _up(H * chunks, 8), 256, 0, pos, c, lim, count, V, parts, H)
+    if rounds:
+        pos = torch.empty((H, V), dtype=torch.uint16, device=d)
+        new = torch.empty((H, V), dtype=i32, device=d)
+        count = torch.empty((H, chunks, 2), dtype=i32, device=d)
         total = torch.zeros((H, chunks + 1, 2), dtype=i32, device=d)
-        total[:, 1:] = count.cumsum(1, dtype=i32)
-        go("move", _up(H * chunks, 8), 256, 0, pos, order, c, m, lim, total, new, V, parts, H)
-        order = new
+        for parts, c, m in rounds:
+            way = torch.empty((H, parts, 17), device=d)
+            go("dirs", H * parts, 256, 83968, y, order, c, way, V, parts, CUTS)
+            hist, lim = torch.zeros((H, parts, 1024), dtype=i32, device=d), torch.empty((H, parts, 2), dtype=i32, device=d)
+            go("spread", H * _up(V, 4096), 256, 4096, y, order, c, way, pos, hist, V, parts)
+            go("border", H * parts, 256, 4096, hist, c, m, lim, parts)
+            go("sides", _up(H * chunks, 8), 256, 0, pos, c, lim, count, V, parts, H)
+            total[:, 1:] = count.cumsum(1, dtype=i32)
+            go("move", _up(H * chunks, 8), 256, 0, pos, order, c, m, lim, total, new, V, parts, H)
+            order, new = new, order
+        del pos, new, count, total
     go("tree2", H * last, 256, 42240, y, c_last.expand(H, -1).contiguous(), order, V, last, CUTS)
     return order
 
@@ -250,7 +311,9 @@ def _tables(packed, sinks, T, V, look):
     packed.clear()
     d, Tn, n, nb, g0 = q.device, q.shape[1], _up(T, 128), V // 128, V // 32
     G = _up(g0, 128) * 128
-    y = torch.cat([_swap(key.view(8, Tn, 128)[g:g + 1, :V]).float() @ look[g:g + 1] for g in range(8)])
+    y = torch.empty((8, V, 16), device=d)
+    for g in range(8):
+        y[g] = _swap(key.view(8, Tn, 128)[g:g + 1, :V]).float()[0] @ look[g]
     z = y - y.mean(1, keepdim=True)
     order = _cut((z / z.abs().amax((1, 2), keepdim=True)).half().contiguous(), V)
     var = y.gather(1, order.long()[:, :, None].expand(-1, -1, 16)).view(8, g0, 32, 16).var(2, unbiased=False).sum(2) * sk.view(8, 1).square()
@@ -332,19 +395,37 @@ def _thresholds(tab, qs, read, chosen, blocks=48, keys=65536):
 
 
 def _lists(t, d, keys, groups):
-    """Room for the choice of one key head. keys, groups: mean number per block."""
+    """Room for the choice of one key head. keys, groups: mean number per block.
+    GChunk, GList and Marks.Taken begin at zero: when the room is too small, keysb1 leaves some of them unwritten, and near4 takes places on the card from them before Next is read."""
     N, wide, gwide = 8 * t.nb, t.Vn // 512 + 4, t.G // 128 + 2
     room, groom = int(N * (keys / 512 + 1)), int(N * (groups / 128 + 1))
-    i, f = lambda *s: torch.zeros(s, dtype=torch.int32, device=d), lambda *s: torch.zeros(s, device=d)
-    return _struct(Lists, Next=i(2), KChunk=i(N, wide), KList=i(room, 512), KCount=i(8, t.nb), GChunk=i(N, gwide), GList=i(groom, 128), GCount=i(8, t.nb),
-                   GRest=torch.zeros((groom, 128, 4), dtype=torch.float16, device=d), RU=f(N, 4), RM=f(N, 4), RN=f(N, 4, 128), wide=wide, gwide=gwide, room=room, groom=groom)
+    iz = lambda *s: torch.zeros(s, dtype=torch.int32, device=d)
+    ie = lambda *s: torch.empty(s, dtype=torch.int32, device=d)
+    fe = lambda *s: torch.empty(s, device=d)
+    return _struct(Lists, Next=iz(2), KChunk=ie(N, wide), KList=ie(room, 512), KCount=iz(8, t.nb), GChunk=iz(N, gwide), GList=iz(groom, 128), GCount=iz(8, t.nb),
+                   GRest=torch.empty((groom, 128, 4), dtype=torch.float16, device=d), RU=fe(N, 4), RM=fe(N, 4), RN=fe(N, 4, 128), wide=wide, gwide=gwide, room=room, groom=groom)
 
 
 def _marks(t, d, rows, l):
     ng, tiles = t.G // 128, rows // 32
-    i, f = lambda *s: torch.zeros(s, dtype=torch.int32, device=d), lambda *s: torch.zeros(s, device=d)
-    return _struct(Marks, Loose=i(8, tiles, ng, 32, 4), Look=i(8, tiles, ng, 128, 4), Any=i(8, tiles, ng, 4), BU=f(8, t.nb), BM=f(8, t.nb), BN=f(8, t.nb, 128),
-                   Work=i(8 * tiles), Order=i(8 * tiles), Count=i(1), Taken=i(l.groom, 128, 4), ng=ng, tiles=tiles)
+    ie, fe = lambda *s: torch.empty(s, dtype=torch.int32, device=d), lambda *s: torch.empty(s, device=d)
+    return _struct(Marks, Loose=ie(8, tiles, ng, 32, 4), Look=ie(8, tiles, ng, 128, 4), Any=ie(8, tiles, ng, 4), BU=fe(8, t.nb), BM=fe(8, t.nb), BN=fe(8, t.nb, 128),
+                   Work=ie(8 * tiles), Order=ie(8 * tiles), Count=torch.zeros(1, dtype=torch.int32, device=d), Taken=torch.zeros((l.groom, 128, 4), dtype=torch.int32, device=d), ng=ng, tiles=tiles)
+
+
+def _lm_slice(base_l, base_mk, count, rows_b):
+    """Zero-allocation contiguous view of backing (base_l, base_mk) for a smaller span count <= cap_nb, tiles <= cap_tiles."""
+    N, ng, tiles = 8 * count, base_mk.ng, rows_b // 32
+    lk, mk = base_l.keep, base_mk.keep
+    l_v = _struct(Lists, Next=lk["Next"], KChunk=lk["KChunk"][:N], KList=lk["KList"], KCount=lk["KCount"].view(-1)[:N].view(8, count),
+                  GChunk=lk["GChunk"][:N], GList=lk["GList"], GCount=lk["GCount"].view(-1)[:N].view(8, count), GRest=lk["GRest"],
+                  RU=lk["RU"][:N], RM=lk["RM"][:N], RN=lk["RN"][:N], wide=base_l.wide, gwide=base_l.gwide, room=base_l.room, groom=base_l.groom)
+    mk_v = _struct(Marks, Loose=mk["Loose"].view(-1)[:8 * tiles * ng * 32 * 4].view(8, tiles, ng, 32, 4),
+                   Look=mk["Look"].view(-1)[:8 * tiles * ng * 128 * 4].view(8, tiles, ng, 128, 4),
+                   Any=mk["Any"].view(-1)[:8 * tiles * ng * 4].view(8, tiles, ng, 4),
+                   BU=mk["BU"].view(-1)[:N].view(8, count), BM=mk["BM"].view(-1)[:N].view(8, count), BN=mk["BN"].view(-1)[:N * 128].view(8, count, 128),
+                   Work=mk["Work"][:8 * tiles], Order=mk["Order"][:8 * tiles], Count=mk["Count"], Taken=mk["Taken"], ng=ng, tiles=tiles)
+    return l_v, mk_v
 
 
 def _map(x, rows, box):
@@ -367,6 +448,11 @@ def _choose(t, keys_map, qs, l, mk, groups, single, kv):
     mk.keep["Order"].copy_(mk.keep["Work"].argsort(descending=True, stable=True))
     if keys_map is None:
         _go("pick", "keysb1", min(170, 8 * mk.tiles), 256, 3 * 18432 + 16 + 16 * mk.ng, t, l, mk, b4, sb4, g4, single, kv, mb4)
+    elif _flag("MAGI2_MAMAD_UNITS", True) and has_fn("units", "units") and has_fn("units", "keysu1"):
+        at, unit, units = (torch.empty(s, dtype=torch.int32, device=b.device) for s in ((8 * mk.tiles, mk.ng, 32), (8 * mk.tiles * 64, 4), 1))
+        units.zero_()
+        _go("units", "units", mk.tiles, 256, 0, t, l, mk, at, unit, units, UNITS)
+        _go("units", "keysu1", 170, 288, 5 * 18432 + 80, t, l, mk, keys_map, b4, sb4, g4, single, unit, at, units, P(0), kv, mb4)
     else:
         _go("pick", "keysb1", min(170, 8 * mk.tiles), 288, 5 * 18432 + 80, t, l, mk, keys_map, b4, sb4, g4, single, kv, mb4)
     _go("pick", "pack4b", 8 * t.nb, 128, 0, l, mk)
@@ -530,104 +616,146 @@ def run_ranges(safe, packed, sinks, T, V, gate, read, chosen, kept, level, take,
 
 def _run_ranges_kv(safe, tab, t, order, means, T, V, gate, kept, stream, first, rows):
     """Streamed KV-group path for run_ranges(): holds only one [V, 1024] BF16 buffer (0.70 GB instead of 5.63 GB at 30 s 720p)
-    and quantizes each KV group directly into the caller's INT8 output before running exact tail + first-frame chunks."""
+    and quantizes each KV group directly into the caller's INT8 output before running exact tail + first-frame chunks.
+    Reuses capacity-sized _lists/_marks and qs buffers across unequal spans and defers Next.tolist() to 1 sync per KV group."""
     prepare, take_kv, take_exact, take_done = stream
     d = gate.device
     prepare()
     out_kv = safe(lambda: torch.empty((V, 1024), dtype=torch.bfloat16, device=d))
     keys_map = _map(t.keep["K"], 8 * t.Tn, 32) if card() == 50 else None
-    lm_cache = [None]
+    use_3cta = _flag("MAGI2_NEAR_3CTA", False) and has_fn("near", "near4_kv_3cta")
+    near_fn, near_smem = ("near4_kv_3cta", 2 * 16384 + 1024) if use_3cta else ("near4_kv", 3 * 16384 + 1024)
+    lm_cache, qs_cache = [None], [None]
 
     def drop_lm():
         lm_cache[0] = None
+        qs_cache[0] = None
 
-    def get_lm(tt, rows_b, room_key):
+    def get_lm(cap_nb, cap_rows_b, count, rows_b, room_key):
         cur = lm_cache[0]
-        if cur is not None and cur[0] == tt.nb and cur[1] == room_key:
-            return cur[2], cur[3]
-        cur = None
+        if cur is not None:
+            c_cap, c_tiles, c_key, base_l, base_mk = cur
+            if c_key == room_key and count <= c_cap and (rows_b // 32) <= c_tiles:
+                if count == c_cap and (rows_b // 32) == c_tiles:
+                    return base_l, base_mk
+                return _lm_slice(base_l, base_mk, count, rows_b)
+        cur = base_l = base_mk = None
         lm_cache[0] = None
-        l = _lists(tt, d, *kept.room)
-        mk = _marks(tt, d, rows_b, l)
-        lm_cache[0] = (tt.nb, room_key, l, mk)
-        return l, mk
+        base_l = _lists(_struct(Tables, **{**t.keep, "nb": cap_nb}), d, *kept.room)
+        base_mk = _marks(_struct(Tables, **{**t.keep, "nb": cap_nb}), d, cap_rows_b, base_l)
+        lm_cache[0] = (cap_nb, cap_rows_b // 32, room_key, base_l, base_mk)
+        return (base_l, base_mk) if count == cap_nb and rows_b == cap_rows_b else _lm_slice(base_l, base_mk, count, rows_b)
 
-    def one_kv(kv, a, b):
+    def get_qs(cap_nb, kv, a, b):
+        first_b, count = a // 128, (b - a) // 128
+        cur = qs_cache[0]
+        if cur is None or cur[0] < cap_nb:
+            cur = None
+            qs_cache[0] = None
+            r1 = _up(cap_nb, 128) * 128
+            r4 = r1 * 4
+            cur = (cap_nb,
+                   torch.empty((64, r1, 128), dtype=torch.int8, device=d), torch.empty((64, r1), device=d), torch.empty((64, cap_nb), device=d),
+                   torch.empty((64, r4, 128), dtype=torch.int8, device=d), torch.empty((64, r4), device=d), torch.empty((64, cap_nb * 4), device=d))
+            qs_cache[0] = cur
+        _, by1, bsy1, bg1, by4, bsy4, bg4 = cur
+        s = slice(kv * 8, kv * 8 + 8)
+        qs = [order[:, a:]]
+        for per, (x, sx, gx, _), (by, bsy, bg) in zip((1, 4), (means[:4], means[4:]), ((by1, bsy1, bg1), (by4, bsy4, bg4))):
+            room, part = _up(count, 128) * 128 * per, slice(first_b * per, (first_b + count) * per)
+            y = by.view(-1)[:64 * room * 128].view(64, room, 128)
+            sy = bsy.view(-1)[:64 * room].view(64, room)
+            g = bg.view(-1)[:64 * count * per].view(64, count * per)
+            y[s, :count * per].copy_(x[s, part])
+            sy[s, :count * per].copy_(sx[s, part])
+            if count * per < room:
+                y[s, count * per:].zero_()
+                sy[s, count * per:].fill_(1.)
+            g[s].copy_(gx[s, part])
+            qs += [y, sy, g, room]
+        return qs
+
+    def run_span(kv, a, b, cap_nb, cap_rows_b, room_key, seen_slot, share_slot):
         l = mk = None
         try:
-            first_b, count, qs = a // 128, (b - a) // 128, [order[:, a:]]
-            cur = lm_cache[0]
-            if cur is not None and (cur[0] != count or cur[1] != tuple(kept.room)):
-                cur = None
-                drop_lm()
-            else:
-                cur = None
+            count = (b - a) // 128
+            rows_b = _up(count, 128) * 128
             tt = _struct(Tables, **{**t.keep, "nb": count})
-            s = slice(kv * 8, kv * 8 + 8)
-            for per, (x, sx, gx, _) in zip((1, 4), (means[:4], means[4:])):
-                room, part = _up(count, 128) * 128 * per, slice(first_b * per, (first_b + count) * per)
-                y, sy = torch.empty((64, room, 128), dtype=torch.int8, device=d), torch.empty((64, room), device=d)
-                y[s, :count * per], sy[s, :count * per] = x[s, part], sx[s, part]
-                if count * per < room:
-                    y[s, count * per:].zero_()
-                    sy[s, count * per:].fill_(1.)
-                qs += [y, sy, gx[:, part].contiguous(), room]
-            again = 0
-            while True:
-                l, mk = get_lm(tt, qs[4], tuple(kept.room))
-                _choose(tt, keys_map, qs, l, mk, *kept.thr, kv)
-                _go("near", "near4_kv", 8 * count, 128, 3 * 16384 + 1024, tt, l, tab["q"], tab["sq"], qs[0], gate, tab["vs"], tab["mu"], out_kv, kv, 8, kv * 8)
-                seen = l.keep["Next"].tolist()
-                if seen[0] <= l.room and seen[1] <= l.groom:
-                    return l.keep["KCount"].float().mean(1) / V
-                again += 1
-                if again == 12:
-                    l = mk = None
-                    drop_lm()
-                    raise RuntimeError("Mamad-Attn: the lists of keys do not get large enough.")
-                N = 8 * count
-                kept.room = [max(1.15 * kept.room[j], 1.1 * seen[j] / N * n) if seen[j] > there else kept.room[j]
-                             for j, (n, there) in enumerate(((512, l.room), (128, l.groom)))]
-                l = mk = None
-                drop_lm()
+            qs = get_qs(cap_nb, kv, a, b)
+            l, mk = get_lm(cap_nb, cap_rows_b, count, rows_b, room_key)
+            _choose(tt, keys_map, qs, l, mk, *kept.thr, kv)
+            _go("near", near_fn, 8 * count, 128, near_smem, tt, l, tab["q"], tab["sq"], qs[0], gate, tab["vs"], tab["mu"], out_kv, kv, 8, kv * 8)
+            seen_slot.copy_(l.keep["Next"])
+            share_slot.copy_(l.keep["KCount"].float().mean(1))
+            return l.room, l.groom
         except torch.cuda.OutOfMemoryError:
             l = mk = None
             drop_lm()
             raise
 
-    total, step = torch.zeros(8, 8, device=d), min(getattr(kept, "step", V), _up(_up(V, _up(V, rows)), 128) * 128)
-    for kv in range(8):
-        while True:
-            share_kv = torch.zeros(8, device=d)
-            spans = [(a, min(V, a + step)) for a in range(0, V, step)]
-            if kv % 2 == 1:
-                spans.reverse()
-            oom = False
-            for a, b in spans:
-                try:
-                    share_kv += safe(lambda: one_kv(kv, a, b)) * ((b - a) / V)
-                except torch.cuda.OutOfMemoryError as e:
-                    drop_lm()
-                    if step <= 8192:
-                        raise
-                    traceback.clear_frames(e.__traceback__)
-                    kept.step = step = _up(step // 2, 128) * 128
-                    oom = True
+    try:
+        total, step = torch.zeros(8, 8, device=d), min(getattr(kept, "step", V), _up(_up(V, _up(V, rows)), 128) * 128)
+        for kv in range(8):
+            while True:
+                spans = [(a, min(V, a + step)) for a in range(0, V, step)]
+                n_spans = len(spans)
+                if not n_spans:
                     break
-            if not oom:
-                total[kv] = share_kv
-                break
-        if kv == 7:
-            drop_lm()
-        take_kv(kv, out_kv)
-    drop_lm()
-    del out_kv
-    _exact_stream(safe, tab, order, gate, take_exact, first)
-    tab.clear()
-    means.clear()
-    del t, order
-    take_done()
-    return total.view(64)
+                cap_nb = max((b - a) // 128 for a, b in spans)
+                cap_rows_b = _up(cap_nb, 128) * 128
+                seen_gpu = torch.zeros((n_spans, 2), dtype=torch.int32, device=d)
+                share_gpu = torch.zeros((n_spans, 8), device=d)
+                oom, again, todo = False, 0, list(range(n_spans))
+                while todo:
+                    room_key = tuple(kept.room)
+                    limits = {}
+                    for si in todo:
+                        a, b = spans[si]
+                        try:
+                            limits[si] = safe(lambda: run_span(kv, a, b, cap_nb, cap_rows_b, room_key, seen_gpu[si], share_gpu[si]))
+                        except torch.cuda.OutOfMemoryError as e:
+                            drop_lm()
+                            if step <= 8192:
+                                raise
+                            traceback.clear_frames(e.__traceback__)
+                            kept.step = step = _up(step // 2, 128) * 128
+                            oom = True
+                            break
+                    if oom:
+                        break
+                    seen_all = seen_gpu.tolist()
+                    bad = [si for si in todo if seen_all[si][0] > limits[si][0] or seen_all[si][1] > limits[si][1]]
+                    if not bad:
+                        break
+                    again += 1
+                    if again == 12:
+                        drop_lm()
+                        raise RuntimeError("Mamad-Attn: the lists of keys do not get large enough.")
+                    new_room = list(kept.room)
+                    for j, n_mul in enumerate((512, 128)):
+                        grow = [1.1 * seen_all[si][j] / (8 * ((spans[si][1] - spans[si][0]) // 128)) * n_mul
+                                for si in bad if seen_all[si][j] > limits[si][j]]
+                        if grow:
+                            new_room[j] = max(1.15 * new_room[j], max(grow))
+                    kept.room = new_room
+                    drop_lm()
+                    todo = bad
+                if not oom:
+                    total[kv] = sum(share_gpu[si] * ((b - a) / V) for si, (a, b) in enumerate(spans)) / V
+                    break
+            if kv == 7:
+                drop_lm()
+            take_kv(kv, out_kv)
+        drop_lm()
+        del out_kv
+        _exact_stream(safe, tab, order, gate, take_exact, first)
+        tab.clear()
+        means.clear()
+        del t, order
+        take_done()
+        return total.view(64)
+    finally:
+        drop_lm()
 
 
 # ---- in the clip
@@ -652,16 +780,19 @@ def table(s, V):
 
 
 def shares(level, layer, name=None):
-    """How many groups and keys each head gets [64], [64]: those of the nearest noise level in the file that is not above this one, so rather too many than too few."""
+    """How many groups and keys each head gets [64], [64]. More noise needs more keys: between two noise levels of the file it is a straight line, beyond the last one the last one."""
     name = name or SHARES
     if name not in _shares:
         file = SafeFile(os.path.join(HERE, name))
         _shares[name] = {n: file.tensor(n).clone() for n in ("levels", "layers", "read", "chosen")}
     kept = _shares[name]
-    levels, layers = kept["levels"].tolist(), kept["layers"].tolist()
-    below = [i for i, v in enumerate(levels) if v <= level + 1e-4]
-    i, j = max(below, key=levels.__getitem__) if below else levels.index(min(levels)), min(range(len(layers)), key=lambda j: abs(layers[j] - layer))
-    return kept["read"][i, j], kept["chosen"][i, j]
+    levels, layers = kept["levels"].tolist(), kept["layers"].tolist()       # the levels rise
+    j = min(range(len(layers)), key=lambda j: abs(layers[j] - layer))
+    above = next((i for i, v in enumerate(levels) if v >= level - 1e-4), len(levels) - 1)
+    if not above or level >= levels[above] - 1e-4:
+        return kept["read"][above, j], kept["chosen"][above, j]
+    part = (level - levels[above - 1]) / (levels[above] - levels[above - 1])
+    return tuple(torch.lerp(kept[n][above - 1, j], kept[n][above, j], part) for n in ("read", "chosen"))
 
 
 def fits(layer, clip):

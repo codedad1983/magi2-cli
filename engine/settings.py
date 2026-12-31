@@ -422,9 +422,13 @@ def work_gb(tokens, clips=1):
     return .95 + (116e3 + 93e3 * (clips - 1)) * tokens / 1e9
 
 
-def parts_gb(tokens, piece, waiting=0):
+def parts_gb(tokens, piece, waiting=0, stream_int10=None):
     """work_gb for a clip that is computed in pieces (parts.py), with the streams of `waiting` tokens in RAM. Counted from every tensor that the model asks for."""
-    streams, visit = 49.2e3 * (tokens - waiting), 49.2e3 * piece if waiting else 0
+    if stream_int10 is None:
+        from . import stream_int10 as S10
+        stream_int10 = S10.mode() == "on"
+    per = 31.104e3 if stream_int10 else 49.2e3
+    streams, visit = per * (tokens - waiting), 49.2e3 * piece if (waiting or stream_int10) else 0
     return max(1.04e9 + 18.1e3 * tokens + streams + 23e3 * piece,                            # experts
                .1e9 + 16.1e3 * tokens + streams + 24e3 * piece + visit,                       # attention
                1.15e9 + streams + visit) / 1e9                                                # the end of a step
@@ -442,8 +446,9 @@ def together_tokens(tokens, clips):
 
 
 def fragments_gb(tokens):
-    """What PyTorch's pool holds beside the memory in use, right after it was emptied. Measured: 0.6 GB at 30,800 tokens; the rest is a margin."""
-    return max(1.5, .5 + 20e3 * tokens / 1e9)
+    """What PyTorch's pool holds beside the memory in use, right after it was emptied. Measured: 0.6 GB at 30,800 tokens; the rest is a margin.
+    More of it above 100,000 tokens: with 138,000 (30 s at 720x512) the card ran full in the last step."""
+    return max(1.5, .5 + 20e3 * tokens / 1e9) + 40e3 * max(0, tokens - 100_000) / 1e9
 
 
 class Spare:

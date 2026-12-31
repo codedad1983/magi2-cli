@@ -51,12 +51,9 @@ class MAGI2HomeQuality:
     @classmethod
     def IS_CHANGED(cls, quality=None, steps=0, small_steps=-1, **others):
         """ComfyUI keeps what choose() gave. When the network for the small steps was missing and is there now, the next Run takes it."""
-        from .engine.download import CRISP
         from .small_node import _path
-        r = preset.recipe(quality, steps, small_steps)
-        wire = None in (quality, steps, small_steps)                 # its value is not known here, so either network may be the one
-        names = (preset.upscaler(1, 8), preset.upscaler(6, 8), CRISP) if wire else (preset.upscaler(r["small"], r["steps"]), *((CRISP,) if preset.detail(r["small"], r["steps"]) else ())) if r["small"] else ()
-        return " ".join(name for name in names if _path(name))
+        wire = None in (quality, steps, small_steps)                 # its value is not known here
+        return bool((wire or preset.recipe(quality, steps, small_steps)["small"]) and _path(preset.NEWEST))
 
     def choose(self, model, quality, vae=None, steps=0, small_steps=-1, lora_name=preset.LORA, strength_model=.8, skip_layers="0,1", first_step=5):
         r = preset.recipe(quality, steps, small_steps, vae is not None)
@@ -66,10 +63,8 @@ class MAGI2HomeQuality:
                 raise FileNotFoundError(LOST.format(os.path.basename(lora_name)))
             model = nodes.MAGI2HomeLoadLoRA().load(model, found, strength_model, skip_layers, first_step)[0]
         if r["small"]:
-            from .small_node import MAGI2HomeSmallSteps, crisp, first
-            name = first(preset.upscaler(r["small"], r["steps"]))
-            share = crisp(name, preset.detail(r["small"], r["steps"]))
-            model = MAGI2HomeSmallSteps().set(model, vae, r["small"], preset.SCALE, name, share)[0]
+            from .small_node import MAGI2HomeSmallSteps, first
+            model = MAGI2HomeSmallSteps().set(model, vae, r["small"], preset.SCALE, first(preset.NEWEST), light=preset.light(r))[0]
         return model, r["steps"]
 
 

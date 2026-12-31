@@ -162,6 +162,13 @@ export function refused(node, found) {
   const open = found.errors.filter(x => x.type === "required_input_missing").map(x => x.extra_info?.input_name ?? x.details);
   return open.length ? [say`Connect ${open.reduce((a, b) => say`${a} and ${b}`)}.`, ...open.includes("vae") ? [vae(node, true)] : []] : null;
 }
+/** ComfyUI's own message only says "Load Model rejected the value for experts", also when a file or the card is missing. It names the input by extra_info: there goes the name that stands in the node, and why. */
+function reason(node, found, why) {
+  for (const x of found.class_type?.startsWith("MAGI2Home") ? found.errors : []) {
+    const name = x.type === "custom_validation_failed" && x.extra_info?.input_name;
+    if (name) x.extra_info = { ...x.extra_info, input_name: `${node.widgets?.find(w => w.name === name)?.label || name}: ${why.replace(/[.!]$/, "")}` };
+  }
+}
 const CHOSEN = { LoadImage: "image", LoadImageMask: "image", LoadVideo: "file", LoadAudio: "audio" };
 /** ComfyUI takes an empty name for its whole input folder, starts, and fails minutes later. With this one it refuses at once, and refused() says what to choose. */
 export function unchosen(output) {
@@ -213,7 +220,7 @@ app.registerExtension({
           const stopped = [];
           for (const [id, found] of Object.entries(e.response?.node_errors ?? {})) {
             const node = find(id), says = node && refused(node, found);
-            if (says) { offer(node, says); stopped.push([node, says[0]]); }
+            if (says) { offer(node, says); stopped.push([node, says[0]]); reason(node, found, says[0]); }
           }
           if (stopped.length) { tell(...stopped[0], stopped.length - 1); look(stopped[0][0]); }
         })();

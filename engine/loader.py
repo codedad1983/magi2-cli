@@ -811,6 +811,12 @@ class Loader:
     def host_bytes(self):
         return sum(m.size for m in self.memory)
 
+    @property
+    def there_gb(self):
+        """GB of experts that lie in RAM or on the card already: from the clip before, or read beside the text encoder. Only for telling the time."""
+        regions = list(self.regions.values())                       # the thread that reads ahead may be adding to them
+        return sum(sum(r.used) * UNIT if hasattr(r, "used") else r.size * bool(r.there) for r in regions) / 1e9
+
     def close(self):
         """Gives RAM and card memory back."""
         self.stop()

@@ -10,6 +10,7 @@ from .layout import LAYERS
 from .trunk import room_size
 
 STREAMS, REST = 49152, 18100                                      # bytes per token: four streams of 6,144 numbers in 16 bits; hidden values, expert inputs, routes and results
+STREAMS_INT10 = 31104                                             # H128 + INT10 G128 + per-128 FP16 scales (30,720 + 384 B/tok) when stream_int10 is enabled
 KEYS = 2000                                                       # what a parked token leaves on the card: its keys and values
 # Card memory of a clip in bytes, the largest of the three beside its streams. whole: per token, piece: per token computed at once, visit: the streams of a waiting piece are there too.
 # By Z: every tensor counted in a dry run without data, at 8 combinations of 29,000 to 454,000 tokens; from .6 GB above to .5 GB below that count. On the card, 116,087 tokens, five sizes: .12 GB above PyTorch's peak
@@ -19,7 +20,7 @@ NEED = {"experts": dict(whole=REST, piece=23e3, fixed=1.04e9, visit=False), "att
 POOL = dict(cudaMallocAsync=(.6, 1.), native=(1.5, 1.5))
 # Seconds per step on an RTX 5090. small: per token and piece, for experts and attention. long: what the square part of gpu_seconds() is too high for long clips, n * (n - 1) of it with n = tokens / 30,814.
 # waiting, parked: bytes over the link per token; the card waits for them. Measured by Z: 8 layers at 116,087 tokens with five piece sizes, one step at 343,755; within 3%. parked is not measured
-COST = dict(small=.345, long=.33, waiting=4 * STREAMS * LAYERS, parked=2 * REST * LAYERS)
+COST = dict(small=.345, long=.33, waiting=4 * STREAMS * LAYERS, parked=2 * REST * LAYERS, stream_int10=9.5e-6)
 MAMAD_GB = 2e-5                                                   # of the card per token, for Mamad-Attn in pieces beside full attention, as in session.py. By Z, from the data that a step of 343,785 tokens moved to RAM
 PIECES = 43008, 32768, 24576, 16384, 12288, 8192, 6144, 4096, 2048
 # What the engine can do. A plan uses nothing else; what a user or a test asks for is kept, and said
@@ -50,6 +51,12 @@ class Plan:
     why: str = ""
     places: int = 2                                               # in RAM, through which the layers in `disk` come
     lack: float = 0.                                              # GB of card and RAM that are missing by calculation
+    stream_int10: bool = False                                    # the clip's streams on the card in 10 bits, see stream_int10.py
+
+
+def _stream_int10_mode():
+    from . import stream_int10 as S10
+    return S10.mode()
 
 
 def clip_of(tokens, bits, clips=1, whole=None, pictures_gb=0., lora_gb=0., lora_ram_gb=0., asked=None, quality=None, levels=None, min_bits=1, keep_experts=1.):
@@ -75,16 +82,25 @@ def allocator():
 
 # ---- what a plan needs and costs
 
-def data_gb(tokens, piece, waiting=0, parked=0, pool_gb=POOL["cudaMallocAsync"]):
+def data_gb(tokens, piece, waiting=0, parked=0, pool_gb=POOL["cudaMallocAsync"], stream_int10=None):
     """pool_gb: as in POOL. GB of the card for the clip itself: the largest of the experts, the attention and the end of a step."""
     if not piece:
         return S.work_gb(tokens) + S.fragments_gb(tokens)
-    p, most = min(piece, tokens), []
+    if stream_int10 is None:
+        stream_int10 = _stream_int10_mode() == "on"
+    p, most, resident = min(piece, tokens), [], STREAMS_INT10 if stream_int10 else STREAMS
     for name, n in NEED.items():
         away = parked if n["whole"] else 0
-        visit = STREAMS * (waiting > 0) * n["visit"] + n["whole"] * (away > 0)               # a waiting piece visits the card
+        visit = STREAMS * (waiting > 0 or stream_int10) * n["visit"] + n["whole"] * (away > 0)               # a waiting piece or INT10 unpack visits the card
         most.append(n["fixed"] + n["whole"] * (tokens - away) + KEYS * away + (n["piece"] + visit) * p)
-    return pool_gb[waiting > 0] + (STREAMS * (tokens - waiting) + max(most)) / 1e9
+    return pool_gb[waiting > 0] + (resident * (tokens - waiting) + max(most)) / 1e9
+
+
+def expert_tokens(tokens, piece, waiting, room_gb, pool_gb, stream_int10=False):
+    """How many tokens of a clip in pieces the experts may take at once, so that a step needs no more than room_gb. Larger groups read the experts' weights fewer times."""
+    n = NEED["experts"]
+    left = room_gb - pool_gb[waiting > 0] - ((STREAMS_INT10 if stream_int10 else STREAMS) * (tokens - waiting) + n["whole"] * tokens + n["fixed"]) / 1e9
+    return max(piece, int(left * 1e9 / n["piece"]))
 
 
 def waiting_gb(p):
@@ -96,7 +112,8 @@ def extra_s(tokens, p, link, slow=1.):
     if not p.piece:
         return 0.
     n = tokens / 30814
-    return slow * (COST["small"] * tokens / min(p.piece, tokens) - COST["long"] * n * max(0., n - 1)) + (COST["waiting"] * p.waiting + COST["parked"] * p.parked) / 1e9 / link
+    s10 = COST["stream_int10"] * max(0, tokens - p.waiting) if getattr(p, "stream_int10", False) else 0.
+    return slow * (COST["small"] * tokens / min(p.piece, tokens) - COST["long"] * n * max(0., n - 1) + s10) + (COST["waiting"] * p.waiting + COST["parked"] * p.parked) / 1e9 / link
 
 
 def seconds(clip, pc, plan):
@@ -137,17 +154,18 @@ def _today(clip, pc, wish, now):
     return Plan(away=list(away), together=n, keep_free_gb=pc.keep_free_gb, share_gb=share, stay_gb=stay, ring_gb=ring, ram_gb=need, card_gb=pc.card_free_gb - pc.keep_free_gb - S.DRIVER)
 
 
-def _place(clip, pc, piece, waiting, parked, slots, halves, wish):
+def _place(clip, pc, piece, waiting, parked, slots, halves, wish, stream_int10=False):
     """The best division of trunk and experts for one way to compute: (Plan, GB missing on the card, GB missing in RAM)."""
     slot, side, asked = L.slot_size(pc.index) / 1e9, L.HEADS * pc.index["side_bytes"] / 1e9, wish.get("trunk_layers")
     free = min(pc.card_free_gb, pc.card_total_gb - S.DESKTOP - S.CONTEXT)
-    room = free - (.03 + slots * slot + S.DRIVER + pc.keep_free_gb + clip.lora_gb + (wish.get("card_gb") or 0) + data_gb(clip.tokens + 1000, piece, waiting, parked, pc.pool_gb))
+    s10 = bool(stream_int10 and piece)
+    room = free - (.03 + slots * slot + S.DRIVER + pc.keep_free_gb + clip.lora_gb + (wish.get("card_gb") or 0) + data_gb(clip.tokens + 1000, piece, waiting, parked, pc.pool_gb, stream_int10=s10))
     ways = _ways(tuple(pc.sizes), halves)
     if asked is not None:
         ways = [w for w in ways if LAYERS - len(w[2]) == asked]
     fits = [w for w in ways if w[0] + w[1] <= room]
     on_card, moving, away = max(fits, key=lambda w: (w[0], -w[1])) if fits else min(ways, key=lambda w: w[0] + w[1])
-    plan = Plan(piece, waiting, parked, [], [], slots, halves, keep_free_gb=pc.keep_free_gb)
+    plan = Plan(piece, waiting, parked, [], [], slots, halves, keep_free_gb=pc.keep_free_gb, stream_int10=s10)
     streams, least_ring = waiting_gb(plan) + clip.lora_ram_gb, L.HOST_SLOTS * slot
     ram = min(pc.ram_free_gb - S.RAM_RESERVE, pc.lock_gb) - side - streams - least_ring
     can = wish.get("disk", BUILT["disk"])
@@ -193,11 +211,11 @@ def _ways(sizes, halves=False):
     return [(stay, max((large - HALVES) / 1e9, min(room, 2 * min(sizes) / 1e9)) if halves and any(sizes[i] == large for i in away) else room, away) for stay, room, away in S._plans(sizes)]
 
 
-def _fewest(clip, pc, piece, park, slots, halves, wish):
+def _fewest(clip, pc, piece, park, slots, halves, wish, stream_int10=False):
     """The fewest waiting tokens with which the clip fits on the card: each costs several copies per layer, more than anything that could take its place would save."""
     ways = [w[0] + w[1] for w in _ways(tuple(pc.sizes), halves) if wish.get("trunk_layers") in (None, LAYERS - len(w[2]))]
     free = min(pc.card_free_gb, pc.card_total_gb - S.DESKTOP - S.CONTEXT) - (.03 + slots * L.slot_size(pc.index) / 1e9 + S.DRIVER + pc.keep_free_gb + clip.lora_gb + (wish.get("card_gb") or 0) + min(ways))
-    fits = lambda n: data_gb(clip.tokens + 1000, piece, min(n * piece, clip.tokens), min(n * piece, clip.tokens) if park else 0, pc.pool_gb) <= free
+    fits = lambda n: data_gb(clip.tokens + 1000, piece, min(n * piece, clip.tokens), min(n * piece, clip.tokens) if park else 0, pc.pool_gb, stream_int10=stream_int10) <= free
     if fits(0):
         return 0
     low, high = 1, -(-clip.tokens // piece)
@@ -208,27 +226,51 @@ def _fewest(clip, pc, piece, park, slots, halves, wish):
 
 
 def _search(clip, pc, wish, now):
-    tried, can = [], lambda name: BUILT[name] and name not in wish
-    for piece in [wish["piece"]] if "piece" in wish else (0, *(p for i, p in enumerate(PIECES) if p < clip.tokens or i == len(PIECES) - 1)) if BUILT["piece"] else (0,):
-        for slots in [wish["slots"]] if "slots" in wish else (L.CARD_SLOTS, 2) if BUILT["slots"] else (L.CARD_SLOTS,):
-            for halves in [wish["halves"]] if "halves" in wish else (False, True) if BUILT["halves"] else (False,):
-                for park in (False, True) if can("parked") and piece else (False,):
-                    waiting = wish["waiting"] if "waiting" in wish else _fewest(clip, pc, piece, park, slots, halves, wish) if piece and BUILT["waiting"] else 0
-                    tried.append(_place(clip, pc, piece, waiting, wish.get("parked", waiting if park else 0), slots, halves, wish))
+    can = lambda name: BUILT[name] and name not in wish
+    pieces = [wish["piece"]] if "piece" in wish else (0, *(p for i, p in enumerate(PIECES) if p < clip.tokens or i == len(PIECES) - 1)) if BUILT["piece"] else (0,)
+    slots_opts = [wish["slots"]] if "slots" in wish else (L.CARD_SLOTS, 2) if BUILT["slots"] else (L.CARD_SLOTS,)
+    halves_opts = [wish["halves"]] if "halves" in wish else (False, True) if BUILT["halves"] else (False,)
+
+    def _eval(s10_flag):
+        out = []
+        for piece in pieces:
+            s10 = bool(s10_flag and piece)
+            if s10_flag and not piece:
+                continue
+            for slots in slots_opts:
+                for halves in halves_opts:
+                    for park in (False, True) if can("parked") and piece else (False,):
+                        waiting = wish["waiting"] if "waiting" in wish else _fewest(clip, pc, piece, park, slots, halves, wish, stream_int10=s10) if piece and BUILT["waiting"] else 0
+                        out.append(_place(clip, pc, piece, waiting, wish.get("parked", waiting if park else 0), slots, halves, wish, stream_int10=s10))
+        return out
+
+    s10_mode = _stream_int10_mode()
+    if "stream_int10" in wish:
+        tried = _eval(bool(wish["stream_int10"]))
+        if not tried:
+            tried = _eval(False)
+    elif s10_mode == "on":
+        tried = _eval(True) or _eval(False)
+    elif s10_mode == "auto":
+        tried = _eval(False)
+        if not any(p.fits and p.waiting == 0 for p, _, _ in tried):
+            tried.extend(_eval(True))
+    else:
+        tried = _eval(False)
     fits = [p for p, _, _ in tried if p.fits]
     if not fits:
         return min(tried, key=lambda x: (x[1] + x[2], x[0].step_s))
     best = min(p.step_s for p in fits)
     near = [p for p in fits if p.step_s <= 1.005 * best]                                    # among equals the simplest one
     same = [p for p in fits if now and p.step_s <= 1.03 * best and (p.away, p.disk) == (now.away, now.disk)]          # a small gain is not worth reading the trunk again
-    return min(same or near, key=lambda p: (p.piece > 0, p.waiting, p.halves, p.slots != L.CARD_SLOTS, -p.piece, p.step_s)), 0., 0.
+    return min(same or near, key=lambda p: (p.piece > 0, p.waiting, p.stream_int10, p.halves, p.slots != L.CARD_SLOTS, -p.piece, p.step_s)), 0., 0.
 
 
 def choose(clip, pc, wish={}, now=None):
     """The fastest plan that fits, or with fits=False the one that lacks least. wish: fields set by hand, kept as they are. now: the plan of the last clip."""
     if wish.get("disk") == "more":                                                          # the choice of 'trunk_from_ssd'
         wish = {**{k: v for k, v in wish.items() if k != "disk"}, "tight": True}
-    plan, card, ram = None if wish.get("piece") or any(wish.get(k) for k in ("waiting", "parked", "slots", "halves", "disk")) else _today(clip, pc, wish, now), 0., 0.
+    plan, card, ram = None if wish.get("piece") or any(wish.get(k) for k in ("waiting", "parked", "slots", "halves", "disk", "stream_int10")) else _today(clip, pc, wish, now), 0., 0.
     if plan is None:
         plan, card, ram = _search(clip, pc, wish, now)
         if card and BUILT["piece"] and pc.keep_free_gb == S.KEEP:                           # nothing helps: use a part of what should stay free
@@ -257,7 +299,8 @@ def smaller(plan, clip, pc, trunk=False):
     waiting data and its loader still hold their RAM.
     First at least 10% less for the clip's own data: more tokens wait in RAM, which works at once; a smaller piece comes last and counts from the next layer on. Nothing else changes, the loader
     keeps what it has. If that is not possible: the pieces that need least. trunk: then more layers leave the card, at least .5 GB at a time; away and disk change, so the loader starts anew."""
-    now, held = data_gb(clip.tokens, plan.piece, plan.waiting, plan.parked, pc.pool_gb), waiting_gb(plan)
+    s10 = getattr(plan, "stream_int10", False)
+    now, held = data_gb(clip.tokens, plan.piece, plan.waiting, plan.parked, pc.pool_gb, stream_int10=s10), waiting_gb(plan)
     free, least = held + max(0., min(pc.ram_free_gb - S.RAM_RESERVE, pc.pin_gb - plan.ram_gb)), (now - .02, None)
     for piece in (p for p in PIECES if not plan.piece or p <= plan.piece):
         for park in (False, True) if BUILT["parked"] or plan.parked else (False,):
@@ -266,7 +309,7 @@ def smaller(plan, clip, pc, trunk=False):
                 p = replace(plan, piece=piece, waiting=waiting, parked=waiting if park else plan.parked)
                 if waiting_gb(p) > free:
                     break
-                need = data_gb(clip.tokens, p.piece, p.waiting, p.parked, pc.pool_gb)
+                need = data_gb(clip.tokens, p.piece, p.waiting, p.parked, pc.pool_gb, stream_int10=s10)
                 if need <= .9 * now:
                     return _changed(p, plan, clip, pc)
                 if need < least[0]:
@@ -279,7 +322,7 @@ def smaller(plan, clip, pc, trunk=False):
     goal = (sum(n for i, n in enumerate(sizes) if i not in off) + room_size(sizes, sorted(off))) / 1e9 - .5
     everything = SimpleNamespace(**{**vars(pc), "ram_free_gb": pc.ram_free_gb + plan.ram_gb - held, "keep_free_gb": plan.keep_free_gb})     # the loader's RAM is free again when it starts anew
     for count in sorted({LAYERS - len(w[2]) for w in _ways(sizes, plan.halves) if w[0] + w[1] <= goal}, reverse=True):
-        p, _, ram = _place(clip, everything, plan.piece, plan.waiting, plan.parked, plan.slots, plan.halves, dict(trunk_layers=count, card_gb=0))
+        p, _, ram = _place(clip, everything, plan.piece, plan.waiting, plan.parked, plan.slots, plan.halves, dict(trunk_layers=count, card_gb=0), stream_int10=s10)
         more = {*p.away, *p.disk}
         if not ram and (sum(n for i, n in enumerate(sizes) if i not in more) + room_size(sizes, sorted(more))) / 1e9 <= goal:
             p.together, p.fits = plan.together, True
@@ -302,6 +345,8 @@ def _why(clip, pc, p, card, ram):
         text += f", and the data of {p.waiting / clip.tokens:.0%} of them waits in RAM." if p.waiting else "."
     else:
         text = f"The whole clip is computed at once ({clip.tokens:,} tokens)."
+    if getattr(p, "stream_int10", False):
+        text += " To save memory, its data on the card is kept in 10 bits."
     if p.disk:
         text += f" {len(p.disk)} of {LAYERS} layers are read from the SSD in every step, because they do not fit in RAM."
     if p.keep_free_gb < pc.keep_free_gb:

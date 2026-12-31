@@ -80,12 +80,14 @@ REFINER = {                                                          # for 'MAGI
     "refiner_bf16": _file("magi2_refiner_bf16.safetensors", "diffusion_models", 13484643144, "0669f701131a813840d0ee6e98880baf9a5e4927fbdef2d6e0c1382d5ddec8e7", _REFINER, "the refiner, unpacked", "magi2_refiner/magi2_refiner_bf16.safetensors", "magi2_refiner"),
     "refiner_lora": _file("adapters.pt", "loras", 1175556185, "9ae700190bd8655c24c66ffc08b13ad44cd4dda4303c74493d131570d0d63e5b", _REFINER, "the refiner in one step", "loras/refiner_w1t7_1step_r128/adapters.pt", "refiner_w1t7_1step_r128"),
 }
-UPSCALER = {                                                         # for 'MAGI-2 Home Small Steps': its list shows them in this order. One more needs only its line here
-    "upscaler_ours": _file("wan2.2_latent_upscaler_v1_mamad8.safetensors", "latent_upscale_models", 59622288, "810303a9159c5db57260d40a30e6bfea2adf41825d1fe9220c41cd17119f3882", ("Mamad8/Wan2.2-Latent-Upscaler", "ac3fbb555cff89b1295449986b9150e3cd97f369"),
+UPSCALER = {                                                         # for 'MAGI-2 Home Small Steps'. The first one is ours of today, and the only one that we offer. The others are there for saved workflows that name them
+    "upscaler_v4": _file("wan2.2_latent_upscaler_v4_mamad8.safetensors", "latent_upscale_models", 234108016, "38f8ebd69b1a04ecb8f01f397c91f938c2de216f608c4751c098b10db6797e44", ("Mamad8/Wan2.2-Latent-Upscaler", "6e1ef0a97a6b85c8abee326baacadbe0a5e3b102"),
                   "enlarges the clip after the small steps"),
     "upscaler_v3": _file("wan2.2_latent_upscaler_v3_mamad8.safetensors", "latent_upscale_models", 234108026, "ec44d9935dabf979efd3632f6a28770ad94553358e84e2c9bb329e268edfe0b2", ("Mamad8/Wan2.2-Latent-Upscaler", "96547c3c9e917884a8ad62a34bc302e32565c2fc"),
                   "enlarges the clip after the small steps"),
     "upscaler_v2": _file("wan2.2_latent_upscaler_v2_mamad8.safetensors", "latent_upscale_models", 223951440, "06033c2fe292e479420b5a68cc5301a01ea037de4aba7b16b9d9e1aa50fe6308", ("Mamad8/Wan2.2-Latent-Upscaler", "291881a20e7aa6ce40d356a34fe15400665c577e"),
+                  "enlarges the clip after the small steps"),
+    "upscaler_v1": _file("wan2.2_latent_upscaler_v1_mamad8.safetensors", "latent_upscale_models", 59622288, "810303a9159c5db57260d40a30e6bfea2adf41825d1fe9220c41cd17119f3882", ("Mamad8/Wan2.2-Latent-Upscaler", "ac3fbb555cff89b1295449986b9150e3cd97f369"),
                   "enlarges the clip after the small steps"),
     "upscaler_lbh": _file("wan2.2_latent_resizer_fp16.safetensors", "latent_upscale_models", 102338840, "396dfdae0f5f004d88430aad220725f18d68e62f5b63080e9fd4f03d20f7a0df", ("LBH-123-AI/Wan-latent-Resizer", "668d5d6c9fda3f5606c11a690e3a19912cda3d21"),
                       "enlarges the clip after the small steps"),
@@ -94,19 +96,8 @@ WRITER = {                                                           # for 'MAGI
     "writer_9b": _file("qwen3.5_9b_w4a8_gptq.safetensors", "text_encoders", 7343591088, "4cc6a1543ad2061806da46f35f90cadb4801dcba246c44782cf42ec0feb6407c", ("Comfy-Org/Qwen3.5", "a3f61d217d07c6936174625ce5d06e6079e9393e"), "writes the prompts",
                        "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors"),
 }
-CRISP = UPSCALER["upscaler_ours"].name                               # what `detail` of 'Small Steps' mixes into the ones after it
-DETAIL = .3                                                          # and how much of it in our examples and in 'Choose Quality', at the last enlargement
-LAST = "upscaler_v3"                                                 # keeps lines clean when the picture is nearly finished. The first one keeps the contrast while it is still a blur
-
-
-def upscaler(small, steps):
-    """The name of the network after so many small steps of all. The only place for this choice: 'Choose Quality' asks here, web/download.js and the examples are compared with it in tests/test_download.py."""
-    return (UPSCALER[LAST] if 2 * small > steps else next(iter(UPSCALER.values()))).name
-
-
-def detail(small, steps):
-    """The `detail` of 'Small Steps' in the same place."""
-    return DETAIL if 2 * small > steps else 0.
+NEWEST = next(iter(UPSCALER.values())).name                          # also what 'Choose Quality' takes. web/download.js and the examples are compared with it in tests/test_download.py
+CRISP = UPSCALER["upscaler_v1"].name                                 # what `detail` of 'Small Steps' mixes into v2 and later ones, if somebody sets it by hand
 
 
 # The files of single nodes, offered only there: name -> (files, what the page says about those to choose from)
@@ -210,7 +201,7 @@ def _place(keys, folders, broken, where, beside=False):
         if key not in (*ALWAYS, "lora", PREVIEW) and where is not None and not _begun(file, folder):
             folder = some[where]
         if key in PARTS:                                             # they belong into one folder
-            folder = next((f for f in some for part in PARTS if os.path.isfile(os.path.join(f, FILES[part].name))), folder)
+            folder = next((f for f in some for part in PARTS if os.path.isfile(os.path.join(f, FILES[part].name)) or _begun(FILES[part], f)), folder)
         elif beside and not _begun(file, folder):
             folder = next((f for f in some if _disk(f)[0] == drive), folder)
         result.append((file, folder, file.size - _begun(file, folder)))

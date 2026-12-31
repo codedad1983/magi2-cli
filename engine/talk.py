@@ -147,8 +147,9 @@ def prompt(words, manner, person, more="", first=True, voice=False):
     sounds, looks, _ = MANNER.get(manner, (manner, MANNER[NATURAL][1], 0))
     person = person.strip().rstrip(".") or "The person in the first picture"
     how = f" {sounds}" if sounds else ""
-    said = f"says{how}{' with the voice from ref_1' if voice else ''}: \"{words}\"" if words else f"speaks{how}."
-    text = [f"{person} looks into the camera and {said}" if first else f"{person} goes on speaking into the camera, without a break in the movement, and {said}",
+    into = "" if first else " into the camera"
+    said = f"says{into}{how}{' with the voice from ref_1' if voice else ''}: \"{words}\"" if words else f"speaks{into}{how}."
+    text = [f"{person} looks into the camera and {said}" if first else f"{person} finishes the last sentence, takes a breath, and then {said}",
             "The lips follow every word of the voice. The mouth opens only when the voice starts, and it is closed when the voice pauses.", looks]
     more = more.strip()
     if more:

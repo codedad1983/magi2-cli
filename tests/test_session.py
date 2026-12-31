@@ -39,7 +39,7 @@ class Trunk:
 
 session.Trunk = Trunk
 used_parts, RealParts = [], session.Parts
-session.Parts = lambda piece, waiting, device: used_parts.append((piece, waiting)) or RealParts(piece, waiting, device)
+session.Parts = lambda piece, waiting, device, **more: used_parts.append((piece, waiting)) or RealParts(piece, waiting, device, **more)
 S.check_trunk = lambda p: files
 
 
@@ -751,3 +751,14 @@ spare(5)
 assert spare.times == 3
 torch.cuda.mem_get_info, torch.cuda.memory_reserved, torch.cuda.memory_allocated, torch.cuda.empty_cache = real
 print("the pool is emptied in time")
+
+# after the small steps, the full size keeps as much in RAM as the plan says, for prompts of every length. It was more by the prompt's tokens: with nothing waiting, one whole piece went back and forth for nothing
+for waiting in (0, 43008, 200000):
+    for ten in (False, True):
+        c = types.SimpleNamespace(tokens=343755, piece=43008, waiting=waiting, device="cpu", pc=None, plan=types.SimpleNamespace(stream_int10=ten, parked=0))
+        first = session._pieces_of(c)
+        for prompt in (1, 150, 999, 1500):
+            full, small = session._pieces_of(c, 342755 + prompt), session._pieces_of(c, 195555)
+            assert first.waiting == full.waiting == waiting and full.stream_int10 == ten, (waiting, prompt, full.waiting)
+            assert small.waiting == max(0, waiting - (342755 - 195555)) and small._expert_batch_tokens >= full._expert_batch_tokens
+print("the full size keeps in RAM what the plan says, after small steps too")

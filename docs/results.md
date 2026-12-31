@@ -67,7 +67,7 @@ RAM is what the PC or container allowed. For several clips, the time is for all 
 
 ## Upscalers
 
-*Small Steps* with our three networks, LBH's, the picture upscaler and pixels, on the same eight clips: [table](workflows/small-steps.md#which-upscaler).
+*Small Steps* with our v4, the picture upscaler and pixels, on the same eight clips: [table](workflows/small-steps.md#which-upscaler).
 
 ## What was judged
 

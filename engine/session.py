@@ -32,7 +32,7 @@ from .sparse import give
 from .steps import sample, schedule
 from .system import names_the_test
 from .trouble import cancelled
-from . import nearby, time_left
+from . import nearby, stream_int10 as S10, time_left
 from .trunk import Trunk, can_read_each_step, written_first
 
 log = logging.getLogger("MAGI-2 Home")
@@ -44,13 +44,13 @@ def _top_k(value):
     if value is None:
         return 8
     if isinstance(value, bool):
-        raise S.SetupError(f"experts_per_token (top_k) must be 8, 7 or 6, not {value!r}.")
+        raise S.SetupError(f"experts_per_token (top_k): choose 8, 7 or 6, not {value!r}.")
     try:
         k = int(value)
     except (TypeError, ValueError):
-        raise S.SetupError(f"experts_per_token (top_k) must be 8, 7 or 6, not {value!r}.") from None
+        raise S.SetupError(f"experts_per_token (top_k): choose 8, 7 or 6, not {value!r}.") from None
     if not 1 <= k <= 8:
-        raise S.SetupError(f"experts_per_token (top_k) must be between 1 and 8 (8, 7 or 6), not {value!r}.")
+        raise S.SetupError(f"experts_per_token (top_k): choose 8, 7 or 6, not {value!r}.")
     return k
 TRUNK_BESIDE_RAM = False                            # True: the trunk comes to the card while the RAM is still being reserved. Up to 3 s sooner by calculation, but it never ran on a card
 _holder = lambda: None                              # weak: the session that holds RAM now. Two shares would not fit.
@@ -246,6 +246,10 @@ class Session:
             failed, self.failed, self.setup = self.failed, None, None
             raise failed
 
+    def _there(self, index):
+        """GB that the first step finds in RAM already. With experts of several sizes, some of what the last step left is of no use to the first."""
+        return getattr(self.loader, "there_gb", 0.) * (1. if "gb" in index else .6)
+
     def _say_the_time(self, c, small, width, height, seconds):
         """One line in the log: the seconds of all steps by calculation, at every size of the clip. Only a line, so nothing here may stop a clip."""
         try:
@@ -255,6 +259,7 @@ class Session:
             loras, card, whole = [estimate.lora(x["path"], x["strength"], x["skip"], lora.mine(x)) for x in c.loras], torch.cuda.get_device_name(c.device), video * (width // 16) * (height // 16)
             sizes, times = [*((s.steps, s.width, s.height) for s in (small.chain() if small else ())), (steps, width, height)], []
             for i, read in enumerate(c.reading):
+                read = max(0., read - self._there(c.index) / c.disk) if i == 0 else read
                 w, h = next((w, h) for until, w, h in sizes if i < until)
                 own = video * (w // 16) * (h // 16)
                 near = nearby.share(c.options["nearby"], c.tokens - 1000 - whole + own, own, video, c.fps, c.ref_tokens or 0) if nearby.works(c.options.get("nearby"), c.levels[0][i]) else 1.
@@ -418,7 +423,7 @@ class Session:
         work = [slow * together * (S.gpu_seconds(size) if top_k == 8 else max(.1, S.gpu_seconds(size) - (1 - top_k / 8) * estimate.EXPERT_WORK * (size / 30814)))] * steps
         read = lambda n: precision.seconds([b * n for b in budget], stay + card * (n if "gb" in index else 1), disk, 0, index["gb"] * n if "gb" in index else None)                # on the card, the experts that are left out keep their place
         reading = [r + again for r in fewer.varied(read, options["keep_experts"], steps)]
-        total = sum(max(w, r) for w, r in zip(work, reading))
+        total = sum(max(w, r) for w, r in zip(work, [max(0., reading[0] - self._there(index) / disk), *reading[1:]]))
         chosen = precision.text(budget)
         if "4" not in index["levels"] and "bits" not in index:
             log.info("magi2_experts_2bit_to_4bit.safetensors is not there: no expert gets more than 2 bits. We judged clips only with all three files.")
@@ -477,7 +482,7 @@ class Session:
         if not can_read_each_step(file, *filter(None, [wish.get("disk")])):
             wish["disk"] = False
         p, last = whole_plan.choose(clip, pc, wish, self.planned), self.planned
-        if last and self.loader and (last.away, last.disk, last.piece, last.waiting) == (p.away, p.disk, p.piece, p.waiting) and last.ram_gb + S.RAM_RESERVE <= pc.ram_free_gb and abs(last.ram_gb - p.ram_gb) < 3:
+        if last and self.loader and (last.away, last.disk, last.piece, last.waiting, getattr(last, 'stream_int10', False)) == (p.away, p.disk, p.piece, p.waiting, getattr(p, 'stream_int10', False)) and last.ram_gb + S.RAM_RESERVE <= pc.ram_free_gb and abs(last.ram_gb - p.ram_gb) < 3:
             p.stay_gb, p.ring_gb, p.ram_gb = last.stay_gb, last.ring_gb, last.ram_gb            # a small change of the free RAM is not worth reading everything again
         return p
 
@@ -500,7 +505,7 @@ class Session:
             return None
         held = ((self.loader.host_bytes if self.loader else 0) + (self.trunk.size if self.trunk else 0)) / 1e9
         pc = SimpleNamespace(**{**vars(c.pc), "card_free_gb": 1e3, "card_total_gb": 1e3, "ram_free_gb": S.free_ram_gb() + held})            # how full the card is was seen: only the RAM is a question
-        wish = dict(trunk_layers=n, card_gb=0., piece=c.piece, together=c.together, **({"waiting": c.waiting} if c.piece else {}), **({} if c.ram_asked is None else {"ram_gb": c.ram_asked}), **({"disk": False} if c.options["disk"] is False or not can_read_each_step(c.file, *filter(None, [c.options["disk"]])) else {"disk": "more"} if c.options["disk"] else {}))
+        wish = dict(trunk_layers=n, card_gb=0., piece=c.piece, together=c.together, **({"waiting": c.waiting} if c.piece else {}), **({"stream_int10": c.plan.stream_int10} if c.plan and c.plan.stream_int10 else {}), **({} if c.ram_asked is None else {"ram_gb": c.ram_asked}), **({"disk": False} if c.options["disk"] is False or not can_read_each_step(c.file, *filter(None, [c.options["disk"]])) else {"disk": "more"} if c.options["disk"] else {}))
         p = whole_plan.choose(c.clip, pc, wish)
         return p if p.fits else None
 
@@ -604,6 +609,9 @@ class Session:
                          loras=loras, min_bits=min_bits)
         c = self.setup                                               # its thread may go on: _clips() waits for it as late as possible
         c.small, c.solver = small, solver
+        if line := fewer.goes_on(c.keep_experts, fewer.follows(refs, given, lengths(seconds, fps)[0])):
+            c.notes.append(line)
+            log.info(line)
         self._say_the_time(c, small, width, height, seconds)
         with torch.inference_mode(False), torch.no_grad(), torch.cuda.device(device), C.use(cancel, len(texts), drive):    # the loader's threads must write into these tensors
             own = {id(t): t.detach().float().clone() for t in texts}                     # clips with the same text share it
@@ -756,7 +764,7 @@ class Session:
             if line not in c.notes:
                 c.notes.append(line)
                 (log.warning if isinstance(line, Changed) else log.info)("%s", line)
-        model.parts, whole = Parts(c.piece, c.waiting, c.device) if c.piece else None, False
+        model.parts, whole = _pieces_of(c) if c.piece else None, False
         try:
             result = self._all(c, model, made, wanted, given, size, fps, start, say, check, progress, drive)
             whole = True
@@ -888,7 +896,8 @@ class Session:
         def cut(clip):
             """A clip in pieces: as many of its tokens stay on the card as of the full size."""
             if model.parts:
-                was, model.parts = model.parts, Parts(c.piece, max(0, c.waiting - (c.tokens - 1000 - clip.T)), c.device)
+                was = model.parts
+                model.parts = _pieces_of(c, clip.T)
                 model.parts.copied, model.parts.copy_seconds, model.parts.repeated = was.copied, was.copy_seconds, was.repeated
                 was.close()
 
@@ -1054,6 +1063,18 @@ def given_parts(frames, sound, width, height, seconds, fps):
     if sound is not None and (sound.ndim != 2 or sound.shape[1] != 64 or not len(sound)):
         raise S.SetupError(f"The given sound is not a MAGI-2 sound latent: it has the shape {tuple(sound.shape)}. Connect the sound to guide_audio of 'MAGI-2 Home Empty Latent' instead.")
     return given, None if sound is None else sound[:sounds]
+
+
+def _pieces_of(c, tokens=None):
+    """What computes this clip in pieces. tokens: of the step's own size, with the prompt as long as it is. The plan keeps the card's memory for the full size with 1,000 tokens for the prompt:
+    at a smaller size all data may lie on the card in 16 bits, and the experts may take more tokens at once."""
+    less = max(0, c.tokens - 1000 - tokens) if tokens else 0              # never below 0: the full size would then keep more in RAM than the plan says, even with nothing waiting
+    pool, size, waiting = c.pc.pool_gb if getattr(c, "pc", None) else whole_plan.POOL[whole_plan.allocator()], c.tokens - less, max(0, c.waiting - less)
+    ten, parked = bool(c.plan and c.plan.stream_int10), c.plan.parked if c.plan else 0
+    room = whole_plan.data_gb(c.tokens, c.piece, c.waiting, parked, pool, stream_int10=ten)
+    if less:
+        ten = ten and (S10.mode() == "on" or waiting > 0 or whole_plan.data_gb(size, c.piece, 0, 0, pool, stream_int10=False) > room)
+    return Parts(c.piece, waiting, c.device, stream_int10=ten, together=whole_plan.expert_tokens(size, c.piece, waiting, room, pool, ten))
 
 
 def _reserving(c):

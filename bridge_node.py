@@ -33,8 +33,8 @@ class MAGI2HomeBridge:
             "next_audio": ("AUDIO", {"tooltip": "The same for next_video."}),
             "next_seconds": ("FLOAT", {"default": 1.0, "min": 0.1, "max": 3600.0, "step": 0.1, "advanced": True, "tooltip": "How much of the next clip's start the model sees, picture and sound: so the new part ends in its movement."}),
             "memory_seconds": ("FLOAT", {"default": 5.0, "min": 0.0, "max": 3600.0, "step": 0.5, "advanced": True, "tooltip": "How much of the first clip's end the model sees at a smaller size, picture and sound."}),
-            "memory_scale": ("FLOAT", {"default": 0.5, "min": 0.05, "max": 1.0, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "For memory_seconds: the size at which the model sees that part. 0.5: half the width and height."}),
-            "memory_noise": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "round": 0.0001, "advanced": True, "tooltip": "A little noise on what the model sees of both clips. 0: none."}),
+            "memory_scale": ("FLOAT", {"default": 0.5, "min": 0.05, "max": 1.0, "step": 0.05, "round": 0.001, "advanced": True, "tooltip": "For memory_seconds: the size at which the model sees that part. 0.5: half the width and height. 0.05: it only hears it."}),
+            "memory_noise": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01, "round": 0.0001, "advanced": True, "tooltip": "A little noise on the smaller pictures of memory_seconds, and on a single given picture. 0: none."}),
             "match_colors": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "The new part begins with the brightness, contrast and colors of the first clip and ends with those of the next."}),
             "width": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "0: as the first clip, at most 1280 x 720 in area. Both clips get this size."}),
             "height": ("INT", {"default": 0, "min": 0, "max": 16384, "step": 16, "advanced": True, "tooltip": "0: as the first clip."}),
@@ -89,9 +89,10 @@ class MAGI2HomeBridge:
         own = B.Between(tail, a.sound.sample_rate if a.sound else 0, 0., heard, a, b, new, rate, frame_fit, match_colors, result)
         many = lambda some: NestedTensor([x.repeat(batch_size, *[1] * (x.ndim - 1)) for x in some])
         change = "" if (W, H) == (w, h) else f" {w} x {h} -> {W} x {H}."
-        seen = "" if past is None else f" and {past.before:.2f} s before it at {past.videos[0].shape[-1] * 16} x {past.videos[0].shape[-2] * 16}"
+        seen = "" if past is None or past.keep else f" and {past.before:.2f} s before it at {past.videos[0].shape[-1] * 16} x {past.videos[0].shape[-2] * 16}"
+        only = "" if past is None or not past.keep else f" Of the {past.before:.2f} s before that picture, it hears only the sound."
         line = (f"Makes {new / rate:.2f} s at {rate:g} frames per second {'from the end of the clip back to its start: a loop' if loop else 'between the two clips'}. "
-                f"The model sees the first clip's last picture{seen}, and {4 * m / rate:.2f} s of {'its start' if loop else 'the next clip'}.{change}")
+                f"The model sees the first clip's last picture{seen}, and {4 * m / rate:.2f} s of {'its start' if loop else 'the next clip'}.{only}{change}")
         known = {C.AFTER: B.key(last, coming[0])}
         if past is not None:
             past.soft = memory_noise

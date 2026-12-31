@@ -73,7 +73,7 @@ some = T.lines(text * 6, 15., 2.4)
 assert len(some) > 1 and all(2 <= s < 21 for _, s in some) and " ".join(w for w, _ in some) == T.typed(text * 6)[0]
 assert [w for w, _ in T.lines("One.\n---\nTwo.", 15, 2.4)] == ["One.", "Two."]
 first, second = T.prompt("Hello.", "calm", "", "Snow falls"), T.prompt("", "natural", "The man", first=False)
-assert first.startswith('The person in the first picture looks into the camera and says in a calm, even voice: "Hello." The lips') and "Snow falls. One" in first and "goes on speaking" in second and '"' not in second
+assert first.startswith('The person in the first picture looks into the camera and says in a calm, even voice: "Hello." The lips') and "Snow falls. One" in first and "finishes the last sentence, takes a breath, and then speaks into the camera" in second and '"' not in second
 assert T.prompt("Hi.", "sad", "", voice=True).startswith("ref_1: the voice.") and "with the voice from ref_1" in T.prompt("Hi.", "sad", "", voice=True)
 assert T.scenes([(5, "A."), (6.4, "B."), (2, "C.")]) == "seconds: 5.00\nA.\n---\nseconds: 6.40\nmemory: 0\nB.\n---\nseconds: 2.00\nmemory: 0\nC."            # the second and third see only the last picture before them
 two = [(5, "A."), (6, "B.")]                                         # no recording: the second scene sees and hears the last second of the first, so that the voice goes on. Typed words: the film keeps its last quarter of a second

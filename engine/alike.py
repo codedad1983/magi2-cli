@@ -137,6 +137,12 @@ def count(refs):
     return sum(x[0].numel() if stay is None else len(stay) for x, stay in _pictures_and_videos(refs))
 
 
+def last(refs):
+    """How many tokens of the last video stay."""
+    x, stay = _pictures_and_videos(refs)[-1]
+    return x[0].numel() if stay is None else len(stay)
+
+
 def rows(refs, tokens):
     """The tokens that stay, one tensor for each picture and video. tokens: makes [T * H * W, 48] of a latent."""
     return [tokens(x) if stay is None else tokens(x)[stay] for x, stay in _pictures_and_videos(refs)]
@@ -161,7 +167,8 @@ def fits(refs):
     if keep is None:
         return True
     looks = [*refs.images, *refs.videos]
-    return len(keep) == len(looks) and all(stay is None or _in_order(stay, x[0].numel()) for x, stay in zip(looks, keep))
+    heard = len(looks) - 1 if getattr(refs, "before", None) is not None else None    # of the old clip, the model may hear the sound without seeing a picture
+    return len(keep) == len(looks) and all(stay is None or _in_order(stay, x[0].numel()) or i == heard and torch.is_tensor(stay) and not len(stay) for i, (x, stay) in enumerate(zip(looks, keep)))
 
 
 def _in_order(stay, total):

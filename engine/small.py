@@ -323,7 +323,7 @@ class Small:
         self.enlarge = own or (by_pictures(choice.network, choice.vae, device, check) if for_pictures else by_vae(choice.vae, device, check))
         self.detail, self.crisp = 0., None
         if choice.detail and not layers:                                                       # v1 alone, or no network of ours
-            note(f"Small steps: detail {choice.detail:g} changes nothing here. It works with v2 and v3 of our upscaler.")
+            note(f"Small steps: detail {choice.detail:g} changes nothing here. It works with v2, v3 and v4 of our upscaler.")
         elif choice.detail and not choice.crisp:
             changed(f"Small steps: detail 0 instead of {choice.detail:g}, because {CRISP} is missing. Press Download in 'MAGI-2 Home Small Steps'.")
         elif choice.detail:

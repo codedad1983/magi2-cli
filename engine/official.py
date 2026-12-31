@@ -8,7 +8,7 @@ import time
 import torch
 
 from ..nodes import HERE, SEED, STILL, MAGI2HomeLoadLoRA, MAGI2HomeSampler, MAGI2HomeTextEncode, _empty_card, _part, _with_lora, TEXTS, _plain, _text_instead, _text_path, _embeddings, conditioning, look_ahead
-from . import cancel as C, continued, early as E, improve, usual_loras
+from . import cancel as C, continued, early as E, improve, long_times, usual_loras
 from .actual import timed
 from .against import KEY as AGAINST, into
 from .alisson import Samples, carried, check_layer, ids, numbers, own_encoder
@@ -48,6 +48,9 @@ class Clip:
         missing = lost(text) if isinstance(text, str) else ()
         if missing:
             not_tested(f"The prompt names {', '.join(missing)}, but 'CLIP Text Encode' sees no references. 'MAGI-2 Home Text Encode' does.")
+        text, latest = long_times.told(text)                         # a clip over 30 s in one go
+        if latest:
+            note(long_times.line(latest))
         return {"magi2": text}                                       # encode() splits the words itself, in MAGI-2's own frame
 
     def clip_layer(self, layer):
@@ -568,12 +571,7 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
     if own_way:
         texts = texts or list(guider.conds["positive"][0]["cross_attn"])
         sigmas, steps = [float(s) for s in sigmas], len(sigmas) - 1
-        levels = schedule(shift=shift, sound_shift=sound_shift, sigmas=sigmas)
-        for short in (0, short_steps(files["loras"])):
-            own = schedule(steps, shift, sound_shift, short=short)
-            if max(abs(x - y) for x, y in zip(sigmas, own[0])) < 1e-6:           # 'simple' in ComfyUI's rounding: take the exact numbers, so that KSampler gives the same clip as our own node
-                levels = own
-        levels = m.levels or levels
+        levels = m.levels or levels_of(sigmas, shift, sound_shift, files["loras"])
         start, sound_start = levels[0][0], levels[1][0]
         clean = super(type(m), m).process_latent_in(latent[0])
         mix = lambda level, n, x: n if level == 1 else level * n + (1 - level) * x                               # a denoise below 1 starts from the given clip
@@ -725,6 +723,17 @@ def _sample(executor, noise, latent, sampler, sigmas, mask=None, callback=None, 
     return out
 
 
+def levels_of(sigmas, shift, sound_shift, loras):
+    """The noise levels of picture and sound in our own loop, from those of ComfyUI."""
+    sigmas = [float(s) for s in sigmas]
+    levels = schedule(shift=shift, sound_shift=sound_shift, sigmas=sigmas)
+    for short in (0, short_steps(loras)):
+        own = schedule(len(sigmas) - 1, shift, sound_shift, short=short)
+        if max(abs(x - y) for x, y in zip(sigmas, own[0])) < 1e-6:               # 'simple' in ComfyUI's rounding: take the exact numbers, so that KSampler gives the same clip as our own node
+            levels = own
+    return levels
+
+
 # ---- the nodes
 
 def _words(name, **more):
@@ -772,7 +781,7 @@ class MAGI2HomeKSampler:
             self._ahead(model, latent_image, steps, quality, "auto", SHIFT, SOUND_SHIFT, ref_latents, node_id, graph)
         return [] if positive is not None else ["positive"]
 
-    def _ahead(self, model, latent, steps, quality, bits, video_shift, audio_shift, refs, node_id, graph):
+    def _ahead(self, model, latent, steps, quality, bits, video_shift, audio_shift, refs, node_id, graph, sigmas=None):
         from comfy import model_management as mm
         x = latent["samples"]
         if not getattr(x, "is_nested", False):
@@ -785,8 +794,14 @@ class MAGI2HomeKSampler:
             from .text import words_ahead
             words_ahead()
         fps, refs = clip_fps(video[2], sound[2], latent.get(RATE)), continued.with_past(latents(refs), latent)
-        levels = schedule(steps, video_shift, audio_shift, short=short_steps(model.get("loras")))
-        if latent.get(improve.KEY, {}).get("strength", 1) < 1:
+        if sigmas is not None:
+            try:
+                levels, steps = levels_of(sigmas, video_shift, audio_shift, model.get("loras")), len(sigmas) - 1
+            except ValueError:                                       # they don't fall from 1 to 0: ComfyUI's sampler will lead, and plans anew
+                return
+        else:
+            levels = schedule(steps, video_shift, audio_shift, short=short_steps(model.get("loras")))
+        if sigmas is None and latent.get(improve.KEY, {}).get("strength", 1) < 1:
             model, steps, levels, _ = improve.begin(latent, model, steps, short_steps(model.get("loras")), video_shift, audio_shift)
         session, settings = self.home._begin(model, ((video[2] - 1) * 4 + 1 + (fps == 25) - STILL) / fps, fps, steps, bits, video_shift, audio_shift, node_id,
                                              levels=levels, width=video[4] * 16, height=video[3] * 16, quality=quality, refs=latents(refs))
@@ -913,9 +928,9 @@ class MAGI2HomeKSamplerAdvanced(MAGI2HomeKSampler):
     def check_lazy_status(self, model, steps, cfg, sampler_name, scheduler, latent_image, start_at_step, end_at_step, quality, bits, video_shift, audio_shift, positive=None, sigmas=None,
                           sampler=None, ref_latents=None, node_id=None, graph=None, **others):
         look_ahead(graph, node_id)
-        usual = sampler_name in SOLVERS and (cfg, scheduler, start_at_step) == (1, "simple", 0) and sampler is None and sigmas is None and end_at_step >= steps
+        usual = sampler_name in SOLVERS and (cfg, start_at_step) == (1, 0) and sampler is None and (scheduler == "simple" and end_at_step >= steps if sigmas is None else end_at_step >= len(sigmas) - 1)
         if positive is None and usual:
-            self._ahead(model, latent_image, steps, quality, bits, video_shift, audio_shift, ref_latents, node_id, graph)
+            self._ahead(model, latent_image, steps, quality, bits, video_shift, audio_shift, ref_latents, node_id, graph, sigmas)
         return [] if positive is not None else ["positive"]
 
     def sample(self, model, add_noise, noise_seed, steps, cfg, sampler_name, scheduler, positive, latent_image, start_at_step, end_at_step, return_with_leftover_noise, quality, bits, video_shift,

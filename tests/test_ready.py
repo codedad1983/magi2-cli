@@ -96,31 +96,34 @@ del kinds["magi2_adapters"]
 own = put(models / "loras/refiner_mine/adapters.pt", lora, .1); assert list(R._loras())[-1] == "refiner_mine/adapters.pt" and R._lora() == str(other) and R._lora("refiner_mine\\adapters.pt") == R._lora("sub/refiner_mine/adapters.pt") == str(own)      # one of the user's
 fails(lambda: R._lora("gone/adapters.pt"), "gone/adapters.pt", "Choose another LoRA"); assert "Choose another LoRA" in R.MAGI2HomeRefiner.VALIDATE_INPUTS("auto", "gone/adapters.pt"); own.unlink()
 best = put(models / bf16.kind / bf16.sub / bf16.name, bf16); assert R._model("auto") == str(best) and offer("refiner", "auto", "magi2_refiner\\" + bf16.name) == []
-net, new, old, lbh, first = D.UPSCALER["upscaler_ours"], D.UPSCALER["upscaler_v3"], D.UPSCALER["upscaler_v2"], D.UPSCALER["upscaler_lbh"], [S.OWN, "pixels"]
-assert S._upscalers() == [net.name, new.name, old.name, lbh.name, *first] and offer("upscaler") == offer("upscaler", *first, "", "x.safetensors") == [] and offer("upscaler", "pixels", net.name) == [place(net)] and offer("upscaler", lbh.name, net.name) == [place(net), place(lbh)]
+best, new, old, net, lbh = (D.UPSCALER[f"upscaler_{key}"] for key in ("v4", "v3", "v2", "v1", "lbh")); first = [best.name, S.OWN, "pixels"]
+assert S._upscalers() == first and offer("upscaler") == offer("upscaler", *first[1:], "", "x.safetensors") == [] and offer("upscaler", "pixels", best.name) == [place(best)] and offer("upscaler", lbh.name, net.name, best.name) == [place(best), place(net), place(lbh)]        # one to choose; a saved workflow still gets the older ones that it names
 assert S._file("pixels") is None is S._file(None) and S.MAGI2HomeSmallSteps.VALIDATE_INPUTS(upscaler=net.name) is True; fails(lambda: S._file("x.safetensors"), "Choose another")
-for one in (net, new, old, lbh):
+for one in (best, new, old, net, lbh):
     try: S._file(one.name); raise SystemExit("no error")
     except FileNotFoundError as e: assert one.name in str(e) and "Press Download in 'MAGI-2 Home Small Steps'" in str(e) and D.link(one) in str(e)
-assert offer("upscaler", old.name, "detail:" + old.name) == [place(net), place(old)] and offer("upscaler", *("detail:" + n for n in ("pixels", S.OWN, "", net.name, lbh.name, "x.safetensors"))) == []       # `detail` mixes v1 in
-G = importlib.import_module("magi2_pack.engine.settings"); G.told(); assert S.crisp(old.name, .3) == 0 and net.name in " ".join(G.told()) and S.crisp(S.OWN, .3) == S.crisp(net.name, .3) == S.crisp(old.name, 0.) == 0 and not G.told()            # the same in 'Choose Quality', with a note only while v1 is missing
+assert offer("upscaler", old.name, "detail:" + old.name) == [place(old), place(net)] and offer("upscaler", *("detail:" + n for n in ("pixels", S.OWN, "", net.name, lbh.name, "x.safetensors"))) == []       # `detail` mixes v1 in
+G = importlib.import_module("magi2_pack.engine.settings")
 other = put(models / "latent_upscale_models/other.safetensors", net, .1); assert offer("upscaler", "detail:other.safetensors") == []
 U, real = importlib.import_module("magi2_pack.engine.upscale"), None; real, U.look = U.look, lambda path: ("between", ""); assert offer("upscaler", "detail:other.safetensors") == [place(net)]; U.look = real      # by its kind, not by its name
 again = S.MAGI2HomeSmallSteps.IS_CHANGED; assert not again(detail=.3) and not again(detail=None)
 file = put(models / "second/latent_upscale_models/lbh" / net.name, net); assert again(detail=.3) and again(detail=None) and not again(detail=0.) and not again()       # after the download, the next Run takes it
-assert S.crisp(old.name, .3) == .3 and not G.told() and S._file(net.name) == S._file("lbh/" + net.name) == str(file) and offer("upscaler", net.name) == [] and S._upscalers() == ["lbh/" + net.name, new.name, old.name, lbh.name, *first, "other.safetensors"] and S._file("other.safetensors") == str(other)
+assert S._file(net.name) == S._file("lbh/" + net.name) == str(file) and offer("upscaler", net.name) == [] and S._upscalers() == [*first, "lbh/" + net.name, "other.safetensors"] and S._file("other.safetensors") == str(other)      # what is on this PC stands at the end
 G.told(); assert S.first(net.name) == net.name and not G.told()
-assert S.first(old.name) == net.name; note = " ".join(G.told()); assert net.name in note and f"because {old.name} is missing. Press Download in 'MAGI-2 Home Choose Quality'" in note      # 'Choose Quality' while v2 is missing: v1, if it is there
-two = put(models / "second/latent_upscale_models" / old.name, old); G.told(); assert S.first(new.name) == old.name and new.name in " ".join(G.told()) and D.upscaler(6, 8) == new.name and D.upscaler(1, 8) == net.name; two.unlink()       # and while v3 is missing: v2
+assert S.first(best.name) == net.name; note = " ".join(G.told()); assert net.name in note and f"because {best.name} is missing. Press Download in 'MAGI-2 Home Choose Quality'" in note      # while the newest is missing: an older one, if it is there
+two = put(models / "second/latent_upscale_models" / old.name, old); assert S.first(new.name) == old.name and S.first(best.name) == old.name and S._upscalers() == [*first, old.name, "lbh/" + net.name, "other.safetensors"]; G.told()
+four = put(models / "second/latent_upscale_models/mine" / best.name, best); assert S._upscalers()[:3] == ["mine/" + best.name, *first[1:]] and S.first(best.name) == best.name and not G.told()
+for one in (new, lbh): assert S.first(one.name) == best.name; note = " ".join(G.told()); assert f"{best.name}, because {one.name} is missing." in note and "Download" not in note      # a saved workflow whose file is missing gets the newest, and nobody has to fetch the old one
+assert S.first(old.name) == old.name and S.first(net.name) == net.name and not G.told(); four.unlink(); two.unlink()                       # with its files, it keeps its clip
 put(file, net, .5); assert offer("upscaler", net.name, lbh.name) == [(net.name, str(file.parent)), place(lbh)]
-kinds.pop("latent_upscale_models"); assert offer("upscaler", net.name) == [place(net)] and S._upscalers() == [net.name, new.name, old.name, lbh.name, *first]                                          # an older ComfyUI
+kinds.pop("latent_upscale_models"); assert offer("upscaler", net.name) == [place(net)] and S._upscalers() == first                                          # an older ComfyUI
 
 # the first network of the list is the default, also for 'Choose Quality'; while its file is missing, that takes the one inside the pack, with a note. Without 'upscaler' it stays pixels, and a damaged file ends in pixels with a note
 G, small = importlib.import_module("magi2_pack.engine.settings"), S.MAGI2HomeSmallSteps()
 network = lambda *a: small.set({}, None, 4, .75, *a)[0]["small"][0].network
-G.told(); assert S.MAGI2HomeSmallSteps.INPUT_TYPES()["optional"]["upscaler"][1]["default"] == net.name and network(S.OWN) == network(os.path.basename(S.INSIDE)) == S.INSIDE and network() is None is network("pixels") and not G.told()
+G.told(); assert S.MAGI2HomeSmallSteps.INPUT_TYPES()["optional"]["upscaler"][1]["default"] == best.name and network(S.OWN) == network(os.path.basename(S.INSIDE)) == S.INSIDE and network() is None is network("pixels") and not G.told()
 assert importlib.import_module("magi2_pack.engine.upscale").look(S.INSIDE)[0] == "pictures"
-assert next(iter(D.UPSCALER.values())) == net == S.KNOWN[S.MAGI2HomeSmallSteps.INPUT_TYPES()["optional"]["upscaler"][1]["default"]][1] and S.first(net.name) == S.OWN and net.name in " ".join(G.told())
+assert next(iter(D.UPSCALER.values())) == best == S.KNOWN[D.NEWEST][1] and S.first(best.name) == S.OWN and best.name in " ".join(G.told())
 assert small.set({}, None, 4, .75, "pixels")[0] == small.set({}, None, 4, .75, "pixels", 0.)[0] and small.set({}, None, 4, .75, "pixels", .3)[0]["small"][0].detail == .3 and D.CRISP == net.name
 real = S.INSIDE
 for S.INSIDE, word in ((str(models / "gone"), "missing"), (str(other), "damaged")): assert network(S.OWN) is None and word in " ".join(G.told())

@@ -536,7 +536,8 @@ class OneSizeLoader(Loader):
         for at, ram, _, span, *_ in new:
             if ram >= kept:
                 break
-            while i < len(rows) and not rows[i][0] <= at < rows[i][0] + rows[i][2]:
+            has = lambda j: j < len(rows) and rows[j][0] <= at < rows[j][0] + rows[j][2]
+            while i < len(rows) and (not has(i) or has(i + 1) and rows[i + 1][1] < size):      # a page with the end of one piece and the beginning of the next lies there twice: what follows it stands behind the second one
                 i += 1
             if i == len(rows):
                 return ram

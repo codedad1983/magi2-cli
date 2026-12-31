@@ -9,6 +9,7 @@ import re
 import uuid
 from dataclasses import replace
 
+from .long_times import Timed
 from .settings import SetupError
 
 MISSING = "?"                                                        # the picture of a scene that has none yet: no take fits it
@@ -145,7 +146,7 @@ def first_seed(todo, always, stills, start, step=1000):
 def job(project, todo, always, words, seed, width, height, again):
     from .scenes import together_as
     texts = [together_as([s], always) for s in todo]
-    return Prompts([f"{words.strip()}\n\n{t}" if words.strip() else t for t in texts]), dict(project=project.name, stills=[dict(scene=s.first, text=t) for s, t in zip(todo, texts)], run=uuid.uuid4().hex[:12], seed=seed, width=width, height=height, again=again)
+    return Prompts([Timed(f"{words.strip()}\n\n{t}" if words.strip() else t, 0) for t in texts]), dict(project=project.name, stills=[dict(scene=s.first, text=t) for s, t in zip(todo, texts)], run=uuid.uuid4().hex[:12], seed=seed, width=width, height=height, again=again)
 
 
 # ---- what 'Save Scene' does with them

@@ -229,6 +229,11 @@ assert K.found(None, bare) is None
 after = Continue().make(clip(80, 128, 192), Vae, 3.)[0]["samples"].unbind()[0]
 assert not K.found(None, after).later and K.found(None, film) is None    # the run without a memory was the last one with these pictures
 
+# memory_scale 0.05
+heard = make(clip(80, 128, 192), audio=tone(6.4), memory_seconds=4.8, memory_scale=.05)[K.PAST]          # it only hears them, at the same place
+assert heard.later and heard.before == 4.8 and torch.equal(heard.audios[0], past.audios[0]) and [len(x) for x in heard.keep] == [0] and importlib.import_module(O.__package__ + ".alike").count(heard) == 0
+assert K.PAST not in make(clip(80, 128, 192), memory_seconds=4.8, memory_scale=.05)
+
 # a saved LATENT remembers on which side the memory lies
 import tempfile
 file = importlib.import_module(O.__package__ + ".latent_file")

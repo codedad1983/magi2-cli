@@ -54,8 +54,9 @@ class Film {
     this.add = el("button", BUTTON, { type: "button", textContent: say("+ Add scene"), onclick: () => { this.scenes.push({ seconds: this.scenes.at(-1)?.seconds ?? "", text: "" }); this.kept = false; this.draw(); this.rows.at(-1)?.area.focus(); } });
     this.plain = el("button", BUTTON + "margin-left:auto", { type: "button", title: say("All scenes in one box, with a line --- between two."), onclick: () => { node.properties.magi2_one_text = !node.properties.magi2_one_text; this.look(); record(); } });
     this.time = el("div", FONT + GREY + "padding-bottom:6px;flex:none;display:none");
+    this.lost = el("div", FONT + "color:#e9a23b;padding-bottom:6px;flex:none;display:none", { title: say("Each scene gets only the people that it names: write the woman, not she.") });
     this.foot = el("div", "display:flex;gap:6px;padding-top:6px;flex:none", {}, this.add, this.plain);
-    this.outer = el("div", "box-sizing:border-box;width:100%;height:100%;overflow:auto;display:flex;flex-direction:column;color:var(--input-text,#ddd)", {}, this.time, this.list, this.foot);
+    this.outer = el("div", "box-sizing:border-box;width:100%;height:100%;overflow:auto;display:flex;flex-direction:column;color:var(--input-text,#ddd)", {}, this.time, this.lost, this.list, this.foot);
     for (const event of ["pointerdown", "mousedown", "dblclick"]) this.outer.addEventListener(event, e => e.stopPropagation());
     this.outer.addEventListener("wheel", e => { if (this.outer.scrollHeight > this.outer.clientHeight + 1 && !e.ctrlKey && !e.metaKey) e.stopPropagation(); }, { passive: true });
     const least = () => this.shown ? this.only ? Math.min(700, this.high ?? 34) : this.kept ? 130 : Math.min(300, 40 + 104 * Math.max(1, this.scenes.length)) : 40;      // a saved node keeps its height, what is below it stays free
@@ -66,8 +67,10 @@ class Film {
       const own = widget.options?.[name];
       if (widget.options) widget.options[name] = () => this.only ? 20 : own?.call(widget.options) ?? (name === "getMinHeight" ? 50 : undefined);
     }
-    const idea = node.widgets.find(w => w.name === (node.comfyClass === "MAGI2HomeIdea" ? "idea" : "every_scene")), most = idea?.options?.getMaxHeight;
-    if (idea?.options) idea.options.getMaxHeight = () => this.shown ? 110 : most?.call(idea.options);      // the room is for the scenes
+    for (const name of node.comfyClass === "MAGI2HomeIdea" ? ["idea"] : ["every_scene", "people"]) {
+      const options = node.widgets.find(w => w.name === name)?.options, most = options?.getMaxHeight;
+      if (options) options.getMaxHeight = () => this.shown ? 110 : most?.call(options);                    // the room is for the scenes
+    }
   }
 
   /** 'Talk' gives the size over a wire. What it gave last is in talks. */
@@ -92,7 +95,7 @@ class Film {
   fit() {
     const { node } = this;
     if (!this.shown || !this.only || node.flags?.collapsed || this.outer.offsetWidth < node.size[0] / 2) return;
-    const room = this.list.offsetHeight + this.time.offsetHeight + 14, tall = this.outer.offsetHeight;
+    const room = this.list.offsetHeight + this.time.offsetHeight + this.lost.offsetHeight + 14, tall = this.outer.offsetHeight;
     if (room === this.high) {
       if (this.tall !== undefined && tall !== this.tall) node.properties.magi2_by_hand = tall - room > 12;
       this.tall = tall;
@@ -240,6 +243,12 @@ class Film {
     file.click();
   }
 
+  /** People that no scene names, so that nobody gets their look: a slip of the pen, or 'she' instead of 'the woman'. */
+  names(lost) {
+    this.lost.style.display = lost.length ? "block" : "none";
+    this.lost.textContent = lost.length ? say`No scene names: ${lost.join(", ")}` : "";
+  }
+
   /** What the next Run makes if it makes stills, and how long it takes. */
   async count() {
     const n = this.states.reduce((all, s) => all + (s.make_still ?? 0), 0), key = n ? JSON.stringify([n, this.value("width"), this.value("height")]) : "", line = this.time;
@@ -258,15 +267,15 @@ class Film {
     const { node } = this;
     if (node.comfyClass !== "MAGI2HomeScenes") return;
     const from = this.source(), text = from ? from.text : this.widget.value;
-    if (!String(text ?? "").trim()) { this.states = []; this.asked = null; this.count(); return this.mark(); }
+    if (!String(text ?? "").trim()) { this.states = []; this.asked = null; this.count(); this.names([]); return this.mark(); }
     const values = { scenes: text, picture: node.inputs?.some(i => i.name === "first_frame" && i.link != null), sound: node.inputs?.some(i => i.name === "guide_audio" && i.link != null) };
-    for (const name of ["name", "run", "scene", "width", "height", "fps", "seconds", "every_scene", "together", "stills_first", "stills_each"]) values[name] = this.value(name);
+    for (const name of ["name", "run", "scene", "width", "height", "fps", "seconds", "every_scene", "people", "together", "stills_first", "stills_each"]) values[name] = this.value(name);
     const body = JSON.stringify(values), now = Date.now();
     if (body === this.asked && !this.stale && !(busy && now - this.when > 3000)) return;
     Object.assign(this, { asked: body, when: now, stale: false });
     try {
       const answer = await (await api.fetchApi("/magi2_home/scenes", { method: "POST", headers: { "Content-Type": "application/json" }, body })).json();
-      if (body === this.asked) { this.states = answer.scenes ?? []; this.mark(); this.count(); }
+      if (body === this.asked) { this.states = answer.scenes ?? []; this.mark(); this.count(); this.names(answer.unnamed ?? []); }
     } catch { /* ComfyUI is closed or restarts */ }
   }
 }

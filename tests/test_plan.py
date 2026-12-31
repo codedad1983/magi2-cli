@@ -147,4 +147,14 @@ for tokens, piece, waiting, s, gb in ((116087, 43008, 0, 45.7, 9.71), (116087, 1
     assert abs(ours / s - 1) < .04, (piece, ours, s)
     assert gb is None or 0 < P.data_gb(tokens, piece, waiting) - P.POOL["cudaMallocAsync"][waiting > 0] - gb < .2
 P.BUILT.update(before)
+# how many tokens the experts take at once: never more memory than the plan keeps for the full size, and more at a smaller one
+pool = P.POOL["cudaMallocAsync"]
+for full, piece, waiting, ten in ((343755, 43008, 0, True), (343755, 16384, 0, True), (343755, 8192, 200000, False), (116087, 43008, 0, False), (30814, 8192, 0, False)):
+    room = P.data_gb(full, piece, waiting, 0, pool, stream_int10=ten)
+    for tokens in (full, full * 5 // 9, full // 4):
+        still = max(0, waiting - (full - tokens))
+        n = P.expert_tokens(tokens, piece, still, room, pool, ten)
+        need = pool[still > 0] + ((P.STREAMS_INT10 if ten else P.STREAMS) * (tokens - still) + P.REST * tokens + 23e3 * n + 1.04e9) / 1e9
+        assert n == piece or need <= room + 1e-6, (full, piece, tokens, n, need, room)
+    assert n > piece, (full, piece, n)
 print("good")

@@ -493,7 +493,8 @@ def installed():
         if not _fault(name, file):
             have.add("weights")
         elif "empty parts" in _faults.get(file, ("", ""))[1]:
-            broken.add(str(file))
+            named = _faults[file][1].partition(" has empty parts")[0]       # of a model in three files, it can be the second one
+            broken.add(named if os.path.isfile(named) else str(file))
     listed, = _ask({"ComfyUI's list of vae": lambda: folder_paths.get_filename_list("vae")})
     if any(download.whole(path("text_encoders", name), download.FILES["text"].size) for name in _texts()) or _more_texts():
         have.add("text")
@@ -548,14 +549,17 @@ def encode_prompts(text_encoder, prompts, node_id=None, references=None, keep=Tr
     """[tokens, 5120] of every prompt. All go through the text encoder in one pass, each with the same references. keep: those that were encoded before come from the disk, see engine/kept_texts.py. convert: engine/labels.py. clip: from ComfyUI's Load CLIP, instead of the file."""
     import folder_paths
     from comfy.utils import ProgressBar
-    from .engine import kept_texts, labels, report, references as R
+    from .engine import kept_texts, labels, long_times, report, references as R
     from .engine.text import IMAGE, _size, encode, encode_clip
-    from .engine.settings import changed, not_tested
+    from .engine.settings import changed, not_tested, note
     from .engine.take import written
     start, bundle = time.time(), R.Bundle() if references is None else R.bundle(references)
     groups = bundle.groups
     R.check(groups)
-    prompts = [p.encode("utf-16", "surrogatepass").decode("utf-16", "replace") if isinstance(p, str) else p for p in prompts]       # half an emoji, from a text that was cut, would stop the tokenizer
+    prompts = [long_times.told(p, getattr(p, "seconds", None)) for p in prompts]                   # a clip over 30 s in one go
+    for latest in dict.fromkeys(latest for _, latest in prompts if latest):
+        note(long_times.line(latest))
+    prompts = [p.encode("utf-16", "surrogatepass").decode("utf-16", "replace") if isinstance(p, str) else p for p, _ in prompts]    # half an emoji, from a text that was cut, would stop the tokenizer
     missing = dict.fromkeys(name for p in prompts if isinstance(p, str) for name in labels.lost(p, [g.kind for g in groups], bundle.shown))
     if missing:
         not_tested(f"The prompt names {', '.join(missing)}, but nothing is connected there." + ("" if groups else " Pictures, videos and sounds go into 'references' of 'MAGI-2 Home Text Encode'."))
@@ -707,7 +711,7 @@ class MAGI2HomeLoadModel:
             "keep_ram": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Keeps the weights in RAM and on the card, so the next clip starts sooner. Off: other programs get both back after every clip. ComfyUI's 'Unload Models' does that too."}),
             "resume": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "After a cancel, a crash or a restart, the next Run with the same settings and seed goes on after the last finished step. The step is kept in magi2_home/resume in ComfyUI's user folder until the clip is done, at most a week."}),
             "max_ram_gb": ("INT", {"display_name": "max_ram_gb (0: all)", "default": 0, "min": 0, "max": 10000, "advanced": True, "tooltip": "GB of RAM that ComfyUI may use in all: weights, clip and finished pictures. The nodes divide it by themselves. 0: all that is free, which is right for most PCs. Set it if the mouse jumps or other programs get slow."}),
-            "keep_experts": (["all", "auto", "75%", "50%"], {"default": "all", "display_name": "experts", "advanced": True, "tooltip": "Experimental. Fewer experts are faster on a PC that waits for its SSD, but details can suffer. For single shots. In stories with several shots, cuts can blur. auto: each step reads the half that it needs most. 75%, 50%: also with the smaller download."}),
+            "keep_experts": (["all", "auto", "75%", "50%"], {"default": "all", "display_name": "experts", "advanced": True, "tooltip": "Experimental. Fewer experts are faster on a PC that waits for its SSD, but details can suffer. For single shots. In stories with several shots, cuts can blur. Clips that go on from another one can get light dots with 75% or 50%: use all or auto there. auto: each step reads the half that it needs most. 75%, 50%: also with the smaller download."}),
             "top_k": (["8", "7", "6"], {"default": "8", "display_name": "experts_per_token", "advanced": True, "tooltip": "Experimental. How many experts compute each part of the clip. 8: as the model was trained. With 7 or 6, the card has less to do in every step, but the clip changes and details can suffer."}),
         }}
 

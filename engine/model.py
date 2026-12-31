@@ -184,13 +184,17 @@ class Clip:
             self.dark = noise((48, self.pictures), seed, "hidden_pictures", model.device).T.to(self.refs[0])
         self.soft, self.until, self.past = *((getattr(refs, "soft", 0.), getattr(refs, "until", 1.)) if getattr(refs, "before", None) is not None else (0., 1.)), 0
         if self.soft or self.until < 1:
-            self.past = refs.videos[-1][0].numel()
+            self.past = alike.last(refs)
+        if not self.past:                                          # it only hears the old clip
+            self.until = 1.
         if self.until < 1:
             self.blank = torch.cat((self.refs[0][:-self.past], noise((48, self.past), seed, "memory_blank", model.device).T.to(self.refs[0])))
-        if self.soft:                                              # the old clip's memory is the last video, the given frames follow in steps.py: with a little noise, contrast doesn't climb in the new part
-            rows = self.refs[0][-self.past:]
-            rows.mul_(1 - self.soft).add_(noise((48, self.past), seed, "memory_video", rows.device).T.to(rows), alpha=self.soft)
-            self.rough = {i: x * (1 - self.soft) + noise(tuple(x.shape), seed, f"given_video_{i}", x.device).to(x) * self.soft for i, x in self.frames.items()}
+        self.loose = [i for i in self.frames if self.soft and i - 1 not in self.frames and i + 1 not in self.frames]      # given pictures that stand alone
+        if self.soft:                                              # the old clip's memory is the last video, the given pictures follow in steps.py: with a little noise, contrast doesn't climb in the new part. Frames in a row stay as they are: there the noise left coloured patches in the first half second of the new part
+            if self.past:
+                rows = self.refs[0][-self.past:]
+                rows.mul_(1 - self.soft).add_(noise((48, self.past), seed, "memory_video", rows.device).T.to(rows), alpha=self.soft)
+            self.rough = {i: x * (1 - self.soft) + noise(tuple(x.shape), seed, f"given_video_{i}", x.device).to(x) * self.soft if i in self.loose else x for i, x in self.frames.items()}
 
 
 class Model:

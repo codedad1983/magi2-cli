@@ -492,7 +492,7 @@ function summarize(item, a, id) {
   const issue = needed.find(f => f.state === "missing" || f.state === "incomplete") ?? needed.find(f => f.state === "alternative");
   if (issue) {
     const name = issue.name || issue.role || say("a required file"), gone = needed.filter(f => f.state === "missing");
-    const text = issue.state === "incomplete" ? say`Incomplete: ${name}` : say`Missing: ${gone.length > 1 ? say`${gone.length} files` : issue.any ? say("the model's weights") : name}`;
+    const text = issue.state === "incomplete" ? say`Incomplete: ${name}` : gone.length > 1 ? say("Files are missing") : say`Missing: ${issue.any ? say("the model's weights") : name}`;      // how many: 'Load Model' says it, with the files of the other nodes
     const fix = issue.use ? { text: say`Use ${stem(issue.use)}`, title: say`Installed. Chooses ${issue.use} instead.`, run: () => useInstalled(node, name, issue.use) }
       : issue.url ? { text: say("Download"), title: say("Shows the download in 'Load Model'."), run: () => toDownload(node) }
         : { text: say("Files"), title: say("Shows all files of this workflow."), run: () => openAdvisor(node, "files") };

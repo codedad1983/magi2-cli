@@ -1,6 +1,6 @@
 # Less to read with fewer experts
 
-Experimental. MAGI-2 has 147,456 experts, and every step reads them from the SSD. With `experts` in *Load Model*, a clip uses only a part of them. That saves time on every PC that waits for its SSD. For single shots. In stories with several shots, cuts can blur.
+Experimental. MAGI-2 has 147,456 experts, and every step reads them from the SSD. With `experts` in *Load Model*, a clip uses only a part of them. That saves time on every PC that waits for its SSD. For single shots. In stories with several shots, cuts can blur. Clips that go on from another one (*Continue Clip*, *Scenes*) can get light dots with 75% or 50%: use *all* or *auto* there.
 
 1. In *Load Model*, open *More settings* and set `experts` to auto.
 2. Press Run.

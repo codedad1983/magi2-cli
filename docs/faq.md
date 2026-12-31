@@ -165,7 +165,7 @@ In the prompt, say [how many people there are and where each one stands](prompts
 
 ### The sound is dull. What can I do?
 
-Set `treble_db` in *Decode* to 3: with the same seed, this takes seconds. If quiet words get lost, switch on `even_loudness` there too. For the next clip, describe a [close microphone](prompts.md#speech) in the prompt. With a LoRA, also compare the same seed with `sound_strength` 0 in *Load LoRA*.
+Set `treble_db` in *Decode* to 3: with the same seed, this takes seconds. If quiet words get lost, switch on `even_loudness` there too. For the next clip, describe a [close microphone](prompts.md#speech) in the prompt. With a LoRA, also compare the same seed with `sound_strength` 0 in *Load LoRA*. Or try our [LoRA for the sound](workflows/lora-8-steps.md#a-lora-for-the-sound), an experiment.
 
 ### How much quality do I lose below 2 bits?
 

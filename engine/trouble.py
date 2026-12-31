@@ -79,7 +79,7 @@ def clean(text):
     return text
 
 
-OWN_WORDS = re.compile(r"^more$|^list$|^negative$|subtitle|person|timeline|^files$|prompt|text|words|caption|idea|scene|happens|camera|speech|sounds|style|assistant|address|values|folder|prefix|^names?(_\d+)?$")      # inputs in which people write
+OWN_WORDS = re.compile(r"^more$|^people$|^list$|^negative$|subtitle|person|timeline|^files$|prompt|text|words|caption|idea|scene|happens|camera|speech|sounds|style|assistant|address|values|folder|prefix|^names?(_\d+)?$")      # inputs in which people write
 
 
 def _short(name, value, depth=0):

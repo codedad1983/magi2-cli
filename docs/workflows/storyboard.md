@@ -8,7 +8,7 @@ In a workflow of your own: switch on `stills_first` in *Scenes*.
 
 ## Steps
 
-1. In *Scenes*, write one box for each scene, and what is the same in all of them, such as how the people look, into `every_scene` (advanced). Or let *Idea* write [all scenes from one sentence](idea.md#a-film-from-one-sentence).
+1. In *Scenes*, write one box for each scene, how the people look into `people`, and what is the same in every scene into `every_scene`. Or let *Idea* write [all scenes from one sentence](idea.md#a-film-from-one-sentence).
 2. Press Run. *Scenes* shows beforehand how many stills it makes and how long they take on your PC. *Save Scene* then shows them side by side with their numbers, and *Scenes* shows each one below its scene.
 3. Change what you don't like, below each scene:
 
@@ -23,7 +23,7 @@ In a workflow of your own: switch on `stills_first` in *Scenes*.
 
 ## What is different from other scenes
 
-Every scene begins with its still, as a new shot. It sees and hears nothing of the scene before. So describe people, voices and place in `every_scene`, or connect [references](references.md): they count for the stills and for the clips.
+Every scene begins with its still, as a new shot. It sees and hears nothing of the scene before. So describe people and their voices in `people`, the place in `every_scene`, or connect [references](references.md): they count for the stills and for the clips.
 
 A scene that should go on where the last one ends gets the line `still: no` above its text. No still is made for it.
 
