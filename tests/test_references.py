@@ -86,10 +86,8 @@ mixed = M.gather({"ref_1": b}, chain, say=said.append)
 assert kinds(mixed) == ["image", *kinds(chain)] and mixed.groups[0].image[0, 0, 0] == b[0, 0, 0, 0].mul(255).round() and said == ["The references of the other node are ref_2 to ref_5 in the prompt"]
 assert kinds(Old().add(all_, image=a)[0]) == [*kinds(all_), "image"] and same(M.gather({}, chain), chain)
 long = M.gather({"ref_1": sound(40)}, too_long="cut"); assert long.groups[0].audio.seconds == 30 and M.gather({"ref_1": sound(40)}).groups[0].audio.seconds == 40
-try:
-    M.gather({}); raise SystemExit("no error")
-except S.SetupError as e:
-    assert "Ctrl+B" in str(e)
+assert M.gather({}).groups == () and told() == ["References: none, because nothing is connected to the node."] and Old().add()[0].groups == () and told()      # the clip is made without
+nothing = importlib.import_module(Old.__module__).MAGI2HomeEncodeReferences().encode(M.gather({}), None)[0]; assert R.count(nothing) == 0 and told()
 
 # what the clip takes from each: a line before every prompt, with the numbers that the model counts, and nothing without a choice
 K = importlib.import_module(Old.__module__.removesuffix(".engine.inputs") + ".engine.take")

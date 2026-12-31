@@ -394,7 +394,7 @@ def test_cuda_fused_kernels_and_near4():
     for fn_name in ("near4", "near4_kv", "near4_kv_3cta", "quant_kv_strided", "lora_down_kv_add",
                     "pack_keys_swapped", "pack_values_amax", "pack_values_swapped", "vsizes_epilogue"):
         if M.has_fn("near", fn_name):
-            mod = M._modules[M.FILES[M.card()]["near"]]
+            mod = M._modules[M.cu.file_for(M.FILES[M.card()]["near"])]
             print(f"  cubin {fn_name:20s}: {mod.info(fn_name)}")
         else:
             print(f"  cubin {fn_name:20s}: NOT PRESENT (rebuild with `sh kernels/build.sh`)")

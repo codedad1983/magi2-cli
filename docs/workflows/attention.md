@@ -31,7 +31,7 @@ The node sets everything but `method` by itself. *More settings* shows what the 
 | `method` | `mamad 0.7` is our own, for RTX 50. `mamad` is its version 0.5, so saved workflows give the same clip. `spark` and `sol` need a current ComfyUI |
 | `first_step` | The steps before it have full attention. Automatic: 7 of 16, or 4 of 8. 1 saves more time, but the first steps decide what happens, so the clip will differ more |
 | `keep` | For `spark`, automatic 0.3. Lower: faster, further from full attention |
-| `nearby_seconds` | Faster, for clips of 10 to 30 seconds: in the second half of the steps, each moment sees only the seconds around it. Try 4. 0 and -1: off. Experimental |
+| `nearby_seconds` | Faster, for clips of 10 to 30 seconds: in the second half of the steps, each moment sees only the seconds around it. Try 4. 0: off. Experimental |
 | `tau` | For `sol` and `spark adaptive`, automatic 0.9. Higher: faster, further from full attention |
 
 [All settings](../reference/settings.md#magi-2-home-attention)

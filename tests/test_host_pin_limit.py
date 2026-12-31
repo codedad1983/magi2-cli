@@ -218,6 +218,22 @@ class CacheLimits(TestCase):
             finally:
                 L.beside_text.now = False
 
+    def test_small_tensors(self):
+        """PyTorch's own locked RAM comes from the same limit, which ComfyUI's models may have used up. Without it, a copy to the card waits, because nobody else keeps the tensor."""
+        real, x, how = torch.empty, torch.arange(5), []
+        def empty(*shape, pin_memory=False, **more):
+            if pin_memory:
+                raise RuntimeError("no more of it")
+            return real(*shape, **more)
+        with patch.object(torch, "empty", empty):
+            made = L.locked((3, 2), torch.int32)
+        self.assertEqual((made.shape, made.dtype), ((3, 2), torch.int32))
+        to = torch.Tensor.to
+        for there, waits in ((lambda t: t.clone(), False), (Mock(side_effect=RuntimeError("no more of it")), True)):
+            with patch.object(torch.Tensor, "pin_memory", there, create=True), patch.object(torch.Tensor, "to", lambda t, *a, non_blocking=False: how.append(not non_blocking) or to(t, *a)):
+                self.assertTrue(torch.equal(L.send(x, "cpu"), x))
+            self.assertEqual(how.pop(), waits)
+
     def test_mandatory_blocks(self):
         c, s = self.context(), session.Session()
         with patch.object(session, "Loader", side_effect=L.HostPinLimit("mandatory")) as reader, patch.object(session, "_reserving", return_value=""):

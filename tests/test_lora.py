@@ -165,6 +165,9 @@ name = os.path.basename(files[2])
 assert say(files[2], .55, "1", "auto,38:0.5") == [f"{name}: strength 0.55 for the picture, 1 for the sound; without layers 0-1; layers 38 at 0.5 times the strength."]
 assert say(files[2], .8) == say(files[2], .8, "same", "0,1") == say(files[2], 0.) == [] and "no harmful layers" in say(files[4], 1., "same", "auto")[0]
 assert when.working([spec_of(files[2], 0., "1")], schedule(6)[0]) == [True] * 6          # for the sound only: it works
+sound, both = spec_of(files[2], 0., "1", first=5), spec_of(files[2], .5, "1", first=5)      # and leaves the picture's steps as they are: their length and their bits
+assert when.short_steps([sound]) == 0 and when.short_steps([both]) == when.short_steps([both, sound]) == 4
+assert S.least_bits(None, schedule(8)[0], [sound]) == [1] * 8 and S.least_bits(None, schedule(8)[0], [sound, both]) == [1] * 4 + [2] * 4
 
 # experts have one strength
 save_file({**part(3), "block.layers.9.mlp.moe_mlp.W_down.777.lora_A": torch.ones(4, 2048), "block.layers.9.mlp.moe_mlp.W_down.777.lora_B": torch.ones(512, 4)}, path)

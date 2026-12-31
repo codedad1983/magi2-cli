@@ -30,6 +30,14 @@ CARD = (("nvenc", lambda q: ["-preset", "p7", "-tune", "hq", "-rc", "vbr", "-cq"
 _works = {}
 
 
+class NoFFmpeg(RuntimeError):
+    """This PC has none."""
+
+
+class Refused(RuntimeError):
+    """FFmpeg could not write it this way."""
+
+
 def ffmpeg():
     binary = shutil.which("ffmpeg")
     if binary:
@@ -38,7 +46,7 @@ def ffmpeg():
         from imageio_ffmpeg import get_ffmpeg_exe
         return get_ffmpeg_exe()
     except (ImportError, RuntimeError) as error:
-        raise RuntimeError("Save Clip needs FFmpeg, and this PC has none. Run pip install imageio-ffmpeg with ComfyUI's Python and restart ComfyUI. Or use ComfyUI's 'Save Video', which needs none.") from error
+        raise NoFFmpeg("Save Clip needs FFmpeg, and this PC has none. Run pip install imageio-ffmpeg with ComfyUI's Python and restart ComfyUI. Or use ComfyUI's 'Save Video', which needs none.") from error
 
 
 def _metadata(path, metadata):
@@ -88,7 +96,7 @@ def _pixels(images, deep):
         yield from images.pieces(deep)
         return
     for frame in images:
-        yield frame if isinstance(frame, np.ndarray) else film.numbers(frame[..., :3].detach(), deep)
+        yield film.depth(frame, deep) if isinstance(frame, np.ndarray) else film.numbers(frame[..., :3].detach(), deep)
 
 
 class _Pipe(threading.Thread):
@@ -149,7 +157,7 @@ def _complain(errors, path):
     if _full(path.parent):
         raise RuntimeError(FULL.format(path.parent.parent))
     errors.seek(0)
-    raise RuntimeError("FFmpeg could not write the clip. Set codec to H.264 and ten_bit off, or use ComfyUI's 'Save Video'. FFmpeg says:\n"
+    raise Refused("FFmpeg could not write the clip. Use ComfyUI's 'Save Video'. FFmpeg says:\n"
                        + errors.read(2000).decode("utf-8", "replace"))
 
 
@@ -217,7 +225,64 @@ def _publish(movie, folder, prefix, extension):
             raise
 
 
-def save(folder, images, fps, audio=None, codec="H.264", quality="high", ten_bit=False, sound="AAC",
+def save(folder, images, fps, audio=None, codec="H.264", ten_bit=False, card=False, **how):
+    """write(), and where FFmpeg refuses or is missing, a simpler way: a clip that took minutes is not lost over a codec. Then the line under the node says what it became."""
+    how["audio"], ways = audio, [dict(codec=codec, ten_bit=ten_bit, card=card)]
+    if (codec, ten_bit, card) != ("H.264", False, False):
+        ways.append(dict(codec="H.264", ten_bit=False, card=False))
+    why = None
+    for way in ways:
+        try:
+            path, details = write(folder, images, fps, **way, **how)
+            return path, details + (f" · {codec}{' with 10 bit' if ten_bit and codec != 'ProRes' else ''} did not work here" if why else "")
+        except NoFFmpeg as e:
+            why = e
+            break
+        except Refused as e:
+            why = e
+            log.warning("Save Clip: %s", e)
+    try:
+        return _without_ffmpeg(folder, images, fps, **how)
+    except (ImportError, OSError, ValueError, RuntimeError) as e:    # PyAV's own errors are among these
+        if _full(folder):
+            raise RuntimeError(FULL.format(folder)) from None
+        log.warning("Save Clip: PyAV could not write the clip either: %s: %s", type(e).__name__, e)
+        raise why
+
+
+def _without_ffmpeg(folder, images, fps, audio=None, filename_prefix="MAGI-2", metadata=None, interrupt=lambda: None, **others):
+    """H.264 and AAC by PyAV, which every ComfyUI has."""
+    from . import join
+    folder, rate = Path(folder).resolve(), Fraction(fps).limit_denominator(100000)
+    folder.mkdir(parents=True, exist_ok=True)
+    height, width = images.shape[1:3]
+    wave, heard = None, 0
+    with tempfile.TemporaryDirectory(dir=folder) as work:
+        notes, raw = ["written without FFmpeg, which this PC lacks or which failed"], Path(work) / "sound"
+        if _sound(raw, audio, len(images) / fps, notes):
+            heard, channels = int(audio["sample_rate"]), min(2, audio["waveform"].shape[1])
+            wave = np.broadcast_to(np.fromfile(raw, "<f4").reshape(-1, channels).T, (2, raw.stat().st_size // 4 // channels))
+        movie = Path(work) / "best.mp4"
+        out = join.Writer(str(movie), rate, heard, join.HIGH, size=(width + width % 2, height + height % 2))
+        try:
+            for name, value in ((metadata() if callable(metadata) else metadata) or {}).items():
+                if name in ("prompt", "workflow", "magi2"):
+                    out.out.metadata[name] = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+            if wave is not None:
+                out.sound(wave)
+            for some in _pixels(images, False):
+                interrupt()
+                for frame in some if some.ndim == 4 else [some]:
+                    out.picture(np.pad(frame, ((0, height % 2), (0, width % 2), (0, 0)), "edge"))
+            out.close()
+        except BaseException:
+            out.out.close()
+            raise
+        path = _publish(movie, folder, _plain(filename_prefix), "mp4")
+    return path, f"H.264 CRF 14 · 8 bit · {path.stat().st_size / 1e6:.2f} MB" + "".join(f" · {one}" for one in notes)
+
+
+def write(folder, images, fps, audio=None, codec="H.264", quality="high", ten_bit=False, sound="AAC",
          fits_discord=False, filename_prefix="MAGI-2", metadata=None, interrupt=lambda: None, card=False):
     """metadata: a dict, or a function that gives it when the clip is written. card: the card's own encoder, where there is one."""
     filename_prefix, notes = _plain(filename_prefix), []

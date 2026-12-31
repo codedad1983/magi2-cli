@@ -685,7 +685,8 @@ def _cubin_available() -> bool:
     if not torch.cuda.is_available():
         return False
     major, _ = torch.cuda.get_device_capability()
-    name = "entropack.cubin" if major >= 10 else "entropack.sm86.cubin"
+    from engine.cu import file_for
+    name = "entropack.cubin" if major >= 10 else file_for("entropack.sm86.cubin")
     return (ROOT / "engine" / name).is_file()
 
 

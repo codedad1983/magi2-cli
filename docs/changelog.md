@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.9.4
+
+**New**
+
+- Runs on an A100, for example on Google Colab: 5 seconds at 896×512 in 3 min 54 s, the first clip in 8 min 13 s. Experimental. [On Google Colab](google-colab.md)
+
+**Better**
+
+- *Scenes*: the movement no longer slows down where the next scene begins, and the light stays the same. For your saved workflows: set `seen_seconds` to 1 and `memory_seconds` to 0
+
+**Changed**
+
+- A workflow that asks for a model or a text encoder you don't have now runs with the one you have, and a line says so. A file that lies in another folder on your PC is found by itself
+- *Download* is one button. Other weights are under *Choose other files*
+- *Save Clip*: if a codec doesn't work on your PC, your clip is saved as H.264 instead of ending in an error. It also works without FFmpeg
+- *Refiner*: if your card has no room for it, you get the clip as it was. The next Run repeats only the refiner
+- *Run Together*: if the card is too full, it makes fewer clips at once instead of stopping
+- *Join Clips*: a broken file in the folder is left out and named
+- *Idea*: a writer that gives no prompt is asked once more. One that isn't installed is replaced by *auto*
+- A reference node with nothing connected no longer stops the clip
+- The main workflow begins with the three steps to your first clip
+
+**Fixed**
+
+- A full card is now called a full card. Before, ComfyUI advised a new driver
+- If your PC can't give as much RAM as `ram_gb` asks for, a button sets a lower value
+- A LoRA for the sound alone (`strength_model` 0) no longer changes how the picture is computed. With the same seed, such clips come out differently than before
+- A node that you open now lies above the one below it
+
 ## 2.9.3
 
 **New**

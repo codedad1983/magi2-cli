@@ -29,14 +29,6 @@ class MAGI2HomeSaveClip:
             "encoder": (["processor", "graphics card"], {"advanced": True, "tooltip": "graphics card: Experimental. Its own video encoder writes H.264 or H.265, and the file has another size. If it can't, the processor does it. ProRes and fits_discord always use the processor."}),
         }, "hidden": {"graph": "PROMPT", "extra": "EXTRA_PNGINFO", "me": "UNIQUE_ID"}}
 
-    @classmethod
-    def VALIDATE_INPUTS(cls):
-        try:
-            movie.ffmpeg()
-        except RuntimeError as error:
-            return str(error)
-        return True
-
     def save(self, images, fps, codec, quality, fits_discord, filename_prefix, ten_bit, sound,
              keep_workflow, audio=None, show_settings=shown.OFF, also=save_also.NOTHING, subtitles=None, while_decoding=False, encoder="processor",
              graph=None, extra=None, me=None):

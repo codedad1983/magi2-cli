@@ -117,7 +117,7 @@ before = {}                                                          # name -> w
 WEIGHTS = {
     "mix": (("mix",), "Alissonerdx, 1.5 and 2 bits", True, "The smallest one with all experts. It makes the clip on our start page."),
     "mix_75": (PARTS[:2], "QTIP Mix with 75% of the experts", False, "Experimental. The clip comes out differently than with all. You can add the other experts later."),
-    "mix_50": (PARTS[:1], "QTIP Mix with 50% of the experts", False, "Experimental. The clip changes more than with 75%. You can add the other experts later."),
+    "mix_50": (PARTS[:1], "QTIP Mix with 50% of the experts", False, "Experimental. Skin gets smoother, and eyes and hair lose detail. You can add the other experts later."),
     "mix_100": (PARTS, "the other experts of QTIP Mix", False, ""),
     "ours": (("ours",), "ours, 1 to 4 bits", False, "1 to 4 bits: quality in the sampler sets how many. More: cleaner details, slower."),
     "qtip": (("qtip",), "Alissonerdx, 2 bits", False, ""),

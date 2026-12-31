@@ -46,13 +46,15 @@ Experimental. Choose the size in *Refiner*. The clip keeps its shape: 1280×544 
 - [magi2_refiner_int8_convrot.safetensors](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07/magi2_refiner/magi2_refiner_int8_convrot.safetensors), 7.0 GB, into `models/diffusion_models/magi2_refiner`
 - [adapters.pt](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07/loras/refiner_w1t7_1step_r128/adapters.pt), 1.2 GB, into `models/loras/refiner_w1t7_1step_r128`
 
-Then refresh the page. [magi2_refiner_bf16.safetensors](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07/magi2_refiner/magi2_refiner_bf16.safetensors) (13.5 GB) is the unpacked version of the first file.
+Then refresh the page. [magi2_refiner_bf16.safetensors](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/4b2635dd015e0e0d448cc88b98e4cde8fdf4ee07/magi2_refiner/magi2_refiner_bf16.safetensors) (13.5 GB) is the unpacked version of the first file. One of them is enough.
 
 Without a browser: `python custom_nodes/ComfyUI-MAGI2-Mamad/download.py --refiner`
 
 ## Problems
 
-- **A face changes.** The refiner redraws small and smeared faces. Lower `noise`, or start from a larger clip.
+- **A face changes.** The refiner redraws small and smeared faces, and gets no picture of the person. Lower `noise`, or start from a larger clip.
+- **A thin fringe around things that move fast.** It comes from the refiner, which makes two pictures out of each one. Make the clip [at 1280×720 with *Small Steps*](720p.md#faster) instead.
+- **"The clip is not refined."** The card had no room for it, so the clip went on as it was. Close other programs that use the card and press Run: only the refiner runs again.
 - **"… is missing"** Press *Download* in *Refiner*.
 
 The refiner is a model by Sand.ai, the LoRA is by [gc558](https://huggingface.co/gc558/MAGI-2-preview-F1-Distill-RL-LoRAs). Alissonerdx converted the weights.

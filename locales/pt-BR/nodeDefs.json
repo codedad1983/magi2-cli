@@ -21,7 +21,7 @@
     "tooltip": "Escolha o método, o nó ajusta o resto. O relatório mostra o que ele usou.\nfull: nada fica de fora, como sem este nó.\nmamad 0.7: experimental, nosso Mamad-Attn mais novo, feito para este modelo. Por enquanto para RTX 50; clipes de mais de 5 segundos ou calculados em partes usam 0.5 sozinhos, outras placas 0.6. Pontos ou manchas escuras: use full.\nmamad: versão 0.5, para clipes que devem ficar como estavam.\nsol: mantém as comparações que mais importam.\nspark: mantém uma parte fixa delas, definida com keep.\nspark adaptive: como spark, e o clipe decide a parte.\nOs quatro seguintes são experimentais e não deixam nada de fora, como full. Se faltar o pacote de um deles, o relatório dá o comando para instalá-lo.\nflash (exact): o do próprio PyTorch, em 16 bits.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): do pacote SageAttention.\nkitchen (8-bit): do pacote do próprio ComfyUI."
    },
    "nearby_seconds": {
-    "tooltip": "Experimental, para clipes de 10 a 30 s. Na segunda metade dos passos, cada momento da imagem vê só estes segundos antes e depois dele. O som, o prompt e as referências são sempre vistos por inteiro. Menos: mais rápido. 0 e -1: desligado."
+    "tooltip": "Experimental, para clipes de 10 a 30 s. Na segunda metade dos passos, cada momento da imagem vê só estes segundos antes e depois dele. O som, o prompt e as referências são sempre vistos por inteiro. Menos: mais rápido. Experimente 4. 0: desligado."
    },
    "tau": {
     "tooltip": "Quantas comparações ficam de fora. Mais alto: mais rápido, e mais longe do clipe sem este nó. 0: automático."
@@ -685,7 +685,7 @@
     "tooltip": "De 'MAGI-2 Home Encode References'. Dê as mesmas referências a 'MAGI-2 Home Text Encode'. Todos os clipes de um batch as compartilham."
    },
    "sampler_name": {
-    "tooltip": "Como cada passo é calculado. euler é o do próprio modelo. uni_pc, res_multistep e dpmpp_2m usam também os passos anteriores e demoram o mesmo. Alguns outros, como heun, demoram o dobro."
+    "tooltip": "Como cada passo é calculado. euler é o do próprio modelo. uni_pc deixa 8 passos sem LoRA mais limpos, mas pessoas que andam rápido podem se dissolver. Alguns outros, como heun, levam o dobro do tempo."
    },
    "scheduler": {
     "tooltip": "Como o ruído é distribuído pelos passos. simple é o do próprio modelo. Não custa tempo."
@@ -728,7 +728,7 @@
     "tooltip": "De 'MAGI-2 Home Load Model' ou 'MAGI-2 Home Load LoRA'."
    },
    "negative": {
-    "tooltip": "O que você não quer no clipe. Só é usado quando cfg não é 1."
+    "tooltip": "O que você não quer no clipe. Só age com cfg acima de 1, que leva o dobro do tempo. 'negative' em 'MAGI-2 Home Text Encode' não precisa disso."
    },
    "noise": {
     "tooltip": "Seu próprio ruído. Substitui noise_seed."
@@ -752,7 +752,7 @@
     "tooltip": "Seu próprio sampler. Substitui sampler_name."
    },
    "sampler_name": {
-    "tooltip": "Como cada passo é calculado. euler é o do próprio modelo. uni_pc, res_multistep e dpmpp_2m usam também os passos anteriores e demoram o mesmo. Alguns outros, como heun, demoram o dobro."
+    "tooltip": "Como cada passo é calculado. euler é o do próprio modelo. uni_pc deixa 8 passos sem LoRA mais limpos, mas pessoas que andam rápido podem se dissolver. Alguns outros, como heun, levam o dobro do tempo."
    },
    "scheduler": {
     "tooltip": "Como o ruído é distribuído pelos passos. simple é o do próprio modelo. Não custa tempo."
@@ -1271,7 +1271,7 @@
     "tooltip": "De 'MAGI-2 Home Encode References'. Dê as mesmas referências a 'MAGI-2 Home Text Encode'. Todos os clipes de um batch as compartilham."
    },
    "sampler_name": {
-    "tooltip": "Como cada passo é calculado. euler é o do próprio modelo. uni_pc, res_multistep e dpmpp_2m usam também os passos anteriores e demoram o mesmo. Alguns outros, como heun, demoram o dobro."
+    "tooltip": "Como cada passo é calculado. euler é o do próprio modelo. uni_pc deixa 8 passos sem LoRA mais limpos, mas pessoas que andam rápido podem se dissolver. Alguns outros, como heun, levam o dobro do tempo."
    },
    "scheduler": {
     "tooltip": "Como o ruído é distribuído pelos passos. simple é o do próprio modelo. Não custa tempo."
@@ -1320,7 +1320,7 @@
     "tooltip": "De 'MAGI-2 Home Load Model' ou 'MAGI-2 Home Load LoRA'."
    },
    "negative": {
-    "tooltip": "O que você não quer no clipe. Só é usado quando cfg não é 1."
+    "tooltip": "O que você não quer no clipe. Só age com cfg acima de 1, que leva o dobro do tempo. 'negative' em 'MAGI-2 Home Text Encode' não precisa disso."
    },
    "noise": {
     "tooltip": "Seu próprio ruído. Substitui noise_seed."
@@ -1344,7 +1344,7 @@
     "tooltip": "Seu próprio sampler. Substitui sampler_name."
    },
    "sampler_name": {
-    "tooltip": "Como cada passo é calculado. euler é o do próprio modelo. uni_pc, res_multistep e dpmpp_2m usam também os passos anteriores e demoram o mesmo. Alguns outros, como heun, demoram o dobro."
+    "tooltip": "Como cada passo é calculado. euler é o do próprio modelo. uni_pc deixa 8 passos sem LoRA mais limpos, mas pessoas que andam rápido podem se dissolver. Alguns outros, como heun, levam o dobro do tempo."
    },
    "scheduler": {
     "tooltip": "Como o ruído é distribuído pelos passos. simple é o do próprio modelo. Não custa tempo."
@@ -1468,7 +1468,7 @@
     "tooltip": "Os pesos do MAGI-2. auto: o arquivo feito para estes nós; senão, o menor instalado. Arquivos menores são lidos mais rápido, os maiores são mais precisos. Pesos em vários arquivos: escolha o arquivo 1-bit, ou a pasta de MAGI-2-INT4-ConvRot ou de lf_progressive."
    },
    "keep_experts": {
-    "tooltip": "Experimental. Quantos especialistas do modelo são usados. Com menos, lê-se menos do SSD e os passos ficam mais rápidos nos PCs que esperam por ele. O clipe sai diferente do que com all, e os detalhes podem piorar. Para planos únicos. Em histórias com vários planos, os cortes podem ficar borrados. auto: o primeiro passo usa todos; cada um dos outros, a metade que o passo anterior mais pediu. 75% e 50%: desde o primeiro passo, só os que outros clipes mais precisaram; o QTIP Mix só com esses é um download menor. all e auto precisam do arquivo inteiro. Não com EntroPack."
+    "tooltip": "Experimental. Com menos especialistas, um PC que espera pelo SSD fica mais rápido, mas os detalhes podem piorar. Para planos únicos. Em histórias com vários planos, os cortes podem ficar borrados. auto: cada passo lê a metade de que mais precisa. 75%, 50%: também com o download menor."
    },
    "keep_free_gb": {
     "tooltip": "GB da placa de vídeo que ficam livres para a tela e outros programas. Aumente se um clipe parar porque a memória da placa acabou. Mais é um pouco mais lento."
@@ -1480,7 +1480,7 @@
     "tooltip": "Guarda o tamanho, as configurações e os tempos de cada clipe, para melhorar a estimativa de tempo. Sem prompt e sem nomes de arquivos; tudo fica neste PC, em user/magi2_home/runs.jsonl."
    },
    "max_ram_gb": {
-    "tooltip": "GB de RAM que o ComfyUI pode usar no total: pesos, clipe e imagens prontas. Os nós dividem sozinhos. 0: tudo o que está livre, o certo para a maioria dos PCs. Defina para deixar RAM para outros programas."
+    "tooltip": "GB de RAM que o ComfyUI pode usar no total: pesos, clipe e imagens prontas. Os nós dividem sozinhos. 0: toda a livre, o certo para a maioria dos PCs. Defina se o mouse pular ou se outros programas ficarem lentos."
    },
    "min_bits": {
     "tooltip": "O mínimo de bits por peso que qualquer parte do modelo pode ter. Mais alto: detalhes mais limpos, mais lento. auto: 1, ou 2 com um LoRA e menos de 10 passos. Só para pesos com 1, 2 e 4 bits."
@@ -2174,7 +2174,7 @@
     "tooltip": "Desligado: o clipe passa sem mudanças, para testes rápidos."
    },
    "refiner": {
-    "tooltip": "De models/diffusion_models/magi2_refiner. auto: BF16 se estiver lá, senão INT8."
+    "tooltip": "auto: BF16 (13.5 GB) se estiver lá, senão INT8 (7 GB), o que o Download traz."
    },
    "samples": {
     "tooltip": "Vídeo e som do sampler. Qualquer uma das duas saídas serve."
@@ -2689,7 +2689,7 @@
     "tooltip": "Para memory_seconds: o tamanho em que o modelo vê essa parte do clipe. 0.5: metade da largura e da altura."
    },
    "memory_seconds": {
-    "tooltip": "Quantos segundos do clipe antigo o modelo vê e ouve, em um tamanho menor, para que o movimento, a voz e a luz continuem. Mais demora mais."
+    "tooltip": "Quantos segundos a mais do filme feito até agora o modelo vê e ouve, em um tamanho menor. 0: nenhum. 5: para pessoas ou coisas que voltam depois de um tempo. Mais demora mais."
    },
    "memory_until": {
     "tooltip": "Para memory_seconds: a parte dos passos em que o modelo vê essa parte do clipe. 0.5: a primeira metade, que decide o movimento e a luz. Em todos os passos (1.0), ele copia a textura das imagens pequenas, e aparecem padrões."
@@ -2710,7 +2710,7 @@
     "tooltip": "Duração de uma cena que não tem seu próprio 'seconds:'."
    },
    "seen_seconds": {
-    "tooltip": "Quanto do clipe o modelo vê em tamanho completo ao lado da parte nova. 0: só a última imagem, ou os primeiros 8 quadros se 'where' for before. Mais alto: demora mais, e o contraste aumenta na parte nova."
+    "tooltip": "Quantos segundos da cena anterior o modelo vê e ouve em tamanho completo. 1: o movimento continua na mesma velocidade. 0: só a última imagem. Mais demora mais."
    },
    "still_words": {
     "tooltip": "Para as imagens paradas: fica antes do texto da cena. Vazio: só o texto."
@@ -2762,7 +2762,7 @@
     "tooltip": "Quantos passos, a partir do primeiro, são pequenos. Mais é mais rápido e um pouco mais suave. 0: nenhum."
    },
    "upscaler": {
-    "tooltip": "O que aumenta o clipe depois dos passos pequenos. Os arquivos levam cerca de 2 s para 5 s de vídeo em 1280 x 720: escolha um e clique em Baixar. pixels e picture upscaler (mamad8) não precisam de download e levam cerca de 7 s."
+    "tooltip": "O que amplia o clipe depois dos passos pequenos. v1: depois do primeiro passo. v3: depois da maioria. Escolha um e clique em Baixar. pixels e picture upscaler (mamad8) não precisam de download, mas demoram mais."
    },
    "vae": {
     "tooltip": "O VAE do Wan 2.2. Ele amplia o clipe entre os passos pequenos e os grandes."
@@ -2840,7 +2840,7 @@
     "tooltip": "Experimental. O que a imagem não deve mostrar, por exemplo: text, logo, subtitles. Funciona com cfg 1 e com uma LoRA para 8 passos. Vazio: desligado."
    },
    "negative_from": {
-    "tooltip": "A parte dos passos antes de negative agir. 0.25: pessoas, lugares e movimento vêm só do prompt. 0: desde o primeiro passo, o que pode mudar a cena inteira."
+    "tooltip": "A parte dos passos antes de negative agir. Se a coisa ainda aparecer, use 0: desde o primeiro passo. Isso pode mudar a cena inteira."
    },
    "negative_strength": {
     "tooltip": "Com que força a imagem é afastada de negative. Mais alto: a coisa aparece menos. Diminua se as cores ou as formas sofrerem. 0: desligado."

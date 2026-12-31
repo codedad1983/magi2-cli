@@ -67,11 +67,11 @@ def test_sound_only_lora():
         header.assert_called_once_with("", .8, (0, 1))
         spec = lora.spec_of("", 0., "0.8", first=5)
         c = E.read_clip(clip)
-        assert c.short == when.short_steps([spec]) == 4
-        assert tuple(c.levels) == steps.schedule(8, short=4)[0]
-        assert c.least == E.S.least_bits(None, c.levels, [spec]) == [1] * 4 + [2] * 4
+        assert c.short == when.short_steps([spec]) == 0                                    # the picture's steps and bits stay as without it
+        assert tuple(c.levels) == steps.schedule(8)[0]
+        assert c.least == E.S.least_bits(None, c.levels, [spec]) == [1] * 8
         result = plan(clip)
-        assert result["bits"] == [1, 1.58, 1.58, 1.58, 2, 2, 2, 2]
+        assert result["bits"] == [1] + [1.58] * 7
         assert [(r["first"], r["last"]) for r in result["spans"] if r["loras"]] == [(5, 8)]
         header.reset_mock()
         for sound in ("same", "", "0", "0,0", None):
@@ -95,7 +95,10 @@ def test_sound_only_lora():
         load.update(model=["2", 0], strength_model=0., sound_strength="0.8")
         native["23"] = dict(class_type="MAGI2HomeLoadLoRAModel", inputs=load)
         native["5"]["inputs"]["model"] = ["23", 0]
+        assert wish(native)["loras"] and not wish(native)["short"]
+        load.update(strength_model=.4)
         assert wish(native)["short"] == 4
+        load.update(strength_model=0.)
         load["sound_strength"] = "0"
         assert not wish(native).get("loras")
 

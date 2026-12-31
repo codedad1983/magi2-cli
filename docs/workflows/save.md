@@ -7,7 +7,7 @@
 1. Connect `images`, `audio` and `fps` from *Decode* to *Save Clip*. It takes the place of *Create Video* and *Save Video*.
 2. Press Run. The clip appears in the node and as `MAGI-2_00001.mp4` in ComfyUI's folder `output`.
 
-It needs FFmpeg. If it is missing, install `imageio-ffmpeg` with ComfyUI's Python and restart ComfyUI.
+Without FFmpeg, the clip is saved as H.264. For H.265 and ProRes, install `imageio-ffmpeg` with ComfyUI's Python and restart ComfyUI.
 
 **For Discord:** switch on `fits_discord`. The node takes the best quality under 10 MB, for an account without Nitro.
 

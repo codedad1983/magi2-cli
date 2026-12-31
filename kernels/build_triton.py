@@ -1,4 +1,4 @@
-"""Compiles kernels/triton_src.py into engine/triton.zip, or for RTX 30 and 40 into triton.sm86.zip: build_triton.py [trunk file or ""] [CHIP, 120 or 86] [output].
+"""Compiles kernels/triton_src.py into engine/triton.zip, for RTX 30 and 40 into triton.sm86.zip, for the A100 into triton.sm80.zip: build_triton.py [trunk file or ""] [CHIP, 120, 86 or 80] [output].
 With the word list in place of the trunk file it only names what the ready zip lacks.
 Linux with PyTorch's Triton. It needs no card. Which variants are needed comes from a dry run of the model without data."""
 import importlib.util, inspect, json, os, re, sys, zipfile
@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import torch
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(here))
 trunk, chip = (sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] not in ("list", "add") else ""), int(sys.argv[2]) if len(sys.argv) > 2 else 120
-ready = os.path.join(here, "..", "engine", "triton.zip" if chip == 120 else "triton.sm86.zip"); target = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != "add" else ready
-torch.cuda.get_device_capability = lambda *a: (12, 0) if chip == 120 else (8, 6)      # the engine chooses other shapes for older cards
+ready = os.path.join(here, "..", "engine", "triton.zip" if chip == 120 else f"triton.sm{chip}.zip"); target = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != "add" else ready
+torch.cuda.get_device_capability = lambda *a: (chip // 10, chip % 10)      # the engine chooses other shapes for older cards
 torch.cuda.is_available = lambda: True                                       # Triton asks; nothing here runs on a card
 import triton
 from triton.backends.compiler import GPUTarget

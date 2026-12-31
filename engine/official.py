@@ -7,7 +7,7 @@ import time
 
 import torch
 
-from ..nodes import HERE, SEED, STILL, MAGI2HomeLoadLoRA, MAGI2HomeSampler, MAGI2HomeTextEncode, _empty_card, _part, _with_lora, TEXTS, _text_path, _embeddings, conditioning, look_ahead
+from ..nodes import HERE, SEED, STILL, MAGI2HomeLoadLoRA, MAGI2HomeSampler, MAGI2HomeTextEncode, _empty_card, _part, _with_lora, TEXTS, _plain, _text_instead, _text_path, _embeddings, conditioning, look_ahead
 from . import cancel as C, continued, early as E, improve, usual_loras
 from .actual import timed
 from .against import KEY as AGAINST, into
@@ -751,7 +751,7 @@ class MAGI2HomeKSampler:
             "model": ("MAGI2_HOME_MODEL", {"tooltip": "From 'MAGI-2 Home Load Model' or 'MAGI-2 Home Load LoRA'."}),
             "seed": _words("seed", default=42, tooltip=SEED),
             "steps": _words("steps", default=16, tooltip="More steps: cleaner picture and movements, and proportionally more time. 16 is what the model is made for; 8 with a LoRA for few steps."),
-            "sampler_name": _words("sampler_name", advanced=True, default="euler", tooltip="How each step is computed. euler is the model's own. uni_pc, res_multistep and dpmpp_2m also use the steps before, in the same time. Some others, such as heun, take twice as long."),
+            "sampler_name": _words("sampler_name", advanced=True, default="euler", tooltip="How each step is computed. euler is the model's own. uni_pc makes 8 steps without a LoRA cleaner, but people who walk fast can dissolve. Some others, such as heun, take twice as long."),
             "scheduler": _words("scheduler", advanced=True, default="simple", tooltip="How the noise is spread over the steps. simple is the model's own. Costs no time."),
             "positive": (old["text"][0], {"lazy": True, "tooltip": "Your prompt, from 'MAGI-2 Home Text Encode'."}),
             "latent_image": ("LATENT", {"tooltip": "Size and length of the clip, from 'MAGI-2 Home Empty Latent'. Or a clip to change, with denoise below 1."}),
@@ -890,7 +890,7 @@ class MAGI2HomeKSamplerAdvanced(MAGI2HomeKSampler):
             "positive": simple["positive"],
             "latent_image": simple["latent_image"],
             "start_at_step": _words("start_at_step", advanced=True, tooltip="How many steps to skip at the beginning. 0: none."),
-            "end_at_step": _words("end_at_step", advanced=True, tooltip="Stops after this step, counted from the first. 10000: goes on to the end."),
+            "end_at_step": _words("end_at_step", advanced=True, display_name="end_at_step (10000: end)", tooltip="Stops after this step, counted from the first. 10000: goes on to the end."),
             "return_with_leftover_noise": _words("return_with_leftover_noise", tooltip="enable: stop at end_at_step and leave the noise in, for the next sampler.", advanced=True),
             "quality": old["quality"],
             "bits": shown("bits", tooltip="Your own bits per weight instead of quality: a number from 1 to 4, or a plan for all steps such as 1*1+2.25*15. More: cleaner and slower. auto: as quality says. "
@@ -898,7 +898,7 @@ class MAGI2HomeKSamplerAdvanced(MAGI2HomeKSampler):
             "video_shift": old["video_shift"],
             "audio_shift": old["audio_shift"],
         }, "optional": {
-            "negative": (simple["positive"][0], {"tooltip": "What you don't want in the clip. Used only when cfg is not 1."}),
+            "negative": (simple["positive"][0], {"tooltip": "What you don't want in the clip. Works only with cfg above 1, which takes twice as long. 'negative' in 'MAGI-2 Home Text Encode' works without."}),
             "noise": ("NOISE", {"tooltip": "Your own noise. Replaces noise_seed."}),
             "sampler": ("SAMPLER", {"tooltip": "Your own sampler. Replaces sampler_name."}),
             "sigmas": ("SIGMAS", {"tooltip": f"Your own noise levels, from 1 to 0. Replaces steps and scheduler. {FOLLOWS}"}),
@@ -940,7 +940,10 @@ class MAGI2HomeForKSampler:
         look_ahead(graph, node_id)
         if any(isinstance(v, (list, tuple)) and len(v) == 2 and (str(v[0]), v[1]) == (str(node_id), 2) for it in (graph or {}).values() for v in it.get("inputs", {}).values()):
             _part("ear_vae.pyt", "makes the sound")                       # our audio_vae is used: better told now than after the clip
-        return sampling_model(model, quality, bits, audio_shift, refs=ref_latents), Clip(_text_path(text_encoder)), SoundVAE()
+        other = _text_instead(text_encoder)
+        if other and _plain(other).rsplit("/", 1)[-1] != _plain(text_encoder).rsplit("/", 1)[-1]:
+            changed(f"Text encoder: {other}, because {text_encoder} is not installed.")
+        return sampling_model(model, quality, bits, audio_shift, refs=ref_latents), Clip(_text_path(other or text_encoder)), SoundVAE()
 
 
 class MAGI2HomeLoadLoRAModel:

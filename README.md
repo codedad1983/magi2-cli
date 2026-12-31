@@ -2,7 +2,11 @@
 
 [![Four neighbours blow soap bubbles, race on office chairs and catch a rubber duck as big as an armchair](samples/summer_games.webp)](samples/summer_games.mp4)
 
-[MAGI-2](https://huggingface.co/sand-ai/MAGI-2) turns a text into a video with sound. These ComfyUI nodes run the whole model on your PC, optimized for small and large setups: from 8 GB cards to workstations.
+Write what happens, and get a video with sound: up to 30 seconds in one go, with your own people and voices. These ComfyUI nodes run [MAGI-2](https://huggingface.co/sand-ai/MAGI-2) on your PC, optimized for small and large setups: from 8 GB cards to workstations.
+
+1. [Install the nodes](#your-first-clip)
+2. Open the main workflow and press *Download*
+3. Press *Run*
 
 **Needs an NVIDIA card. Non-commercial use only.** [Does it run on my PC?](docs/faq.md#does-it-run-on-my-card) [What do I take for 8, 12, 16, 24 or 32 GB?](docs/your-pc.md#what-to-take)
 
@@ -10,10 +14,10 @@
 
 ## What you need
 
-- An RTX 30, 40 or 50, or a workstation card of these generations, [with 8 GB or more](docs/your-pc.md), and NVIDIA driver 580 or newer. Or [a rented card](docs/without-a-card.md)
+- An RTX 30, 40 or 50, or a workstation card of these generations, [with 8 GB or more](docs/your-pc.md), and [NVIDIA driver](https://www.nvidia.com/drivers) 580 or newer. Or [a rented card](docs/without-a-card.md), also [on Google Colab](docs/google-colab.md)
 - 32 GB of RAM, [or less](docs/your-pc.md#less-than-32-gb-of-ram)
 - An NVMe SSD with 140 GB free. For [our larger weights](docs/weights.md): 340 GB
-- [ComfyUI](https://www.comfy.org/download) 0.50 or newer, with PyTorch for CUDA 12.8 or newer. On Linux, our installer can install it too
+- [ComfyUI](https://www.comfy.org/download) 0.50 or newer: install it and start it once. On Linux, our installer can do that. An old one may lack PyTorch for CUDA 12.8 or newer
 
 ## Your first clip
 
@@ -35,7 +39,7 @@ Or by hand, in the ComfyUI folder:
 git clone https://github.com/mamad8c/ComfyUI-MAGI2-Mamad custom_nodes/ComfyUI-MAGI2-Mamad
 ```
 
-**2. Open the main workflow.** Restart ComfyUI. *MAGI-2 is ready* appears: press *Open it*. At any time: in ComfyUI's menu, *MAGI-2*, *main workflow*. It already holds a prompt.
+**2. Open the main workflow.** Restart ComfyUI. *MAGI-2 is ready* appears: press *Open it*. ComfyUI's *issues found* belong to its own example, not to MAGI-2. At any time: in ComfyUI's menu, *MAGI-2*, *main workflow*. It already holds a prompt.
 
 With 8 GB on the card: in *Templates*, open *MAGI-2 Faster, 8 steps* instead, and set `size` to *small* in *Empty Latent*.
 
@@ -100,7 +104,7 @@ Not sure? [Just tell me what to use](docs/workflows.md#just-tell-me-what-to-use)
 - **[1, 2 or 4 bits per expert](docs/reference/how-it-works.md#one-step),** chosen in every step. The experts that matter most for your clip get more.
 - **[Memory planned for you](docs/your-pc.md#how-the-nodes-use-your-memory).** The nodes choose the fastest way for your card, RAM, size and length. A clip too large for the card is computed in pieces.
 - **[Shared reading](docs/workflows/several-clips.md).** With a slow SSD, four clips in one run took 2 min 11 s each instead of 6 min 56 s.
-- **[Kernels for RTX 30, 40 and 50](docs/reference/how-it-works.md#the-kernels),** ready compiled.
+- **[Kernels for RTX 30, 40 and 50 and the A100](docs/reference/how-it-works.md#the-kernels),** ready compiled.
 
 ## Limits
 

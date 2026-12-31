@@ -95,6 +95,13 @@ def numbers(frames, deep):
     return x.to(torch.int32).cpu().numpy().astype("<u2") if deep else x.to(torch.uint8).cpu().numpy()
 
 
+def depth(kept, deep):
+    """Kept frames with 16 or 8 bits per colour, as this file needs them: if a codec with 10 bits fails, one with 8 takes its place."""
+    if (kept.dtype.itemsize > 1) == bool(deep):
+        return kept
+    return kept.astype("<u2") * 257 if deep else ((kept.astype(np.uint32) + 128) // 257).astype(np.uint8)
+
+
 def straight(graph, node):
     """Whether the pictures of this Decode go into one 'Save Clip' and nowhere else, and it wants them as they come. graph: ComfyUI's hidden PROMPT."""
     goes = lambda v: isinstance(v, (list, tuple)) and len(v) == 2 and str(v[0]) == str(node) and v[1] == 0

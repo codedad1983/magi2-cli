@@ -43,8 +43,8 @@ assert S.layers("0, 1, 38-39") == (0, 1, 38, 39)
 import json, zipfile                                                                       # a kernel that is missing is named before anything starts
 sys.modules["comfy_kitchen"] = types.SimpleNamespace(sol_attn_is_available=lambda *a: True, sol_attn=None)
 old_ready, S.k.ready = S.k.ready, lambda: True
-for card, name in (("RTX 50", "triton.zip"), ("RTX 30 and 40", "triton.sm86.zip")):
-    S.k.cards = lambda card=card: card
+chip = [None]; torch.cuda.get_device_capability = lambda *a: chip[0]
+for chip[0], name in (((12, 0), "triton.zip"), ((8, 9), "triton.sm86.zip"), ((8, 6), "triton.sm86.zip"), ((8, 0), "triton.sm80.zip")):
     assert S.ready("cpu") is None, S.ready("cpu")
     keep, S.KERNELS = S.KERNELS, S.KERNELS + ("_none|1",)
     assert name in S.ready("cpu") and "_none|1" in S.ready("cpu"); S.KERNELS = keep

@@ -607,7 +607,7 @@ def request(model, positive=None, latent=None, negative=None, sigmas=None, sampl
         clip["small"] = [(one.steps, one.scale) for one in (some if isinstance(some, (list, tuple)) else [some])]
     loras = [lora(str(x["path"]), x.get("strength", 1.), x.get("skip", ()), mine(x)) for x in model.get("loras") or ()]
     if any(loras):
-        clip["loras"] = [{**x, **{k: spec[k] for k in ("first", "last", "noise") if k in spec}} for x, spec in zip(loras, model["loras"]) if x]
+        clip["loras"] = [{**x, **{k: spec[k] for k in ("first", "last", "noise", "kinds") if k in spec}} for x, spec in zip(loras, model["loras"]) if x]
         clip.setdefault("short", when.short_steps(model["loras"]))
     if clip.get("bits") == "auto":
         del clip["bits"]

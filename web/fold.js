@@ -49,6 +49,8 @@ function fold(node) {
   const button = node.addWidget("button", "more_settings", null, () => {
     node.showAdvanced = !node.showAdvanced;
     show();
+    app.canvas?.bringToFront?.(node);                                // else the node below covers the opened one
+    if (node.showAdvanced) app.canvas?.selectNode?.(node);           // else the text lines and boxes of the node below stay visible on it: ComfyUI cuts them off only under a selected node
   }, { serialize: false, canvasOnly: true });
   button.serialize = false;                                          // takes no place among the saved values
   node.showAdvanced ??= false;                                       // saved with the workflow. One without it was saved before there was this button

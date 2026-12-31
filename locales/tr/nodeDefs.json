@@ -21,7 +21,7 @@
     "tooltip": "Yöntemi seçin, gerisini düğüm ayarlar. Rapor ne kullandığını gösterir.\nfull: hiçbir şey atlanmaz, bu düğüm yokmuş gibi.\nmamad 0.7: deneysel, bu model için yapılmış en yeni Mamad-Attn'imiz. Şimdilik RTX 50 için; 5 saniyeden uzun ya da parça parça hesaplanan klipler kendiliğinden 0.5, diğer kartlar 0.6 kullanır. Benek ya da koyu leke çıkarsa full kullanın.\nmamad: sürüm 0.5, olduğu gibi kalması gereken klipler için.\nsol: en önemli karşılaştırmaları korur.\nspark: bunların sabit bir payını korur, pay keep ile ayarlanır.\nspark adaptive: spark gibi, ama paya klip karar verir.\nSonraki dördü deneyseldir ve full gibi hiçbir şeyi atlamaz. Birinin paketi eksikse rapor onu kuracak komutu verir.\nflash (exact): PyTorch'un kendisininki, 16 bit.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): SageAttention paketinden.\nkitchen (8-bit): ComfyUI'nin kendi paketinden."
    },
    "nearby_seconds": {
-    "tooltip": "Deneysel, 10 ila 30 s'lik klipler için. Adımların ikinci yarısında görüntünün her anı yalnızca kendinden önceki ve sonraki bu kadar saniyeyi görür. Ses, prompt ve referanslar her zaman bütünüyle görülür. Daha az: daha hızlı. 0 ve -1: kapalı."
+    "tooltip": "Deneysel, 10 ila 30 s'lik klipler için. Adımların ikinci yarısında görüntünün her anı yalnızca kendinden önceki ve sonraki bu kadar saniyeyi görür. Ses, prompt ve referanslar her zaman bütünüyle görülür. Daha az: daha hızlı. 4'ü deneyin. 0: kapalı."
    },
    "tau": {
     "tooltip": "Kaç karşılaştırmanın atlandığı. Yüksek: daha hızlı ve bu düğüm olmadan çıkan klipten daha uzak. 0: otomatik."
@@ -685,7 +685,7 @@
     "tooltip": "'MAGI-2 Home Encode References' düğümünden. 'MAGI-2 Home Text Encode' düğümüne de aynı referansları verin. Bir batch içindeki bütün klipler bunları paylaşır."
    },
    "sampler_name": {
-    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendisininkidir. uni_pc, res_multistep ve dpmpp_2m önceki adımları da kullanır ve aynı süreyi alır. heun gibi bazıları iki kat uzun sürer."
+    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendi yöntemidir. uni_pc, LoRA'sız 8 adımı daha temiz yapar, ama hızlı yürüyen insanlar dağılabilir. heun gibi bazıları iki kat uzun sürer."
    },
    "scheduler": {
     "tooltip": "Gürültünün adımlara nasıl dağıtıldığı. simple modelin kendisininkidir. Süreyi etkilemez."
@@ -728,7 +728,7 @@
     "tooltip": "'MAGI-2 Home Load Model' ya da 'MAGI-2 Home Load LoRA' düğümünden."
    },
    "negative": {
-    "tooltip": "Klipte istemedikleriniz. Yalnızca cfg 1 değilken kullanılır."
+    "tooltip": "Klipte istemediğiniz şey. Yalnızca cfg 1'den büyükken etki eder ve iki kat uzun sürer. 'MAGI-2 Home Text Encode' içindeki 'negative' buna gerek duymaz."
    },
    "noise": {
     "tooltip": "Kendi gürültünüz. noise_seed yerine geçer."
@@ -752,7 +752,7 @@
     "tooltip": "Kendi sampler'ınız. sampler_name yerine geçer."
    },
    "sampler_name": {
-    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendisininkidir. uni_pc, res_multistep ve dpmpp_2m önceki adımları da kullanır ve aynı süreyi alır. heun gibi bazıları iki kat uzun sürer."
+    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendi yöntemidir. uni_pc, LoRA'sız 8 adımı daha temiz yapar, ama hızlı yürüyen insanlar dağılabilir. heun gibi bazıları iki kat uzun sürer."
    },
    "scheduler": {
     "tooltip": "Gürültünün adımlara nasıl dağıtıldığı. simple modelin kendisininkidir. Süreyi etkilemez."
@@ -1271,7 +1271,7 @@
     "tooltip": "'MAGI-2 Home Encode References' düğümünden. 'MAGI-2 Home Text Encode' düğümüne de aynı referansları verin. Bir batch içindeki bütün klipler bunları paylaşır."
    },
    "sampler_name": {
-    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendisininkidir. uni_pc, res_multistep ve dpmpp_2m önceki adımları da kullanır ve aynı süreyi alır. heun gibi bazıları iki kat uzun sürer."
+    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendi yöntemidir. uni_pc, LoRA'sız 8 adımı daha temiz yapar, ama hızlı yürüyen insanlar dağılabilir. heun gibi bazıları iki kat uzun sürer."
    },
    "scheduler": {
     "tooltip": "Gürültünün adımlara nasıl dağıtıldığı. simple modelin kendisininkidir. Süreyi etkilemez."
@@ -1320,7 +1320,7 @@
     "tooltip": "'MAGI-2 Home Load Model' ya da 'MAGI-2 Home Load LoRA' düğümünden."
    },
    "negative": {
-    "tooltip": "Klipte istemedikleriniz. Yalnızca cfg 1 değilken kullanılır."
+    "tooltip": "Klipte istemediğiniz şey. Yalnızca cfg 1'den büyükken etki eder ve iki kat uzun sürer. 'MAGI-2 Home Text Encode' içindeki 'negative' buna gerek duymaz."
    },
    "noise": {
     "tooltip": "Kendi gürültünüz. noise_seed yerine geçer."
@@ -1344,7 +1344,7 @@
     "tooltip": "Kendi sampler'ınız. sampler_name yerine geçer."
    },
    "sampler_name": {
-    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendisininkidir. uni_pc, res_multistep ve dpmpp_2m önceki adımları da kullanır ve aynı süreyi alır. heun gibi bazıları iki kat uzun sürer."
+    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendi yöntemidir. uni_pc, LoRA'sız 8 adımı daha temiz yapar, ama hızlı yürüyen insanlar dağılabilir. heun gibi bazıları iki kat uzun sürer."
    },
    "scheduler": {
     "tooltip": "Gürültünün adımlara nasıl dağıtıldığı. simple modelin kendisininkidir. Süreyi etkilemez."
@@ -1468,7 +1468,7 @@
     "tooltip": "MAGI-2'nin ağırlıkları. auto: bu düğümler için yapılmış dosya, yoksa kurulu en küçük dosya. Küçük dosyalar daha hızlı okunur, büyükler daha hassastır. Birden çok dosyadaki ağırlıklar: 1-bit dosyasını ya da MAGI-2-INT4-ConvRot veya lf_progressive klasörünü seçin."
    },
    "keep_experts": {
-    "tooltip": "Deneysel. Modelin uzmanlarından kaçının kullanılacağı. Daha azıyla SSD'den daha az okunur ve SSD'yi bekleyen PC'lerde adımlar hızlanır. Klip, all ile olandan farklı çıkar ve ayrıntılar bozulabilir. Tek çekimler için. Birden çok çekimli hikâyelerde kesmeler bulanıklaşabilir. auto: ilk adım hepsini kullanır, diğer her adım bir önceki adımın en çok istediği yarısını. 75% ve 50%: ilk adımdan itibaren yalnızca diğer kliplerin en çok ihtiyaç duydukları; yalnızca bunlarla QTIP Mix daha küçük bir indirmedir. all ve auto dosyanın tamamını gerektirir. EntroPack ile çalışmaz."
+    "tooltip": "Deneysel. Daha az uzman, SSD'sini bekleyen bir PC'de daha hızlıdır, ama ayrıntılar bozulabilir. Tek çekimler için. Birden çok çekimli hikâyelerde kesmeler bulanıklaşabilir. auto: her adım en çok ihtiyaç duyduğu yarıyı okur. 75%, 50%: daha küçük indirmeyle de olur."
    },
    "keep_free_gb": {
     "tooltip": "Ekran kartında ekran ve diğer programlar için boş kalan GB. Kartın belleği bittiği için bir klip durursa artırın. Fazlası biraz daha yavaştır."
@@ -1480,7 +1480,7 @@
     "tooltip": "Her klibin boyutunu, ayarlarını ve sürelerini hatırlar, böylece süre tahmini iyileşir. Prompt yok, dosya adı yok; bu bilgisayarda, user/magi2_home/runs.jsonl içinde kalır."
    },
    "max_ram_gb": {
-    "tooltip": "ComfyUI'nin toplam kullanabileceği RAM, GB: ağırlıklar, klip ve biten görüntüler. Düğümler bunu kendileri paylaştırır. 0: boş olanın tümü, çoğu bilgisayar için doğrusu budur. Başka programlara RAM bırakmak için ayarlayın."
+    "tooltip": "ComfyUI'nin toplamda kullanabileceği RAM (GB): ağırlıklar, klip ve bitmiş görüntüler. Düğümler bunu kendileri böler. 0: boş olanın tamamı, çoğu PC için doğrudur. Fare sıçrıyorsa veya diğer programlar yavaşlıyorsa ayarlayın."
    },
    "min_bits": {
     "tooltip": "Modelin herhangi bir parçasının alabileceği ağırlık başına en az bit. Yüksek: daha temiz ayrıntılar, daha yavaş. auto: 1, ya da bir LoRA ve 10 adımdan azı ile 2. Yalnızca 1, 2 ve 4 bitli ağırlıklar için."
@@ -2174,7 +2174,7 @@
     "tooltip": "Kapalı: klip değişmeden geçer, hızlı denemeler için."
    },
    "refiner": {
-    "tooltip": "models/diffusion_models/magi2_refiner klasöründen. auto: varsa BF16, yoksa INT8."
+    "tooltip": "auto: varsa BF16 (13.5 GB), yoksa Download'un getirdiği INT8 (7 GB)."
    },
    "samples": {
     "tooltip": "Sampler'dan gelen video ve ses. İki çıkışından herhangi biri olur."
@@ -2689,7 +2689,7 @@
     "tooltip": "memory_seconds için: modelin klibin o kısmını gördüğü boyut. 0.5: genişliğin ve yüksekliğin yarısı."
    },
    "memory_seconds": {
-    "tooltip": "Modelin eski klibin kaç saniyesini daha küçük boyutta gördüğü ve duyduğu; böylece hareket, konuşma sesi ve ışık sürer. Fazlası daha uzun sürer."
+    "tooltip": "Modelin şimdiye kadarki filmin kaç saniyesini daha, küçük boyutta, gördüğü ve duyduğu. 0: hiç. 5: bir süre sonra geri gelen kişiler ya da nesneler için. Fazlası daha uzun sürer."
    },
    "memory_until": {
     "tooltip": "memory_seconds için: modelin klibin o kısmını gördüğü adımların payı. 0.5: hareketi ve ışığı belirleyen ilk yarı. Tüm adımlarda (1.0) küçük görüntülerin dokusunu kopyalar ve desenler oluşur."
@@ -2710,7 +2710,7 @@
     "tooltip": "Kendi 'seconds:' satırı olmayan bir sahnenin süresi."
    },
    "seen_seconds": {
-    "tooltip": "Modelin yeni kısmın yanında klibin ne kadarını tam boyutta gördüğü. 0: yalnızca son resim, ya da 'where' değeri before ise ilk 8 kare. Yükseği: daha uzun sürer ve yeni kısımda kontrast artar."
+    "tooltip": "Modelin önceki sahnenin kaç saniyesini tam boyutta gördüğü ve duyduğu. 1: hareket aynı hızda sürer. 0: yalnızca son resim. Fazlası daha uzun sürer."
    },
    "still_words": {
     "tooltip": "Sabit resimler için: sahnenin metninden önce gelir. Boş: yalnızca metin."
@@ -2762,7 +2762,7 @@
     "tooltip": "İlkinden başlayarak kaç adımın küçük olduğu. Fazlası daha hızlı ve biraz daha yumuşaktır. 0: hiçbiri."
    },
    "upscaler": {
-    "tooltip": "Küçük adımlardan sonra klibi büyüten şey. Dosyalar 1280 x 720 boyutunda 5 sn video için yaklaşık 2 sn sürer: birini seçin, sonra İndir düğmesine basın. pixels ve picture upscaler (mamad8) indirme gerektirmez ve yaklaşık 7 sn sürer."
+    "tooltip": "Küçük adımlardan sonra klibi büyüten şey. v1: ilk adımdan sonra. v3: adımların çoğundan sonra. Birini seçin, sonra İndir'e basın. pixels ve picture upscaler (mamad8) indirme gerektirmez, ama daha uzun sürer."
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE. Klibi küçük ve büyük adımlar arasında büyütür."
@@ -2840,7 +2840,7 @@
     "tooltip": "Deneysel. Görüntüde olmaması gerekenler, örneğin: text, logo, subtitles. cfg 1 ile ve 8 adımlık bir LoRA ile çalışır. Boş: kapalı."
    },
    "negative_from": {
-    "tooltip": "negative etki etmeden önceki adımların payı. 0.25: kişiler, yerler ve hareket yalnızca prompttan gelir. 0: ilk adımdan itibaren; bu, tüm sahneyi değiştirebilir."
+    "tooltip": "negative etki etmeden önceki adımların oranı. O şey hâlâ görünüyorsa 0 yapın: ilk adımdan itibaren. Bu, tüm sahneyi değiştirebilir."
    },
    "negative_strength": {
     "tooltip": "Görüntünün negative metninden ne kadar güçlü uzaklaştırıldığı. Daha yüksek: o şey daha az görünür. Renkler veya biçimler bozulursa düşürün. 0: kapalı."

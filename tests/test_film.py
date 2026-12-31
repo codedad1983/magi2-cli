@@ -146,8 +146,9 @@ with torch.inference_mode(), tempfile.TemporaryDirectory() as out:
     (images,), (audio,), (fps,) = Decode().decode([clip], [vae], graph=[graph()], me=["1"])
     tool = os.path.join(out, "bad"); open(tool, "w").write("#!/bin/sh\necho broken >&2\nexit 1\n"); os.chmod(tool, 0o755)
     real_tool, save.ffmpeg = save.ffmpeg, lambda: tool
-    try: save.save(out, images, fps, audio); raise SystemExit("no error")
+    try: save.write(out, images, fps, audio); raise SystemExit("no error")
     except RuntimeError as e: assert "broken" in str(e), e
+    path, said = save.save(out, images, fps, audio); assert "without FFmpeg" in said and os.path.getsize(path), said              # the clip is there all the same
     save.ffmpeg = real_tool
     # no encoder on this card: the processor, and the node says so
     _, _, said = run(clip, vae, True, encoder="graphics card")

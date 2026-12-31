@@ -24,6 +24,9 @@ One clip, the same seed: 5 seconds at 896×512, 8 steps with the LoRA, QTIP Mix,
 | all | 154 s | 85 GB |
 | 75% | 129 s | 64 GB |
 | auto | 118 s | 41 GB |
+| 50% | 108 s | 40 GB |
+
+With 50%, skin gets smoother, and eyes and hair lose detail. What people do and say stayed right in this clip.
 
 A film of 30 seconds with several shots at 720×512, with *Small Steps*, took 258 instead of 298 seconds with auto. But one hard cut became a dissolve, a fast movement blurred, and a second ribbon crossed the picture. For such films, stay with *all*.
 
@@ -33,7 +36,7 @@ With more RAM, *auto* reads less, because what is still needed stays there. Calc
 
 ## A smaller download
 
-*Download weights* in the right-click menu of *Load Model* also offers QTIP Mix with 75% or 50% of the experts: 88 or 62 GB instead of 113. `experts` is then 75% or 50%. The rest can be added there later, and nothing is loaded twice. *auto* and *all* need all of it.
+*Download weights* in the right-click menu of *Load Model* also offers QTIP Mix with 75% or 50% of the experts: 88 or 62 GB instead of 113. If your disk has room, take 75%. `experts` is then 75% or 50%. The rest can be added there later, and nothing is loaded twice. *auto* and *all* need all of it.
 
 ## It is made for
 

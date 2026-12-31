@@ -1,4 +1,5 @@
 """'MAGI-2 Home Join Clips': the last step of a film. Clips from any program, one behind the other, in one video."""
+import logging
 import os
 import uuid
 from fractions import Fraction
@@ -12,6 +13,8 @@ from .engine.continued import pieces
 from .engine.inputs import fitted
 from .engine.settings import SetupError
 from .nodes import _say
+
+log = logging.getLogger("MAGI-2 Home")
 
 MOST = 64
 FITS = "pad", "crop"
@@ -128,22 +131,28 @@ class MAGI2HomeJoinClips(io.ComfyNode):
         transition, quality = transition[0], quality[0]
         clips = clips or {}
         found = [x for name in sorted(clips, key=lambda n: int(n.rsplit("_", 1)[1])) for x in (clips[name] if isinstance(clips[name], (list, tuple)) else [clips[name]]) if x is not None]
-        found += [InputImpl.VideoFromFile(p) for p in of_folder(folder[0])]
+        own, names = len(found), of_folder(folder[0])
+        found += [InputImpl.VideoFromFile(p) for p in names]
         if not found:
             raise SetupError("Connect at least one clip, or name a folder of clips.")
         audio, turn = [x for x in audio or [] if x is not None], 0
-        films = []
+        films, out_of, stay = [], [], []
         for i, x in enumerate(found):
             mm.throw_exception_if_processing_interrupted()
             loose = isinstance(x, torch.Tensor)
             try:
                 films.append(Clip(x, fps[min(turn, len(fps) - 1)], audio[turn] if loose and turn < len(audio) else None))
             except (OSError, ValueError) as error:
-                raise SetupError(f"Clip {i + 1} can't be read: {error}") from error
+                if i < own or not films and i + 1 == len(found):     # a connected one, or nothing is left
+                    raise SetupError(f"Clip {i + 1} can't be read: {error}") from error
+                out_of.append(os.path.basename(names[i - own]))      # a broken file in the folder doesn't stop the film
+                log.warning("Join Clips: %s is left out: %s", names[i - own], error)
+                continue
             turn += loose
+            stay.append(i)
         rate = J.rate_near(film_fps[0], films[0].fps) if film_fps[0] else films[0].fps
         try:
-            places = J.plan([(c.count, c.fps) for c in films], rate, transition, seconds[0], J.numbers(cut_start[0], len(films)), J.numbers(cut_end[0], len(films), "cut_end"))
+            places = J.plan([(c.count, c.fps) for c in films], rate, transition, seconds[0], *([J.numbers(text[0], len(found), *name)[i] for i in stay] for text, *name in ((cut_start,), (cut_end, "cut_end"))))
         except ValueError as error:
             raise SetupError(str(error)) from error
         lossless, first = quality == J.LOSSLESS, films[0].file
@@ -220,7 +229,8 @@ class MAGI2HomeJoinClips(io.ComfyNode):
             if box is not None:
                 box.close()
         progress.update_absolute(total, total)
-        say(f"{len(films)} clips, {size[0]} x {size[1]}, {float(total / rate):.2f} s at {float(rate):g} frames per second" + (", pictures not coded again" if steps else ""))
+        say(f"{len(films)} clips, {size[0]} x {size[1]}, {float(total / rate):.2f} s at {float(rate):g} frames per second" + (", pictures not coded again" if steps else "")
+            + (f". Left out, because they can't be read: {', '.join(out_of)}" if out_of else ""))
         return io.NodeOutput(InputImpl.VideoFromFile(path))
 
 

@@ -18,7 +18,7 @@ Messages about: [Files](#files) · [The card](#the-card) · [RAM and SSD](#ram-a
 | The nodes are missing in ComfyUI | Restart ComfyUI and read the lines about ComfyUI-MAGI2-Mamad in its window. ComfyUI 0.50 or newer is needed |
 | No workflow under *Templates* | Open a file from `custom_nodes/ComfyUI-MAGI2-Mamad/workflows` with *Open* |
 | `hf: command not found` during the download | `pip install -U huggingface_hub`, then the same command again |
-| ComfyUI closes while it loads, or other programs run out of RAM | Close other programs, or set `max_ram_gb` in *Load Model* |
+| ComfyUI closes while it loads, the mouse jumps, or other programs run out of RAM | Close other programs, or set `max_ram_gb` in *Load Model* |
 | A clip takes much longer than on [other PCs](your-pc.md#your-card) | Read the last column of the [report](reference/report.md#an-example): it shows whether the SSD or the card is slow. Then [A slow SSD](your-pc.md#a-slow-ssd) |
 | The same seed gives another clip | [Why](reference/how-it-works.md#why-the-same-seed-can-give-another-clip) |
 
@@ -123,11 +123,11 @@ If it closed by itself while a clip was made, the RAM was probably full: see [RA
 
 ComfyUI was started with `--cpu`, or PyTorch does not see the card. `nvidia-smi` in a terminal shows whether the driver does.
 
-### The kernels are made for RTX 30, 40 and 50 cards, and … is not one. Trying anyway.
+### The kernels are made for RTX 30, 40 and 50 cards and for the A100, and … is not one. Trying anyway.
 
-The kernels are compiled for these three generations. On another card they most likely do not load, and the next message follows.
+They are compiled for these cards. On another one they most likely do not load, and the next message follows.
 
-### The kernels of this version did not load on …. They are made for RTX 30, 40 and 50 cards.
+### The kernels of this version did not load on …. They are made for RTX 30, 40 and 50 cards and for the A100.
 
 This version does not run on your card. [Tell us which card you have](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues).
 
@@ -135,11 +135,11 @@ This version does not run on your card. [Tell us which card you have](https://gi
 
 Install it in the same Python environment that starts ComfyUI.
 
-### CUDA driver error … while loading …. NVIDIA driver 580 or newer is needed.
+### NVIDIA driver 580 or newer is needed. Install the newest one and restart the PC.
 
-Update the driver and restart the PC.
+[Drivers by NVIDIA](https://www.nvidia.com/drivers)
 
-### CUDA driver error … in …. Restart ComfyUI. If it happens again, install the newest NVIDIA driver.
+### The NVIDIA driver stopped … (code …). Restart ComfyUI. If it happens again, install the newest NVIDIA driver.
 
 Undo any overclocking too. If it stays, [open an issue](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/issues).
 
@@ -231,16 +231,20 @@ Type multiples of 16, such as 896 and 512.
 
 ## Saving
 
-### Save Clip needs FFmpeg, and this PC has none.
+### … · written without FFmpeg, which this PC lacks or which failed
 
-ComfyUI's *Save Video* needs none. To use *Save Clip*, run this and restart ComfyUI:
+The clip is saved as H.264. For H.265 and ProRes, run this and restart ComfyUI:
 
 - ComfyUI portable, in its folder: `python_embeded\python.exe -m pip install imageio-ffmpeg`
 - Any other, with the Python that starts ComfyUI: `python -m pip install imageio-ffmpeg`
 
-### FFmpeg could not write the clip. Set codec to H.264 and ten_bit off, or use ComfyUI's 'Save Video'.
+### … · … did not work here
 
-The rest of the message comes from FFmpeg. For example, the disk is full, or this FFmpeg has no H.265.
+This FFmpeg can't write the `codec` you chose, so the clip is saved as H.264.
+
+### FFmpeg could not write the clip. Use ComfyUI's 'Save Video'.
+
+The rest of the message comes from FFmpeg.
 
 ### … · too long or too large for Discord's 10 MB
 
@@ -254,7 +258,7 @@ The file for *Load Latent* was moved or deleted.
 
 ### CHANGED: Attention: full instead of …, because this clip is computed in pieces.
 
-The clip does not fit on the card at once. In pieces, only full attention and Mamad-Attn work, and Mamad-Attn needs an RTX 30, 40 or 50 card. A smaller or shorter clip may fit without pieces.
+The clip does not fit on the card at once. In pieces, only full attention and Mamad-Attn work, and Mamad-Attn needs an RTX 30, 40 or 50 card or an A100. A smaller or shorter clip may fit without pieces.
 
 ### CHANGED: Attention: full in the whole clip. … was to start in step …, and the clip has …. Lower first_step.
 

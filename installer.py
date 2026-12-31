@@ -540,13 +540,13 @@ def old_driver(driver):
 
 
 def chip_of(card):
-    """The chip of cards that can be rented but are not made for these kernels, by name. None: ask PyTorch."""
+    """The chip of cards that can be rented, by name. None: ask PyTorch."""
     words = (card or "").upper().replace("-", " ").split()
     return next((chip for name, chip in (("T4", (7, 5)), ("V100", (7, 0)), ("P100", (6, 0)), ("A100", (8, 0)), ("A30", (8, 0)), ("H100", (9, 0)), ("H200", (9, 0)), ("GH200", (9, 0)), ("B200", (10, 0))) if name in words), None)
 
 
 def wrong_card(card, chip):
-    return f"The kernels are made for RTX 30, 40 and 50 and their workstation cards (A40, L4, L40S, RTX PRO). They do not load on {card}." if chip and tuple(chip) not in ((8, 6), (8, 9)) and chip[0] != 12 else ""
+    return f"The kernels are made for RTX 30, 40 and 50, their workstation cards (A40, L4, L40S, RTX PRO) and the A100. They do not load on {card}." if chip and tuple(chip) not in ((8, 0), (8, 6), (8, 9)) and chip[0] != 12 else ""
 
 
 def command(*words, **more):

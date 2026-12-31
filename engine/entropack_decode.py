@@ -19,7 +19,7 @@ from typing import Any
 
 import torch
 
-from .cu import Module, _ck, _d
+from .cu import Module, _ck, _d, file_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -515,7 +515,7 @@ def _module(device: torch.device | int | str | None) -> Module:
     mod = _modules.get(idx)
     if mod is None:
         major, _ = torch.cuda.get_device_capability(idx)
-        name = "entropack.cubin" if major >= 10 else "entropack.sm86.cubin"
+        name = "entropack.cubin" if major >= 10 else file_for("entropack.sm86.cubin", idx)
         with open(os.path.join(HERE, name), "rb") as f, torch.cuda.device(idx):
             mod = Module(f.read())
             mod.smem("ep_decode_bf16", MAX_SHLUT_SHARED)

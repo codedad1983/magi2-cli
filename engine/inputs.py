@@ -171,6 +171,9 @@ def kept(mask, video=None, sound=None):
     return {i: video[0, :, i:i + 1] for i in keep.nonzero().flatten().tolist()}, torch.where(still, sound[0], torch.nan)[:, :n].T.contiguous() if n else None
 
 
+NOTHING = "References: none, because nothing is connected to the node."
+
+
 class MAGI2HomeReference:
     CATEGORY = "MAGI-2 Home"
     RETURN_TYPES = ("MAGI2_REFERENCES",)
@@ -193,7 +196,8 @@ class MAGI2HomeReference:
 
     def add(self, references=None, image=None, video=None, audio=None, fps=12.5, video_sound=True, too_long="stop", node_id=None):
         if image is None and video is None and audio is None:
-            raise ValueError("Connect a picture, a video or a sound, or bypass this node (Ctrl+B).")
+            from .settings import changed
+            changed(NOTHING)
         return (R.add(R.bundle(references), image, video, audio, fps, video_sound, too_long == "cut", _say(node_id)),)
 
 
@@ -226,6 +230,8 @@ class MAGI2HomeEncodeReferences:
         from comfy import model_management as mm
         from comfy.utils import ProgressBar
         references, say = R.bundle(references), _say(node_id)
+        if not references.groups:                                    # the node before says so
+            return (R.Latents(),)
         R.check(references.groups)
         ready, bar = functools.cache(_empty_card), ProgressBar(len(references.groups), node_id=node_id)              # the card is emptied once, and only if something has to be encoded
 

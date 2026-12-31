@@ -530,7 +530,9 @@ class MAGI2HomeScenes:
             "every_scene": ("STRING", {"multiline": True, "default": "", "advanced": True, "tooltip": "Stands before the prompt of every scene, for example how the people look."}),
             "first_seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "advanced": True, "tooltip": "Seed of the first scene. The second one gets the next number, and so on."}),
             "fps": (sizes["fps"][0], {**sizes["fps"][1], "advanced": True}),
-            "memory_seconds": more["memory_seconds"], "memory_scale": more["memory_scale"], "seen_seconds": more["seen_seconds"],
+            "memory_seconds": (more["memory_seconds"][0], {**more["memory_seconds"][1], "default": 0., "tooltip": "How many more seconds of the film so far the model sees and hears, at a smaller size. 0: none. 5: for people or things that come back after a while. More takes longer."}),
+            "memory_scale": more["memory_scale"],
+            "seen_seconds": (more["seen_seconds"][0], {**more["seen_seconds"][1], "default": 1., "tooltip": "How many seconds of the scene before the model sees and hears at full size. 1: movement goes on at the same speed. 0: only the last picture. More takes longer."}),          # 5 seconds at half size and 0 at full size slowed the movement down where the scene began
         }, "optional": {
             "first_frame": INPUTS["first_frame"],
             **{k: MAGI2HomeContinue.INPUT_TYPES()["optional"][k] for k in ("memory_noise", "memory_until")},

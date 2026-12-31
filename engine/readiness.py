@@ -186,14 +186,18 @@ def check_files(graph, found):
         for one in found.get("generations") or [found]:
             name, trunk = one.get("files") or (None, None)
             name, trunk = [v if isinstance(v, str) else None for v in (name, trunk)]
-            automatic = name == N.AUTO
+            automatic, lost = name == N.AUTO, None
             if automatic:
                 name = N._best(models)[0] or N.MODEL
+            elif name and (other := N._instead(name)):               # the sampler does the same, and says so
+                lost, name, trunk = _base(name), other, N.AUTO
             if (name, trunk) in seen:
                 continue
             seen.add((name, trunk))
             path = models.get(name)
             item, form = add("Model", name, path)
+            if lost:
+                item["note"] = f"Instead of {lost}, which is not installed."
             if automatic and item["state"] == "ready":
                 item["note"] = "Selected automatically: " + ("the only weights installed." if len(models) == 1 else "the smallest installed, so it is read fastest."
                                                              if form == "fixed" else "made for these nodes, so 'quality' and 'bits' work.")
@@ -243,8 +247,12 @@ def check_files(graph, found):
             else:
                 folder = "text_encoders" if role == "Text encoder" else "vae"
                 known = folders.get_filename_list(folder)
+                other = N._text_instead(name) if role == "Text encoder" and name else None
+                lost, name = (_base(name), other) if other else (None, next((n for n in known if N._plain(n) == N._plain(name)), name) if role == "Text encoder" and name else name)
                 path = folders.get_full_path(folder, name) if name in known else None
                 row, _ = add(role, name, path)
+                if lost and lost != _base(name) and row["state"] == "ready":
+                    row["note"] = f"Instead of {lost}, which is not installed."
                 if row["state"] == "missing" and _base(name):
                     choices = N._texts() if folder == "text_encoders" else [s for s in known if _base(s) == WAN]
                     for choice in choices:

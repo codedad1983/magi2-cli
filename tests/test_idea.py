@@ -65,14 +65,14 @@ F.get_filename_list = before; del F.get_full_path
 # its answer
 for answer, wanted in {"```text\nA cat.\n\nNo music.\n```": "A cat.\n\nNo music.", "<think>\nHm, ```a```\n</think>\n\nA cat.": "A cat.", "Hm.</think>A cat.": "A cat.", "A cat.": "A cat."}.items():
     assert I.finished(answer) == wanted, I.finished(answer)
-fails(lambda: I.finished("<think>x</think>\n"), "another seed")
+fails(lambda: I.finished("<think>x</think>\n"), "another writer")
 
 # a film
 film = I.request("x", 6, scenes=3); assert "a film of 3 scenes, each 6 seconds long" in film and "The clip is" not in film and film.endswith("MY IDEA:\nx")
 wanted = "seconds: 6\nA cat.\n\nNo music.\n\n---\n\nseconds: 6\ncut: yes\nA dog."
 for answer in ("```\nA cat.\n\nNo music.\n---\ncut: yes\nA dog.\n```", "```\nA cat.\n\nNo music.\n```\n\n```text\ncut: yes\nA dog.\n```", "**Scene 1:**\nA cat.\n\nNo music.\n\n---\n\nScene 2\ncut: yes\nA dog.\n---", "```\nA cat.\n\nNo music.\n---\ncut: yes\nA dog."):
     assert I.finished(answer, 2, 6.) == wanted, I.finished(answer, 2, 6.)
-fails(lambda: I.finished("```\n---\n```", 2), "another seed")
+fails(lambda: I.finished("```\n---\n```", 2), "another writer")
 for one, wanted_ in {"**Scene 1: The harbour**\ncut: yes\nA dog.": "cut: yes\nA dog.", "### Scene 2 \u2013 Night\n\ncut: yes\nA dog.": "cut: yes\nA dog.", "**Scene 1:** A man walks\nNo music.": "A man walks\nNo music.", "Scene 3: A man walks": "A man walks", "Shot 2. A man walks.": "A man walks.", "Shot 1: A man.\nShot 2: A dog.": "Shot 1: A man.\nShot 2: A dog.",
                       "Scene 2: Night.\nShot 1: A man.\nShot 2: A dog.": "Night.\nShot 1: A man.\nShot 2: A dog.", "**Shot 2:** A man walks.": "A man walks.", "Shot 1.85:1 on film.": "Shot 1.85:1 on film.",
                      "**Scene 2**\n**cut: yes**\nA dog.": "cut: yes\nA dog.", "A dog.\ncut: yes": "cut: yes\nA dog.", "Scene 1\nA dog.": "A dog.", "A scene 2 metres wide.": "A scene 2 metres wide.", "Scene 2 metres wide.": "Scene 2 metres wide.", "cut: yes": "", "The cut: yes\nA dog.": "The cut: yes\nA dog."}.items():
@@ -124,7 +124,12 @@ I.kept.clear(); before = len(asked)
 assert write(seed=9, extra_pnginfo={"workflow": flow})["result"] != ("From the MP4",) and len(asked) == before + 1
 assert write(extra_pnginfo=None)["result"] == (f"Prompt {before + 2}",)
 fails(lambda: write(idea=" "), "Write your idea")
-assert N.MAGI2HomeIdea.VALIDATE_INPUTS("auto") is True and "not found" in N.MAGI2HomeIdea.VALIDATE_INPUTS("gone.safetensors")
+assert N.MAGI2HomeIdea.VALIDATE_INPUTS("auto") is N.MAGI2HomeIdea.VALIDATE_INPUTS("gone.safetensors") is True
+first, seeds = node._ask, []                                          # no prompt in the answer: the next seed, once
+def empty(I_, text, pictures, seed, *rest): seeds.append(seed); return "" if len(seeds) < need else "At last"
+node._ask, need = empty, 2; assert write(seed=70)["result"] == ("At last",) and seeds == [70, 71]
+seeds, need = [], 9; fails(lambda: write(seed=80), "gave no prompt, twice"); assert seeds == [80, 81]
+node._ask = first
 
 # Ollama and LM Studio
 heard, slow = [], threading.Event()

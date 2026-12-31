@@ -13,7 +13,7 @@ import zlib
 
 import torch
 
-from . import loader as L, precision, system
+from . import cu, loader as L, precision, system
 from .layout import LAYERS, SHIFT
 from .files import SafeFile, check_full
 from .pieces import read_index
@@ -187,10 +187,10 @@ def check_card(device):
 
 
 def name_card(device):
-    """Says so if the kernels are not made for this card: they are compiled for the RTX 30, 40 and 50 generations."""
+    """Says so if the kernels are not made for this card: they are compiled for the RTX 30, 40 and 50 generations and the A100."""
     chip = tuple(torch.cuda.get_device_capability(device))
-    if chip not in ((8, 6), (8, 9)) and chip[0] != 12:
-        not_tested(f"The kernels are made for RTX 30, 40 and 50 cards, and {torch.cuda.get_device_name(device)} (chip {chip[0]}.{chip[1]}) is not one. Trying anyway.")
+    if not cu.made_for(device):
+        not_tested(f"The kernels are made for {cu.CARDS}, and {torch.cuda.get_device_name(device)} (chip {chip[0]}.{chip[1]}) is not one. Trying anyway.")
     if chip[0] == 12 and "sm_120" not in torch.cuda.get_arch_list():
         not_tested("This PyTorch does not know RTX 50 cards. Trying anyway. If it fails, install PyTorch for CUDA 12.8 or newer in ComfyUI's Python.")
 
@@ -694,13 +694,13 @@ def fixed_bits(text, count=16, start=1.):
 
 
 def least_bits(wish, levels, loras, typed=False, shift=SHIFT):
-    """The fewest bits that an expert may get, for every step. wish: 1, 2 or 4, one number per step, or None for auto: 2 in steps with a LoRA if there are few, otherwise 1.
+    """The fewest bits that an expert may get, for every step. wish: 1, 2 or 4, one number per step, or None for auto: 2 in steps with a LoRA for the picture if there are few, otherwise 1.
     There, experts at 1 bit left coloured streaks and ghost letters in the clip. typed: the user wrote the bits himself, auto leaves them alone.
     levels: the video's noise levels. Few steps are large ones, whatever their number: a sampler may call the model twice per step."""
     even = [v / (shift - (shift - 1) * v) for v in levels]
     if wish is None:
-        from .when import working
-        wish = [2 if on else 1 for on in working(loras, levels)] if not typed and max(a - b for a, b in zip(even, even[1:])) > 1 / 9.5 else 1
+        from .when import pictured, working
+        wish = [2 if on else 1 for on in working(pictured(loras), levels)] if not typed and max(a - b for a, b in zip(even, even[1:])) > 1 / 9.5 else 1
     return list(wish) if isinstance(wish, (list, tuple)) else [wish] * (len(levels) - 1)
 
 

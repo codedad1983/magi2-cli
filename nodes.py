@@ -320,6 +320,21 @@ def _files(experts, trunk):
     return paths, _path("trunk", TRUNK if TRUNK in found or not found else next(iter(found)))
 
 
+def _listed(name, found):
+    """The entry of the list for a name from a workflow: also with the other system's slashes, or when the same file lies in another folder here. Or None."""
+    leaf = _plain(name).rsplit("/", 1)[-1]
+    return name if name in found else next((n for n in found if _plain(n) == _plain(name)), None) or next((n for n in found if _plain(n).rsplit("/", 1)[-1] == leaf), None)
+
+
+def _instead(experts):
+    """The model that takes the place of one that is not installed, such as that of somebody else's workflow, or None: what auto would take, if it is complete."""
+    found = _found("experts")
+    if experts in (AUTO, None) or _listed(experts, found):
+        return None
+    name = _best(found)[0]
+    return name if name and not _fault(name, found[name]) else None
+
+
 def _path(kind, name):
     """Only what _found() lists: a name from a workflow file is never used as a path. For the experts, the paths of the three
     files, or three times the file with the whole model."""
@@ -327,8 +342,7 @@ def _path(kind, name):
     found = _found(kind)
     if kind == "experts" and name == AUTO:
         name = _best(found)[0] or download.FILES["mix"].name        # what Download proposes
-    if name not in found:                                            # a workflow from Windows on Linux, or the other way round
-        name = next((other for other in found if _plain(other) == _plain(name)), name)
+    name = _listed(name, found) or name
     if name not in found:
         folders = folder_paths.get_folder_paths("diffusion_models")      # the first may be the older name, models/unet
         where = next((p for p in folders if Path(p).name == "diffusion_models"), folders[0])
@@ -443,9 +457,21 @@ def _more_texts():
 
 
 def _text_path(name):
-    """The path of a text encoder in the list, or None."""
+    """The path of a text encoder in the list, or None. A workflow from the other system writes its folders with the other slash."""
     import folder_paths
-    return folder_paths.get_full_path("text_encoders", name) or next((path for other, path in _more_texts().items() if _plain(other) == _plain(name)), None)
+    more = _more_texts()
+    there = next((n for n in folder_paths.get_filename_list("text_encoders") if _plain(n) == _plain(name)), name)
+    return folder_paths.get_full_path("text_encoders", there) or more.get(_listed(name, more) or name)
+
+
+def _text_instead(name):
+    """The installed text encoder that takes the place of one that is not installed, or None. The same file in another folder comes first."""
+    import folder_paths
+    known = {*(_plain(n) for n in folder_paths.get_filename_list("text_encoders")), *map(_plain, _more_texts())}
+    if not isinstance(name, str) or _plain(name) in known:
+        return None
+    some = [n for n in _texts() if _plain(n) in known]
+    return _listed(name, some) or next(iter(some), None)
 
 
 def _places(kind):
@@ -523,7 +549,7 @@ def encode_prompts(text_encoder, prompts, node_id=None, references=None, keep=Tr
     from comfy.utils import ProgressBar
     from .engine import kept_texts, labels, report, references as R
     from .engine.text import IMAGE, _size, encode, encode_clip
-    from .engine.settings import not_tested
+    from .engine.settings import changed, not_tested
     from .engine.take import written
     start, bundle = time.time(), R.Bundle() if references is None else R.bundle(references)
     groups = bundle.groups
@@ -540,6 +566,11 @@ def encode_prompts(text_encoder, prompts, node_id=None, references=None, keep=Tr
         _say(node_id)(f"Reference pictures: {sum(g.kind == 'image' for g in groups)}. The text encoder sees {', '.join(smaller)}.")
     from comfy import model_management as mm
     from .engine.official import Clip
+    other = _text_instead(text_encoder) if clip is None and _text_path(text_encoder) is None else None
+    if other:
+        if _plain(other).rsplit("/", 1)[-1] != _plain(text_encoder).rsplit("/", 1)[-1]:
+            changed(f"Text encoder: {other}, because {text_encoder} is not installed.")
+        text_encoder = other
     ours = isinstance(clip, Clip)                                                                  # the clip of our own loader for ComfyUI's samplers
     path, bar = clip.path if ours else _text_path(text_encoder), ProgressBar(1, node_id=node_id)
     if clip is not None and not ours:
@@ -673,8 +704,8 @@ class MAGI2HomeLoadModel:
             "trunk_from_ssd": (["auto", "off", "more"], {"default": "auto", "advanced": True, "tooltip": "For PCs with little RAM. auto: layers that fit neither on the card nor in RAM are read from the SSD in every step, which is slower; the clip stays the same. off: they go into RAM, and if that is full, ComfyUI may close. more: Experimental, for PCs with 16 GB of RAM. It needs less RAM, and works with QTIP Mix, 4-bit and EntroPack too: for them, about 19 GB are written to ComfyUI's user folder once."}),
             "keep_ram": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "Keeps the weights in RAM, so the next clip starts sooner. Off: other programs get the RAM back after every clip. ComfyUI's 'Unload Models' does that too."}),
             "resume": ("BOOLEAN", {"default": True, "advanced": True, "tooltip": "After a cancel, a crash or a restart, the next Run with the same settings and seed goes on after the last finished step. The step is kept in magi2_home/resume in ComfyUI's user folder until the clip is done, at most a week."}),
-            "max_ram_gb": ("INT", {"display_name": "max_ram_gb (0: all)", "default": 0, "min": 0, "max": 10000, "advanced": True, "tooltip": "GB of RAM that ComfyUI may use in all: weights, clip and finished pictures. The nodes divide it by themselves. 0: all that is free, which is right for most PCs. Set it to keep RAM for other programs."}),
-            "keep_experts": (["all", "auto", "75%", "50%"], {"default": "all", "display_name": "experts", "advanced": True, "tooltip": "Experimental. How many of the model's experts are used. With fewer, less is read from the SSD, so steps get faster on PCs that wait for it. The clip comes out differently than with all, and details may suffer. For single shots. In stories with several shots, cuts can blur. auto: the first step uses all, every other one the half that the step before asked for most. 75% and 50%: only those that other clips needed most, from the first step on; QTIP Mix with only these is a smaller download. all and auto need the whole file. Not with EntroPack."}),
+            "max_ram_gb": ("INT", {"display_name": "max_ram_gb (0: all)", "default": 0, "min": 0, "max": 10000, "advanced": True, "tooltip": "GB of RAM that ComfyUI may use in all: weights, clip and finished pictures. The nodes divide it by themselves. 0: all that is free, which is right for most PCs. Set it if the mouse jumps or other programs get slow."}),
+            "keep_experts": (["all", "auto", "75%", "50%"], {"default": "all", "display_name": "experts", "advanced": True, "tooltip": "Experimental. Fewer experts are faster on a PC that waits for its SSD, but details can suffer. For single shots. In stories with several shots, cuts can blur. auto: each step reads the half that it needs most. 75%, 50%: also with the smaller download."}),
         }}
 
     @classmethod
@@ -687,7 +718,7 @@ class MAGI2HomeLoadModel:
             return str(e)
         try:
             if experts is not None:                                  # None: a wire
-                _files(experts, AUTO)
+                _files(_instead(experts) or experts, AUTO)
         except (RuntimeError, FileNotFoundError) as e:
             return str(e)
         return True
@@ -696,13 +727,19 @@ class MAGI2HomeLoadModel:
     def IS_CHANGED(cls, experts=None, trunk=AUTO, **settings):
         """ComfyUI keeps what load() gave. With auto, a new or deleted file can change it. Only a checksum: ComfyUI saves this value in every clip, and a path often holds the user's name."""
         try:
-            return f"{hash(str(_files(experts, trunk))) & (1 << 64) - 1:016x}" if AUTO in (experts, trunk) and experts else ""
+            other = _instead(experts)
+            return f"{hash(str(_files(other or experts, AUTO if other else trunk))) & (1 << 64) - 1:016x}" if experts and (other or AUTO in (experts, trunk)) else ""
         except (RuntimeError, FileNotFoundError):                    # load() says it
             return ""
 
     def load(self, experts, trunk, ram_gb, trunk_layers, card_gb=-1., ssd_gb_s=0., read_ahead="auto", retries=3, unload_models=True, self_test=True, keep_timings=True, keep_free_gb=1., min_bits="auto",
              piece_tokens=0, waiting_tokens=-1, trunk_from_ssd="auto", keep_ram=True, resume=True, max_ram_gb=0, keep_experts="all"):
         from .engine.settings import by_hand
+        other = _instead(experts)
+        if other:
+            from .engine.settings import changed
+            changed(f"Model: {other}, because {experts} is not installed. The same seed gives another clip with it.")
+            experts, trunk = other, AUTO
         name, others = _best(_found("experts")) if experts == AUTO else (experts, "")
         weights = f"Model file: {name}" + (f" (chosen by auto{others})" if experts == AUTO else "")
         experts, trunk = _files(name or AUTO, trunk)
@@ -779,7 +816,7 @@ class MAGI2HomeLoadLoRA:
                                        "auto: 0 and 1 for Alissonerdx's DMD2 v3 and v4, which gives a cleaner picture, none for other files. Empty: none."}),
             "first_step": ("INT", {"advanced": True, "default": 1, "min": 1, "max": 10000, "tooltip": "The LoRA works from this step on; the steps before run without it. 1: from the start. Higher: movements and hard cuts stay closer to the model without the LoRA. "
                                    "With the scheduler 'simple', the steps before it are as small as in a clip of 16 steps, and the others share the rest. Costs no time."}),
-            "last_step": ("INT", {"advanced": True, "default": 10000, "min": 1, "max": 10000, "tooltip": "The LoRA works up to this step. The steps after it run without it. 10000: to the end."}),
+            "last_step": ("INT", {"display_name": "last_step (10000: end)", "advanced": True, "default": 10000, "min": 1, "max": 10000, "tooltip": "The LoRA works up to this step. The steps after it run without it. 10000: to the end."}),
             "sound_strength": ("STRING", {"advanced": True, "default": "same", "tooltip": "How strongly the LoRA changes the sound: voices, noises, music. same: as strength_model. "
                                           "Or a number of its own: to soften only the picture, lower strength_model and write here the number it had before."}),
             "start_percent": ("FLOAT", {"advanced": True, "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.001, "tooltip": "Where in the steps the LoRA begins, for any number of steps. 0: at the first step. 0.75: at step 4 of 4, or 7 of 8. The steps keep their length, unlike with first_step."}),
@@ -823,13 +860,13 @@ class MAGI2HomeTextEncode:
             "convert": (list(CONVERT), {"default": "auto", "advanced": True, "tooltip": CONVERT_TOOLTIP}),
             "negative": ("STRING", {"default": "", "tooltip": "Experimental. What the picture should not show, such as: text, logo, subtitles. Works with cfg 1 and with a LoRA for 8 steps. Empty: off."}),
             "negative_strength": ("FLOAT", {"default": 2.5, "min": 0.0, "max": 20.0, "step": 0.1, "round": 0.01, "advanced": True, "tooltip": "How strongly the picture is pushed away from negative. Higher: the thing appears less. Lower it if colors or shapes suffer. 0: off."}),
-            "negative_from": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 0.7, "step": 0.05, "round": 0.0001, "advanced": True, "tooltip": "The part of the steps before negative acts. 0.25: people, places and movement come from the prompt alone. 0: from the first step, which can change the whole scene."}),
+            "negative_from": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 0.7, "step": 0.05, "round": 0.0001, "advanced": True, "tooltip": "The part of the steps before negative acts. If the thing still appears, set 0: from the first step. That can change the whole scene."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
 
     @classmethod
     def VALIDATE_INPUTS(cls, text_encoder, clip=False):
         import folder_paths
-        if clip is False and _text_path(text_encoder) is None:                       # ComfyUI gives None for a connected wire
+        if clip is False and _text_path(text_encoder) is None and _text_instead(text_encoder) is None:                       # ComfyUI gives None for a connected wire
             return f"{text_encoder} was not found. {PRESS}download it{SIZES.get(text_encoder, '')} from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI and put it in {folder_paths.get_folder_paths('text_encoders')[0]}, then refresh the page."
         return True
 

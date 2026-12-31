@@ -11,7 +11,7 @@ x86_64-w64-mingw32-gcc -O2 -shared -static-libgcc -s reader.c -o ../engine/reade
 "$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math part.cu -o ../engine/part.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math -DVEC -DTMA -DSHARES experts7.cu -o ../engine/shares.cubin
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math wan_vae.cu -o ../engine/wan_vae.cubin
-for a in 86 89; do "$NVCC" -cubin -O3 -std=c++17 -arch=sm_$a -use_fast_math wan_vae.cu -o ../engine/wan_vae.sm$a.cubin; done
+for a in 80 86 89; do "$NVCC" -cubin -O3 -std=c++17 -arch=sm_$a -use_fast_math wan_vae.cu -o ../engine/wan_vae.sm$a.cubin; done
 # Mamad-Attn, RTX 50
 for n in pick table units; do "$NVCC" -cubin -O3 -std=c++20 -arch=sm_120 -use_fast_math mamad_$n.cu -o ../engine/mamad_$n.cubin; done
 "$NVCC" -cubin -O3 -std=c++17 -arch=sm_120 -use_fast_math mamad_sort.cu -o ../engine/mamad_sort.cubin
@@ -39,7 +39,12 @@ rm mamad_near7.ptx
 "$NVCC" -cubin -O3 -std=c++20 -arch=sm_89 -use_fast_math mamad_pick89.cu -o ../engine/mamad_pick.sm89.cubin
 "$NVCC" -cubin -O3 -std=c++20 -arch=sm_86 -use_fast_math mamad_sort.cu -o ../engine/mamad_sort.sm86.cubin
 "$NVCC" -cubin -O3 -std=c++20 -arch=sm_86 -use_fast_math mamad_older.cu -o ../engine/mamad.sm86.cubin
+# A100: the same sources as for RTX 30
+"$NVCC" -cubin -O3 -std=c++17 -arch=sm_80 mix.cu -o ../engine/mix.sm80.cubin
+for n in part:-DOLDER:part attn_older::attn qtip::qtip entropack::entropack "experts7:-DCP16 -DSHARES:shares"; do src=${n%%:*}; out=${n##*:}; flags=${n#*:}; flags=${flags%:*}; "$NVCC" -cubin -O3 -std=c++17 -arch=sm_80 -use_fast_math $flags $src.cu -o ../engine/$out.sm80.cubin; done
+for n in mamad_sort:mamad_sort mamad_older:mamad; do "$NVCC" -cubin -O3 -std=c++20 -arch=sm_80 -use_fast_math ${n%:*}.cu -o ../engine/${n#*:}.sm80.cubin; done
 python3 build_experts.py "$NVCC"
 python3 build_triton.py "" 120
 python3 build_triton.py "" 86
+python3 build_triton.py "" 80
 echo done

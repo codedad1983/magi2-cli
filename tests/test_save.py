@@ -12,7 +12,7 @@ from unittest.mock import patch
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from engine import save
+from engine import film, save
 
 
 def probe(movie):
@@ -97,6 +97,60 @@ class Save(unittest.TestCase):
         self.assertEqual(path.name, "MAGI-2_00002.mp4")
         self.assertEqual(first.read_bytes(), b"keep")
 
+    def test_goes_on(self):
+        """A codec that FFmpeg refuses, and a PC without FFmpeg: the clip is saved all the same."""
+        real, tried = save._encode, []
+        def picky(command, *rest):
+            tried.append(command)
+            if "libx265" in command:
+                raise save.Refused("Unknown encoder 'libx265'")
+            return real(command, *rest)
+        with patch.object(save, "_encode", picky):
+            path, says = save.save(self.root, self.images, 25, codec="H.265", ten_bit=True)
+        self.assertTrue(says.startswith("H.264 ") and says.endswith("H.265 with 10 bit did not work here"), says)
+        self.assertEqual(len(tried), 2)
+        self.assertTrue(path.stat().st_size)
+        sound = {"waveform": torch.zeros(1, 1, 48000), "sample_rate": 48000}
+        def none():
+            raise save.NoFFmpeg("none")
+        with patch.object(save, "ffmpeg", none):
+            path, says = save.save(self.root, self.images[:, :-1, :-1], 25, audio=sound, codec="ProRes", metadata=lambda: self.meta)
+        self.assertIn("without FFmpeg", says)
+        streams, tags = probe(path)
+        self.assertEqual(sorted(s["codec_name"] for s in streams), ["aac", "h264"])
+        for key in self.meta:
+            self.assertIn(key, tags)
+        self.assertEqual([p.name for p in self.root.iterdir() if not p.is_file()], [])
+        with patch.object(save, "_encode", side_effect=RuntimeError(save.FULL.format(self.root))), self.assertRaisesRegex(RuntimeError, "is full"):
+            save.save(self.root, self.images, 25, codec="H.265")
+
+    def test_kept_frames_in_another_depth(self):
+        """Frames kept for a codec with 10 bits, when one with 8 takes its place: the same picture, not half of its bytes."""
+        smooth = torch.linspace(0, 1, 6 * 40 * 64 * 3).reshape(6, 40, 64, 3)
+        later = SimpleNamespace(shape=smooth.shape, pieces=lambda deep: [film.numbers(smooth, deep)])
+        for kept, wanted in ((True, False), (False, True), (True, True), (False, False)):
+            some = list(save._pixels(film.Kept(later, kept), wanted))
+            right = film.numbers(smooth, wanted)
+            self.assertEqual({x.dtype for x in some}, {right.dtype})
+            self.assertLessEqual(abs(torch.tensor([x.tolist() for x in some]) - torch.tensor(right.tolist())).max().item(), 1 if not wanted else 130)
+        real = save._encode
+        def picky(command, *rest):
+            if "libx265" in command:
+                raise save.Refused("Unknown encoder 'libx265'")
+            return real(command, *rest)
+        def seen(path):
+            raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+            return torch.frombuffer(bytearray(raw), dtype=torch.uint8).reshape(6, 40, 64, 3).float() / 255
+        with patch.object(save, "_encode", picky):
+            path, says = save.save(self.root, film.Kept(later, True), 25, codec="H.265", ten_bit=True)
+        self.assertIn("did not work here", says)
+        self.assertLess((seen(path) - smooth).abs().mean().item(), .02)
+        def none():
+            raise save.NoFFmpeg("none")
+        with patch.object(save, "ffmpeg", none):
+            path, says = save.save(self.root, film.Kept(later, True), 25, codec="ProRes")
+        self.assertLess((seen(path) - smooth).abs().mean().item(), .02)
+
     def test_node_and_privacy(self):
         # Stand in for ComfyUI's node loader, output path and metadata preference.
         args = SimpleNamespace(disable_metadata=False)
@@ -106,7 +160,6 @@ class Save(unittest.TestCase):
                    "comfy.model_management": SimpleNamespace(throw_exception_if_processing_interrupted=lambda: None)}
         with patch.dict(sys.modules, modules):
             node = importlib.import_module("save_test.save_node").MAGI2HomeSaveClip()
-            self.assertTrue(node.VALIDATE_INPUTS())
             for keep, args.disable_metadata in ((False, False), (True, True), (True, False)):
                 result = node.save(self.images, 25, "H.264", "high", False, "test", False, "AAC", keep,
                                    graph=self.meta["prompt"], extra=self.meta)

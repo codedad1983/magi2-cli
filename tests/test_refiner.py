@@ -251,6 +251,12 @@ if len(sys.argv) > 1:
     used.clear(); tool.refine([clips[0]], [words], **wait, one_step_lora=["mine/adapters.pt"]); assert used == ["mine/adapters.pt"]
     off, = tool.refine(clips, [words], **wait, refine=[False]); assert len(used) == 1 and all(a is b for a, b in zip(off, clips)) and len(off) == 3      # passes through
     assert node.MAGI2HomeRefiner.VALIDATE_INPUTS(["gone.safetensors"], refine=[False]) is True and list(node.MAGI2HomeRefiner.INPUT_TYPES()["optional"])[-2:] == ["one_step_lora", "refine"]
+    real, before = X.refine, node.MAGI2HomeRefiner.IS_CHANGED()
+    for error in (X.TooLarge("The card has too little free memory for it."), X.Broken("The refiner gave values that are not numbers.")):      # the clip goes on as it was, and the next Run tries again
+        def full(*a, **k): raise error
+        X.refine, told[:] = full, []
+        kept, = tool.refine(clips, [words], **wait); assert all(a is b for a, b in zip(kept, clips)) and len(kept) == 3 and any("not refined" in x and str(error) in x for x in told), told
+    X.refine = real; assert node.MAGI2HomeRefiner.IS_CHANGED() == before + 2
     L = importlib.import_module("magi2_pack.engine.latent_file"); fresh = L.together([clips[0]]); L.write(fresh, str(folder / "saved.latent"))      # from 'Save Latent'
     kept, saved = (tool.refine([x], [words], **wait)[0][0] for x in (fresh, L.read(str(folder / "saved.latent"))))
     assert torch.equal(kept[0], saved[0]) and torch.equal(kept[1], saved[1]) and (saved[2], saved.still, saved.lead) == (25., 3, 2)

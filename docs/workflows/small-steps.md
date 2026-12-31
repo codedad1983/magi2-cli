@@ -24,6 +24,8 @@ The ready workflows use two nodes, for 8 steps:
 | `detail` | – | 0.3 |
 | `light` | 1 | 0.3 |
 
+At 1280×720, step 1 is then made at 640×368, steps 2 to 6 at 960×544.
+
 - **`small_steps`** counts from the start of the clip: the second node makes steps 2 to 6. More: faster, and a little softer.
 - **`scale`** 0.5 damages fine details if it is used for more than the first step. The node with more `small_steps` needs the larger `scale`.
 - **With *Continue Clip***, set `scale` to 0.75: at 0.5 the place can change where the new seconds begin.

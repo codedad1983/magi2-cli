@@ -7,6 +7,7 @@ from comfy_api.latest import io
 
 from ..nodes import _say
 from . import media_files, references as R
+from .inputs import NOTHING
 from .settings import SetupError, changed
 from .take import AS_WRITTEN, CHOICES, lines
 
@@ -40,7 +41,7 @@ def gather(refs, previous=None, video_sound=True, too_long="whole", fps=R.FPS, s
         if n < len(made.groups) and n:
             say(f"The references of the other node are ref_{made.numbers()[n]}" + (f" to ref_{made.numbers()[-1]}" if len(made.groups) > n + 1 else "") + " in the prompt")
     if not made.groups:
-        raise SetupError("Connect a picture, a video or a sound, or bypass this node (Ctrl+B).")
+        changed(NOTHING)
     for line in lines(made):
         say(f"In front of the prompt: {line}")
     return made

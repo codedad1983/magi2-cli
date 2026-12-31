@@ -1,8 +1,8 @@
 """The GPU kernels around the experts: routing, residual mixing, INT8 matrix products and attention.
 
-attn.cubin and mix.cubin are machine code for the RTX 50 cards, *.sm86.cubin for RTX 30 and 40, compiled from kernels/*.cu. The others are
+attn.cubin and mix.cubin are machine code for the RTX 50 cards, *.sm86.cubin for RTX 30 and 40, *.sm80.cubin for the A100, compiled from kernels/*.cu. The others are
 written in Triton (kernels/triton_src.py) and come compiled in triton.zip, for RTX 30 and 40
-in triton.sm86.zip: PyTorch for Windows has no Triton, and nobody has to wait for a compiler."""
+in triton.sm86.zip, for the A100 in triton.sm80.zip: PyTorch for Windows has no Triton, and nobody has to wait for a compiler."""
 import importlib.util
 import json
 import os
@@ -10,7 +10,7 @@ import zipfile
 
 import torch
 
-from .cu import Module
+from .cu import Module, file_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _modules = {}
@@ -21,6 +21,16 @@ cdiv = lambda a, b: -(-a // b)
 def cards():
     """The cards that the kernels in use are made for. A card that is none of them gets the nearest."""
     return "RTX 50" if torch.cuda.get_device_capability()[0] >= 10 else "RTX 30 and 40"
+
+
+def named():
+    """The same for the report."""
+    return "the A100" if tuple(torch.cuda.get_device_capability()) == (8, 0) else cards()
+
+
+def zipped():
+    """The Triton kernels compiled for this card."""
+    return "triton.zip" if cards() == "RTX 50" else file_for("triton.sm86.zip")
 
 
 ROWS = None                               # only for tests: overrides most_rows()
@@ -34,7 +44,7 @@ def most_rows():
 def cuda(name):
     """The compiled kernels of name.cu, loaded once."""
     if name not in _modules:
-        with open(os.path.join(HERE, name + ("" if cards() == "RTX 50" else ".sm86") + ".cubin"), "rb") as f:
+        with open(os.path.join(HERE, file_for(name + ("" if cards() == "RTX 50" else ".sm86") + ".cubin")), "rb") as f:
             _modules[name] = Module(f.read())
     return _modules[name]
 
@@ -62,7 +72,7 @@ class Ready:
                 Ready.source = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(Ready.source)
             return getattr(Ready.source, self.name)[grid](*args, num_warps=warps, num_stages=stages)
-        file = os.path.join(HERE, "triton.zip" if cards() == "RTX 50" else "triton.sm86.zip")
+        file = os.path.join(HERE, zipped())
         if Ready.index is None:
             with zipfile.ZipFile(file) as z:
                 Ready.index = json.loads(z.read("index.json"))

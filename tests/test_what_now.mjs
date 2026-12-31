@@ -23,7 +23,7 @@ globalThis.api = { addEventListener: (name, f) => on[name] = f, queuePrompt: asy
 globalThis.LiteGraph = { createNode: type => node(99, type, type === "VAELoader" ? { vae_name: "" } : { file: "" }) };
 globalThis.say = say;
 const shared = module(read("web/graph.js").replace(/^import .*$/m, "")), row = module(read("web/row.js").replace(/^import .*$/m, ""));
-const { advice, refused, unchosen, CASES } = await import(module(read("web/what_now.js").replace(/^import \{ (app|api|say) \}.*$/gm, "").replace('"./graph.js"', JSON.stringify(shared)).replace('"./row.js"', JSON.stringify(row)).replace('"./messages.js"', JSON.stringify(module(read("web/messages.js").replace(/^import .*$/gm, ""))))));
+const { advice, refused, unchosen, settle, CASES } = await import(module(read("web/what_now.js").replace(/^import \{ (app|api|say) \}.*$/gm, "").replace('"./graph.js"', JSON.stringify(shared)).replace('"./row.js"', JSON.stringify(row)).replace('"./messages.js"', JSON.stringify(module(read("web/messages.js").replace(/^import .*$/gm, ""))))));
 extension.setup();
 
 function node(id, type, values = {}, inputs = []) {
@@ -44,6 +44,11 @@ let a = advice(sampler, "The card ran out of memory in step 3. Choose a smaller 
 assert.equal(a[0], "The card ran out of memory in step 3."); assert.deepEqual(names(a), ["Set 4 s", "Set 832×480", "Run again"]);
 press(a, "Set 4 s"); assert.equal(value("seconds"), 4); press(a, "Set 832×480"); assert.deepEqual([value("width"), value("height")], [832, 480]); press(a, "Run again"); assert.equal(runs, 1);
 assert.deepEqual(names(advice(sampler, "The card ran out of memory in step 1. Choose a smaller or shorter clip.")), ["Set 752×432", "Run again"]);
+{
+  const load = node(30, "MAGI2HomeLoadModel", { ram_gb: 0 }), before = graph.nodes; graph.nodes = [sampler, load];
+  for (const [had, now, refused] of [[0, 16, 30.2], [40, 20, 30.2], [0, 5, 10.5]]) { load.widgets[0].value = had; a = advice(sampler, `Windows did not give ${refused} GB of RAM. Lower 'ram_gb' in 'Load Model', close other programs, or make the page file larger.`); press(a, `Set ram_gb ${now}`); assert.equal(load.widgets[0].value, now); }
+  graph.nodes = before;
+}
 a = advice(sampler, "Width and height must be multiples of 16, not 900 x 500."); assert.deepEqual(names(a), ["Set 896×496"]); press(a, "Set 896×496"); assert.equal(value("height"), 496);
 a = advice(sampler, "The first_frame is 1024 x 576, but the clip is 896 x 496. Both must have the same size: set width and height to that of the picture, or encode it again."); press(a, "Set 1024×576"); assert.equal(value("width"), 1024);
 a = advice(latent, "A picture in first_frame or last_frame needs a VAE: add 'Load VAE', choose wan2.2_vae.safetensors and connect it to vae."); press(a, "Connect Load VAE");
@@ -82,13 +87,12 @@ assert.deepEqual(names(advice(sampler, "This sampler needs an NVIDIA card. Comfy
 assert.deepEqual([...advice(sampler, "The file is broken. Get a new one from there.").slice(0, 1), ...names(advice(sampler, "The file is broken. Get a new one from there."))], ["The file is broken. Get a new one from there.", "Run again"]);      // short: what to do stands there at once
 assert.equal(advice(sampler, "The file is broken. " + "word ".repeat(50))[0], "The file is broken.");
 {
-  const lora = node(20, "MAGI2HomeLoadLoRA", { strength_model: .8 }, []), trunk = node(21, "MAGI2HomeLoadModel", { trunk: "x" }), alone = node(22, "MAGI2HomeReferences"), before = graph.nodes, wires = graph.links;
+  const lora = node(20, "MAGI2HomeLoadLoRA", { strength_model: .8 }, []), trunk = node(21, "MAGI2HomeLoadModel", { trunk: "x" }), before = graph.nodes, wires = graph.links;
   graph.nodes = [trunk, lora, node(23, "MAGI2HomeKSampler", {}, [["model", 1]])]; graph.links = { 1: { origin_id: 20 } };
   a = advice(graph.nodes[2], "Step 3 gave values that are not numbers. Lower the strength of the LoRA. Without a LoRA, undo any overclocking."); assert.deepEqual(names(a), ["Set the LoRA's strength to 0.6", "Run again"]); press(a, "Set the LoRA's strength to 0.6"); assert.equal(lora.widgets[0].value, .6);
   assert.deepEqual(names(advice(trunk, "Pass 3 gave values that are not numbers. Lower the strength of the LoRA.")), ["Run again"]);
   assert.match(advice(trunk, "The text encoder gave values that are not numbers. Download its file again.")[0], /Download its file again/);
   a = advice(lora, "The trunk file /x/y is missing. Set trunk to auto in Load Model."); press(a, "Set trunk to auto"); assert.equal(trunk.widgets[0].value, "auto");
-  a = advice(alone, "Connect an image, a video or a sound, or bypass this node (Ctrl+B)."); press(a, "Bypass this node"); assert.equal(alone.mode, 4);
   a = advice(lora, "/x/a.safetensors is incomplete: 3.0 of 18.3 GB. Download it again."); press(a, "Go to Load Model"); assert.equal(shown, trunk);
   graph.nodes = before; graph.links = wires;
 } a = advice(sampler, "It broke somewhere.\nTry this."); assert.deepEqual(names(a), ["Run again", "Whole message"]);
@@ -96,5 +100,13 @@ assert.equal(advice(sampler, "word ".repeat(60))[0].length <= 110, true);
 {                                                                     // an empty name would start and fail later
   const sent = { 1: { class_type: "LoadImage", inputs: { image: "" } }, 2: { class_type: "LoadVideo", inputs: { file: "a.mp4" } }, 3: { class_type: "LoadAudio", inputs: { audio: "" } }, 4: { class_type: "MAGI2HomeIdea", inputs: { prompt: "" } } };
   unchosen(sent); assert.deepEqual(Object.values(sent).map(n => Object.values(n.inputs)[0]), ["nothing chosen", "a.mp4", "nothing chosen", ""]);
+}
+{                                                                     // files of somebody else's workflow
+  const wide = (id, type, name, value, values) => { const n = node(id, type, { [name]: value }); n.widgets[0].options = { values }; return n; }, before = graph.nodes;
+  graph.nodes = [wide(1, "VAELoader", "vae_name", "wan/wan2.2_vae.safetensors", ["wan2.2_vae.safetensors", "x.safetensors"]), wide(2, "MAGI2HomeLoadModel", "trunk", "t/none.safetensors", ["auto", "y.safetensors"]), wide(3, "VAELoader", "vae_name", "z.safetensors", ["a/z.safetensors", "b/z.safetensors"]), wide(4, "LoadImage", "image", "a/x.png", ["x.png"])];
+  const sent = Object.fromEntries(graph.nodes.map(n => [n.id, { class_type: n.type, inputs: { [n.widgets[0].name]: n.widgets[0].value } }]));
+  settle(sent); assert.deepEqual(Object.values(sent).map(n => Object.values(n.inputs)[0]), ["wan2.2_vae.safetensors", "auto", "z.safetensors", "a/x.png"]);      // two with this name, or a picture: nobody guesses
+  assert.deepEqual(graph.nodes.map(n => n.widgets[0].value), ["wan2.2_vae.safetensors", "auto", "z.safetensors", "a/x.png"]);
+  graph.nodes = before;
 }
 console.log("ok");

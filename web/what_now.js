@@ -83,6 +83,10 @@ async function decodeAgain(id, file) {                               // in a new
 /** Each: the message, what to say, and the buttons. A button that does not fit this workflow is left out. */
 export const CASES = [
   [/ran out of memory in step (\d+)(?:.*?up to ([\d.]+) s should fit)?(?:.*?up to (\d+) x (\d+) should fit)?/s, m => say`The card ran out of memory in step ${m[1]}.`, (node, m) => [seconds(node, Number(m[2])), m[3] ? size(node, Number(m[3]), Number(m[4])) : smaller(node), [say("Run again"), run, say("If another program used the card and is closed now.")]]],
+  [/(?:([\d.]+) GB of RAM.*?)?Lower 'ram_gb' in 'Load Model'/s, () => say("The system did not give so much RAM."), (node, m) => {
+    const at = loader(), w = at && own(at, "ram_gb"), less = w && (w.value ? Math.floor(w.value / 2) : m[1] < 24 ? Math.floor(m[1] / 2) : 16);       // 0: auto. A smaller PC: half of what its system refused
+    return [less > 0 && [say`Set ${`ram_gb ${less}`}`, () => change(at, [w, less]), UNDO], [say("Run again"), run, say("Close other programs first.")]];
+  }],
   [/needs an NVIDIA card/, () => say("ComfyUI finds no NVIDIA card."), () => [[say("Without a card"), () => window.open(HELP.replace("troubleshooting", "without-a-card"), "_blank", "noopener"), say("Rent one by the hour")]]],
   [/must be multiples of 16, not (\d+) x (\d+)/, () => say("Width and height must be multiples of 16."), (node, m) => [size(node, to16(m[1]), to16(m[2]))]],
   [/ is (\d+) x (\d+), but the clip is .*Both must have the same size/, m => say`The picture is ${`${m[1]}×${m[2]}`}, the clip is not.`, (node, m) => [size(node, Number(m[1]), Number(m[2]))]],
@@ -105,7 +109,6 @@ export const CASES = [
     const at = loader(), w = at && own(at, "trunk");
     return [w && [say("Set trunk to auto"), () => change(at, [w, "auto"]), UNDO]];
   }],
-  [/or bypass this node \(Ctrl\+B\)/, () => say("Nothing is connected to this node."), node => [[say("Bypass this node"), () => { record(); node.mode = 4; node.graph?.setDirtyCanvas?.(true, true); record(); }, UNDO]]],
   [/is incomplete: [\d.]+ of [\d.]+ GB/, () => say("A file is missing or incomplete."), () => [loader() && [say("Go to Load Model"), () => show(loader()), say("Download is there.")]]],
   [/Press Download in 'MAGI-2 Home (Small Steps|Refiner)'/, () => say("A file is missing. Press Download in this node."), () => []],
   [/Press Download/, () => say("A file is missing or incomplete."), () => [loader() && [say("Go to Load Model"), () => show(loader()), say("Download is there.")]]],
@@ -147,7 +150,7 @@ function spare(node) {
 }
 /** Before the start, for one node of the answer: [text, ...buttons], or nothing. */
 export function refused(node, found) {
-  const file = { LoadVideo: say("Choose a video first."), LoadImage: say("Choose a picture first."), LoadAudio: say("Choose a sound first."), LoadLatent: say("Choose a latent first.") }[found.class_type], leaf = v => String(v).split(/[\\/]/).at(-1);
+  const file = { LoadVideo: say("Choose a video first."), LoadImage: say("Choose a picture first."), LoadAudio: say("Choose a sound first."), LoadLatent: say("Choose a latent first.") }[found.class_type];
   const listed = node.widgets?.some(w => { const all = w.options?.values; return Array.isArray(all) && all.includes(w.value); });        // chosen, and refused all the same
   const upload = !listed && node.widgets?.find(w => w.type === "button" && w.callback);
   if (file) return [listed ? say("This file is gone, or a link to another folder. ComfyUI doesn't open those: copy the file itself into ComfyUI's input folder.") : file, ...upload ? [[say("Choose a file"), () => { upload.callback(); rows.get(node)?.say(); }]] : [], ...spare(node) ? [[say("Leave it out"), () => { record(); node.mode = 4; node.graph.setDirtyCanvas?.(true, true); record(); }, UNDO]] : []];
@@ -163,6 +166,20 @@ const CHOSEN = { LoadImage: "image", LoadImageMask: "image", LoadVideo: "file", 
 /** ComfyUI takes an empty name for its whole input folder, starts, and fails minutes later. With this one it refuses at once, and refused() says what to choose. */
 export function unchosen(output) {
   for (const { class_type, inputs } of Object.values(output ?? {})) if (inputs?.[CHOSEN[class_type]] === "") inputs[CHOSEN[class_type]] = "nothing chosen";
+}
+const MODEL = /\.(safetensors|sft|gguf|pth?|ckpt|bin)$/i, leaf = v => String(v).split(/[\\/]/).at(-1);
+/** Somebody else's workflow names its files as they lie on that PC. The same file in another folder is chosen by itself, and a trunk that isn't installed becomes auto: ComfyUI would refuse to start. */
+export function settle(output) {
+  for (const [id, { class_type, inputs }] of Object.entries(output ?? {})) {
+    for (const w of find(id)?.widgets ?? []) {
+      const listed = w.options?.values, now = inputs?.[w.name];
+      if (!Array.isArray(listed) || typeof now !== "string" || !MODEL.test(now) || listed.includes(now)) continue;
+      const same = listed.filter(x => leaf(x) === leaf(now)), to = same.length === 1 ? same[0] : class_type === "MAGI2HomeLoadModel" && w.name === "trunk" ? "auto" : null;
+      if (!to) continue;
+      inputs[w.name] = w.value = to;
+      if (to === "auto") notice(say`trunk: auto instead of ${leaf(now)}, which is not installed.`, "warn");
+    }
+  }
 }
 /** The same sentence at the edge of the page, for somebody who looks at another place. */
 const tell = (node, text, others = 0) => notice(others ? say`${text} And ${others} more.` : text, "error", [say("Show me"), () => node.graph === root() && show(node)]);
@@ -187,7 +204,7 @@ app.registerExtension({
     const queue = api.queuePrompt;                                   // refused before the start
     api.queuePrompt = async function (number, prompt) {
       quietly(clear)();
-      quietly(() => { if (all(root()).some(n => n.comfyClass?.startsWith("MAGI2Home"))) unchosen(prompt?.output); })();
+      quietly(() => { if (all(root()).some(n => n.comfyClass?.startsWith("MAGI2Home"))) { unchosen(prompt?.output); settle(prompt?.output); } })();
       try {
         return await queue.apply(this, arguments);
       } catch (e) {

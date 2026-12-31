@@ -53,6 +53,11 @@ def missing(values):
 download.finders["writer"] = missing
 
 
+def _tell(text):
+    from .engine.settings import not_tested
+    not_tested(text)
+
+
 class MAGI2HomeIdea:
     CATEGORY = "MAGI-2 Home/Tools"
     EXPERIMENTAL = True
@@ -84,7 +89,7 @@ class MAGI2HomeIdea:
 
     @classmethod
     def VALIDATE_INPUTS(cls, writer=AUTO):
-        return True if writer in (AUTO, PROGRAM) or writer in _files() else f"{writer} was not found in models/text_encoders. Choose another writer, or auto."
+        return True                                                  # a writer that is not installed: see _ask()
 
     def write(self, idea, seconds, seed, prompt="", picture=None, picture_is=FIRST, writer=AUTO, temperature=0.7, max_tokens=2048, address="", model_name="", scenes=1, extra_pnginfo=None):
         if prompt.strip():
@@ -99,7 +104,12 @@ class MAGI2HomeIdea:
         text = I.kept.get(key) or I.in_workflow(extra_pnginfo, key)
         if text is None:
             most = max_tokens if scenes == 1 else max(max_tokens, 512 * scenes)
-            text = I.finished(self._ask(I, I.request(idea, seconds, len(pictures), picture_is, scenes), pictures, seed, writer, temperature, most, address, model_name), scenes, seconds)
+            ask = lambda seed: I.finished(self._ask(I, I.request(idea, seconds, len(pictures), picture_is, scenes), pictures, seed, writer, temperature, most, address, model_name), scenes, seconds)
+            try:
+                text = ask(seed)
+            except I.NoPrompt:
+                log.info("Idea: the writer gave no prompt. It tries once more.")
+                text = ask(seed + 1 & 0xffffffffffffffff)
         I.kept[key] = text
         return {"ui": {"idea_prompt": [text], "idea_key": [key], "idea_scenes": [scenes]}, "result": (text,)}
 
@@ -107,10 +117,19 @@ class MAGI2HomeIdea:
         import comfy.model_management as mm
         import folder_paths
         import time
-        start = time.time()
+        start, answer = time.time(), None
+        if writer not in (AUTO, PROGRAM, *_files()):
+            _tell(f"Idea: writer auto, because {writer} is not installed.")
+            writer = AUTO
         if writer == PROGRAM:
-            answer = I.ask(address, model_name, text, pictures, seed, temperature, most, mm.throw_exception_if_processing_interrupted)
-        else:
+            try:
+                answer = I.ask(address, model_name, text, pictures, seed, temperature, most, mm.throw_exception_if_processing_interrupted)
+            except I.IdeaError as e:
+                if address.strip() or _choose(_paths()[0]) is None:  # an address that was typed: that one is wanted
+                    raise
+                _tell(f"Idea: writer auto instead of {PROGRAM}. {e}")
+                writer = AUTO
+        if answer is None:
             name = _choose(_paths()[0]) if writer == AUTO else writer
             if name is None:
                 raise I.IdeaError("No file in models/text_encoders can write. " + ("Press Download in 'MAGI-2 Home Load Model': it fetches Qwen3.5-27B, which 'MAGI-2 Home Text Encode' needs too." if _card() >= I.LARGE else "Press Download in 'MAGI-2 Home Idea'."))

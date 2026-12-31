@@ -588,22 +588,24 @@ def _one(graph, at, wires, me):
                 from .engine.lora import spec_of
                 picture = _number(of(here, "strength_model")[0])
                 sound = of(here, "sound_strength")[0] if given.get("sound_strength") is not None else "same"
+                kinds = None
                 # Count a possible LoRA when the graph cannot tell whether it is on.
                 if picture is None or sound is None:
                     more["provisional"] = True
                     strength = 1.
                 else:
                     try:
-                        strength = spec_of("", picture, sound)["strength"]
+                        one = spec_of("", picture, sound)
+                        strength, kinds = one["strength"], one.get("kinds")
                     except ValueError:
                         more["provisional"] = True
                         strength = picture
             else:
-                strength = next((x for x in (_number(of(here, n)[0]) for n in given if n.startswith("strength")) if x is not None), 1.)
+                strength, kinds = next((x for x in (_number(of(here, n)[0]) for n in given if n.startswith("strength")) if x is not None), 1.), None
             if strength:
                 name = of(here, "lora_name")[0] or next((v for v in given.values() if isinstance(v, str) and v.endswith(".safetensors")), None)
                 loras.append((name, strength))
-                spec = dict(strength=strength, skip_layers=of(here, "skip_layers")[0] or "")
+                spec = dict(strength=strength, skip_layers=of(here, "skip_layers")[0] or "", **({"kinds": kinds} if kinds else {}))
                 for key, slot, default in (("first", "first_step", 1), ("last", "last_step", 10000)):
                     value = _number(of(here, slot)[0])
                     if value is not None and value != default:
@@ -799,8 +801,9 @@ def _paths(names):
     if not names or not all(isinstance(n, str) for n in names):
         return None
     try:
-        from .nodes import _files
-        return _files(*names)
+        from .nodes import AUTO, _files, _instead
+        other = _instead(names[0])
+        return _files(other, AUTO) if other else _files(*names)
     except Exception:                                                # not installed: the formula can do without
         return None
 
@@ -894,7 +897,7 @@ def _wish(found, typed, real, warm=False, encoded=None, begun=False):
                 header = _lora(path, one["strength"], skip, **({"mine": mine(one)} if "set" in one else {}))
                 if header is None:
                     header = dict(rank=32, matrices=4 * (40 - len(skip)), assumed=True)
-                read.append({**header, **{k: spec[k] for k in ("first", "last") if k in spec}, "strength": one["strength"], **{k: one[k] for k in ("noise",) if k in one}})
+                read.append({**header, **{k: spec[k] for k in ("first", "last", "kinds") if k in spec}, "strength": one["strength"], **{k: one[k] for k in ("noise",) if k in one}})
         wish["loras"] = read
     counts = [_tokens(p) for p in found["prompts"] if p]
     wish["text_tokens"] = real.get("text_tokens") or (round(sum(counts) / len(counts)) if counts and all(counts) else None)

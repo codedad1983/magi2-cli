@@ -187,8 +187,8 @@ code, said = new("--new", "--dry-run", folder=inside, card="Tesla T4", driver="5
 code, said = new("--new", "--yes", "--start=--cpu --lowvram", "--listen", "--port", "9000", "--lora", folder=inside); assert code == 0 and calls[0] == ("new", inside / "ComfyUI", False) and calls[-1] == ("start", 9000, True, ["--cpu", "--lowvram"]), calls
 assert calls[-2][-2:] == ["--lora", "--yes"]                                                                          # the weights before the start
 code, said = new("--new", "--yes", "--no-weights", folder=inside); assert not any(c[0] in ("new", "start") for c in calls)      # again: it goes on with what is there
-for card, right in (("NVIDIA L4", 1), ("NVIDIA GeForce RTX 5090", 1), ("NVIDIA RTX PRO 6000 Blackwell Server Edition", 1), ("NVIDIA A40", 1), ("NVIDIA A100-SXM4-80GB", 0), ("Tesla T4", 0), ("NVIDIA H100 PCIe", 0)): assert bool(I.wrong_card(card, I.chip_of(card))) != bool(right), card
-assert "580" in I.old_driver("575.57") and not I.old_driver("580.65.06") and not I.old_driver(None) and "do not load" in I.advice(dict(card="A100", cuda="12.8", chip=[8, 0])) and not I.advice(dict(card="L4", cuda="12.8", chip=[8, 9]))
+for card, right in (("NVIDIA L4", 1), ("NVIDIA GeForce RTX 5090", 1), ("NVIDIA RTX PRO 6000 Blackwell Server Edition", 1), ("NVIDIA A40", 1), ("NVIDIA A100-SXM4-40GB", 1), ("Tesla T4", 0), ("NVIDIA H100 PCIe", 0)): assert bool(I.wrong_card(card, I.chip_of(card))) != bool(right), card
+assert "580" in I.old_driver("575.57") and not I.old_driver("580.65.06") and not I.old_driver(None) and "do not load" in I.advice(dict(card="H100", cuda="12.8", chip=[9, 0])) and not I.advice(dict(card="A100", cuda="12.8", chip=[8, 0])) and not I.advice(dict(card="L4", cuda="12.8", chip=[8, 9]))
 with patch.dict(os.environ, RUNPOD_POD_ID="abc"): assert "https://abc-8188.proxy.runpod.net" in I.address(8188, True) and "ssh -L 8188" in I.address(8188, False)
 with patch.dict(os.environ, VAST_TCP_PORT_8188="4711", PUBLIC_IPADDR="host.example"): os.environ.pop("RUNPOD_POD_ID", None); assert I.address(8188, True) == "http://host.example:4711"
 

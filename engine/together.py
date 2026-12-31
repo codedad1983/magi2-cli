@@ -549,6 +549,11 @@ def _batches(home, session, jobs, exact, at_once, node_id, check, progress, play
         except torch.cuda.OutOfMemoryError as e:
             traceback.clear_frames(e.__traceback__)
             if session.setup is None or tries >= session.setup.options["retries"] or session.setup.passed > 2 or session.setup.tight:
+                now = getattr(session.setup, "together", 1)
+                if now > 1:                                          # fewer side by side take longer and give the same clips
+                    at_once = now // 2
+                    S.changed(f"at_once: {at_once} instead of {now}, because the card's memory ran out.")
+                    continue
                 raise S.SetupError("The card ran out of memory. Set at_once to a smaller number, or choose smaller or shorter clips.") from None
             tries += 1
             log.info("The card is fuller than expected: starting again with %.1f GB more left free", 2.5 * tries)

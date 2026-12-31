@@ -31,7 +31,7 @@ def tools(device):
     i = torch.device(device).index
     i = torch.cuda.current_device() if i is None else i
     if i not in _convs:
-        name = {(8, 6): "wan_vae.sm86.cubin", (8, 9): "wan_vae.sm89.cubin"}.get(torch.cuda.get_device_capability(i), "wan_vae.cubin")
+        name = {(8, 0): "wan_vae.sm80.cubin", (8, 6): "wan_vae.sm86.cubin", (8, 9): "wan_vae.sm89.cubin"}.get(torch.cuda.get_device_capability(i), "wan_vae.cubin")
         with torch.cuda.device(i), open(os.path.join(os.path.dirname(__file__), name), "rb") as f:
             _kernels[i], _convs[i] = cu.Module(f.read()), cudnn.Convs()
     return _convs[i], _kernels[i]
@@ -52,7 +52,7 @@ def of(vae):
         if vae.device.type != "cuda":
             return False
         chip = torch.cuda.get_device_capability(vae.device)
-        if chip < ((12, 0) if want == WAYS[0] else (8, 6)):
+        if chip < ((12, 0) if want == WAYS[0] else (8, 0)):
             return False
         with torch.cuda.device(vae.device):
             return tools(vae.device)[0].can("float")

@@ -183,22 +183,24 @@ class Files {
     const folder = a.weights && a.folders?.length > 1 ? el("select", { title: say("Where the weights go. Your fastest SSD is best"), onchange: e => this.set("where", Number(e.target.value)) },
       ...a.folders.map((f, i) => el("option", { value: i, selected: i === a.where, textContent: f }))) : null;
     const lora = this.name || a.have?.includes("lora") ? null : el("label", {}, el("input", { type: "checkbox", checked: this.wish().lora, onchange: e => this.set("lora", e.target.checked) }), say`LoRA for 8 instead of 16 steps, ${gb(a.lora?.size ?? 0)}`);
+    const choose = [weights, a.why ? el("p", { className: a.lack ? "bad" : "soft", textContent: say.heard(a.why) }) : null,
+      weights ? el("p", { className: "soft" }, say("One file of weights is enough."), " ", link(say("Which weights?"), "weights.html"), " · ", link(say("Questions"), "faq.html#files")) : null];
+    const simple = !this.name && a.missing && !other && !a.lack && !!a.weights && files.length > 0;       // the usual start: one button, and the choice behind "Choose other files"
     return [
       el("b", { textContent: other ? say("Download weights") : begun ? say("Download not finished") : a.offer || say("Files are missing") }),
-      weights,
-      a.why ? el("p", { className: a.lack ? "bad" : "soft", textContent: say.heard(a.why) }) : null,
+      ...simple ? [] : choose,
       a.missing && !a.lack && need > 20e9 ? el("p", { className: "soft", textContent: say`About ${Math.max(1, Math.round(need * 8 / 1e8 / 1800)) / 2} hours at 100 Mbit/s.` }) : null,
       !this.name && !other && !a.lack && files.length > 1 ? el("p", { className: "soft", textContent: say("Download fetches them all, also those of the red nodes.") }) : null,
-      weights ? el("p", { className: "soft" }, say("One file of weights is enough."), " ", link(say("Which weights?"), "weights.html"), " · ", link(say("Questions"), "faq.html#files")) : null,
       folder,
-      lora,
+      simple ? null : lora,
       job?.state === "failed" && job.error !== a.error ? el("p", { className: "bad", textContent: job.error }) : null,
       a.error ? el("p", { className: "bad", textContent: a.error }) : null,
       ...(a.lack ? a.drives ?? [] : []).map((d, i) => el("button", { className: i ? "" : "main", textContent: say`Use ${d.path} (${gb(d.free)} free)`, title: say("Makes this folder and adds it to ComfyUI's model folders. Then press Download."), onclick: () => this.use(d.path) })),
       a.lack ? el("button", { textContent: say("Check again"), onclick: this.look })
         : el("button", { className: "main", disabled: !a.missing || !!a.starting, onclick: this.begin, textContent: a.starting ? say("Starting") : !a.missing ? say("Download") : begun ? say`Continue: ${gb(need)} left` : say`Download ${gb(need)}` }),
       a.missing && !other && !a.offer && !a.starting ? el("button", { textContent: say("I have these files in another folder"), title: say("Paste their path. They stay where they are."), onclick: () => addFiles([...this.panels.keys()][0]) }) : null,
-      files.length ? el("details", { open: this.details, ontoggle: e => { this.details = e.target.open; this.fit(); } }, el("summary", { textContent: files.length > 1 ? say`${files.length} files` : say`${files.length} file` }),
+      files.length ? el("details", { open: this.details, ontoggle: e => { this.details = e.target.open; this.fit(); } }, el("summary", { textContent: simple ? say("Choose other files") : files.length > 1 ? say`${files.length} files` : say`${files.length} file` }),
+        ...simple ? [el("div", { style: "display:grid;gap:7px;margin-top:7px" }, ...[...choose, lora].filter(Boolean))] : [],
         el("table", {}, ...files.map(f => el("tr", { title: f.folder }, el("td", {}, f.name, el("div", { className: "soft", textContent: say`${f.does}, in ${f.folder.split(/[\\/]/).slice(-2).join("/")}` })), el("td", { textContent: gb(f.size) }))))) : null,
       ...(a.left ?? []).map(f => el("p", { className: "soft", textContent: say`${f.name} in ${f.folder} holds ${gb(f.size)} of another download. Delete it if you don't need it.` })),
       !a.missing || other || a.offer ? el("button", { textContent: say("Close"), onclick: this.close }) : null,

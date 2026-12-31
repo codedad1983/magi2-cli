@@ -43,7 +43,7 @@ def has_near4_kv():
     except Exception:
         return False
     if c not in _has_kv:
-        file = FILES[c]["near"]
+        file = cu.file_for(FILES[c]["near"])
         try:
             if file not in _modules:
                 with open(os.path.join(TEST[1], file.replace(".cubin", ".ptx")) if TEST else os.path.join(HERE, file), "rb") as f:
@@ -56,19 +56,18 @@ def has_near4_kv():
 
 
 def card():
-    """Which set of kernels: RTX 50, 40 or 30. RTX 40 has no TMA: its threads copy the keys. RTX 30 has no 8-bit floats either: it takes the values in INT8."""
+    """Which set of kernels: RTX 50, 40 or 30. RTX 40 has no TMA: its threads copy the keys. RTX 30 and the A100 have no 8-bit floats either: they take the values in INT8."""
     if TEST:
         return int(TEST[0])
     chip = tuple(torch.cuda.get_device_capability())
-    return 50 if chip[0] >= 10 else 40 if chip >= (8, 9) else 30
+    return 50 if chip[0] >= 10 else 40 if chip == (8, 9) else 30
 
 
 def ready(device="cuda"):
     """Why it cannot run here, or None."""
-    chip = tuple(torch.cuda.get_device_capability(device))
-    if chip not in ((8, 6), (8, 9)) and chip[0] != 12:
-        return f"Mamad-Attn is made for RTX 30, 40 and 50 cards, and this is {torch.cuda.get_device_name(device)}. Choose spark or sol."
-    lacking = [name for name in (*dict.fromkeys(FILES[card()].values()), SHARES, LONG) if not os.path.exists(os.path.join(HERE, name))]
+    if not cu.made_for(device):
+        return f"Mamad-Attn is made for {cu.CARDS}, and this is {torch.cuda.get_device_name(device)}. Choose spark or sol."
+    lacking = [name for name in (*dict.fromkeys(map(cu.file_for, FILES[card()].values())), SHARES, LONG) if not os.path.exists(os.path.join(HERE, name))]
     return f"engine/ lacks {', '.join(lacking)}. Install this pack again." if lacking else None
 
 
@@ -98,7 +97,7 @@ def _struct(kind, **v):
 
 
 def _go(file, name, grid, threads, memory, *args):
-    file = FILES[card()][file]
+    file = cu.file_for(FILES[card()][file])
     if file not in _modules:
         with open(os.path.join(TEST[1], file.replace(".cubin", ".ptx")) if TEST else os.path.join(HERE, file), "rb") as f:
             _modules[file] = cu.Module(f.read() + b"\0" * bool(TEST))

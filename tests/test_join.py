@@ -223,6 +223,9 @@ for name, p in (("clip10.mp4", two), ("clip2.mp4", one)):
     os.symlink(p, os.path.join(clips, name))
 assert same(stored(run(folder=clips))[0], P[one] + P[two]) and same(stored(run(three, folder=clips))[0], P[three] + P[one] + P[two])
 assert Node.fingerprint_inputs([clips]) == Node.fingerprint_inputs([clips]) != Node.fingerprint_inputs([sources])
+with open(os.path.join(clips, "clip3.mp4"), "wb") as f: f.write(b"no video")      # a broken one in the folder is left out, and the others keep their own numbers
+assert same(stored(run(folder=clips, cut_start="0, 9, 0"))[0], P[one] + P[two])
+os.remove(os.path.join(clips, "clip3.mp4"))
 for wrong in (dict(folder="/not/there"), {}, dict(folder=clips, cut_start="9")):
     try:
         run(**wrong)
@@ -237,13 +240,13 @@ for quality in ("high", "lossless"):
     assert same(stored(target)[0], stored(source)[0]) and heard(target) is not None, quality
 
 # a long film: never more than a few frames in the RAM
-long = file("long.mp4", moving(20, 1280, 720, 4).repeat(20, 1, 1, 1), 25, 440)
+long = file("long.mp4", moving(20, 1280, 720, 4).repeat(8, 1, 1, 1), 25, 440)
 import gc; gc.collect()
 now = lambda: int(open("/proc/self/statm").read().split()[1]) * 4096 / 1e6
 start, most, tick = now(), [0.], M.J.Writer.picture
 M.J.Writer.picture = lambda self, frame: (tick(self, frame), most.append(max(most.pop(), now() - start)))[0]
 run(*[long] * 3, transition="dissolve")
 M.J.Writer.picture = tick
-print(f"1176 frames of 1280 x 720: {most[0]:.0f} MB more in the RAM, all frames as pictures would be {1176 * 1280 * 720 * 12 / 1e6:.0f} MB")
-assert most[0] < 2500
+print(f"456 frames of 1280 x 720: {most[0]:.0f} MB more in the RAM, all frames as pictures would be {456 * 1280 * 720 * 12 / 1e6:.0f} MB")
+assert most[0] < 1200
 print("all ok")

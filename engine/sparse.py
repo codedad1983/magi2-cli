@@ -117,7 +117,7 @@ def ready(device, method="sol"):
     elif not hasattr(ck, "sol_attn_is_available") or not ck.sol_attn_is_available(torch.device(device), 128):
         return "This version of comfy_kitchen has no Sol-Attn and Spark-Attn for this card. Update ComfyUI."
     if k.ready():                                                    # the compiled kernels come with this pack
-        file = "triton.zip" if k.cards() == "RTX 50" else "triton.sm86.zip"
+        file = k.zipped()
         with zipfile.ZipFile(os.path.join(k.HERE, file)) as z:
             there = json.loads(z.read("index.json"))["kernels"]
         lacking = [key for key in KERNELS if key not in there]

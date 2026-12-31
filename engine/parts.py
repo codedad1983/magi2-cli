@@ -16,6 +16,7 @@ import torch.nn.functional as F
 
 from . import experts, fewer, kernels as k, nearby
 from .layout import HEADS, LAYERS, ROUTE_SCALE, STREAMS, WIDTH, time_features, tokens
+from .loader import lock, locked
 from .when import looks
 
 CHUNK = 8192                                                        # as in model.py: 32-bit products may depend on how many rows they have
@@ -321,7 +322,7 @@ class Parts:
 
         def pin_host(x):
             if torch.is_tensor(x):
-                return x.pin_memory() if x.device.type == "cpu" and not x.is_pinned() else x
+                return lock(x) if x.device.type == "cpu" and not x.is_pinned() else x
             if isinstance(x, (tuple, list)):
                 return type(x)(pin_host(v) for v in x)
             return x
@@ -390,7 +391,7 @@ class Parts:
                 if reuse is not None and torch.is_tensor(reuse) and reuse.device.type == "cpu" and reuse.is_pinned() and reuse.shape == x.shape and reuse.dtype == x.dtype:
                     dst = reuse
                 else:
-                    dst = torch.empty(x.shape, dtype=x.dtype, pin_memory=True)
+                    dst = locked(x.shape, x.dtype)
                 copies.append((dst, x))
                 return dst
             if isinstance(x, (tuple, list)):
@@ -417,7 +418,7 @@ class Parts:
         cur = torch.cuda.current_stream(self.device)
         _, d2h = self._streams()
         ready_ev = cur.record_event()
-        dst = torch.empty(val.shape, dtype=val.dtype, pin_memory=True)
+        dst = locked(val.shape, val.dtype)
         with torch.cuda.stream(d2h):
             d2h.wait_event(ready_ev)
             dst.copy_(val, non_blocking=True)

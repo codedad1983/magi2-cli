@@ -21,7 +21,7 @@
     "tooltip": "选择方法，其余由节点设置。报告会显示用了什么。\nfull：什么都不跳过，与不用此节点相同。\nmamad 0.7：实验性，我们最新的 Mamad-Attn，专为此模型制作。目前用于 RTX 50；超过 5 秒或分块计算的片段会自动使用 0.5，其他显卡使用 0.6。出现斑点或暗点时：用 full。\nmamad：0.5 版，用于必须与以前保持一致的片段。\nsol：保留最重要的比较。\nspark：保留固定比例的比较，用 keep 设置。\nspark adaptive：与 spark 类似，比例由片段决定。\n下面四种为实验性，与 full 一样什么都不跳过。如果缺少其中一种所需的软件包，报告会给出安装命令。\nflash (exact)：PyTorch 自带的，16 位。\nsageattention 2 (8-bit)、sageattention 3 (4-bit, RTX 50)：来自软件包 SageAttention。\nkitchen (8-bit)：来自 ComfyUI 自己的软件包。"
    },
    "nearby_seconds": {
-    "tooltip": "实验性，用于 10 到 30 s 的片段。在后一半的步中，画面的每一刻只看到它前后这么多秒。声音、提示词和参考始终完整可见。越小越快。0 和 -1：关闭。"
+    "tooltip": "实验性，用于 10 到 30 s 的片段。在后一半的步中，画面的每一刻只看到它前后这么多秒。声音、提示词和参考始终完整可见。越小越快。可以试试 4。0：关闭。"
    },
    "tau": {
     "tooltip": "跳过多少比较。越大：越快，与不用此节点的片段差别越大。0：自动。"
@@ -685,7 +685,7 @@
     "tooltip": "来自 'MAGI-2 Home Encode References'。请给 'MAGI-2 Home Text Encode' 接上同样的参考。一批中的所有片段共用它们。"
    },
    "sampler_name": {
-    "tooltip": "每一步怎样计算。euler 是模型自己的。uni_pc、res_multistep 和 dpmpp_2m 还会利用前面的步骤，用时相同。有些采样器，例如 heun，用时是两倍。"
+    "tooltip": "每一步的计算方式。euler 是模型自己的。uni_pc 让不带 LoRA 的 8 步更干净，但快步行走的人可能会溶解。另一些，如 heun，要花两倍时间。"
    },
    "scheduler": {
     "tooltip": "噪声怎样分配到各步。simple 是模型自己的。不增加用时。"
@@ -728,7 +728,7 @@
     "tooltip": "来自 'MAGI-2 Home Load Model' 或 'MAGI-2 Home Load LoRA'。"
    },
    "negative": {
-    "tooltip": "您不想在片段里看到的内容。仅在 cfg 不为 1 时使用。"
+    "tooltip": "您不想在片段里出现的内容。只有 cfg 大于 1 时才起作用，时间要两倍。'MAGI-2 Home Text Encode' 里的 'negative' 不需要这样。"
    },
    "noise": {
     "tooltip": "自己的噪声。代替 noise_seed。"
@@ -752,7 +752,7 @@
     "tooltip": "自己的采样器。代替 sampler_name。"
    },
    "sampler_name": {
-    "tooltip": "每一步怎样计算。euler 是模型自己的。uni_pc、res_multistep 和 dpmpp_2m 还会利用前面的步骤，用时相同。有些采样器，例如 heun，用时是两倍。"
+    "tooltip": "每一步的计算方式。euler 是模型自己的。uni_pc 让不带 LoRA 的 8 步更干净，但快步行走的人可能会溶解。另一些，如 heun，要花两倍时间。"
    },
    "scheduler": {
     "tooltip": "噪声怎样分配到各步。simple 是模型自己的。不增加用时。"
@@ -1271,7 +1271,7 @@
     "tooltip": "来自 'MAGI-2 Home Encode References'。请给 'MAGI-2 Home Text Encode' 接上同样的参考。一批中的所有片段共用它们。"
    },
    "sampler_name": {
-    "tooltip": "每一步怎样计算。euler 是模型自己的。uni_pc、res_multistep 和 dpmpp_2m 还会利用前面的步骤，用时相同。有些采样器，例如 heun，用时是两倍。"
+    "tooltip": "每一步的计算方式。euler 是模型自己的。uni_pc 让不带 LoRA 的 8 步更干净，但快步行走的人可能会溶解。另一些，如 heun，要花两倍时间。"
    },
    "scheduler": {
     "tooltip": "噪声怎样分配到各步。simple 是模型自己的。不增加用时。"
@@ -1320,7 +1320,7 @@
     "tooltip": "来自 'MAGI-2 Home Load Model' 或 'MAGI-2 Home Load LoRA'。"
    },
    "negative": {
-    "tooltip": "您不想在片段里看到的内容。仅在 cfg 不为 1 时使用。"
+    "tooltip": "您不想在片段里出现的内容。只有 cfg 大于 1 时才起作用，时间要两倍。'MAGI-2 Home Text Encode' 里的 'negative' 不需要这样。"
    },
    "noise": {
     "tooltip": "自己的噪声。代替 noise_seed。"
@@ -1344,7 +1344,7 @@
     "tooltip": "自己的采样器。代替 sampler_name。"
    },
    "sampler_name": {
-    "tooltip": "每一步怎样计算。euler 是模型自己的。uni_pc、res_multistep 和 dpmpp_2m 还会利用前面的步骤，用时相同。有些采样器，例如 heun，用时是两倍。"
+    "tooltip": "每一步的计算方式。euler 是模型自己的。uni_pc 让不带 LoRA 的 8 步更干净，但快步行走的人可能会溶解。另一些，如 heun，要花两倍时间。"
    },
    "scheduler": {
     "tooltip": "噪声怎样分配到各步。simple 是模型自己的。不增加用时。"
@@ -1468,7 +1468,7 @@
     "tooltip": "MAGI-2 的权重。auto：为这些节点制作的文件，没有则用已安装的最小文件。文件越小读取越快，越大越精确。分成多个文件的权重：选择 1-bit 文件，或 MAGI-2-INT4-ConvRot、lf_progressive 的文件夹。"
    },
    "keep_experts": {
-    "tooltip": "实验性。使用模型中的多少专家。专家越少，从 SSD 读取的数据越少，在需要等待 SSD 的电脑上步骤会更快。生成的视频会与 all 不同，细节可能变差。适合单个镜头。在有多个镜头的故事里，镜头切换处可能变模糊。auto：第一步使用全部专家，之后每一步使用上一步请求最多的那一半。75% 和 50%：从第一步起只用其他视频最需要的专家；只含这些专家的 QTIP Mix 下载量更小。all 和 auto 需要完整文件。不适用于 EntroPack。"
+    "tooltip": "实验性。专家越少，等待 SSD 的电脑就越快，但细节可能变差。适合单个镜头。在有多个镜头的故事里，镜头切换处可能变模糊。auto：每一步只读取它最需要的一半。75%、50%：较小的下载文件也可以用。"
    },
    "keep_free_gb": {
     "tooltip": "为屏幕和其他程序留出多少 GB 显存。如果片段因显存不足而停止，请调高。越多会稍慢。"
@@ -1480,7 +1480,7 @@
     "tooltip": "记住每个片段的尺寸、设置和用时，让时间估计更准确。不记录提示词和文件名；只保存在这台电脑上，位于 user/magi2_home/runs.jsonl。"
    },
    "max_ram_gb": {
-    "tooltip": "ComfyUI 总共可以使用的内存（GB）：权重、片段和完成的画面。节点会自行分配。0：所有空闲内存，适合大多数电脑。想给其他程序留内存时再设置。"
+    "tooltip": "ComfyUI 总共可用的内存（GB）：权重、片段和完成的画面。节点会自行分配。0：所有空闲内存，适合大多数电脑。如果鼠标跳动或其他程序变慢，请设置它。"
    },
    "min_bits": {
     "tooltip": "模型任何部分至少使用的每权重位数。越高：细节越干净，越慢。auto：1；使用 LoRA 且少于 10 步时为 2。仅用于 1、2 和 4 位的权重。"
@@ -2174,7 +2174,7 @@
     "tooltip": "关闭：片段原样通过，便于快速尝试。"
    },
    "refiner": {
-    "tooltip": "来自 models/diffusion_models/magi2_refiner。auto：有 BF16 就用它，否则用 INT8。"
+    "tooltip": "auto：有 BF16（13.5 GB）就用它，否则用 INT8（7 GB），即 Download 下载的那个。"
    },
    "samples": {
     "tooltip": "来自采样器的视频和声音。它的两个输出都可以接。"
@@ -2689,7 +2689,7 @@
     "tooltip": "用于 memory_seconds：模型看到那部分片段时的尺寸。0.5：宽和高各一半。"
    },
    "memory_seconds": {
-    "tooltip": "模型以较小尺寸看到和听到旧片段的多少秒，这样动作、人声和光线都能延续。越多越慢。"
+    "tooltip": "模型以较小尺寸再多看到和听到已完成影片的多少秒。0：不看。5：适合过一会儿又出现的人或物。越多越慢。"
    },
    "memory_until": {
     "tooltip": "用于 memory_seconds：在多大比例的步中，模型能看到那部分片段。0.5：前一半的步，决定动作和光线。如果在所有步中（1.0），它会从缩小的画面复制纹理，出现纹路。"
@@ -2710,7 +2710,7 @@
     "tooltip": "没有自己的 'seconds:' 的场景的长度。"
    },
    "seen_seconds": {
-    "tooltip": "模型在新的部分旁边以完整尺寸看到片段的多少。0：只有最后一张画面；如果 'where' 为 before，则是前 8 帧。越高：用时更长，新部分的对比度也会升高。"
+    "tooltip": "模型以完整尺寸看到和听到上一个场景的多少秒。1：动作以同样的速度延续。0：只有最后一张画面。越多越慢。"
    },
    "still_words": {
     "tooltip": "用于静态图：放在场景的文字之前。留空：只有文字。"
@@ -2762,7 +2762,7 @@
     "tooltip": "从第一步起，有多少步用小尺寸。越多越快，画面略软。0：无。"
    },
    "upscaler": {
-    "tooltip": "小尺寸步骤之后用什么放大片段。这些文件处理 5 秒 1280 x 720 的视频约需 2 秒：选择一个，然后点击“下载”。pixels 和 picture upscaler (mamad8) 无需下载，约需 7 秒。"
+    "tooltip": "小步之后放大片段的方式。v1：在第一步之后。v3：在大部分步之后。选一个，然后点击下载。pixels 和 picture upscaler (mamad8) 不需要下载，但更慢。"
    },
    "vae": {
     "tooltip": "Wan 2.2 VAE。在小尺寸步和大尺寸步之间放大片段。"
@@ -2840,7 +2840,7 @@
     "tooltip": "实验性。画面中不应出现的东西，例如：text, logo, subtitles。cfg 1 时可用，也可与 8 步的 LoRA 一起用。留空：关闭。"
    },
    "negative_from": {
-    "tooltip": "negative 起作用之前的步所占的比例。0.25：人物、地点和动作只由提示词决定。0：从第一步开始，可能改变整个场景。"
+    "tooltip": "negative 开始起作用之前的步数比例。如果那个东西仍然出现，设为 0：从第一步起就起作用。这可能改变整个场景。"
    },
    "negative_strength": {
     "tooltip": "把画面推离 negative 的力度。越高，该内容出现得越少。如果颜色或形状变差，就调低。0：关闭。"

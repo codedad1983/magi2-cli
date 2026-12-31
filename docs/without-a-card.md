@@ -1,21 +1,10 @@
 # Without a card of your own
 
-Rent one for an evening. You need an RTX 30, 40 or 50, or a workstation card of these generations, and 170 GB of free disk. A100, H100 and T4 don't work: the nodes have no kernels for them.
+Rent one for an evening. You need an RTX 30, 40 or 50, a workstation card of these generations or an A100, and 170 GB of free disk. H100 and T4 don't work: the nodes have no kernels for them.
 
 ## Google Colab
 
-Experimental. [Open the notebook](https://colab.research.google.com/github/mamad8c/ComfyUI-MAGI2-Mamad/blob/main/notebooks/magi2_colab.ipynb) (`notebooks/magi2_colab.ipynb`), choose the card under *Runtime* > *Change runtime type*, and run its three cells one after the other.
-
-| Card | 5 seconds at 896×512, 8 steps |
-|---|---|
-| G4 (RTX PRO 6000, 96 GB) | 2 to 5 min ¹ |
-| L4 (24 GB) | 6 to 25 min ¹ |
-
-¹ Calculated, for a drive that reads 0.5 to 2 GB/s.
-
-Both cards need a paid plan or compute units. Colab's drive has about 190 GB free: the proposed weights fit (134 GB with everything else), our own file (338 GB) does not. When the session ends, the drive is empty again.
-
-**Your clips:** tick *clips_on_google_drive* in the third cell. They then go to the folder `MAGI-2` in your Google Drive.
+Experimental. A notebook with three cells installs everything and opens ComfyUI: [On Google Colab](google-colab.md). On an A100, 5 seconds at 896×512 take 3 min 54 s, the first clip 8 min 13 s.
 
 ## A rented machine
 

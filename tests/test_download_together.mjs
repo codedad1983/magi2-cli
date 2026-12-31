@@ -40,7 +40,7 @@ const ready = () => new Promise(r => setTimeout(r, 400));
 const upscaler = () => ({ name: "upscaler", value: "wan2.2_latent_upscaler_v1_mamad8.safetensors" });
 const model = node("MAGI2HomeLoadModel"), steps = [node("MAGI2HomeSmallSteps", [upscaler()]), node("MAGI2HomeSmallSteps", [upscaler()])];
 await ready();
-assert.match(model.box.text, /2 files/); assert.match(model.box.text, /latent_upscaler/); assert.match(model.box.text, /Download 135 GB/);
+assert.match(model.box.text, /Choose other files/); assert.match(model.box.text, /latent_upscaler/); assert.match(model.box.text, /Download 135 GB/);
 for (const s of steps) assert.match(s.box.text, /Download 60 MB/);
 
 asked = [];
@@ -50,7 +50,7 @@ assert.deepEqual(asked.filter(([how]) => how === "POST").map(([, path]) => path)
 
 missing.upscaler = { ...missing.upscaler, missing: false, need: 0, files: [] };       // it has arrived, or another upscaler was chosen
 extension.afterConfigureGraph(); await ready();
-assert.match(model.box.text, /1 file/); assert.doesNotMatch(model.box.text, /latent_upscaler/);
+assert.match(model.box.text, /Choose other files/); assert.doesNotMatch(model.box.text, /latent_upscaler/);
 
 // 'Choose Quality' makes small steps with Fast, and then needs the file for the last enlargement. After few small steps it is the other one
 missing.upscaler = { missing: true, need: 234e6, choices: [], files: [file("wan2.2_latent_upscaler_v3_mamad8.safetensors", 234e6)] };

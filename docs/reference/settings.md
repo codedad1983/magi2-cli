@@ -77,7 +77,7 @@ For 8 steps instead of 16, see [8 steps with a LoRA](../workflows/lora-8-steps.m
 | `skip_layers` ᴬ | empty | text | Layers of the model, 0 to 39, that this LoRA leaves unchanged, such as `0,1,38,39` or `0-1,38-39`. `38:0.5` gives layer 38 half of the strength. `auto` leaves out the layers known to do harm: 0 and 1 in Alissonerdx's DMD2 v3 and v4, none in other files. The report names them |
 | `first_step` ᴬ | 1 | 1 to 10000 | The LoRA works from this step on. The steps before it run without it and are as long as in a clip of 16 steps. Only the scheduler *simple* changes the length of the steps |
 | `last_step` ᴬ | 10000 | 1 to 10000 | The LoRA works up to this step. 10000: to the end |
-| `sound_strength` ᴬ | same | same, or -100 to 100 | How strongly the LoRA changes the sound: voices, noises, music. same: as `strength_model`. Sound good, picture too harsh: lower `strength_model` and write the old number here. With `strength_model` 0, only the sound changes. Experts always use `strength_model` |
+| `sound_strength` ᴬ | same | same, or -100 to 100 | How strongly the LoRA changes the sound: voices, noises, music. same: as `strength_model`. Sound good, picture too harsh: lower `strength_model` and write the old number here. With `strength_model` 0, it works on the sound alone. The picture can still change a little, because the model makes both together. Experts always use `strength_model` |
 | `start_percent` ᴬ | 0 | 0 to 1 | Where in the steps the LoRA begins, for any number of steps. 0: at the first. 0.75: at step 4 of 4, or 7 of 8. The steps keep their length |
 | `end_percent` ᴬ | 1 | 0 to 1 | Where in the steps it ends. 1: after the last one |
 | `model` | — | wire | From *Load Model* or another *Load LoRA* |
@@ -461,7 +461,7 @@ Makes a film scene by scene. Every Run makes the next scene, which goes on where
 | `still_words` ᴬ | One still picture: how this scene begins. | text | Stands before the text of each still |
 | `first_seed` ᴬ | 42 | 0 to 2⁶⁴ − 1 | The second scene gets the next one, and so on |
 | `fps` ᴬ | 12.5 | 0.01 to 1000 | Frames per second |
-| `memory_seconds`, `memory_scale`, `seen_seconds`, `memory_noise`, `memory_until`, `match_detail` ᴬ | 5, 0.5, 0, 0.08, 0.5, 1 | | As in [*Continue Clip*](#magi-2-home-continue-clip) |
+| `memory_seconds`, `memory_scale`, `seen_seconds`, `memory_noise`, `memory_until`, `match_detail` ᴬ | 0, 0.5, 1, 0.08, 0.5, 1 | | As in [*Continue Clip*](#magi-2-home-continue-clip) |
 
 ## MAGI-2 Home Talk
 
@@ -681,7 +681,7 @@ It is faster only when the card, not the SSD, sets the pace: long or large clips
 | `first_step` ᴬ | 0 | 0 to 10000 | The steps before it use full attention. 0: automatic, step 7 of 16, 4 of 8 or 3 of 6; step 1 with the four that leave nothing out. The first steps decide what happens in the clip. 1: more speed, but the clip will differ from the one with full attention |
 | `last_step` ᴬ | 10000 | 1 to 10000 | The steps after it use full attention. 10000: none |
 | `full_layers` ᴬ | auto | text | Layers from 0 to 39 that always use full attention. Ranges work: `0-3, 36-39`. Empty: none, except with mamad, where 0, 1, 38 and 39 always do. auto: the method chooses, and the report shows which |
-| `nearby_seconds` | 0 | -1 to 60, steps of 0.5 | For clips of 10 to 30 seconds, also with `method` on full. In the second half of the steps, each moment of the picture sees only so many seconds before and after it, and all sound, text and references. There it takes the place of `method`. Lower: faster. 0 and -1: off. Experimental |
+| `nearby_seconds` | 0 | -1 to 60, steps of 0.5 | For clips of 10 to 30 seconds, also with `method` on full. In the second half of the steps, each moment of the picture sees only so many seconds before and after it, and all sound, text and references. There it takes the place of `method`. Lower: faster. Try 4. 0: off. Experimental |
 | `model` | — | wire | From *Load Model* or *Load LoRA*. The output goes to the sampler |
 
 ## MAGI-2 Home Small Steps
@@ -718,7 +718,7 @@ Makes a finished clip about twice as large and gives it twice the frames, in one
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| `refiner` | auto | auto, installed files | A file from `models/diffusion_models/magi2_refiner`. auto: BF16 if it is there, otherwise INT8 |
+| `refiner` | auto | auto, installed files | A file from `models/diffusion_models/magi2_refiner`. auto: BF16 (13.5 GB) if it is there, otherwise INT8 (7 GB) |
 | `size` | about 2.1 times | about 2.1 times, 2 times, same size, 2560 x 1440, 3840 x 2160 | about 2.1 times: the sizes that the refiner learned, 896×512 becomes 1920×1088. 2 times: exactly twice. same size: only twice the frames. 2560 x 1440, 3840 x 2160: experimental, the clip keeps its shape |
 | `seed` | 42 | 0 to 2⁶⁴ − 1 | Another number gives other fine details |
 | `noise` ᴬ | 220 | 1 to 998 | How much is drawn anew. The refiner learned 220. Less stays closer to the clip |
@@ -750,7 +750,7 @@ If decoding fails, the clip is saved in `output/latents`; *Load Latent* reads it
 
 ## MAGI-2 Home Save Clip
 
-Saves a clip as H.264, H.265 or ProRes in ComfyUI's folder `output`, with a number behind its name. Takes the place of *Create Video* and *Save Video*. Needs FFmpeg.
+Saves a clip as H.264, H.265 or ProRes in ComfyUI's folder `output`, with a number behind its name. Takes the place of *Create Video* and *Save Video*. H.265 and ProRes need FFmpeg; without it, the clip becomes H.264.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|

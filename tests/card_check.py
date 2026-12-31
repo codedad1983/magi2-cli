@@ -35,7 +35,7 @@ def compare_blocks(k, measure, torch, cut):
             second, b, repeated, alternative = measure()
         except RuntimeError as e:
             # Only a missing entry for the optional size is expected in the shipped archives.
-            if not str(e).startswith(("triton.zip has no kernel ", "triton.sm86.zip has no kernel ")):
+            if not str(e).startswith(("triton.zip has no kernel ", "triton.sm86.zip has no kernel ", "triton.sm80.zip has no kernel ")):
                 raise
             return twice and math.isfinite(error), f"{native} rows in use, repeated run same bits {twice}, attention error {error:.6f}; {other} rows not available"
     finally:

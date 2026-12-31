@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import torch
 
-from . import model, selftest, settings as S
+from . import cu, model, selftest, settings as S
 from .layout import EXPERT_LAYERS, HEADS, LAYERS, STREAMS, WIDTH
 
 MAX_TOKENS = 160000
@@ -92,9 +92,8 @@ def run(device, sizes, cancelled=lambda: False, busy=lambda: False):
         device = torch.device(device)
         S.check_card(device)
         with torch.cuda.device(device):
-            chip = torch.cuda.get_device_capability(device)
-            if chip not in ((8, 6), (8, 9)) and chip[0] != 12:
-                raise _Stop("unsupported", "The test needs the kernels for an RTX 30, 40 or 50 series card.")
+            if not cu.made_for(device):
+                raise _Stop("unsupported", "The test needs an RTX 30, 40 or 50 series card or an A100.")
             seconds = S.gpu_seconds(tokens) * S.slower(device)
             needed = 4 + S.work_gb(tokens)  # layer templates, driver and headroom, as in measure.py
             free = torch.cuda.mem_get_info(device)[0] / 1e9

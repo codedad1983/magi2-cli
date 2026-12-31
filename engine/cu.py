@@ -5,8 +5,20 @@ def _d():
     global _drv
     if _drv is None: _drv = ctypes.WinDLL("nvcuda.dll") if sys.platform == "win32" else ctypes.CDLL("libcuda.so.1")
     return _drv
+def failed(r, what):
+    """The driver's answer r as an error. 2: the card is full, and the sampler then goes on with less on it. Never the words "CUDA error": ComfyUI's page takes them for a broken driver, whatever stands behind them."""
+    if r == 2: return torch.cuda.OutOfMemoryError(f"CUDA out of memory in {what}")
+    return RuntimeError(f"The NVIDIA driver stopped {what} (code {r}). Restart ComfyUI. If it happens again, install the newest NVIDIA driver.")
 def _ck(r, what):
-    if r: raise RuntimeError(f"CUDA driver error {r} in {what}. Restart ComfyUI. If it happens again, install the newest NVIDIA driver.")
+    if r: raise failed(r, what)
+CARDS = "RTX 30, 40 and 50 cards and for the A100"
+def made_for(device=None):
+    """Whether this pack has kernels for this card: chips 8.0 (A100), 8.6 and 8.9 (RTX 30 and 40), 12 (RTX 50)."""
+    chip = tuple(torch.cuda.get_device_capability(device))
+    return chip in ((8, 0), (8, 6), (8, 9)) or chip[0] == 12
+def file_for(name, device=None):
+    """The file of this card in place of NAME.sm86: an A100 needs its own, compiled from the same source."""
+    return name.replace(".sm86", ".sm80") if tuple(torch.cuda.get_device_capability(device)) == (8, 0) else name
 def driver_version():
     """CUDA version of the driver, such as 13020 for 13.2."""
     v = ctypes.c_int()
@@ -15,19 +27,20 @@ def driver_version():
 def not_loaded(r, what, log):
     """Why the driver refused the kernels."""
     chip = tuple(torch.cuda.get_device_capability())
-    if chip in ((8, 6), (8, 9)) or chip[0] == 12: return f"CUDA driver error {r} while loading {what}. NVIDIA driver 580 or newer is needed. {log.decode()}"
-    return f"The kernels of this version did not load on {torch.cuda.get_device_name()} (chip {chip[0]}.{chip[1]}, CUDA error {r}). They are made for RTX 30, 40 and 50 cards."
+    if made_for(): return f"NVIDIA driver 580 or newer is needed. Install the newest one and restart the PC. (Code {r} while loading {what}. {log.decode()})"
+    return f"The kernels of this version did not load on {torch.cuda.get_device_name()} (chip {chip[0]}.{chip[1]}, code {r}). They are made for {CARDS}."
 class Module:
     def __init__(self, image):
         torch.cuda.init()
         torch.cuda.current_stream().synchronize()
-        if isinstance(image, str): image = image.encode() + b"\0"
+        if isinstance(image, str): image = image.encode()
+        if image[:4] != b"\x7fELF": image += b"\0"                      # PTX: text
         self.m = ctypes.c_void_p()
         log = ctypes.create_string_buffer(8192)
         opts = (ctypes.c_int * 2)(5, 6)
         vals = (ctypes.c_void_p * 2)(ctypes.cast(log, ctypes.c_void_p), 8192)
         r = _d().cuModuleLoadDataEx(ctypes.byref(self.m), image, 2, opts, vals)
-        if r: raise RuntimeError(not_loaded(r, "the kernels", log.value))
+        if r: raise failed(r, "the kernels") if r == 2 else RuntimeError(not_loaded(r, "the kernels", log.value))
         self.f = {}
         self.sm = {}
     def fn(self, name):

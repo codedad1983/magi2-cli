@@ -28,6 +28,11 @@ def _used(specs):
     return [(i, *span(s)) for i, s in enumerate(specs or ()) if float(s["strength"]) and span(s)[0] <= span(s)[1]]
 
 
+def pictured(specs):
+    """Those that change the picture. A LoRA for the sound alone, "kinds": (0, its strength), leaves the length of the steps and their bits as they are."""
+    return [s for s in specs or () if not s.get("kinds") or float(s["kinds"][0])]
+
+
 def sets(specs):
     """[(step, numbers of the LoRAs that work from this step on)], beginning with step 1."""
     some, out = _used(specs), []
@@ -40,7 +45,7 @@ def sets(specs):
 
 def short_steps(specs):
     """How many steps at the start are as long as in a clip of 16 steps: those before the last LoRA starts. If another LoRA ends there, it hands over, and nothing changes."""
-    some = _used(specs)
+    some = _used(pictured(specs))
     return max((a - 1 for i, a, _ in some if not any(b == a - 1 for j, _, b in some if j != i)), default=0)
 
 

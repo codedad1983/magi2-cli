@@ -5,7 +5,7 @@ import os
 
 import torch
 
-from .cu import Module
+from .cu import Module, file_for
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _modules = {}
@@ -16,7 +16,7 @@ def _module(device):
     i = torch.cuda.current_device() if i is None else i
     if i not in _modules:
         major, minor = torch.cuda.get_device_capability(i)
-        name = "qtip.cubin" if major >= 10 else "qtip.sm86.cubin"
+        name = "qtip.cubin" if major >= 10 else file_for("qtip.sm86.cubin", i)
         with open(os.path.join(HERE, name), "rb") as f, torch.cuda.device(i):
             _modules[i] = Module(f.read())
     return _modules[i]

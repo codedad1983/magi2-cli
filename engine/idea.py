@@ -44,6 +44,10 @@ class IdeaError(RuntimeError):
     pass
 
 
+class NoPrompt(IdeaError):
+    """The answer holds none."""
+
+
 def request(idea, seconds, pictures=0, use=FIRST, scenes=1):
     rules = RULES.read_text("utf-8").partition(MARK)[0].strip()
     facts = [FILM.format(n=scenes, s=seconds) if scenes > 1 else f"The clip is {seconds:g} seconds long.", *([PICTURE[use] if use != REFERENCE or pictures < 2 else f"The pictures are references and are called {', '.join(f'ref_{i + 1}' for i in range(pictures))}, in this order."] if pictures else [])]
@@ -279,5 +283,5 @@ def finished(answer, scenes=1, seconds=5.):
     else:
         text = running(untitled(prompt_node.from_answer(answer)))
     if not text.strip():
-        raise IdeaError("The writer gave no prompt. Try another seed or another writer.")
+        raise NoPrompt("The writer gave no prompt, twice. Try another writer.")
     return text

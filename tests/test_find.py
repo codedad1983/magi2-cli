@@ -187,6 +187,15 @@ try:
     assert load(mixed)["trunk"] == str(folder)
     print("EntroPack unified and mixed folders use their own trunk")
 
+    # ---- a model from somebody else's workflow
+    scene(QTIP); there = disk / QTIP; before = P.MAGI2HomeLoadModel.IS_CHANGED("other.safetensors", "gone.safetensors")
+    got = P.MAGI2HomeLoadModel().load("other.safetensors", "gone.safetensors", 0, -1)[0]; assert got["trunk"] == str(there) and got["weights"] == f"Model file: {QTIP}"
+    assert before and P.MAGI2HomeLoadModel.IS_CHANGED(QTIP, QTIP) == ""                                                     # once the file is there, the next Run takes it
+    assert P._instead(QTIP) is P._instead("auto") is None and P._instead("a\\b/" + QTIP) is None and P._path("experts", "a/b/" + QTIP)[0] == str(there)      # the same file in another folder is the same file
+    scene(QTIP, qtip=.5); C.check_full = O.check_full = check_full; P._faults.clear(); assert P._instead("other.safetensors") is None      # an unfinished one takes nobody's place
+    scene(); assert P._instead("other.safetensors") is None
+    print("a model that is not installed: the one that auto takes")
+
     # ---- ConvRot in parts with the trunk inside
     scene()
     name = "converted/checkpoints/MAGI-2-INT4-ConvRot"

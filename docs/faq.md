@@ -8,11 +8,11 @@ Short answers, with a link to the page that says more. New here? [Your first cli
 
 ### Does it run on my card?
 
-On NVIDIA cards of the RTX 30, 40 and 50 generation, [from 8 GB](your-pc.md#your-card), and their workstation cards, with 32 GB of RAM or [less](your-pc.md#less-than-32-gb-of-ram).
+On NVIDIA cards of the RTX 30, 40 and 50 generation, [from 8 GB](your-pc.md#your-card), their workstation cards and the A100, with 32 GB of RAM or [less](your-pc.md#less-than-32-gb-of-ram).
 
 ### Does it run on AMD, Intel, a Mac or an older NVIDIA card?
 
-No. The sampler runs machine code made for the cards above; AMD, Intel, Macs, RTX 20, A100 and H100 cannot load it. [A rented card](without-a-card.md) works. For AMD there is a [fork of Alissonerdx's nodes](https://github.com/patientx/MAGI-2-ComfyUI).
+No. The sampler runs machine code made for the cards above; AMD, Intel, Macs, RTX 20 and H100 cannot load it. [A rented card](without-a-card.md) or [Google Colab](google-colab.md) works. For AMD there is a [fork of Alissonerdx's nodes](https://github.com/patientx/MAGI-2-ComfyUI).
 
 ### Does the model have to fit in VRAM or RAM?
 
@@ -46,6 +46,10 @@ Yes, if your card waits for the SSD: with a copy of the weights on each, the nod
 
 No, a clip uses one card.
 
+### The mouse jumps, or other programs get slow
+
+The RAM is full. Close other programs, or set `max_ram_gb` in *Load Model*.
+
 ### Does it wear out my SSD?
 
 No. The nodes only read the model file. But reading for minutes makes it hot. [Keep it cool](your-pc.md#a-slow-ssd)
@@ -58,7 +62,7 @@ No. The nodes only read the model file. But reading for minutes makes it hot. [K
 
 ### Can I use the files of Alissonerdx or mesmertech?
 
-Yes, and then you need no other weights. The names tell whose they are: `magi2_1-2-4bit` is ours, `magi2_qtip_…`, `magi2_w4a8_int` and `entropack_…` are by Alissonerdx, *INT4 ConvRot* is by mesmertech. All are made from Sand.ai's MAGI-2. [Which weights?](weights.md)
+Yes, and then you need no other weights. Clips don't look better because of who made the file: all of them come from the same model. The names tell whose they are: `magi2_1-2-4bit` is ours, `magi2_qtip_…`, `magi2_w4a8_int` and `entropack_…` are by Alissonerdx, *INT4 ConvRot* is by mesmertech. All are made from Sand.ai's MAGI-2. [Which weights?](weights.md)
 
 ### I have the files already. Can they stay where they are?
 
@@ -111,7 +115,7 @@ A token uses only 8 of the 256 experts of a head, but other tokens use others. [
 
 ### How few steps can I use?
 
-8, with [Alissonerdx's LoRA](workflows/lora-8-steps.md). With fewer, movement and detail suffer. Without a LoRA, keep 16.
+8, with [Alissonerdx's LoRA](workflows/lora-8-steps.md). With fewer, movement and detail suffer. Without a LoRA, keep 16, or set `sampler_name` to *uni_pc*: its 8 steps are cleaner than those of *euler*, but people who walk fast can dissolve.
 
 ### Why does a longer clip sometimes take hardly longer?
 
@@ -127,7 +131,7 @@ Spark, Sol and our own Mamad-Attn, yes: with the *Attention* node. They save tim
 
 ### What is Mamad-Attn?
 
-Our own attention. Each part of the clip is compared exactly only with the parts that matter most to it, which saves time in large and long clips. [Mamad-Attn](workflows/attention.md#mamad-attn)
+Our own attention. Each part of the clip is compared exactly only with the parts that matter most to it, which saves time in large and long clips. Spark leaves whole blocks out; Mamad-Attn counts the rest through averages. [Mamad-Attn](workflows/attention.md#mamad-attn)
 
 ## Length and size
 

@@ -43,6 +43,9 @@ def _usable():
     return found, {key: folder for key, folder in cut.items() if download.REFINER[key].name not in map(_leaf, found)}
 
 
+_unrefined = 0                                                         # how many clips went through as they were
+
+
 def _pick(name, found):
     """The path of the chosen file, also if it lies in another folder now, or None."""
     if name in found:
@@ -131,7 +134,7 @@ class MAGI2HomeRefiner:
         return {"required": {
             "samples": ("MAGI2_SAMPLES,LATENT", {"tooltip": "Video and sound from the sampler. Either of its outputs fits."}),
             "positive": ("CONDITIONING,MAGI2_COND,MAGI2_TEXT", {"tooltip": "The same prompt as for the sampler, from 'MAGI-2 Home Text Encode'."}),
-            "refiner": ([AUTO, *_installed()], {"default": AUTO, "tooltip": "From models/diffusion_models/magi2_refiner. auto: BF16 if it is there, otherwise INT8."}),
+            "refiner": ([AUTO, *_installed()], {"default": AUTO, "tooltip": "auto: BF16 (13.5 GB) if it is there, otherwise INT8 (7 GB), which Download brings."}),
             "size": (list(SIZES), {"default": SIZES[0], "tooltip": "about 2.1 times: the sizes that the refiner learned, 896 x 512 becomes 1920 x 1088. same size: only twice the frames. 2560 x 1440 and 3840 x 2160, experimental: the clip fills this size and keeps its shape."}),
             "seed": ("INT", {"default": 42, "min": 0, "max": 0xffffffffffffffff, "control_after_generate": True, "tooltip": "Another number gives other fine details. The same number gives the same ones again."}),
         }, "optional": {
@@ -142,6 +145,11 @@ class MAGI2HomeRefiner:
             "one_step_lora": ([AUTO, *_loras()], {"default": AUTO, "advanced": True, "tooltip": "The LoRA with which one step is enough. auto: the one that Download brings. Others: put them in models/loras, with 'refiner' in the name of the file or folder."}),
             "refine": ("BOOLEAN", {"default": True, "tooltip": "Off: the clip passes through unchanged, for quick tries."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
+
+    @classmethod
+    def IS_CHANGED(cls, **inputs):
+        """After a clip that could not be refined, the next Run tries it again."""
+        return _unrefined
 
     @classmethod
     def VALIDATE_INPUTS(cls, refiner, one_step_lora=AUTO, refine=True):
@@ -206,6 +214,11 @@ class MAGI2HomeRefiner:
                                    lambda done, total, i=i: bar.update_absolute(i * 1000 + done * 1000 // total), say, ram=(free_ram_gb() - (0 if large else after) - 4) * 1e9, pieces=picture_parts[0], large=large, most=round(max(0, seconds_at_once[0]) * fps * 2 / 4))
                     frames = out.shape[1] > 1                        # a still stays a still
                     clips.append(Samples.of(out, sound, fps * 2 if frames else fps, stats, still=max(0, clip.still * 2 - 1) if frames else clip.still, lead=clip.lead * 2, own=clip.own))
+            except (R.TooLarge, R.Broken) as e:                      # the clip took minutes: it goes on as it is
+                global _unrefined
+                _unrefined += 1
+                not_tested(f"The clip is not refined. {e}")
+                return (given,)
             finally:
                 mm.soft_empty_cache()
         most = f", {torch.cuda.max_memory_allocated(device) / 1e9:.1f} GB of the card" if device.type == "cuda" else ""

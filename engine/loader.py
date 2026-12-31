@@ -170,6 +170,28 @@ def _forget_error(device):
         pass
 
 
+def locked(shape, dtype):
+    """A small tensor in RAM that the card reads directly, or an ordinary one if the system refuses: other models in ComfyUI may have used up what it allows."""
+    try:
+        return torch.empty(shape, dtype=dtype, pin_memory=True)
+    except RuntimeError:
+        return torch.empty(shape, dtype=dtype)
+
+
+def lock(x):
+    """The same for one that is there already."""
+    try:
+        return x.pin_memory()
+    except RuntimeError:
+        return x
+
+
+def send(x, device):
+    """A small tensor to the card, without waiting for it. From ordinary RAM it waits, because nobody else keeps x until the copy is done."""
+    there = lock(x)
+    return there.to(device, non_blocking=there is not x)
+
+
 class Memory:
     """RAM of exactly this size that the card reads directly. Not through torch, which rounds pinned memory up to the next power
     of two (45 GB would take 68.7) and keeps it after use. If the system refuses, ordinary RAM does the same job more slowly: the driver copies it in between.
@@ -1076,9 +1098,9 @@ class Loader:
             side_bytes = self.index["side_bytes"]
             side_card = torch.empty((self.stream_slots, side_bytes), dtype=torch.uint8, device=self.device) if (use_direct and side_bytes <= 65536) else None
             if use_direct and len(self.levels) > 1:
-                where_host = [torch.empty((256, len(self.sizes)), dtype=torch.int64, pin_memory=True) for _ in range(self.stream_slots)]
+                where_host = [locked((256, len(self.sizes)), torch.int64) for _ in range(self.stream_slots)]
                 where_dev = [torch.empty((256, len(self.sizes)), dtype=torch.int64, device=self.device) for _ in range(self.stream_slots)]
-                level_host = [torch.empty((256,), dtype=torch.int32, pin_memory=True) for _ in range(self.stream_slots)]
+                level_host = [locked((256,), torch.int32) for _ in range(self.stream_slots)]
                 level_dev = [torch.empty((256,), dtype=torch.int32, device=self.device) for _ in range(self.stream_slots)]
             else:
                 where_host = where_dev = level_host = level_dev = None
@@ -1141,7 +1163,8 @@ class Loader:
                     ctypes.c_void_p(stream_ptr),
                 ))
                 if err:
-                    raise RuntimeError(f"cuMemcpyHtoDAsync_v2 failed (CUDA driver error {err})")
+                    from .cu import failed
+                    raise failed(err, "copying weights to the card")
 
             try:
                 for _ in range(passes * self.N):
@@ -1211,11 +1234,11 @@ class Loader:
                                     chosen = ld
                                 else:
                                     with torch.cuda.stream(self.stream):
-                                        chosen = bits_i32.pin_memory().to(self.device, non_blocking=True)
+                                        chosen = send(bits_i32, self.device)
                             else:
                                 with torch.cuda.stream(self.stream):
-                                    there = where.pin_memory().to(self.device, non_blocking=True)
-                                    chosen = None if level is None else self.level_bits[level].int().pin_memory().to(self.device, non_blocking=True)
+                                    there = send(where, self.device)
+                                    chosen = None if level is None else send(self.level_bits[level].int(), self.device)
                         else:
                             there = chosen = None
                     else:
@@ -1226,8 +1249,8 @@ class Loader:
                             side = self.side[k].to(self.device, non_blocking=True)
                             if where is not None:
                                 where[(where >= 0) & (where < self.card_start)] += slot_at
-                                there = where.pin_memory().to(self.device, non_blocking=True)
-                                chosen = None if level is None else self.level_bits[level].int().pin_memory().to(self.device, non_blocking=True)
+                                there = send(where, self.device)
+                                chosen = None if level is None else send(self.level_bits[level].int(), self.device)
                             else:
                                 there = chosen = None
                     done = self.stream.record_event(torch.cuda.Event(enable_timing=True))

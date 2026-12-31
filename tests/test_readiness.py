@@ -122,6 +122,10 @@ class Readiness(unittest.TestCase):
         row = rows(self.check(g))[N.MODEL]
         self.assertEqual(row["state"], "alternative")
         self.assertIn(a, row["note"])
+        with patch.object(N, "_instead", lambda name: a if name == N.MODEL else None):      # the sampler takes the installed one by itself: test_find.py
+            result = self.check(g)
+        self.assertNotIn(N.MODEL, rows(result))
+        self.assertIn(f"Instead of {N.MODEL}", rows(result)[a]["note"])
 
     def test_explicit_trunk_and_alternative(self):
         self.install()
@@ -200,9 +204,9 @@ class Readiness(unittest.TestCase):
         file(path, "block.layers.5.attention.linear_qkv.lora_A", "block.layers.5.attention.linear_qkv.lora_B")
         self.assertTrue(self.check(g)["ready"])
         g["2"]["inputs"]["text_encoder"] = "absent.safetensors"
-        row = rows(self.check(g))["absent.safetensors"]
-        self.assertEqual(row["state"], "alternative")
-        self.assertIn(N.QWEN, row["note"])
+        result = self.check(g)
+        self.assertTrue(result["ready"])
+        self.assertIn("absent.safetensors", rows(result)[N.QWEN]["note"])
 
     def test_no_graph_paths(self):
         g = workflow("lora_8_steps")

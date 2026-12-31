@@ -34,6 +34,10 @@ class RefinerError(RuntimeError):
     pass
 
 
+class Broken(RefinerError):
+    """Its result holds values that are not numbers."""
+
+
 class TooLarge(RefinerError):
     """The card or the RAM has no room for a part of this size."""
 
@@ -467,7 +471,7 @@ def refine(video, text, weights, width, height, seed, device, noise=NOISE, check
             (spans, rows, columns), large = smaller, True
         say(f"Too little free memory for this part: again with the picture in {len(rows) * len(columns)} parts.")
     if not out.isfinite().all():
-        raise RefinerError("The refiner gave values that are not numbers. Download its files again.")
+        raise Broken("The refiner gave values that are not numbers. Delete its files and press Download in 'MAGI-2 Home Refiner'.")
     return out
 
 
@@ -478,7 +482,7 @@ def _one(x, text, weights, device, free, check, progress, say, place=None, large
             return predict(x.to(device), text, weights, device, way, check, progress, place).float().cpu()
         except (torch.OutOfMemoryError, MemoryError):
             if i + 1 == len(todo):
-                raise TooLarge("The card has too little free memory for the refiner. Close other programs that use the card, or refine a smaller clip.") from None
+                raise TooLarge("The card has too little free memory for it. Close other programs that use the card, or choose a smaller size, and press Run: only this is repeated.") from None
         gc.collect()                                                 # outside of `except`: the error held the tensors
         torch.cuda.empty_cache()
         say("The card is too full for this way: the refiner starts again in smaller pieces.")
