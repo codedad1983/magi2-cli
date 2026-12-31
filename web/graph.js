@@ -42,6 +42,14 @@ export function above(node) {
   return [...seen];
 }
 
+/** Whether a node is on the screen as a whole, and large enough to be read. */
+export function inView(node) {
+  const { ds, canvas } = app.canvas ?? {}, box = canvas?.getBoundingClientRect?.();
+  if (!box) return true;
+  const x = (node.pos[0] + ds.offset[0]) * ds.scale, y = (node.pos[1] + ds.offset[1]) * ds.scale;
+  return ds.scale >= .5 && x >= 0 && y >= 0 && x + node.size[0] * ds.scale <= box.width && y + Math.min(node.size[1], 300) * ds.scale <= box.height;
+}
+
 /** Sets values as one step for Ctrl+Z. pairs: [widget, value] */
 export function change(node, ...pairs) {
   record();                                                          // what was typed just before is a step of its own

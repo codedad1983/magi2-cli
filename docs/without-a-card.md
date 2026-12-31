@@ -13,7 +13,7 @@ Experimental. [Open the notebook](https://colab.research.google.com/github/mamad
 
 ¹ Calculated, for a drive that reads 0.5 to 2 GB/s.
 
-Both cards need a paid plan or compute units. Colab's drive has about 190 GB free: the 2-bit weights by Alissonerdx fit, our own file (338 GB with everything else) does not. When the session ends, the drive is empty again.
+Both cards need a paid plan or compute units. Colab's drive has about 190 GB free: the proposed weights fit (134 GB with everything else), our own file (338 GB) does not. When the session ends, the drive is empty again.
 
 **Your clips:** tick *clips_on_google_drive* in the third cell. They then go to the folder `MAGI-2` in your Google Drive.
 
@@ -25,7 +25,7 @@ On RunPod, vast.ai or another provider, take a template with PyTorch, 170 GB of 
 curl -fsSLO https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/installer.py && python3 installer.py --new --start
 ```
 
-It shows card, RAM and disk, then installs ComfyUI, PyTorch and the nodes, downloads the weights that fit and starts ComfyUI. The same line goes on after a stop, and starts ComfyUI again after a restart.
+It shows card, RAM and disk, then installs ComfyUI, PyTorch and the nodes, downloads the weights and starts ComfyUI. The same line goes on after a stop, and starts ComfyUI again after a restart.
 
 **Is the machine right?** `python3 installer.py --check` measures it in 30 seconds and installs nothing.
 

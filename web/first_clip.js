@@ -40,6 +40,15 @@ function tryFirst(node, prompt, seconds) {
   return true;
 }
 
+/** 'Idea' writes for as many seconds as stand in it, and the clip has its own. */
+function idea(node, seconds, writer) {
+  const own = writer?.comfyClass === "MAGI2HomeIdea" && writer.mode !== OFF && !(widget(writer, "scenes")?.value > 1) && widget(writer, "seconds");
+  if (!own || Math.abs(own.value - seconds.value) < .05) return false;
+  row(node, "magi2_length").say(say`Idea writes for ${round(own.value)} s.`, [say`Set ${say`${round(own.value)} s`}`, () => change(node, [seconds, own.value]), say("Ctrl+Z undoes it.")],
+    [say`Write for ${round(Number(seconds.value))} s`, () => change(writer, [own, Number(seconds.value)]), say("Changes the seconds in Idea.")]);
+  return true;
+}
+
 /** The prompt describes 30 s, the clip has 5. */
 function length(node) {
   const counted = wired(node, "frames") != null || Number(widget(node, "frames")?.value) > 0;                                  // then seconds does not count
@@ -47,7 +56,7 @@ function length(node) {
   const found = seconds && prompt ? compare(prompt.value ?? "", Number(seconds.value)) : null;
   if (prompt && node.properties?.[WHOLE] && prompt.value !== node.properties[WHOLE].now) delete node.properties[WHOLE];       // another prompt now: the old one must not stay in the file
   if (!found && prompt && seconds && tryFirst(node, prompt, seconds)) return;
-  if (!found) return rows.has(node) && row(node).say();
+  if (!found) return seconds && idea(node, seconds, text && from(text, "prompt")) || rows.has(node) && row(node).say();
   const fits = found.seconds <= (seconds.options?.max ?? Infinity), all = [say`Set ${say`${round(found.seconds)} s`}`, () => change(node, [seconds, found.seconds]), say("Ctrl+Z undoes it.")];
   if (!found.shots) return row(node, "magi2_length").say(say`The prompt describes ${round(found.seconds)} s.`, ...fits ? [all] : []);
   const until = round(found.until), which = found.shots > 2 ? say`Only shots 1 to ${found.shots} (${until} s)` : found.shots > 1 ? say`Only shots 1 and 2 (${until} s)` : say`Only shot 1 (${until} s)`;

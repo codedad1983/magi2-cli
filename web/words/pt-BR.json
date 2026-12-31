@@ -742,5 +742,22 @@
 "The pictures come from the full Wan 2.2 VAE instead of Turbo-VAED.": "As imagens vêm do VAE completo do Wan 2.2 em vez do Turbo-VAED.",
 "Size, length and fps are now in Empty Latent. The upscale is the node Refiner: select it and press Ctrl+B to switch it off or on. With it, set fps to 12.5: it doubles the frames.": "Tamanho, duração e fps agora estão em Empty Latent. A ampliação é o nó Refiner: selecione-o e tecle Ctrl+B para desligar ou ligar. Com ele, coloque fps em 12.5: ele dobra os quadros.",
 "Refiner takes no width and height: its size is about 2.1 times, 2 times or the same size.": "Refiner não aceita largura nem altura: o tamanho é cerca de 2.1 vezes, 2 vezes ou o mesmo.",
-"adapter {0}: Refiner takes refiner_w1t7_1step_r128.": "adapter {0}: Refiner usa refiner_w1t7_1step_r128."
+"adapter {0}: Refiner takes refiner_w1t7_1step_r128.": "adapter {0}: Refiner usa refiner_w1t7_1step_r128.",
+"Idea writes for {0} s.": "Idea escreve para {0} s.",
+"Write for {0} s": "Escrever para {0} s",
+"Changes the seconds in Idea.": "Muda os segundos em Idea.",
+"Scenes written: {0} instead of {1}.": "Cenas escritas: {0} em vez de {1}.",
+"Write again": "Escrever de novo",
+"With the next seed.": "Com o próximo seed.",
+"Getting ready for the first step · {0}": "Preparando o primeiro passo · {0}",
+"Reading the prompt · {0}": "Lendo o prompt · {0}",
+"Writing the prompt · {0}": "Escrevendo o prompt · {0}",
+"Goes to the sampler.": "Vai para o sampler.",
+"Choose a file": "Escolher um arquivo",
+"Leave it out": "Continuar sem ele",
+"About {0} hours at 100 Mbit/s.": "Cerca de {0} horas a 100 Mbit/s.",
+"The smallest download.": "O menor download.",
+"It makes the clip on our start page.": "Ele faz o clipe da nossa página inicial.",
+"{0} to {1} bits: quality in the sampler sets how many.": "De {0} a {1} bits: quality no sampler define quantos.",
+"More: cleaner details, slower.": "Mais: detalhes mais limpos, mais lento."
 }

@@ -23,7 +23,7 @@ globalThis.api = { addEventListener: (name, f) => on[name] = f, queuePrompt: asy
 globalThis.LiteGraph = { createNode: type => node(99, type, type === "VAELoader" ? { vae_name: "" } : { file: "" }) };
 globalThis.say = say;
 const shared = module(read("web/graph.js").replace(/^import .*$/m, "")), row = module(read("web/row.js").replace(/^import .*$/m, ""));
-const { advice, refused, CASES } = await import(module(read("web/what_now.js").replace(/^import \{ (app|api|say) \}.*$/gm, "").replace('"./graph.js"', JSON.stringify(shared)).replace('"./row.js"', JSON.stringify(row)).replace('"./messages.js"', JSON.stringify(module(read("web/messages.js").replace(/^import .*$/gm, ""))))));
+const { advice, refused, unchosen, CASES } = await import(module(read("web/what_now.js").replace(/^import \{ (app|api|say) \}.*$/gm, "").replace('"./graph.js"', JSON.stringify(shared)).replace('"./row.js"', JSON.stringify(row)).replace('"./messages.js"', JSON.stringify(module(read("web/messages.js").replace(/^import .*$/gm, ""))))));
 extension.setup();
 
 function node(id, type, values = {}, inputs = []) {
@@ -93,4 +93,8 @@ assert.equal(advice(sampler, "The file is broken. " + "word ".repeat(50))[0], "T
   graph.nodes = before; graph.links = wires;
 } a = advice(sampler, "It broke somewhere.\nTry this."); assert.deepEqual(names(a), ["Run again", "Whole message"]);
 assert.equal(advice(sampler, "word ".repeat(60))[0].length <= 110, true);
+{                                                                     // an empty name would start and fail later
+  const sent = { 1: { class_type: "LoadImage", inputs: { image: "" } }, 2: { class_type: "LoadVideo", inputs: { file: "a.mp4" } }, 3: { class_type: "LoadAudio", inputs: { audio: "" } }, 4: { class_type: "MAGI2HomeIdea", inputs: { prompt: "" } } };
+  unchosen(sent); assert.deepEqual(Object.values(sent).map(n => Object.values(n.inputs)[0]), ["nothing chosen", "a.mp4", "nothing chosen", ""]);
+}
 console.log("ok");

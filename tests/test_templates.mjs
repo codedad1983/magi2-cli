@@ -10,7 +10,7 @@ const code = readFileSync(new URL("web/templates.js", root), "utf-8").replace(/^
 globalThis.app = {};
 globalThis.say = say;
 const notices = [], store = {}; globalThis.notice = (...all) => notices.push(all); globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v };
-const { beginning, openMain, welcome } = await import("data:text/javascript," + encodeURIComponent(code));
+const { beginning, openMain, toChoose, welcome } = await import("data:text/javascript," + encodeURIComponent(code));
 const list = await api.getWorkflowTemplates(), names = list["Our Folder"];
 assert.deepEqual(list.other, ["b", "a"]);
 assert.equal(names[0], "MAGI-2 Main workflow");
@@ -43,4 +43,9 @@ let asked, opened; api.fetchApi = async route => (asked = route, { ok: true, jso
 await openMain(); assert.equal(asked, "/workflow_templates/Our%20Folder/magi2_home_main.json"); assert.equal(opened[3], "MAGI-2 Main workflow");
 for (const page of readdirSync(new URL("docs/workflows/", root)).filter(f => f.endsWith(".md")))         // the pages call them as the list does
   for (const [, name, file] of readFileSync(new URL(`docs/workflows/${page}`, root), "utf-8").matchAll(/\*\*In \*Templates\*:\*\* \*([^*]+)\*, or the file `(\w+)\.json`/g)) assert.equal(names[files.indexOf(file)] && api.apiURL(`/workflow_templates/Our Folder/${name}.json`), `/api/workflow_templates/Our Folder/${file}.json`, `${page}: ${name}`);
+
+// the examples name files that nobody has: these fields are empty, those that are there stay
+const flow = { nodes: [["LoadImage", "example.png"], ["LoadVideo", "clip.mp4"], ["LoadAudio", "sound.wav"], ["LoadImage", "mine.png"], ["VAELoader", "clip.mp4"]].map(([type, name]) => ({ type, widgets_values: [name, "image"] })) };
+toChoose(flow, type => type === "LoadImage" ? ["example.png"] : []);
+assert.deepEqual(flow.nodes.map(n => n.widgets_values[0]), ["example.png", "", "", "mine.png", "clip.mp4"]);
 console.log("all right");

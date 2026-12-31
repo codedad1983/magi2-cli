@@ -12,14 +12,14 @@
 
 - An RTX 30, 40 or 50, or a workstation card of these generations, [with 8 GB or more](docs/your-pc.md), and NVIDIA driver 580 or newer. Or [a rented card](docs/without-a-card.md)
 - 32 GB of RAM, [or less](docs/your-pc.md#less-than-32-gb-of-ram)
-- An NVMe SSD with 340 GB free, or 135 GB for [the smallest weights](docs/weights.md)
+- An NVMe SSD with 140 GB free. For [our larger weights](docs/weights.md): 340 GB
 - [ComfyUI](https://www.comfy.org/download) 0.50 or newer, with PyTorch for CUDA 12.8 or newer. On Linux, our installer can install it too
 
 ## Your first clip
 
 **1. Install the nodes.**
 
-- **Windows:** right-click [install_windows.bat](https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/install_windows.bat), choose *Save link as*, and double-click the file.
+- **Windows:** right-click [install_windows.bat](https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/install_windows.bat), choose *Save link as*, and double-click the file. If Windows warns, press *More info*, then *Run anyway*.
 - **Linux:**
 
 ```bash
@@ -27,7 +27,7 @@ curl -fsSLO https://raw.githubusercontent.com/mamad8c/ComfyUI-MAGI2-Mamad/main/i
 python3 installer.py
 ```
 
-The installer finds ComfyUI, installs the nodes and offers the weights that fit your SSD: 133 to 338 GB with everything else. It asks before it changes anything. Stopped? Start it again, and it goes on.
+The installer finds ComfyUI, installs the nodes and offers the download: 134 GB, about 3 hours at 100 Mbit/s. It asks before it changes anything. Stopped? Start it again, and it goes on.
 
 Or by hand, in the ComfyUI folder:
 
@@ -37,7 +37,7 @@ git clone https://github.com/mamad8c/ComfyUI-MAGI2-Mamad custom_nodes/ComfyUI-MA
 
 **2. Open the main workflow.** Restart ComfyUI. *MAGI-2 is ready* appears: press *Open it*. At any time: in ComfyUI's menu, *MAGI-2*, *main workflow*. It already holds a prompt.
 
-With 8 GB on the card: in *Templates*, open *MAGI-2 Faster, 8 steps* instead, and set `width` to 640 and `height` to 368 in *Empty Latent*.
+With 8 GB on the card: in *Templates*, open *MAGI-2 Faster, 8 steps* instead, and set `size` to *small* in *Empty Latent*.
 
 **3. Press *Download*** in *Load Model*. It fetches what is still missing and puts it in place. You can stop it or close the page: *Continue* goes on from there.
 

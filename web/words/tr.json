@@ -742,5 +742,22 @@
 "The pictures come from the full Wan 2.2 VAE instead of Turbo-VAED.": "Görüntüler Turbo-VAED yerine tam Wan 2.2 VAE'den gelir.",
 "Size, length and fps are now in Empty Latent. The upscale is the node Refiner: select it and press Ctrl+B to switch it off or on. With it, set fps to 12.5: it doubles the frames.": "Boyut, süre ve fps artık Empty Latent içinde. Büyütme, Refiner düğümüdür: kapatmak ya da açmak için onu seçin ve Ctrl+B'ye basın. Onunla fps değerini 12.5 yapın: kareleri ikiye katlar.",
 "Refiner takes no width and height: its size is about 2.1 times, 2 times or the same size.": "Refiner genişlik ve yükseklik almaz: boyutu yaklaşık 2.1 kat, 2 kat ya da aynıdır.",
-"adapter {0}: Refiner takes refiner_w1t7_1step_r128.": "adapter {0}: Refiner, refiner_w1t7_1step_r128 kullanır."
+"adapter {0}: Refiner takes refiner_w1t7_1step_r128.": "adapter {0}: Refiner, refiner_w1t7_1step_r128 kullanır.",
+"Idea writes for {0} s.": "Idea {0} sn için yazıyor.",
+"Write for {0} s": "{0} sn için yaz",
+"Changes the seconds in Idea.": "Idea içindeki saniyeleri değiştirir.",
+"Scenes written: {0} instead of {1}.": "Yazılan sahne: {1} yerine {0}.",
+"Write again": "Yeniden yaz",
+"With the next seed.": "Sonraki seed ile.",
+"Getting ready for the first step · {0}": "İlk adıma hazırlanıyor · {0}",
+"Reading the prompt · {0}": "Prompt okunuyor · {0}",
+"Writing the prompt · {0}": "Prompt yazılıyor · {0}",
+"Goes to the sampler.": "Sampler'a gider.",
+"Choose a file": "Dosya seç",
+"Leave it out": "Onsuz devam et",
+"About {0} hours at 100 Mbit/s.": "100 Mbit/sn hızda yaklaşık {0} saat.",
+"The smallest download.": "En küçük indirme.",
+"It makes the clip on our start page.": "Başlangıç sayfamızdaki klibi yapar.",
+"{0} to {1} bits: quality in the sampler sets how many.": "{0} ile {1} bit arası: kaç olacağını sampler'daki quality belirler.",
+"More: cleaner details, slower.": "Daha fazlası: daha temiz ayrıntılar, daha yavaş."
 }

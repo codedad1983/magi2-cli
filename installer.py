@@ -1,4 +1,4 @@
-"""Installs or updates the MAGI-2 nodes in ComfyUI, then downloads the weights that fit. Started again, it goes on where it stopped.
+"""Installs or updates the MAGI-2 nodes in ComfyUI, then downloads the weights. Started again, it goes on where it stopped.
 
     python3 installer.py                       finds ComfyUI and asks before it changes anything
     python3 installer.py --dry-run             shows what it would do
@@ -28,7 +28,7 @@ NAME, WINDOWS = "ComfyUI-MAGI2-Mamad", os.name == "nt"
 REPO = "https://github.com/mamad8c/" + NAME
 ZIP = REPO + "/archive/refs/heads/main.zip"
 COMFY = "https://github.com/comfyanonymous/ComfyUI"
-WHOLE = {"ours": 338, "qtip": 158, "mix": 133}                       # GB on the drive with all other files. The best first, as in engine/download.py
+WHOLE = {"mix": 134, "qtip": 158, "ours": 338}                       # GB on the drive with all other files. The smallest first: engine/download.py proposes it
 PACKAGES = 9                                                         # GB of ComfyUI with PyTorch
 NOTE = ".installed.json"                                             # what we unpacked: path -> SHA-256
 NEEDS = {**{name: name for name in ("numpy", "safetensors", "einops", "scipy", "psutil", "aiohttp", "av")}, "PIL": "Pillow"}      # module -> package. PyTorch belongs to ComfyUI
@@ -521,9 +521,9 @@ def check(folder):
     notes = [n for n in (old_driver(m["driver"]), wrong_card(m["card"], chip_of(m["card"]))) if n]
     if not m["card"]:
         notes.append("No NVIDIA card here.")
-    has = next((key for key, gb in WHOLE.items() if gb + PACKAGES <= m["free"]), None)
+    has = [f"{key} {gb} GB" for key, gb in WHOLE.items() if gb + PACKAGES <= m["free"]]
     if has:
-        print(f"Weights   {has} fit, {WHOLE[has]} GB with everything else")
+        print(f"Weights   {', '.join(has)} fit, with everything else")
     else:
         notes.append(f"The smallest weights need {WHOLE['mix'] + PACKAGES} GB with everything else.")
     if speed and speed < 2 and (m["ram"] or 0) + m["gb"] < 150:
@@ -649,7 +649,7 @@ def advice(has):
 
 
 def options(arguments=None):
-    p = argparse.ArgumentParser(description="Installs or updates the MAGI-2 nodes in ComfyUI, then downloads the weights that fit.", epilog="These go to download.py: --weights ours, qtip or mix, --folder FOLDER, --lora.")
+    p = argparse.ArgumentParser(description="Installs or updates the MAGI-2 nodes in ComfyUI, then downloads the weights.", epilog="These go to download.py: --weights mix, qtip or ours, --folder FOLDER, --lora.")
     p.add_argument("--comfyui", help="ComfyUI's folder")
     p.add_argument("--python", help="the Python that runs ComfyUI")
     p.add_argument("--dry-run", action="store_true", help="only show what would happen")
@@ -699,7 +699,7 @@ def run(given, rest):
     what, target, says = how(comfy.nodes, bool(shutil.which("git")))
     if WINDOWS and len(str(beside(target, "new"))) + 70 > 255:       # 70: our longest file name with its folders
         print("Note      The path of this folder is very long. If the nodes fail, move ComfyUI to a shorter one, such as C:\\ComfyUI.")
-    print("\n" + "\n".join([f"- {says}", *([f"- Install {', '.join(missing)} from PyPI"] if missing else []), *([] if given.no_weights else ["- Show which weights fit, and ask before the download"])]))
+    print("\n" + "\n".join([f"- {says}", *([f"- Install {', '.join(missing)} from PyPI"] if missing else []), *([] if given.no_weights else ["- Show the weights and their size, and ask before the download"])]))
     weights = [str(python), "-s", str(target / "download.py"), "--comfyui", str(comfy.home), *rest, *comfy.arguments]
     if given.dry_run:
         if not given.no_weights and is_file(target / "download.py") and "--dry-run" in (target / "download.py").read_text("utf-8"):

@@ -222,7 +222,8 @@ try:
 
     # ---- nothing there
     scene(); nothing = told()
-    assert nothing == f"{OURS} was not found. Press Download in 'Load Model'. Or download it (318 GB) from {P.DOWNLOAD} and put it in {disk}, then refresh the page." == told(OURS), nothing
+    asked = lambda name, gb, where: f"{name} was not found. Press Download in 'Load Model'. Or download it ({gb} GB) from {where} and put it in {disk}, then refresh the page."
+    assert nothing == asked("magi2_qtip_15_mix.safetensors", 113, P.THEIRS) and told(OURS) == asked(OURS, 318, P.DOWNLOAD), nothing
     assert P.MAGI2HomeLoadModel.INPUT_TYPES()["required"]["experts"][0] == ["auto"]
 
     # ---- unfinished downloads

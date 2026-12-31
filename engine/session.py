@@ -512,7 +512,7 @@ class Session:
             self.keeper = None if drive else resume.open_for(c.options["resume"], experts=experts, trunk=trunk, loras=c.loras, small=small, size=(width, height, seconds, fps), levels=c.levels, bits=bits, quality=quality,
                                                              min_bits=min_bits, attention=c.options["attention"], texts=texts, seeds=seeds, noise=noise, frames=frames, sound=sound, refs=refs, **({"soft": refs.soft} if getattr(refs, "soft", 0.) else {}), **({"until": refs.until} if getattr(refs, "until", 1.) < 1 else {}), **({"pictures_after": refs.pictures_after} if getattr(refs, "pictures_after", 0.) else {}),
                                                              **({"nearby": repr(c.options["nearby"])} if c.options.get("nearby") else {}),
-                                                             **({"against": [(x.text, x.prompt, x.strength) for x in c.options["against"]]} if c.options.get("against") else {}))
+                                                             **({"against": [(x.text, x.prompt, x.strength, *([] if x.after is None else [x.after])) for x in c.options["against"]]} if c.options.get("against") else {}))
             if self.keeper:
                 self.saved, some = self.keeper.find(c, lambda a, b: make_plan(c.index, c.budget[a:b], c.least[a:b]))
                 made += some

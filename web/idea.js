@@ -2,7 +2,9 @@
 // if somebody changed it. Such a text stays when a setting changes. A new idea or the button gives a new one. What it wrote, and for which idea, stays in the node's properties: saved workflows and MP4s bring it along (engine/idea.py, in_workflow).
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
-import { find, path, record } from "./graph.js";
+import { change, find, linked, path, record } from "./graph.js";
+import { Row } from "./row.js";
+import { parts } from "./scenes.js";
 import { say } from "./words.js";
 
 const NOTE = "magi2_idea", BOX = "prompt";
@@ -32,7 +34,13 @@ app.registerExtension({
     let ours = false;                                                  // the page is setting the values, not a person
     const quietly = work => { const before = ours; ours = true; try { return work(); } finally { ours = before; } };
     let asking = false, given = null;                                  // asking: the button's own run is being sent. given: the text changed by hand that it gave up
-    const name = () => { button.label = changed() ? say("Write it anew, without your changes") : say("Write the prompt"); node.setDirtyCanvas?.(true, true); };
+    let row = null;
+    const fewer = () => {                                              // asked: how many scenes the writer was asked for. Whoever adds the missing ones by hand has no line any more
+      const asked = node.properties[NOTE]?.scenes ?? 1, made = asked > 1 && text() ? parts(text()).length : asked, seed = !linked(node, "seed") && node.widgets.find(w => w.name === "seed");
+      if (made === asked) return row?.say();
+      (row ??= new Row(node, "magi2_fewer", false, "write")).say(say`Scenes written: ${made} instead of ${asked}.`, ...seed ? [[say("Write again"), () => { change(node, [seed, Number(seed.value) + 1]); return write(); }, say("With the next seed.")]] : []);
+    };
+    const name = () => { fewer(); button.label = changed() ? say("Write it anew, without your changes") : say("Write the prompt"); node.setDirtyCanvas?.(true, true); };
 
     const configure = node.configure;
     node.configure = function () { const result = quietly(() => configure.apply(this, arguments)); given = null; name(); return result; };
@@ -50,7 +58,7 @@ app.registerExtension({
       const now = output?.idea_prompt?.[0];
       if (typeof now !== "string" || changed() && text() !== given) return;                  // changed while it was being written: it stays
       record();                                                      // Ctrl+Z brings back what stood there
-      node.properties[NOTE] = { text: now, key: output.idea_key?.[0] ?? "", idea: idea() };
+      node.properties[NOTE] = { text: now, key: output.idea_key?.[0] ?? "", idea: idea(), ...output.idea_scenes?.[0] > 1 ? { scenes: output.idea_scenes[0] } : {} };
       quietly(() => { box.value = now; });
       record();
       given = null;
@@ -59,11 +67,12 @@ app.registerExtension({
     const removed = node.onRemoved;
     node.onRemoved = function () { show.delete(node); return removed?.apply(this, arguments); };
 
-    const button = node.addWidget("button", "write", null, async () => {
+    const write = async () => {
       given = text();
       asking = true;
       try { await app.queuePrompt(0, 1, [path(node) ?? String(node.id)]); } finally { asking = false; }
-    }, { serialize: false });
+    };
+    const button = node.addWidget("button", "write", null, write, { serialize: false });
     name();
     button.serialize = false;                                          // takes no place among the saved values
     button.tooltip = say("Without the clip. Run writes it too.");

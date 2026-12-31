@@ -26,9 +26,9 @@ PACK = Path(__file__).resolve().parent
 def options(download):
     size = {key: download.gb(sum(download.FILES[f].size for f in files)) for key, (files, *_) in download.WEIGHTS.items()}
     p = argparse.ArgumentParser(description="Downloads the files of MAGI-2 into ComfyUI's model folders. It goes on where it stopped.", formatter_class=argparse.RawDescriptionHelpFormatter,
-                                epilog="weights:\n" + "\n".join(f"  {key:10} {size[key]:>7}  {says}" for key, (_, says, _) in download.WEIGHTS.items()) +
+                                epilog="weights:\n" + "\n".join(f"  {key:10} {size[key]:>7}  {says}" for key, (_, says, *_) in download.WEIGHTS.items()) +
                                 "\n\nWith ComfyUI's own --base-directory, --models-directory or --extra-model-paths-config, add the same here.")
-    p.add_argument("--weights", choices=list(download.WEIGHTS), help="default: the best that fit the disk")
+    p.add_argument("--weights", choices=list(download.WEIGHTS), help="default: mix")
     p.add_argument("--folder", help="where the weights go, also on another drive")
     p.add_argument("--lora", action="store_true", help="also Alissonerdx's LoRA for 8 steps")
     p.add_argument("--refiner", nargs="?", const="int8", choices=("int8", "bf16"), help="only the files of 'Refiner'. bf16: its unpacked version")

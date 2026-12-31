@@ -324,7 +324,7 @@ def _path(kind, name):
     import folder_paths
     found = _found(kind)
     if kind == "experts" and name == AUTO:
-        name = _best(found)[0] or MODEL
+        name = _best(found)[0] or download.FILES["mix"].name        # what Download proposes
     if name not in found:                                            # a workflow from Windows on Linux, or the other way round
         name = next((other for other in found if _plain(other) == _plain(name)), name)
     if name not in found:
@@ -679,7 +679,7 @@ class MAGI2HomeLoadModel:
         from comfy import model_management as mm
         from .engine.settings import SetupError, check_card
         try:
-            check_card(mm.get_torch_device())                        # first: nobody should download 318 GB for a PC that cannot run it
+            check_card(mm.get_torch_device())                        # first: nobody should download so much for a PC that cannot run it
         except SetupError as e:
             return str(e)
         try:
@@ -820,6 +820,7 @@ class MAGI2HomeTextEncode:
             "convert": (list(CONVERT), {"default": "auto", "advanced": True, "tooltip": CONVERT_TOOLTIP}),
             "negative": ("STRING", {"default": "", "tooltip": "Experimental. What the picture should not show, such as: text, logo, subtitles. Works with cfg 1 and with a LoRA for 8 steps. Empty: off."}),
             "negative_strength": ("FLOAT", {"default": 2.5, "min": 0.0, "max": 20.0, "step": 0.1, "round": 0.01, "advanced": True, "tooltip": "How strongly the picture is pushed away from negative. Higher: the thing appears less. Lower it if colors or shapes suffer. 0: off."}),
+            "negative_from": ("FLOAT", {"default": 0.25, "min": 0.0, "max": 0.7, "step": 0.05, "round": 0.0001, "advanced": True, "tooltip": "The part of the steps before negative acts. 0.25: people, places and movement come from the prompt alone. 0: from the first step, which can change the whole scene."}),
         }, "hidden": {"node_id": "UNIQUE_ID"}}
 
     @classmethod
@@ -829,13 +830,13 @@ class MAGI2HomeTextEncode:
             return f"{text_encoder} was not found. {PRESS}download it{SIZES.get(text_encoder, '')} from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI and put it in {folder_paths.get_folder_paths('text_encoders')[0]}, then refresh the page."
         return True
 
-    def encode(self, text_encoder, prompt, references=None, node_id=None, keep=True, convert="off", clip=None, negative="", negative_strength=2.5):       # convert off: a workflow from before 2.9.0
+    def encode(self, text_encoder, prompt, references=None, node_id=None, keep=True, convert="off", clip=None, negative="", negative_strength=2.5, negative_from=None):       # convert off: a workflow from before 2.9.0. negative_from None: from 2.9.1
         prompts = getattr(prompt, "several", None) or [prompt]       # 'Scenes' sends one for each still
         prompts = [rendered(p) for p in prompts] if convert == "auto" else prompts
         if negative.strip() and negative_strength:
             from .engine.against import KEY, Choice
             *texts, away = encode_prompts(text_encoder, [*prompts, negative], node_id, references, keep, convert, clip)
-            return (Text.of(conditioning(texts, **{KEY: tuple(Choice(away, text, negative_strength) for text in texts)}), prompts),)
+            return (Text.of(conditioning(texts, **{KEY: tuple(Choice(away, text, negative_strength, negative_from) for text in texts)}), prompts),)
         return (Text.of(conditioning(encode_prompts(text_encoder, prompts, node_id, references, keep, convert, clip)), prompts),)
 
 

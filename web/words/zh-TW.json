@@ -742,5 +742,22 @@
 "The pictures come from the full Wan 2.2 VAE instead of Turbo-VAED.": "畫面來自完整的 Wan 2.2 VAE，而不是 Turbo-VAED。",
 "Size, length and fps are now in Empty Latent. The upscale is the node Refiner: select it and press Ctrl+B to switch it off or on. With it, set fps to 12.5: it doubles the frames.": "尺寸、長度和 fps 現在在 Empty Latent 中。放大由 Refiner 節點完成：選取它，按 Ctrl+B 可關閉或開啟。使用它時，把 fps 設為 12.5：它會把影格數加倍。",
 "Refiner takes no width and height: its size is about 2.1 times, 2 times or the same size.": "Refiner 沒有寬和高的設定：它的尺寸約為 2.1 倍、2 倍或保持不變。",
-"adapter {0}: Refiner takes refiner_w1t7_1step_r128.": "adapter {0}：Refiner 使用 refiner_w1t7_1step_r128。"
+"adapter {0}: Refiner takes refiner_w1t7_1step_r128.": "adapter {0}：Refiner 使用 refiner_w1t7_1step_r128。",
+"Idea writes for {0} s.": "Idea 依 {0} 秒來寫。",
+"Write for {0} s": "依 {0} 秒寫",
+"Changes the seconds in Idea.": "變更 Idea 中的秒數。",
+"Scenes written: {0} instead of {1}.": "已寫場景：{0} 個，應為 {1} 個。",
+"Write again": "重新寫",
+"With the next seed.": "使用下一個 seed。",
+"Getting ready for the first step · {0}": "正在準備第一步 · {0}",
+"Reading the prompt · {0}": "正在讀取提示詞 · {0}",
+"Writing the prompt · {0}": "正在寫提示詞 · {0}",
+"Goes to the sampler.": "前往取樣器。",
+"Choose a file": "選擇檔案",
+"Leave it out": "不用它",
+"About {0} hours at 100 Mbit/s.": "100 Mbit/s 時約 {0} 小時。",
+"The smallest download.": "下載量最小。",
+"It makes the clip on our start page.": "它能做出我們首頁的影片。",
+"{0} to {1} bits: quality in the sampler sets how many.": "{0} 到 {1} 位元：由取樣器的 quality 決定。",
+"More: cleaner details, slower.": "越多：細節越乾淨，也越慢。"
 }

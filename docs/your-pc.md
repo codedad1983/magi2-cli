@@ -6,13 +6,13 @@ Leave the settings as they are: the nodes adapt to your card, RAM and SSD. You c
 
 | Card memory | Workflow | Longest clip, with 32 GB of RAM ¹ |
 |---|---|---|
-| 8 GB | [8 steps](workflows/lora-8-steps.md), with `width` 640 and `height` 368 in *Empty Latent* | 12 seconds |
+| 8 GB | [8 steps](workflows/lora-8-steps.md), with `size` *small* in *Empty Latent* | 12 seconds |
 | 12 GB | [The main workflow](workflows/main.md), or [1280×720](workflows/720p.md) | 44 seconds at 896×512, 21 at 1280×720 |
 | 16 GB | the same | 60 seconds at 896×512, 32 at 1280×720 |
 | 24 GB | the same | 60 seconds at 896×512, 43 at 1280×720 |
 | 32 GB | the same | 60 seconds at 896×512, 53 at 1280×720 |
 
-¹ Calculated, at 12.5 frames per second, if other programs use little of the card and the RAM. [More RAM and sizes](#the-longest-clip)
+¹ What fits, calculated at 12.5 frames per second, if other programs use little of the card and the RAM. Over 30 seconds in one go, clips show coloured stains: [*Scenes*](workflows/scenes.md) makes clean longer films. [More RAM and sizes](#the-longest-clip)
 
 The rest of your PC:
 
@@ -20,7 +20,7 @@ The rest of your PC:
 |---|---|
 | 16 or 24 GB of RAM | Close the browser and other large programs. [More](#less-than-32-gb-of-ram) |
 | a slow SSD: the [report](reference/report.md) shows how long the card waited for it | Take 8 steps, or make several clips in one run. [More](#a-slow-ssd) |
-| less than 318 GB free on the SSD | Press *Download* in *Load Model*: it proposes the best weights for which there is room. [Which weights?](weights.md) |
+| less than 140 GB free on the SSD | Press *Download* in *Load Model*: if another drive has room, it offers that one. [Which weights?](weights.md) |
 | a card with 8 GB | Close other programs that use the card before you press Run. If they take 1.5 GB, no clip fits, by calculation |
 | a card with up to 20 GB | Keep `trunk_layers` in *Load Model* at -1. Layers that do not fit on the card then wait in RAM |
 | a card with 48 GB or more | *Load Model* moves ComfyUI's other models off the card before each clip. If they fit beside MAGI-2, switch off `unload_models`, and they need not load again |
@@ -91,7 +91,7 @@ A smaller picture hardly helps, because the same experts are read.
 
 ## The longest clip
 
-Calculated: seconds at 12.5 frames per second, if other programs use 0.5 GB of the card and 4 GB of RAM. At 25 frames per second, expect about half.
+What fits, calculated: seconds at 12.5 frames per second, if other programs use 0.5 GB of the card and 4 GB of RAM. At 25 frames per second, expect about half. Over 30 seconds in one go, clips show coloured stains: [*Scenes*](workflows/scenes.md) makes clean longer films.
 
 | Card | RAM | 1280×720 | 896×512 | 640×368 |
 |---|---|---|---|---|
@@ -130,7 +130,7 @@ The [report](reference/report.md) says what was chosen. To choose yourself, use 
 
 [From an empty machine to the open page](without-a-card.md): one command. `python3 installer.py --check` measures card, driver, RAM and drive in 30 seconds and installs nothing.
 
-Check these before you download 318 GB:
+Check these before you download 134 GB:
 
 - **SSD:** ask for a local NVMe SSD.
 - **RAM:** the limit of the container counts, not the RAM of the machine. The nodes stay below it.

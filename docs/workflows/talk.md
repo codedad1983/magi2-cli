@@ -33,7 +33,7 @@ Only words, in two scenes:
 
 [![An old woman on an office chair tells of a race that she won](../../samples/talk_words.webp)](../../samples/talk_words.mp4)
 
-17 seconds, 800×576, 8 steps, RTX 5090 with 32 GB of RAM: **7 min**.
+18 seconds, 800×576, 8 steps, RTX 5090 with 32 GB of RAM: **7 min**.
 
 ## Settings that matter
 

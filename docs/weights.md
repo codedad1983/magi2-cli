@@ -1,12 +1,12 @@
 # Which weights?
 
-*Download* in *Load Model* proposes the best weights that fit your SSD. If you already have one of these files, you need no other.
+*Download* in *Load Model* proposes the smallest file, `magi2_qtip_15_mix`: 134 GB with everything else, about 3 hours at 100 Mbit/s. The others are in the list above the button. If you already have one of these files, you need no other.
 
 | File | Size | From | Choose it |
 |---|---|---|---|
-| `magi2_1-2-4bit.safetensors` | 318 GB | [Mamad8](https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit) | for the best quality, above all of the sound, and the shortest times |
-| `magi2_qtip_2bit.safetensors` | 137 GB | [Alissonerdx](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/main) | with less space on the SSD |
-| `magi2_qtip_15_mix.safetensors` | 113 GB | Alissonerdx | with the least space |
+| `magi2_qtip_15_mix.safetensors` | 113 GB | [Alissonerdx](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/main) | to start: the smallest download |
+| `magi2_1-2-4bit.safetensors` | 318 GB | [Mamad8](https://huggingface.co/Mamad8/MAGI-2-experts-1-2-4-bit) | to set the precision yourself, from 1 to 4 bits, for clips smaller than 896×512, or to read less from the SSD per step |
+| `magi2_qtip_2bit.safetensors` | 137 GB | Alissonerdx | for 2 bits everywhere |
 | [EntroPack](#entropack) | 114 to 213 GB | Alissonerdx | if you have it, or to mix sizes |
 | `magi2_w4a8_int.safetensors` | 275 GB | Alissonerdx | for 4 bits everywhere, or if you have it. It reads three times as much per step, so it needs a very fast SSD |
 | [LatentFlow](#latentflow), experimental | 123 to 272 GB | Alissonerdx | if you have it: the folder `lf_progressive` |
@@ -28,7 +28,7 @@ Without a browser, with ComfyUI's Python (on Windows with ComfyUI portable, doub
 python custom_nodes/ComfyUI-MAGI2-Mamad/download.py
 ```
 
-`--yes` doesn't ask, `--weights mix` chooses, `--help` shows the rest. If Hugging Face is blocked where you live, set `HF_ENDPOINT` to a mirror, also for ComfyUI.
+`--yes` doesn't ask, `--weights ours` chooses, `--help` shows the rest. If Hugging Face is blocked where you live, set `HF_ENDPOINT` to a mirror, also for ComfyUI.
 
 ### By hand
 
@@ -36,7 +36,7 @@ Files that you have already can [stay where they are](faq.md#i-have-the-files-al
 
 ```bash
 cd models
-hf download Mamad8/MAGI-2-experts-1-2-4-bit magi2_1-2-4bit.safetensors --local-dir diffusion_models
+hf download Alissonerdx/MAGI-2-ComfyUI magi2_qtip_15_mix.safetensors --local-dir diffusion_models
 hf download Alissonerdx/MAGI-2-ComfyUI qwen3.5_27b_w4a8_int.safetensors --local-dir text_encoders
 curl -L --create-dirs -o vae/wan2.2_vae.safetensors https://huggingface.co/Comfy-Org/Wan-2.2/resolve/main/split_files/vae/wan2.2_vae.safetensors
 curl -L --create-dirs -o magi2/ear_vae.pyt https://huggingface.co/earlab/EAR_VAE/resolve/main/pretrained_weight/ear_vae_44k.pyt
@@ -44,12 +44,12 @@ curl -L --create-dirs -o magi2/ear_vae.pyt https://huggingface.co/earlab/EAR_VAE
 
 | File | Size | What it does |
 |---|---|---|
-| `magi2_1-2-4bit` | 318 GB | MAGI-2. Put it on your fastest SSD; a link works |
+| `magi2_qtip_15_mix` | 113 GB | MAGI-2. Put it on your fastest SSD; a link works |
 | `qwen3.5_27b_w4a8_int` | 18.3 GB | reads the prompt |
 | `wan2.2_vae` | 1.4 GB | makes the pictures |
 | `ear_vae.pyt` | 0.6 GB | makes the sound |
 
-Optional: the [LoRA for 8 steps](workflows/lora-8-steps.md), the [refiner](workflows/refiner.md), and the [two networks that enlarge small steps](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler), `wan2.2_latent_upscaler_v1_mamad8.safetensors` (60 MB) and `wan2.2_latent_upscaler_v2_mamad8.safetensors` (224 MB), for [*Small Steps*](workflows/small-steps.md).
+Optional: the [LoRA for 8 steps](workflows/lora-8-steps.md), the [refiner](workflows/refiner.md), and the [two networks that enlarge small steps](https://huggingface.co/Mamad8/Wan2.2-Latent-Upscaler), `wan2.2_latent_upscaler_v1_mamad8.safetensors` (60 MB) and `wan2.2_latent_upscaler_v3_mamad8.safetensors` (234 MB), for [*Small Steps*](workflows/small-steps.md).
 
 ## A text encoder you already have
 

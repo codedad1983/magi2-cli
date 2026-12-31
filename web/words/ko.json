@@ -742,5 +742,22 @@
 "The pictures come from the full Wan 2.2 VAE instead of Turbo-VAED.": "화면은 Turbo-VAED 대신 온전한 Wan 2.2 VAE에서 나옵니다.",
 "Size, length and fps are now in Empty Latent. The upscale is the node Refiner: select it and press Ctrl+B to switch it off or on. With it, set fps to 12.5: it doubles the frames.": "크기, 길이, fps는 이제 Empty Latent에 있습니다. 확대는 Refiner 노드입니다: 선택하고 Ctrl+B를 누르면 꺼지거나 켜집니다. 켰을 때는 fps를 12.5로 하세요: 프레임을 두 배로 만듭니다.",
 "Refiner takes no width and height: its size is about 2.1 times, 2 times or the same size.": "Refiner에는 너비와 높이가 없습니다: 크기는 약 2.1배, 2배 또는 그대로입니다.",
-"adapter {0}: Refiner takes refiner_w1t7_1step_r128.": "adapter {0}: Refiner는 refiner_w1t7_1step_r128을 씁니다."
+"adapter {0}: Refiner takes refiner_w1t7_1step_r128.": "adapter {0}: Refiner는 refiner_w1t7_1step_r128을 씁니다.",
+"Idea writes for {0} s.": "Idea는 {0}초 분량으로 씁니다.",
+"Write for {0} s": "{0}초 분량으로 쓰기",
+"Changes the seconds in Idea.": "Idea의 초를 바꿉니다.",
+"Scenes written: {0} instead of {1}.": "작성된 장면: {1}개 중 {0}개.",
+"Write again": "다시 쓰기",
+"With the next seed.": "다음 seed로 씁니다.",
+"Getting ready for the first step · {0}": "첫 스텝 준비 중 · {0}",
+"Reading the prompt · {0}": "프롬프트 읽는 중 · {0}",
+"Writing the prompt · {0}": "프롬프트 쓰는 중 · {0}",
+"Goes to the sampler.": "샘플러로 이동합니다.",
+"Choose a file": "파일 선택",
+"Leave it out": "없이 계속",
+"About {0} hours at 100 Mbit/s.": "100 Mbit/s에서 약 {0}시간.",
+"The smallest download.": "다운로드 크기가 가장 작습니다.",
+"It makes the clip on our start page.": "시작 페이지의 클립을 만듭니다.",
+"{0} to {1} bits: quality in the sampler sets how many.": "{0}~{1}비트: 샘플러의 quality가 정합니다.",
+"More: cleaner details, slower.": "많을수록 디테일이 깨끗하고 느립니다."
 }

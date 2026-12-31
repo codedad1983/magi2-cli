@@ -742,5 +742,22 @@
 "The pictures come from the full Wan 2.2 VAE instead of Turbo-VAED.": "映像は Turbo-VAED ではなく、完全な Wan 2.2 VAE で作ります。",
 "Size, length and fps are now in Empty Latent. The upscale is the node Refiner: select it and press Ctrl+B to switch it off or on. With it, set fps to 12.5: it doubles the frames.": "サイズ、長さ、fps は Empty Latent に移りました。拡大は Refiner ノードです：選択して Ctrl+B でオフとオンを切り替えます。使うときは fps を 12.5 にします：フレーム数が 2 倍になります。",
 "Refiner takes no width and height: its size is about 2.1 times, 2 times or the same size.": "Refiner に幅と高さはありません：サイズは約 2.1 倍、2 倍、または同じです。",
-"adapter {0}: Refiner takes refiner_w1t7_1step_r128.": "adapter {0}：Refiner は refiner_w1t7_1step_r128 を使います。"
+"adapter {0}: Refiner takes refiner_w1t7_1step_r128.": "adapter {0}：Refiner は refiner_w1t7_1step_r128 を使います。",
+"Idea writes for {0} s.": "Idea は {0} 秒分を書きます。",
+"Write for {0} s": "{0} 秒分を書く",
+"Changes the seconds in Idea.": "Idea の秒数を変えます。",
+"Scenes written: {0} instead of {1}.": "書かれた場面: {1} のうち {0}。",
+"Write again": "もう一度書く",
+"With the next seed.": "次の seed で書きます。",
+"Getting ready for the first step · {0}": "最初のステップを準備中 · {0}",
+"Reading the prompt · {0}": "プロンプトを読み取り中 · {0}",
+"Writing the prompt · {0}": "プロンプトを書いています · {0}",
+"Goes to the sampler.": "サンプラーへ移動します。",
+"Choose a file": "ファイルを選ぶ",
+"Leave it out": "なしで続ける",
+"About {0} hours at 100 Mbit/s.": "100 Mbit/s で約 {0} 時間。",
+"The smallest download.": "ダウンロードが最も小さい重みです。",
+"It makes the clip on our start page.": "トップページのクリップを作れます。",
+"{0} to {1} bits: quality in the sampler sets how many.": "{0}～{1} ビット：サンプラーの quality で決めます。",
+"More: cleaner details, slower.": "多いほど細部がきれいで、遅くなります。"
 }

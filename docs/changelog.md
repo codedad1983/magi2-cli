@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.9.2
+
+**New**
+
+- *Text Encode*: `negative_from` says when `negative` begins to act. 0: from the first step, if the thing still appears
+
+**Better**
+
+- *Download* in *Load Model* proposes the smallest complete set: 134 GB instead of 338 GB, about 3 hours at 100 Mbit/s. Our own weights are in the list above the button. Files that you have stay in use
+- The examples open without a red message where your picture, sound or clip goes. Run says what to choose, with *Choose a file*, and *Leave it out* if the workflow works without it
+- From Run to the first step, a line counts the seconds. If the sampler is off the screen, the progress also appears where the clip is saved
+- *Idea* says when it wrote fewer scenes than you asked for, with *Write again*
+- *Empty Latent* says when *Idea* writes for another length. One press makes both the same
+- Last enlargement in *Small Steps*: a newly trained network of ours, `wan2.2_latent_upscaler_v3_mamad8.safetensors` (234 MB). Fine detail such as fur is sharper. The main workflow, the examples and *Choose Quality* use it. Saved workflows keep the one they have
+
+**Known**
+
+- Clips over 30 seconds in one go show coloured stains. Use *Scenes* or *Continue Clip* for longer films. The example of 60 seconds is gone until they are clean
+
 ## 2.9.1
 
 **New**
@@ -34,6 +53,7 @@
 
 **Known**
 
+- Clips over 30 seconds in one go show coloured stains. Use *Scenes* or *Continue Clip* for longer films
 - *Talk*: the voice can change a little where the next part begins
 
 ## 2.9.0

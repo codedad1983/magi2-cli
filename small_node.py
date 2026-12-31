@@ -140,8 +140,8 @@ class MAGI2HomeSmallSteps:
             "scale": ("FLOAT", {"default": 0.75, "min": 0.01, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "Size of the small steps: 0.75 is three quarters of the width and height. Smaller is faster, but below 0.75 fine details suffer."}),
         }, "optional": {
             "upscaler": (names, {"default": names[0], "tooltip": "What enlarges the clip after the small steps. The files take about 2 s for 5 s of video at 1280 x 720: choose one, then press Download. pixels and picture upscaler (mamad8) need no download and take about 7 s."}),
-            "detail": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "How crisp the enlarged clip is, with v2. 0: as v2 makes it. 1: as crisp as v1. 0.3 looks closest to a clip made at full size. Needs the file of v1 too."}),
-            "light": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3.0, "step": 0.1, "round": 0.001, "advanced": True, "tooltip": "How far light and colour go to what MAGI-2 has at this size. 0: as the upscaler makes them. 1: all the way. Higher: further. Best: 1 after the first step, 0.3 later with v2. With a first or last picture, a clip before or a kept area it does nothing."}),
+            "detail": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05, "round": 0.001, "tooltip": "How crisp the enlarged clip is, with v2 and v3. 0: as they make it. 1: as crisp as v1. 0.3 looks closest to a clip made at full size. Needs the file of v1 too."}),
+            "light": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3.0, "step": 0.1, "round": 0.001, "advanced": True, "tooltip": "How far light and colour go to what MAGI-2 has at this size. 0: as the upscaler makes them. 1: all the way. Higher: further. Best: 1 after the first step, 0.3 later with v2 or v3. With a first or last picture, a clip before or a kept area it does nothing."}),
         }}
 
     @classmethod

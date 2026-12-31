@@ -47,4 +47,4 @@ If the cuts of your story come out as short dissolves, start the LoRA later. In 
 
 ## The upscaler
 
-v1 after step 1, v2 after step 6. [Why, and all others compared](small-steps.md#which-upscaler)
+v1 after step 1, v3 after step 6. [Why, and all others compared](small-steps.md#which-upscaler)

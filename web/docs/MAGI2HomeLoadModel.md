@@ -1,6 +1,6 @@
 Chooses the MAGI-2 weights, and how much RAM and card memory they may use. The automatic values fit your card, RAM and SSD.
 
-If files are missing, press *Download*: it proposes the best weights that fit your SSD. Other weights: right-click the node, *Download weights*. You have the files on another drive: right-click, *Files from another folder*, and paste their path once.
+If files are missing, press *Download*: it proposes the smallest weights, 134 GB with everything else. Other weights: the list above the button, later right-click, *Download weights*. You have the files on another drive: right-click, *Files from another folder*, and paste their path once.
 
 - **`model`** (default auto): the weights. auto: our file if you have it, otherwise the smallest one from Alissonerdx, because it is read fastest. Connected to a sampler, the node shows the file: `auto: magi2_1-2-4bit`. Unfinished downloads are left out. Or choose: our file, or from Alissonerdx `magi2_qtip_2bit.safetensors`, the QTIP Mix with 1.5 and 2 bits, or `magi2_w4a8_int.safetensors` (4 bits). With theirs, leave `trunk` on auto; `quality`, `bits` and `min_bits` change nothing, because their bits are fixed. The 4-bit file reads three times as much per step as ours: use it with a fast SSD. Use them at 896×512 or larger: at 640×368, small faces broke in a few frames
 - **`trunk`** (advanced, default auto): the 4% of the model outside the experts. auto: from the model file

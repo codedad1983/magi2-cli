@@ -183,7 +183,7 @@ def new(*a, folder=fresh, **m):
     finally: os.chdir(place)
 inside = own / "rented"; inside.mkdir()                                                                                # below another ComfyUI, which stays alone
 code, said = new("--new", "--dry-run", folder=inside); assert code == 0 and not calls and "Install ComfyUI with PyTorch" in said and "Note" not in said
-code, said = new("--new", "--dry-run", folder=inside, card="Tesla T4", driver="550.1", free=100); assert "take another machine" in said and "do not load on Tesla T4" in said and "142 GB" in said
+code, said = new("--new", "--dry-run", folder=inside, card="Tesla T4", driver="550.1", free=100); assert "take another machine" in said and "do not load on Tesla T4" in said and "143 GB" in said
 code, said = new("--new", "--yes", "--start=--cpu --lowvram", "--listen", "--port", "9000", "--lora", folder=inside); assert code == 0 and calls[0] == ("new", inside / "ComfyUI", False) and calls[-1] == ("start", 9000, True, ["--cpu", "--lowvram"]), calls
 assert calls[-2][-2:] == ["--lora", "--yes"]                                                                          # the weights before the start
 code, said = new("--new", "--yes", "--no-weights", folder=inside); assert not any(c[0] in ("new", "start") for c in calls)      # again: it goes on with what is there
@@ -204,7 +204,7 @@ with contextlib.redirect_stdout(io.StringIO()) as out:
 
 # the sizes that --check names are those of engine/download.py
 pack = types.ModuleType("magi2_pack"); pack.__path__ = [str(ROOT)]; sys.modules["magi2_pack"] = pack; D = __import__("importlib").import_module("magi2_pack.engine.download")
-assert I.WHOLE == {key: round(sum(D.FILES[f].size for f in (*D.WEIGHTS[key][0], *D.ALWAYS)) / 1e9) for key in I.WHOLE} and list(I.WHOLE) == [key for key, w in D.WEIGHTS.items() if w[2]], I.WHOLE
+assert I.WHOLE == {key: round(sum(D.FILES[f].size for f in (*D.WEIGHTS[key][0], *D.ALWAYS, "lora", D.PREVIEW)) / 1e9) for key in I.WHOLE} and [next(iter(I.WHOLE))] == [key for key, w in D.WEIGHTS.items() if w[2]], I.WHOLE
 
 # ---- the notebook for Colab: three cells, right Python, options that the installer knows
 book = json.loads((ROOT / "notebooks/magi2_colab.ipynb").read_text("utf-8")); cells = ["".join(c["source"]) for c in book["cells"] if c["cell_type"] == "code"]

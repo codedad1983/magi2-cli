@@ -53,11 +53,11 @@ extension.afterConfigureGraph(); await ready();
 assert.match(model.box.text, /1 file/); assert.doesNotMatch(model.box.text, /latent_upscaler/);
 
 // 'Choose Quality' makes small steps with Fast, and then needs the file for the last enlargement. After few small steps it is the other one
-missing.upscaler = { missing: true, need: 224e6, choices: [], files: [file("wan2.2_latent_upscaler_v2_mamad8.safetensors", 224e6)] };
+missing.upscaler = { missing: true, need: 234e6, choices: [], files: [file("wan2.2_latent_upscaler_v3_mamad8.safetensors", 234e6)] };
 const widget = (name, value) => ({ name, value }), quality = node("MAGI2HomeQuality", [widget("quality", "Fast"), widget("small_steps", -1)]);
 await ready();
-assert.match(quality.box.text, /Download 224 MB/);
-assert(sent.includes("detail:wan2.2_latent_upscaler_v2_mamad8.safetensors"));                       // its `detail` needs v1 too
+assert.match(quality.box.text, /Download 234 MB/);
+assert(sent.includes("detail:wan2.2_latent_upscaler_v3_mamad8.safetensors"));                       // its `detail` needs v1 too
 for (const [choice, small, needs] of [["Good", -1, false], ["Good", 3, false], ["Good", 5, true], ["Fast", 0, false], ["Best", -1, false]]) {
   quality.widgets[0].value = choice; quality.widgets[1].value = small; quality.widgets[1].callback(); await ready();
   assert.equal(quality.widgets.some(w => w.name.startsWith("magi2_files")), needs, `${choice} ${small}`);

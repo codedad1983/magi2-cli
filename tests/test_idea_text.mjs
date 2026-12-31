@@ -9,6 +9,9 @@ let sends = [], run = "13";
 globalThis.app = { graph: root, registerExtension: e => extension = e, queuePrompt: async (at, n, only) => { assert.deepEqual(only, [run]); sends.push(node.box.serializeValue()); } };
 let steps = 0; globalThis.say = text => text; 
 const graph = await import("data:text/javascript," + encodeURIComponent(readFileSync(new URL("../web/graph.js", import.meta.url), "utf-8").replace(/^import .*$/gm, "")));
+let line = null;                                                      // what stands under the button
+globalThis.Row = class { say(text, ...choices) { line = text ? [text, ...choices] : null; } };
+globalThis.parts = text => text.split("---").filter(p => p.trim());
 Object.assign(globalThis, graph, { record: () => steps++ });
 await import("data:text/javascript," + encodeURIComponent(readFileSync(new URL("../web/idea.js", import.meta.url), "utf-8").replace(/^import .*$/gm, "")));
 
@@ -62,4 +65,14 @@ root.nodes = [block(5, block(7, node))]; run = "5:7:13"; sends = [];
 await node.press(); assert.deepEqual(sends, [""]);
 event("executed", { node: "5:8:13", output: { idea_prompt: ["Of another block."], idea_key: ["k"] } }); assert.equal(node.box.value, "");
 event("executed", { node: "5:7:13", output: { idea_prompt: ["Inside."], idea_key: ["k"] } }); assert.equal(node.box.value, "Inside.");
+
+// fewer scenes than asked
+run = "13"; node = make(); globalThis.say = (text, ...values) => typeof text === "string" ? text : text.reduce((all, part, i) => all + values[i - 1] + part);
+const film = (text, scenes) => event("executed", { node: "13", output: { idea_prompt: [text], idea_key: ["k"], idea_scenes: [scenes] } });
+film("One.", 1); assert.equal(line, null);
+film("One. --- Two.", 4); assert.equal(line[0], "Scenes written: 2 instead of 4."); assert.equal(line[1][0], "Write again");
+{ const saved = node.save(); line = null; node = make(saved); assert.equal(line[0], "Scenes written: 2 instead of 4."); }      // opened again
+sends = []; await line[1][1](); assert.equal(node.widgets.find(w => w.name === "seed").value, 1); assert.deepEqual(sends, [""]);
+node.set("prompt", "One. --- Two. --- Three. --- Four."); assert.equal(line, null);                                          // the missing ones written by hand
+film("1 --- 2 --- 3 --- 4", 4); assert.equal(line, null);
 console.log("all right");

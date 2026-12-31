@@ -148,7 +148,9 @@ with torch.no_grad():
     for level in (.5, .98):
         assert equal(run(choice(), level=level)[0], run({}, level=level)[0]), level
     sigma = lambda i, n: 7 * (1 - i / n) / (1 + 6 * (1 - i / n))      # who and what is there comes from the prompt alone: the first quarter of the steps
-    assert [[i + 1 for i in range(n) if A.Against.on(sigma(i, n))] for n in (8, 16)] == [[3, 4, 5, 6], [*range(5, 13)]]
+    clip = lambda after: type("Clip", (), dict(rope=torch.zeros(1), T=1))()
+    acts = lambda after, n: [i + 1 for i in range(n) if A.Against(torch.zeros(3, 4), 1., clip(after), after).on(sigma(i, n))]
+    assert [acts(after, n) for after in (None, A.AFTER) for n in (8, 16)] == [[3, 4, 5, 6], [*range(5, 13)]] * 2 and acts(0., 8) == [1, 2, 3, 4, 5, 6] and acts(.7, 8) == [] and acts(.5, 8) == [5, 6]
     # on: the clip changes, the plan of the experts counts the clip alone
     out, lines, e = run(choice())
     print(lines, f"video {off(out[0][0], plain[0][0]):.3f}, sound {off(out[0][1], plain[0][1]):.4f}")

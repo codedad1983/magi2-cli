@@ -8,7 +8,7 @@
    "keep": "The share of the comparisons that is kept: 0.3 is 30%. Lower: faster, and further from the clip without this node. 0: automatic.",
    "last_step": "The last step with the method; the steps after leave nothing out. Lower: closer to the clip without this node, slower. 10000: to the end.",
    "method": "Choose the method, the node sets the rest. The report shows what it used.\nfull: nothing left out, as without this node.\nmamad 0.7: experimental, our newest Mamad-Attn, made for this model. RTX 50 for now; clips of more than 5 seconds or computed in pieces use 0.5 by themselves, other cards 0.6. Specks or dark spots: use full.\nmamad: version 0.5, for clips that must stay as they were.\nsol: keeps the comparisons that matter most.\nspark: keeps a fixed share of them, set with keep.\nspark adaptive: like spark, and the clip decides the share.\nThe next four are experimental and leave nothing out, like full. If the package for one is missing, the report gives the command to install it.\nflash (exact): PyTorch's own, in 16 bits.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): from the package SageAttention.\nkitchen (8-bit): from ComfyUI's own package.",
-   "nearby_seconds": "Experimental, for clips longer than 30 s. In the second half of the steps, each moment of the picture sees only so many seconds before and after it. Sound, prompt and references are always seen in full. Lower: faster. -1: 4 s in clips longer than 30 s, off in shorter ones.",
+   "nearby_seconds": "Experimental, for clips of 10 to 30 s. In the second half of the steps, each moment of the picture sees only so many seconds before and after it. Sound, prompt and references are always seen in full. Lower: faster. 0 and -1: off.",
    "tau": "How many comparisons are left out. Higher: faster, and further from the clip without this node. 0: automatic.",
    "tau_noise": "tau at the start of the clip; it rises to tau towards the end. Lower: the start stays closer to the clip without this node, and slower. 0: tau in all steps. -1: automatic."
   }
@@ -1114,8 +1114,8 @@
  "MAGI2HomeSmallSteps": {
   "description": "Experimental. Makes the first steps at a smaller size, which is faster. Then the clip is enlarged and finished at its own size. Connect a second one for another size in between.",
   "inputs": {
-   "detail": "How crisp the enlarged clip is, with v2. 0: as v2 makes it. 1: as crisp as v1. 0.3 looks closest to a clip made at full size. Needs the file of v1 too.",
-   "light": "How far light and colour go to what MAGI-2 has at this size. 0: as the upscaler makes them. 1: all the way. Higher: further. Best: 1 after the first step, 0.3 later with v2. With a first or last picture, a clip before or a kept area it does nothing.",
+   "detail": "How crisp the enlarged clip is, with v2 and v3. 0: as they make it. 1: as crisp as v1. 0.3 looks closest to a clip made at full size. Needs the file of v1 too.",
+   "light": "How far light and colour go to what MAGI-2 has at this size. 0: as the upscaler makes them. 1: all the way. Higher: further. Best: 1 after the first step, 0.3 later with v2 or v3. With a first or last picture, a clip before or a kept area it does nothing.",
    "scale": "Size of the small steps: 0.75 is three quarters of the width and height. Smaller is faster, but below 0.75 fine details suffer.",
    "small_steps": "How many steps, from the first on, are small. More is faster and a little softer. 0: none.",
    "upscaler": "What enlarges the clip after the small steps. The files take about 2 s for 5 s of video at 1280 x 720: choose one, then press Download. pixels and picture upscaler (mamad8) need no download and take about 7 s.",
@@ -1152,6 +1152,7 @@
    "convert": "auto: names such as <image_1>, [Image 1] or @图片1 become those that MAGI-2 knows, and the JSON of Sand.ai's prompt helper becomes headings. off: only @Image1, @Video1, @Audio1 and @Ref1, as before 2.9.0.",
    "keep": "Keep the encoded prompt, and the encoded pictures, videos and sounds of the workflow, in magi2_home in ComfyUI's user folder: after a restart they are there at once. At most 1.3 GB in all. Your words are not stored, but a picture can be made again from its file, so pictures, videos and sounds go after 7 days unused. off: nothing of this workflow is kept.",
    "negative": "Experimental. What the picture should not show, such as: text, logo, subtitles. Works with cfg 1 and with a LoRA for 8 steps. Empty: off.",
+   "negative_from": "The part of the steps before negative acts. 0.25: people, places and movement come from the prompt alone. 0: from the first step, which can change the whole scene.",
    "negative_strength": "How strongly the picture is pushed away from negative. Higher: the thing appears less. Lower it if colors or shapes suffer. 0: off.",
    "prompt": "What happens, one thing after the other, what the camera does and what one hears. Put speech in quotation marks. References are called ref_1, ref_2, or @Image1, @Video1, @Audio1. 'MAGI-2 Home Prompt' helps you write it.",
    "references": "The pictures, videos and sounds that the prompt names. Connect them to 'MAGI-2 Home Encode References' too.",

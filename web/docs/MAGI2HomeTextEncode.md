@@ -10,5 +10,6 @@ Describe what happens, one thing after the other, what the camera does and what 
 - **`clip`** (wire): a Qwen3.5-27B from ComfyUI's *Load CLIP*, instead of `text_encoder`. ComfyUI keeps up to 18 GB of it in RAM
 - **`negative`**: Experimental. What the picture should not show, such as `text, logo, subtitles`. Works with `cfg` 1 and with a LoRA for 8 steps. Empty: off. [How it works](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad/blob/main/docs/workflows/negative.md)
 - **`negative_strength`** (advanced): how strongly, 2.5 by default. 0: off
+- **`negative_from`** (advanced, default 0.25): the part of the steps before it acts. 0: from the first step, which can change the whole scene
 
 The prompt is placed inside the fixed Chinese text of Sand.ai's code. `text` also fits ComfyUI's own samplers. The encoded text of [MAGI-2-ComfyUI](https://github.com/alisson-anjos/MAGI-2-ComfyUI) and [ComfyUI-MAGI2Wrapper](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper) fits our samplers.

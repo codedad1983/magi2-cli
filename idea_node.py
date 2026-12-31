@@ -101,7 +101,7 @@ class MAGI2HomeIdea:
             most = max_tokens if scenes == 1 else max(max_tokens, 512 * scenes)
             text = I.finished(self._ask(I, I.request(idea, seconds, len(pictures), picture_is, scenes), pictures, seed, writer, temperature, most, address, model_name), scenes, seconds)
         I.kept[key] = text
-        return {"ui": {"idea_prompt": [text], "idea_key": [key]}, "result": (text,)}
+        return {"ui": {"idea_prompt": [text], "idea_key": [key], "idea_scenes": [scenes]}, "result": (text,)}
 
     def _ask(self, I, text, pictures, seed, writer, temperature, most, address, model_name):
         import comfy.model_management as mm

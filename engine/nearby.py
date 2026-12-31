@@ -20,8 +20,8 @@ class Choice:
 
 
 def choose(seconds):
-    """What the attention node was set to -> Choice, or None for 0."""
-    return Choice(float(seconds)) if seconds else None
+    """What the attention node was set to -> Choice, or None for 0. -1, automatic, is off until clips of a minute are clean; Choice(-1) still knows its 4 seconds."""
+    return Choice(float(seconds)) if seconds > 0 else None
 
 
 def reach(choice, seconds):

@@ -65,10 +65,10 @@ pairs = sum((b - a) * (T if x is None else (x[1] - x[0] + x[3] - x[2]) * 128) fo
 assert .25 < pairs < .4 and abs(pairs - N.share(N.Choice(4.), 138692, 136800, 95, 12.5)) < 1e-6, pairs
 
 # auto: off up to 30 s, 4 s to each side beyond. 0 is off
-assert N.choose(0) is None and [N.reach(N.choose(-1), s) for s in (5, 30.4, 31.36, 120)] == [0, 0, 4, 4] and N.reach(N.choose(6), 12) == 0 < N.reach(N.choose(5), 12) and N.reach(None, 60) == 0
-assert N.share(None, 1000, 900, 9, 12.5) == N.share(N.choose(-1), 138692, 136800, 95, 12.5) == 1 and N.room_gb(N.choose(-1), 138692, 136800, 95, 12.5) == 0 < N.room_gb(N.choose(-1), 274000, 270720, 188, 12.5) < 1
+assert N.choose(0) is None is N.choose(-1) and [N.reach(N.Choice(-1), s) for s in (5, 30.4, 31.36, 120)] == [0, 0, 4, 4] and N.reach(N.choose(6), 12) == 0 < N.reach(N.choose(5), 12) and N.reach(None, 60) == 0
+assert N.share(None, 1000, 900, 9, 12.5) == N.share(N.Choice(-1), 138692, 136800, 95, 12.5) == 1 and N.room_gb(N.Choice(-1), 138692, 136800, 95, 12.5) == 0 < N.room_gb(N.Choice(-1), 274000, 270720, 188, 12.5) < 1
 assert not N.works(None, .1) and not N.works(N.choose(4), .9) and N.works(N.choose(4), .875)
-assert "4 s before" in N.line(clip, N.choose(4), 12.5) and "too short" in N.line(SimpleNamespace(grid=(10, 5, 8)), N.choose(4), 12.5) and N.line(SimpleNamespace(grid=(10, 5, 8)), N.choose(-1), 12.5) is None
+assert "4 s before" in N.line(clip, N.choose(4), 12.5) and "too short" in N.line(SimpleNamespace(grid=(10, 5, 8)), N.choose(4), 12.5) and N.line(SimpleNamespace(grid=(10, 5, 8)), N.Choice(-1), 12.5) is None
 
 # where nearby seconds work, they take the place of the other method, in all layers
 from engine import sparse as P
@@ -88,7 +88,7 @@ gains = []
 for w, h in ((720, 512), (1280, 720)):
     for seconds in (30, 45, 60, 90, 120):
         ask = lambda **more: E.estimate({"clip": dict(width=w, height=h, seconds=seconds, steps=8, bits="1.58*8", loras=1, attention=att, small=[(1, .5, True), (6, .75, True)], **more), "pc": pc})
-        a, b = ask(), ask(nearby=-1)
+        a, b = ask(), ask(nearby=4. if seconds > 30 else -1)                      # -1, automatic, is off for now
         if not b["fits"]:
             assert w == 1280 and seconds > 50 and 50 < b["largest"]["clip"]["seconds"] < 60, (seconds, b["why"])          # the answer names the longest clip that fits
             print(f"{w}x{h}, {seconds:3} s: {b['why']} At most {b['largest']['clip']['seconds']} s")
@@ -109,8 +109,9 @@ pack = sys.modules["pack"] = types.ModuleType("pack"); pack.__path__ = [str(root
 node = importlib.import_module("pack.attention_node").MAGI2HomeAttention()
 usual = "full", 0., -1., 0., "auto", 0, 10000, "auto"
 assert node.set({"options": {}}, *usual)[0]["options"] == {"attention": None}
-some = node.set({"options": {}}, *usual, nearby_seconds=-1.)[0]["options"]
-assert some["attention"] is None and some["nearby"].seconds == -1 and node.set({"options": some}, *usual)[0]["options"]["nearby"] is None
+assert node.set({"options": {}}, *usual, nearby_seconds=-1.)[0]["options"] == {"attention": None}
+some = node.set({"options": {}}, *usual, nearby_seconds=4.)[0]["options"]
+assert some["attention"] is None and some["nearby"].seconds == 4 and node.set({"options": some}, *usual)[0]["options"]["nearby"] is None
 both = node.set({"options": {}}, "mamad", *usual[1:], nearby_seconds=3.)[0]["options"]
 assert both["attention"].method == "mamad" and both["nearby"].seconds == 3
 print(f"nearby attention sees what it should; 30 s at 720x512: {100 * pairs:.0f}% of the pairs")

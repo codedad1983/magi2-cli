@@ -21,7 +21,7 @@
     "tooltip": "Elige el método, el nodo ajusta el resto. El informe muestra lo que usó.\nfull: no se omite nada, como sin este nodo.\nmamad 0.7: experimental, nuestro Mamad-Attn más nuevo, hecho para este modelo. Por ahora para RTX 50; los clips de más de 5 segundos o calculados por partes usan 0.5 por sí solos, las demás tarjetas 0.6. Motas o manchas oscuras: usa full.\nmamad: versión 0.5, para clips que deben quedar como estaban.\nsol: conserva las comparaciones que más importan.\nspark: conserva una parte fija de ellas, que se ajusta con keep.\nspark adaptive: como spark, y el clip decide la parte.\nLos cuatro siguientes son experimentales y no omiten nada, como full. Si falta el paquete de alguno, el informe da el comando para instalarlo.\nflash (exact): el propio de PyTorch, en 16 bits.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): del paquete SageAttention.\nkitchen (8-bit): del paquete propio de ComfyUI."
    },
    "nearby_seconds": {
-    "tooltip": "Experimental, para clips de más de 30 s. En la segunda mitad de los pasos, cada momento de la imagen solo ve estos segundos antes y después de él. El sonido, el prompt y las referencias se ven siempre enteros. Menos: más rápido. -1: 4 s en clips de más de 30 s, desactivado en los más cortos."
+    "tooltip": "Experimental, para clips de 10 a 30 s. En la segunda mitad de los pasos, cada momento de la imagen solo ve estos segundos antes y después de él. El sonido, el prompt y las referencias se ven siempre enteros. Menos: más rápido. 0 y -1: desactivado."
    },
    "tau": {
     "tooltip": "Cuántas comparaciones se omiten. Más alto: más rápido, y más lejos del clip sin este nodo. 0: automático."
@@ -2747,10 +2747,10 @@
   "description": "Experimental. Hace los primeros pasos en un tamaño menor, que es más rápido. Después el clip se amplía y se termina en su propio tamaño. Conecta un segundo para otro tamaño intermedio.",
   "inputs": {
    "detail": {
-    "tooltip": "Nitidez del clip ampliado, con v2. 0: tal como lo hace v2. 1: tan nítido como con v1. 0.3 es lo que más se parece a un clip hecho a tamaño completo. También necesita el archivo de v1."
+    "tooltip": "La nitidez del clip ampliado, con v2 y v3. 0: tal como la dan. 1: tan nítido como v1. 0.3 es lo más parecido a un clip hecho a tamaño completo. Necesita también el archivo de v1."
    },
    "light": {
-    "tooltip": "Hasta dónde se acercan la luz y el color a los que MAGI-2 tiene a este tamaño. 0: como los deja el escalador. 1: hasta el final. Más alto: aún más lejos. Lo mejor: 1 tras el primer paso, 0.3 más tarde con v2. Con una primera o última imagen, un clip anterior o una zona conservada no hace nada."
+    "tooltip": "Hasta dónde se acercan la luz y el color a los que MAGI-2 tiene a este tamaño. 0: como los deja el escalador. 1: hasta el final. Más alto: aún más lejos. Lo mejor: 1 tras el primer paso, 0.3 más tarde con v2 o v3. Con una primera o última imagen, un clip anterior o una zona conservada no hace nada."
    },
    "scale": {
     "tooltip": "Tamaño de los pasos pequeños: 0.75 son tres cuartos del ancho y del alto. Más pequeño es más rápido, pero por debajo de 0.75 sufren los detalles finos."
@@ -2835,6 +2835,9 @@
    },
    "negative": {
     "tooltip": "Experimental. Lo que la imagen no debe mostrar, por ejemplo: text, logo, subtitles. Funciona con cfg 1 y con una LoRA para 8 pasos. Vacío: desactivado."
+   },
+   "negative_from": {
+    "tooltip": "La parte de los pasos antes de que negative actúe. 0.25: las personas, los lugares y el movimiento vienen solo del prompt. 0: desde el primer paso, lo que puede cambiar toda la escena."
    },
    "negative_strength": {
     "tooltip": "Con qué fuerza se aleja la imagen de negative. Más: aparece menos. Bájalo si sufren los colores o las formas. 0: desactivado."

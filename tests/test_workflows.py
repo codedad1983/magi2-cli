@@ -49,7 +49,7 @@ SAME = {"upscaler": "pixels", "detail": "all", "leave_out": .5, "scenes": 1, "fi
         "trunk_from_ssd": "auto", "waiting_tokens": -1, "show_settings": "off", "memory_until": 1, "end_percent": 1., "decoding": "same as before", "convert": "off", "format": "our nodes", "one_step_lora": "auto", "refine": True, "where": "after", "also": "nothing",
         **dict.fromkeys(("shot", "camera_moves", "light", "look", "sound"), "as written")}
 SAME["encoder"] = "processor"                                               # of Save Clip, since 2.9.0
-SAME["negative_strength"] = 2.5                                               # nothing without a text in negative, which is empty
+SAME["negative_strength"], SAME["negative_from"] = 2.5, .25                                               # nothing without a text in negative, which is empty
 ANNOUNCED = {"memory_noise": .08}                                     # changes older clips on purpose, says the changelog of 2.8.1
 UNUSED = {"stills_each", "still_words"}                               # mean nothing until stills_first is switched on, which is off
 FILLED = {"MAGI2HomeSmallSteps.upscaler": ("pixels", None), **{f"MAGI2HomeTextEncode{x}.convert": ("off", "off") for x in ("", "Several")}}           # page: web/download.js, in a workflow from before 2.7.0; web/continued.js, if one of its texts would change. API: small_node.py takes None as pixels
@@ -143,7 +143,7 @@ def twins(flow, api):
     return wrong
 
 
-LATER = {"magi2_home_main": "2.9.0"}                                                            # an example whose note speaks of buttons that came later than its nodes: name -> version
+LATER = {}                                                            # an example whose note speaks of buttons that came later than its nodes: name -> version
 SAVED = {"MAGI2HomeContinue": 14, "MAGI2HomeScenes": 17, "MAGI2HomeDecode": 7, "MAGI2HomeSmallSteps": 5, "MAGI2HomeEncodeReferences": 9}          # values of the nodes in web/continued.js when they are saved today
 
 

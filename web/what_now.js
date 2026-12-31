@@ -140,11 +140,17 @@ function look(node) {
   ds.scale = Math.min(1, Math.max(ds.scale, .8));
   app.canvas.centerOnNode?.(node);
 }
+/** Whether every node that this one leads to also works without it. */
+function spare(node) {
+  const to = (node.outputs ?? []).flatMap(o => o.links ?? []).map(id => node.graph.getLink?.(id) ?? node.graph.links?.[id]).filter(Boolean);
+  return to.length > 0 && to.every(l => { const n = node.graph.getNodeById(l.target_id); return n?.constructor?.nodeData?.input?.optional?.[n.inputs?.[l.target_slot]?.name]; });
+}
 /** Before the start, for one node of the answer: [text, ...buttons], or nothing. */
 export function refused(node, found) {
   const file = { LoadVideo: say("Choose a video first."), LoadImage: say("Choose a picture first."), LoadAudio: say("Choose a sound first."), LoadLatent: say("Choose a latent first.") }[found.class_type], leaf = v => String(v).split(/[\\/]/).at(-1);
   const listed = node.widgets?.some(w => { const all = w.options?.values; return Array.isArray(all) && all.includes(w.value); });        // chosen, and refused all the same
-  if (file) return [listed ? say("This file is gone, or a link to another folder. ComfyUI doesn't open those: copy the file itself into ComfyUI's input folder.") : file];
+  const upload = !listed && node.widgets?.find(w => w.type === "button" && w.callback);
+  if (file) return [listed ? say("This file is gone, or a link to another folder. ComfyUI doesn't open those: copy the file itself into ComfyUI's input folder.") : file, ...upload ? [[say("Choose a file"), () => { upload.callback(); rows.get(node)?.say(); }]] : [], ...spare(node) ? [[say("Leave it out"), () => { record(); node.mode = 4; node.graph.setDirtyCanvas?.(true, true); record(); }, UNDO]] : []];
   const gone = found.errors.find(x => x.type === "value_not_in_list" && /\.\w{2,12}$/.test(x.extra_info?.received_value));
   if (gone) return [say`${leaf(gone.extra_info.received_value)} is not installed.`, ...loader() ? [[say("Go to Load Model"), () => show(loader()), say("Download is there.")]] : []];
   if (!found.class_type?.startsWith("MAGI2Home")) return null;
@@ -152,6 +158,11 @@ export function refused(node, found) {
   if (own) return advice(node, own.details.replace(/^\w+ - /, ""));
   const open = found.errors.filter(x => x.type === "required_input_missing").map(x => x.extra_info?.input_name ?? x.details);
   return open.length ? [say`Connect ${open.reduce((a, b) => say`${a} and ${b}`)}.`, ...open.includes("vae") ? [vae(node, true)] : []] : null;
+}
+const CHOSEN = { LoadImage: "image", LoadImageMask: "image", LoadVideo: "file", LoadAudio: "audio" };
+/** ComfyUI takes an empty name for its whole input folder, starts, and fails minutes later. With this one it refuses at once, and refused() says what to choose. */
+export function unchosen(output) {
+  for (const { class_type, inputs } of Object.values(output ?? {})) if (inputs?.[CHOSEN[class_type]] === "") inputs[CHOSEN[class_type]] = "nothing chosen";
 }
 /** The same sentence at the edge of the page, for somebody who looks at another place. */
 const tell = (node, text, others = 0) => notice(others ? say`${text} And ${others} more.` : text, "error", [say("Show me"), () => node.graph === root() && show(node)]);
@@ -174,8 +185,9 @@ app.registerExtension({
       look(node);
     }));
     const queue = api.queuePrompt;                                   // refused before the start
-    api.queuePrompt = async function () {
+    api.queuePrompt = async function (number, prompt) {
       quietly(clear)();
+      quietly(() => { if (all(root()).some(n => n.comfyClass?.startsWith("MAGI2Home"))) unchosen(prompt?.output); })();
       try {
         return await queue.apply(this, arguments);
       } catch (e) {

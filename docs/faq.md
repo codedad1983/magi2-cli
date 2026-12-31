@@ -54,7 +54,7 @@ No. The nodes only read the model file. But reading for minutes makes it hot. [K
 
 ### Which file do I download?
 
-*Download* in *Load Model* proposes the best one for your SSD, from 113 to 318 GB, and puts it in its place with the other files. One is enough. [Which weights?](weights.md)
+*Download* in *Load Model* proposes the smallest, 113 GB, and puts it in its place with the other files. One is enough. [Which weights?](weights.md)
 
 ### Can I use the files of Alissonerdx or mesmertech?
 

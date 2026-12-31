@@ -21,7 +21,7 @@
     "tooltip": "Yöntemi seçin, gerisini düğüm ayarlar. Rapor ne kullandığını gösterir.\nfull: hiçbir şey atlanmaz, bu düğüm yokmuş gibi.\nmamad 0.7: deneysel, bu model için yapılmış en yeni Mamad-Attn'imiz. Şimdilik RTX 50 için; 5 saniyeden uzun ya da parça parça hesaplanan klipler kendiliğinden 0.5, diğer kartlar 0.6 kullanır. Benek ya da koyu leke çıkarsa full kullanın.\nmamad: sürüm 0.5, olduğu gibi kalması gereken klipler için.\nsol: en önemli karşılaştırmaları korur.\nspark: bunların sabit bir payını korur, pay keep ile ayarlanır.\nspark adaptive: spark gibi, ama paya klip karar verir.\nSonraki dördü deneyseldir ve full gibi hiçbir şeyi atlamaz. Birinin paketi eksikse rapor onu kuracak komutu verir.\nflash (exact): PyTorch'un kendisininki, 16 bit.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): SageAttention paketinden.\nkitchen (8-bit): ComfyUI'nin kendi paketinden."
    },
    "nearby_seconds": {
-    "tooltip": "Deneysel, 30 s'den uzun klipler için. Adımların ikinci yarısında görüntünün her anı yalnızca kendinden önceki ve sonraki bu kadar saniyeyi görür. Ses, prompt ve referanslar her zaman bütünüyle görülür. Daha az: daha hızlı. -1: 30 s'den uzun kliplerde 4 s, daha kısalarda kapalı."
+    "tooltip": "Deneysel, 10 ila 30 s'lik klipler için. Adımların ikinci yarısında görüntünün her anı yalnızca kendinden önceki ve sonraki bu kadar saniyeyi görür. Ses, prompt ve referanslar her zaman bütünüyle görülür. Daha az: daha hızlı. 0 ve -1: kapalı."
    },
    "tau": {
     "tooltip": "Kaç karşılaştırmanın atlandığı. Yüksek: daha hızlı ve bu düğüm olmadan çıkan klipten daha uzak. 0: otomatik."
@@ -2747,10 +2747,10 @@
   "description": "Deneysel. İlk adımları daha küçük boyutta yapar, bu daha hızlıdır. Sonra klip büyütülür ve kendi boyutunda bitirilir. Aradaki başka bir boyut için ikinci bir tane bağlayın.",
   "inputs": {
    "detail": {
-    "tooltip": "v2 ile büyütülen klibin ne kadar net olacağı. 0: v2'nin yaptığı gibi. 1: v1 kadar net. 0.3, tam boyutta yapılmış bir klibe en çok benzer. v1'in dosyası da gerekir."
+    "tooltip": "Büyütülen klibin keskinliği, v2 ve v3 ile. 0: onların verdiği gibi. 1: v1 kadar keskin. 0.3, tam boyutta yapılmış bir klibe en yakın olanıdır. v1 dosyası da gerekir."
    },
    "light": {
-    "tooltip": "Işık ve rengin, MAGI-2'nin bu boyuttaki değerlerine ne kadar yaklaşacağı. 0: büyütücünün verdiği gibi. 1: tamamen. Daha yüksek: daha da öteye. En iyisi: ilk adımdan sonra 1, daha sonra v2 ile 0.3. İlk veya son resim, önceki bir klip ya da korunan bir alan varsa etkisi yoktur."
+    "tooltip": "Işık ve rengin, MAGI-2'nin bu boyuttaki değerlerine ne kadar yaklaşacağı. 0: büyütücünün verdiği gibi. 1: tamamen. Daha yüksek: daha da öteye. En iyisi: ilk adımdan sonra 1, daha sonra v2 veya v3 ile 0.3. İlk veya son resim, önceki bir klip ya da korunan bir alan varsa etkisi yoktur."
    },
    "scale": {
     "tooltip": "Küçük adımların boyutu: 0.75, genişliğin ve yüksekliğin dörtte üçüdür. Küçüğü daha hızlıdır, ama 0.75 altında ince ayrıntılar bozulur."
@@ -2835,6 +2835,9 @@
    },
    "negative": {
     "tooltip": "Deneysel. Görüntüde olmaması gerekenler, örneğin: text, logo, subtitles. cfg 1 ile ve 8 adımlık bir LoRA ile çalışır. Boş: kapalı."
+   },
+   "negative_from": {
+    "tooltip": "negative etki etmeden önceki adımların payı. 0.25: kişiler, yerler ve hareket yalnızca prompttan gelir. 0: ilk adımdan itibaren; bu, tüm sahneyi değiştirebilir."
    },
    "negative_strength": {
     "tooltip": "Görüntünün negative metninden ne kadar güçlü uzaklaştırıldığı. Daha yüksek: o şey daha az görünür. Renkler veya biçimler bozulursa düşürün. 0: kapalı."

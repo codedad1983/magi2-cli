@@ -41,7 +41,6 @@ const NAMES = {                                                     // file name
   tall_small_steps: say("720x1280, tall for phones"),
   "25_fps": say("25 fps, smoother movement"),
   "30_seconds": say("30 seconds at 1280x720"),
-  "60_seconds": say("A story of 60 seconds"),
   references: say("Follow the movement in a video"),
   rough_scene: say("A rough 3D scene becomes a film"),
   camera_move: say("Decide how the camera moves"),
@@ -59,6 +58,7 @@ const PLACE = "/workflow_templates/", FILES = Object.keys(NAMES).map(name => "ma
 const place = file => (FILES.indexOf(file) + 1 || FILES.length + 1);          // a new one comes last, under its file name
 
 const ask = api.getWorkflowTemplates, url = api.apiURL;
+let coming = false;                                                 // an example of ours was fetched and is about to open
 const fetched = new Set(), seen = new Set();                        // the names of our examples that were opened here, and the graphs that have their view
 let ours;                                                           // the name of our folder in custom_nodes
 if (ask && url) {
@@ -76,7 +76,7 @@ if (ask && url) {
     if (ours && typeof route === "string" && route.startsWith(PLACE + ours + "/")) {
       const [, name, end] = route.slice((PLACE + ours + "/").length).match(/^(.*?)(\.\w+)?$/) ?? [], file = FILES.find(f => shown(f) === name);
       if (file) route = PLACE + ours + "/" + file + (end ?? "");
-      if (end === ".json") fetched.add(file ? name : shown(name));
+      if (end === ".json") { fetched.add(file ? name : shown(name)); coming = true; }
     }
     return url.call(this, route, ...more);
   };
@@ -84,6 +84,20 @@ if (ask && url) {
 
 /** This example opens at a readable size. */
 export const readable = name => fetched.add(name);
+
+const FILES_TO_CHOOSE = { LoadImage: "image", LoadVideo: "file", LoadAudio: "audio" }, NOBODYS = new Set(["example.png", "clip.mp4", "next.mp4", "sound.wav"]);
+/** The examples name files that stand for the person's own. Where there is none of that name, the field is empty: else ComfyUI reports a missing file, in red, before anybody has done anything. */
+export function toChoose(flow, listed) {
+  for (const node of flow?.nodes ?? []) {
+    const name = FILES_TO_CHOOSE[node.type], value = node.widgets_values?.[0];
+    if (name && NOBODYS.has(value) && !listed(node.type, name).includes(value)) node.widgets_values[0] = "";
+  }
+}
+/** What ComfyUI offers in this list. Older ones have the list itself in place of "COMBO". */
+function offered(type, name) {
+  const [kind, more] = globalThis.LiteGraph?.registered_node_types?.[type]?.nodeData?.input?.required?.[name] ?? [];
+  return Array.isArray(kind) ? kind : more?.options ?? [];
+}
 
 /** The part to begin with: the note and the numbered groups from the left, as many as stay readable. */
 export function beginning(graph) {
@@ -143,5 +157,10 @@ app.registerExtension?.({
   commands: [{ id: "MAGI2Home.OpenMain", label: say("MAGI-2: main workflow"), icon: "pi pi-video", function: openMain }],
   menuCommands: [{ path: ["MAGI-2"], commands: ["MAGI2Home.OpenMain"] }],
   setup() { setTimeout(welcome, 4000); },                            // after the workflow of the last time is open again
+  beforeConfigureGraph(flow) {
+    if (!coming) return;
+    coming = false;
+    try { toChoose(flow, offered); } catch (e) { console.warn("MAGI-2 Home:", e); }
+  },
   afterConfigureGraph() { closer().catch(e => console.warn("MAGI-2 Home:", e)); },
 });

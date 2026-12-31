@@ -78,4 +78,17 @@ const references = of("MAGI2HomeReferences"), encode = of("MAGI2HomeEncodeRefere
 push(text, "✓ Bruno"); push(text, "✓ Olga"); assert.deepEqual([references.mode, encode.mode], [0, 0]);
 push(text, "✓ Voice"); assert.deepEqual([references.mode, encode.mode, text.mode], [4, 4, 0]);
 push(latent, "✓ Your sound"); tick(); assert.deepEqual(buttons(latent).map(b => b.textContent).slice(1), ["✓ First picture", "✓ Last picture", "+ Your sound"]);
+
+// 'Idea' and the clip each have their seconds
+{
+  const x = JSON.parse(read("workflows/magi2_home_idea.json")), all = { ...names, MAGI2HomeIdea: ["idea", "seconds"] };
+  graph.links = new Map(x.links.map(([id, origin_id, , target_id]) => [id, { id, origin_id, target_id }]));
+  graph.nodes = x.nodes.map(n => ({ ...n, comfyClass: n.type, graph, widgets: (all[n.type] ?? []).map((name, i) => ({ name, value: n.widgets_values[i], options: {} })),
+    computeSize: () => [300, 100], setSize(size) { this.size = size; }, addDOMWidget(name, type, box) { const it = { name, box }; this.widgets.push(it); return it; } }));
+  const clip = of("MAGI2HomeEmptyLatent"), idea = of("MAGI2HomeIdea");
+  tick(); assert.equal(line(clip), undefined);
+  value(clip, "seconds").value = 10; tick(); assert.deepEqual(says(clip), ["Idea writes for 5 s.", "Set 5 s", "Write for 10 s", "×"]);
+  press(clip, "Write for 10 s"); tick(); assert.equal(value(idea, "seconds").value, 10); assert.equal(line(clip), undefined);
+  value(idea, "seconds").value = 7; tick(); press(clip, "Set 7 s"); tick(); assert.equal(value(clip, "seconds").value, 7); assert.equal(line(clip), undefined);
+}
 console.log("ok");

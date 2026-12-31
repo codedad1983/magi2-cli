@@ -82,4 +82,19 @@ message(1, .5, [0, 0, 9], null, { node: "7" }); assert.equal(text.widgets.length
 console.warn = () => {};
 for (const odd of [undefined, {}, { node: "5:12" }, { node: "5:12", seconds: [1, "2", 3], card_gb: [1, 2], ram_gb: [1, 2], part: 1, step: 1, steps: 2 }]) send("magi2_home_live", odd);
 assert.equal(block.widgets.length, 0);
+
+// before the first step: a line that counts, under the sampler and, if that is off the screen, under the node that saves the clip
+let clockNow = 1e6; Date.now = () => clockNow;
+const wires = { 1: { target_id: 31 }, 2: { target_id: 32 } }, laid = (id, comfyClass, x, links = []) => node(id, { comfyClass, pos: [x, 0], graph, outputs: [{ links }] });
+const far = laid(30, "MAGI2HomeKSampler", 5000, [1]), save = laid(32, "SaveVideo", 100);
+graph.links = wires; graph.nodes = [far, laid(31, "MAGI2HomeDecode", 5400, [2]), save];
+app.canvas = { ds: { scale: 1, offset: [0, 0] }, canvas: { getBoundingClientRect: () => ({ width: 1500, height: 900 }) }, centerOnNode: n => (app.shown = n) };
+const words = n => n.widgets[0]?.box.children[0].children[0].textContent;
+send("execution_start", {}); send("executing", "30"); clockNow += 1000; tick(); assert.equal(far.widgets.length, 0);                       // what is ready at once needs no line
+clockNow += 11000; tick(); assert.equal(words(far), "Getting ready for the first step · 0:12"); assert.equal(words(save), words(far));
+const show = save.widgets[0].box.children[0].children[1]; clockNow += 1000; tick(); assert.equal(words(save), "Getting ready for the first step · 0:13"); assert.equal(save.widgets[0].box.children[0].children[1], show);        // the button stays the same one
+show.onclick(); assert.equal(app.shown, far);
+message(1, .5, [0, 0, 9], null, { node: "30" }); assert.equal(far.widgets.length, 1); assert.match(words(save), /^Step 1 of 8/);
+send("executing", "31"); assert.equal(far.widgets.length + save.widgets.length, 0);
+far.pos = [100, 0]; send("executing", "30"); clockNow += 5000; tick(); assert.equal(far.widgets.length, 1); assert.equal(save.widgets.length, 0); send("execution_interrupted", {}); assert.equal(far.widgets.length, 0);       // on the screen: once is enough
 console.log("ok");

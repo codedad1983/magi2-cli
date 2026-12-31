@@ -302,13 +302,13 @@ The node with more `small_steps` needs the larger `scale`, as in [30 seconds at 
 
 With two samplers in a row, connect *Small Steps* to the first one.
 
-### Small steps: detail … changes nothing here. It works with v2 of our upscaler.
+### Small steps: detail … changes nothing here. It works with v2 and v3 of our upscaler.
 
-Choose v2 in `upscaler`, or set `detail` to 0. v1 is as crisp as it gets.
+Choose v3 in `upscaler`, or set `detail` to 0. v1 is as crisp as it gets.
 
 ### CHANGED: Small steps: detail 0 instead of …, because … is missing. Press Download in 'MAGI-2 Home Small Steps'.
 
-`detail` mixes our crisper upscaler v1 into v2, so it needs both files. The clip was made without it.
+`detail` mixes our crisper upscaler v1 into v2 or v3, so it needs both files. The clip was made without it.
 
 ### CHANGED: Small steps: … instead of …. … holds no network that this node knows. / … is for latents with … channels.
 

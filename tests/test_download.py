@@ -167,23 +167,24 @@ try:
     D._disk = lambda folder: next((d, f) for d, f in free.items() if folder.startswith(d))
     root = str(home / "pc"); kinds = "diffusion_models", "text_encoders", "vae", "loras", "magi2"
     pc = lambda *have, more=(), **k: dict(have=set(have), broken=set(), folders={kind: [f"{root}/{kind}", *(more if kind == "diffusion_models" else ())] for kind in kinds})
-    for space, want in ((341, "ours"), (339, "qtip"), (160, "qtip"), (158, "mix"), (135, "mix")):
-        free[root] = space * 10**9; plan, got = D.survey(pc()); assert got["weights"] == want and got["lack"] == 0 and len(plan) == 4, (space, got["weights"], got["lack"])
-    assert got["why"] == "The best weights that fit: 135 GB free." and got["need"] == 113111058024 + 18253926187 + 1409400960 + 591453838 and [c["key"] for c in got["choices"] if c["fits"]] == ["mix"]
+    for space in 900, 341, 160, 135:                                 # the smallest one, however much room there is
+        free[root] = space * 10**9; plan, got = D.survey(pc()); assert got["weights"] == "mix" and got["lack"] == 0 and len(plan) == 4, (space, got["weights"], got["lack"])
+    assert got["why"].startswith("The smallest download.") and got["need"] == 113111058024 + 18253926187 + 1409400960 + 591453838 and [c["key"] for c in got["choices"] if c["fits"]] == ["mix"]
     free[root] = 100 * 10**9; _, got = D.survey(pc()); assert got["weights"] == "mix" and got["why"] == "Not enough space: 100 GB free. Free 34.9 GB more.", got["why"]
     free[root] = 200 * 10**9; _, got = D.survey(pc(), weights="ours"); assert "or choose smaller weights" in got["why"] and got["lack"] > 0
     _, got = D.survey(pc(), weights="ours_2bit"); assert got["lack"] and [f["name"] for f in got["files"]][:3] == ["magi2_experts_1bit.safetensors", "magi2_experts_2bit.safetensors", "magi2_trunk_int8.safetensors"]
     _, got = D.survey(pc("weights", "text", "vae"), lora=True); assert got["weights"] is None and [f["name"] for f in got["files"]] == ["ear_vae.pyt", REAL["lora"].name] and got["why"] == ""
     _, got = D.survey(pc("weights", "text", "vae", "sound")); assert not got["missing"] and not got["files"]
     plan, got = D.survey(pc("weights", "text", "vae", "sound"), weights="qtip"); assert len(plan) == 1 and got["missing"]                    # another one, on request
-    free[str(home / "big")] = 500 * 10**9; plan, got = D.survey(pc(more=[str(home / "big")])); assert got["weights"] == "ours" and got["where"] == 1 and plan[0][1] == str(home / "big") and plan[1][1] == f"{root}/text_encoders"
-    _, got = D.survey(pc(more=[str(home / "big")]), where=0); assert got["weights"] == "qtip" and got["where"] == 0
+    free[str(home / "big")] = 500 * 10**9; plan, got = D.survey(pc(more=[str(home / "big")])); assert got["weights"] == "mix" and got["where"] == 0
+    plan, got = D.survey(pc(more=[str(home / "big")]), weights="ours"); assert "1 to 4 bits" in got["why"] and got["where"] == 1 and plan[0][1] == str(home / "big") and plan[1][1] == f"{root}/text_encoders"
+    _, got = D.survey(pc(more=[str(home / "big")]), where=1); assert got["weights"] == "mix" and got["where"] == 1
     os.makedirs(f"{root}/diffusion_models"); Path(root, "diffusion_models", REAL["mix"].name + ".part").touch()
     Path(root, "diffusion_models", REAL["mix"].name + ".part.json").write_text(json.dumps(dict(sha=REAL["mix"].sha, piece=1, pieces=[[10**11, 0]])))
     _, got = D.survey(pc()); assert got["weights"] == "mix" and got["why"] == "100 GB are there already." and got["need"] < 34 * 10**9
     _, got = D.survey(pc(), weights="qtip"); assert got["left"] == [dict(name=REAL["mix"].name + ".part", folder=f"{root}/diffusion_models", size=10**11)]
     for wrong in (dict(weights="../x"), dict(weights="https://example.com/x"), dict(where=7), dict(where=-1), dict(where="/etc")): fails(lambda: D.survey(pc(), **wrong), "not on the list")
-    print("the best weights that fit the disk; only keys of the list")
+    print("the smallest weights first, others on request; only keys of the list")
 
     # ---- another drive, when this one is full
     X = importlib.import_module("magi2_pack.engine.drives"); full, other = home / "full", home / "other"; lists = {"diffusion_models": [str(full / "diffusion_models")]}
@@ -202,7 +203,7 @@ try:
     before = {k: list(v) for k, v in lists.items()}; X.restore(); assert lists == before; lists = {"diffusion_models": [str(full / "diffusion_models")]}; X.restore(); assert lists["vae"] == [os.path.join(new, "vae")]        # after a restart
     small = str(home / "small"); free.clear(); free[small] = 5 * 10**9; free[new] = 5 * 10**11
     both = dict(have=set(), broken=set(), folders={kind: [f"{small}/{kind}", os.path.join(new, kind)] for kind in kinds})
-    plan, got = D.survey(both); assert got["lack"] == 0 and got["weights"] == "ours" and all(folder.startswith(new) for _, folder, _ in plan), got            # all files beside the weights
+    plan, got = D.survey(both); assert got["lack"] == 0 and got["weights"] == "mix" and all(folder.startswith(new) for _, folder, _ in plan), got            # all files beside the weights
     free[small] = 50 * 10**9; plan, got = D.survey(both); assert plan[0][1].startswith(new) and plan[1][1] == f"{small}/text_encoders"                      # each in its usual place, if there is room
     free.clear(); free[root] = 200 * 10**9; del sys.modules["folder_paths"]
     print("another drive: offered, made, remembered, and all files go there if the first is full")

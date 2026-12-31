@@ -1,8 +1,8 @@
-// While a clip runs, one line in the sampler: "Step 3 of 8 · 2:40 left". Opened, it shows what the step waits for: the SSD, copying, or the card's own work. engine/live.py measures it.
+// While a clip runs, one line in the sampler: "Getting ready for the first step · 0:12", then "Step 3 of 8 · 2:40 left". Opened, it shows what the step waits for: the SSD, copying, or the card's own work. engine/live.py measures it.
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { clock, timeLeft } from "./finished.js";
-import { find, root } from "./graph.js";
+import { find, inView, root } from "./graph.js";
 import { Row } from "./row.js";
 import { say } from "./words.js";
 
@@ -104,6 +104,7 @@ function draw() {
   const { now } = live, at = shown(live), left = timeLeft(), whole = sum(at.seconds) || 1;
   const step = now.passes ? say`Pass ${now.step} of ${now.steps}` : say`Step ${now.step} of ${now.steps}`;
   write(v.line, [now.clips && say.heard(now.clips), step, left != null && say`${clock(left)} left`, at.slow && WAITS[at.slow === "copy" ? "copy" : "ssd"]].filter(Boolean).join(" · "));
+  tell(find(live.node), v.line.textContent);
   if (!v.box.open) return;
   write(v.head, at.part < 1 ? say`Step ${at.step}, so far:` : say`Step ${at.step}, ${Math.round(whole)} s:`);
   v.lanes.forEach((lane, i) => {
@@ -115,8 +116,60 @@ function draw() {
   write(v.memory, `${say("Card")} ${gb(now.card_gb)} · RAM ${gb(now.ram_gb)}`);
 }
 
+const BEFORE = [                                                     // nodes that work for a while before they have a step to show
+  [/^MAGI2Home(K?Sampler|KSamplerAdvanced|Generation\w*|RunTogether|Refiner)$/, time => say`Getting ready for the first step · ${time}`],
+  [/^MAGI2HomeTextEncode$/, time => say`Reading the prompt · ${time}`],
+  [/^MAGI2HomeIdea$/, time => say`Writing the prompt · ${time}`],
+];
+const early = new WeakMap(), SAVES = /^(SaveVideo|VHS_VideoCombine|MAGI2HomeSave\w*)$/;
+let waiting = null, afar = null;                                                  // { id, says, since, timer }
+function arrived() {
+  if (!waiting) return;
+  clearInterval(waiting.timer);
+  early.get(find(waiting.id))?.say();
+  waiting = null;
+}
+/** The node that saves what this one makes. */
+function saving(node) {
+  const seen = new Set([node]), { graph } = node;
+  for (const at of seen) for (const id of (at.outputs ?? []).flatMap(o => o.links ?? [])) {
+    const next = graph.getNodeById?.((graph.getLink?.(id) ?? graph.links?.[id])?.target_id);
+    if (SAVES.test(next?.comfyClass ?? next?.type ?? "")) return next;
+    if (next) seen.add(next);
+  }
+}
+/** In most examples the sampler stands to the right of a small window. Then the node where the video will appear says how far it is, for the whole run. */
+function tell(node, text) {
+  if (!afar || afar.from !== node.id || afar.graph !== node.graph) {
+    away();
+    const to = inView(node) ? null : saving(node);
+    afar = { from: node.id, graph: node.graph, row: to && new Row(to, "magi2_afar", true) };
+  }
+  afar.row?.say(text, [say("Show me"), () => app.canvas.centerOnNode?.(find(live?.node ?? waiting?.id ?? node.id) ?? node), say("Goes to the sampler.")]);
+}
+function away() {
+  afar?.row?.say();
+  afar = null;
+}
+/** The first clip reads tens of GB before its first step: a line that counts shows that something happens. */
+function begun(id) {
+  arrived();
+  const inner = id != null && find(id, false), says = BEFORE.find(([what]) => what.test(inner?.comfyClass ?? ""))?.[1];
+  if (!says || home != null && root()?.id !== home) return;
+  waiting = { id, says, since: Date.now() };
+  waiting.timer = setInterval(safe(() => {
+    const seconds = (Date.now() - waiting.since) / 1000, node = seconds >= 2 && root()?.id === home && find(waiting.id);              // what is ready at once needs no line
+    if (!node) return;
+    if (!early.has(node)) early.set(node, new Row(node, "magi2_early", true, "write"));       // in 'Idea' under its button
+    const text = says(clock(seconds));
+    early.get(node).say(text);
+    if (says === BEFORE[0][1]) tell(node, text);
+  }), 1000);
+}
+
 function hear(said) {
   if (said?.node == null || said.seconds?.length !== 3 || ![...said.seconds, ...said.card_gb, ...said.ram_gb, said.part, said.step, said.steps].every(number)) return;
+  arrived();
   if (live?.node !== said.node) end();
   if (!live || said.step < live.now.step) live = { node: said.node, last: null, steps: [] };                // the next clips begin at step 1 again
   live.now = said;
@@ -140,10 +193,10 @@ app.registerExtension({
   name: "MAGI2Home.Live",
   setup() {
     const on = (name, then) => api.addEventListener(name, safe(({ detail }) => then(detail)));
-    on("execution_start", () => { end(); home = root()?.id ?? null; });
+    on("execution_start", () => { arrived(); end(); away(); home = root()?.id ?? null; });
     on("magi2_home_live", hear);
-    on("executing", id => { if (live && String(id) !== live.node) end(); });
-    for (const name of ["execution_success", "execution_error", "execution_interrupted"]) on(name, end);
+    on("executing", id => { if (afar && String(id) !== String(live?.node ?? waiting?.id)) away(); begun(id); if (live && String(id) !== live.node) end(); });
+    for (const name of ["execution_success", "execution_error", "execution_interrupted"]) on(name, () => { arrived(); end(); away(); });
   },
   afterConfigureGraph: safe(() => live && draw()),                   // back from another workflow: its nodes are new ones
 });

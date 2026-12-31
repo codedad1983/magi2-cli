@@ -72,6 +72,8 @@ REFINER = {                                                          # for 'MAGI
 UPSCALER = {                                                         # for 'MAGI-2 Home Small Steps': its list shows them in this order. One more needs only its line here
     "upscaler_ours": _file("wan2.2_latent_upscaler_v1_mamad8.safetensors", "latent_upscale_models", 59622288, "810303a9159c5db57260d40a30e6bfea2adf41825d1fe9220c41cd17119f3882", ("Mamad8/Wan2.2-Latent-Upscaler", "ac3fbb555cff89b1295449986b9150e3cd97f369"),
                   "enlarges the clip after the small steps"),
+    "upscaler_v3": _file("wan2.2_latent_upscaler_v3_mamad8.safetensors", "latent_upscale_models", 234108026, "ec44d9935dabf979efd3632f6a28770ad94553358e84e2c9bb329e268edfe0b2", ("Mamad8/Wan2.2-Latent-Upscaler", "96547c3c9e917884a8ad62a34bc302e32565c2fc"),
+                  "enlarges the clip after the small steps"),
     "upscaler_v2": _file("wan2.2_latent_upscaler_v2_mamad8.safetensors", "latent_upscale_models", 223951440, "06033c2fe292e479420b5a68cc5301a01ea037de4aba7b16b9d9e1aa50fe6308", ("Mamad8/Wan2.2-Latent-Upscaler", "291881a20e7aa6ce40d356a34fe15400665c577e"),
                   "enlarges the clip after the small steps"),
     "upscaler_lbh": _file("wan2.2_latent_resizer_fp16.safetensors", "latent_upscale_models", 102338840, "396dfdae0f5f004d88430aad220725f18d68e62f5b63080e9fd4f03d20f7a0df", ("LBH-123-AI/Wan-latent-Resizer", "668d5d6c9fda3f5606c11a690e3a19912cda3d21"),
@@ -83,7 +85,7 @@ WRITER = {                                                           # for 'MAGI
 }
 CRISP = UPSCALER["upscaler_ours"].name                               # what `detail` of 'Small Steps' mixes into the ones after it
 DETAIL = .3                                                          # and how much of it in our examples and in 'Choose Quality', at the last enlargement
-LAST = "upscaler_v2"                                                 # keeps lines clean when the picture is nearly finished. The first one keeps the contrast while it is still a blur
+LAST = "upscaler_v3"                                                 # keeps lines clean when the picture is nearly finished. The first one keeps the contrast while it is still a blur
 
 
 def upscaler(small, steps):
@@ -100,13 +102,13 @@ def detail(small, steps):
 EXTRAS = {"refiner": (REFINER, {"refiner_int8": "INT8", "refiner_bf16": "BF16, unpacked"}), "upscaler": (UPSCALER, {}), "writer": (WRITER, {})}
 finders = {}                                                         # name -> its node's function: (what is chosen there) -> dict(one=keys of which one is needed, others=keys, folders=as in installed(), cut={key: folder}, and offer=a title if everything runs without them)
 before = {}                                                          # name -> what is done with the same values before its download starts
-# From the best to the smallest: files, what the page says, and whether we propose them by ourselves
+# In the page's order: files, what the page says, whether we propose them by ourselves, and one more sentence (translated: HEARD in locales/words.py)
 WEIGHTS = {
-    "ours": (("ours",), "ours, 1 to 4 bits", True),
-    "w4a8": (("w4a8",), "Alissonerdx, 4 bits, for a very fast SSD", False),
-    "ours_2bit": (("1bit", "2bit", "trunk"), "ours, 1 and 2 bits", False),
-    "qtip": (("qtip",), "Alissonerdx, 2 bits", True),
-    "mix": (("mix",), "Alissonerdx, 1.5 and 2 bits", True),
+    "mix": (("mix",), "Alissonerdx, 1.5 and 2 bits", True, "The smallest download. It makes the clip on our start page."),
+    "ours": (("ours",), "ours, 1 to 4 bits", False, "1 to 4 bits: quality in the sampler sets how many. More: cleaner details, slower."),
+    "qtip": (("qtip",), "Alissonerdx, 2 bits", False, ""),
+    "ours_2bit": (("1bit", "2bit", "trunk"), "ours, 1 and 2 bits", False, ""),
+    "w4a8": (("w4a8",), "Alissonerdx, 4 bits, for a very fast SSD", False, ""),
 }
 ALWAYS = "text", "vae", "sound"
 RESERVE = 1_500_000_000                                              # bytes that stay free
@@ -239,17 +241,17 @@ def survey(there, weights=None, where=None, lora=False, preview=False):
     others = [key for key in ALWAYS if key not in have] + (["lora"] if lora and "lora" not in have else [])
     if PREVIEW not in have and folders.get(FILES[PREVIEW].kind) and (preview or others or weights or "weights" not in have):
         others.append(PREVIEW)
-    fits = {key: _fit([*files, *others], folders, broken, where) for key, (files, _, _) in WEIGHTS.items()}
+    fits = {key: _fit([*files, *others], folders, broken, where) for key, (files, *_) in WEIGHTS.items()}
     chosen, why = weights, ""
     if not chosen and "weights" not in have:
-        ours = [key for key, (_, _, propose) in WEIGHTS.items() if propose]
+        first = [key for key, (_, _, propose, _) in WEIGHTS.items() if propose]
         started = [key for key in WEIGHTS if any(_begun(FILES[f], folder) for f in WEIGHTS[key][0] for folder in folders["diffusion_models"])]
-        chosen = next((key for key in [*started, *ours] if fits[key][1][0] <= 0), ours[-1])
+        chosen = next((key for key in [*started, *first] if fits[key][1][0] <= 0), first[-1])
     plan, (lack, free) = fits[chosen] if chosen else _fit(others, folders, broken, where)
     if lack > 0:
         why = f"Not enough space: {gb(free)} free. Free {gb(lack)} more" + (", or choose smaller weights." if chosen and any(fits[key][1][0] <= 0 and size(key) < size(chosen) for key in WEIGHTS) else ".")
-    elif chosen and not weights:
-        why = {"ours": f"The best weights, and they fit: {gb(free)} free."}.get(chosen, f"The best weights that fit: {gb(free)} free.")
+    elif chosen:
+        why = WEIGHTS[chosen][3]
     begun = sum(f.size - n for f, _, n in plan)
     if begun and lack <= 0:
         why = f"{gb(begun)} are there already."
@@ -259,7 +261,7 @@ def survey(there, weights=None, where=None, lora=False, preview=False):
     return plan, dict(
         missing=bool(plan), weights=chosen, why=why, lack=max(0, lack), need=sum(n for *_, n in plan), total=sum(f.size for f, *_ in plan), have=sorted(have), lora=dict(size=FILES["lora"].size, name=FILES["lora"].name),
         files=[dict(name=f.name, does=f.does, size=f.size, begun=f.size - n, folder=folder) for f, folder, n in plan], left=left,
-        choices=[dict(key=key, says=says, size=size(key), fits=fits[key][1][0] <= 0) for key, (_, says, _) in WEIGHTS.items()],
+        choices=[dict(key=key, says=says, size=size(key), fits=fits[key][1][0] <= 0) for key, (_, says, *_) in WEIGHTS.items()],
         folders=folders["diffusion_models"], where=next((folders["diffusion_models"].index(folder) for f, folder, _ in plan if f.kind == "diffusion_models"), None))
 
 

@@ -11,8 +11,9 @@ const MAIN = BUTTON + "border:0;color:#fff;background:var(--primary-background,#
 const CLOSE = BUTTON + "border:0;padding:0 5px;margin-left:auto;background:none;color:inherit";
 
 export class Row {
-  /** quiet: always there, so without a blue button and without × */
-  constructor(node, name, quiet = false) {
+  /** quiet: always there, so without a blue button and without ×. after: the name of the widget under which it stands, behind the saved ones; else at the end */
+  constructor(node, name, quiet = false, after = null) {
+    this.after = after;
     this.quiet = quiet;
     this.node = node;
     this.name = name;
@@ -34,6 +35,9 @@ export class Row {
     this.choices = choices;                                          // the same words may act on newer values
     if (words === this.words) return;                                // also when closed with its ×: it comes back when it has something else to say
     this.words = words;
+    const buttons = JSON.stringify(choices.map(c => [c[0], c[2]])), same = text && this.widget && buttons === this.buttons;
+    this.buttons = buttons;
+    if (same) return void (this.box.children[0].textContent = text);  // a line that counts keeps its buttons: a click takes a moment
     this.box.replaceChildren(...text ? [el("span", "", { textContent: text }),
       ...choices.map(([name, , title], i) => el("button", i || this.quiet ? OTHER : MAIN, { type: "button", textContent: name, title: title ?? "", onclick: () => this.choices[i][1]() })),
       ...this.quiet ? [] : [el("button", CLOSE, { type: "button", textContent: "×", title: say("Close"), ariaLabel: say("Close"), onclick: () => this.show(false) })]] : []);
@@ -45,6 +49,8 @@ export class Row {
     if (yes && !this.widget) {
       this.widget = node.addDOMWidget(this.name, this.name, this.outer, { getMinHeight: high, getMaxHeight: high, hideOnZoom: false, margin: 6, serialize: false });
       this.widget.serialize = false;
+      const to = node.widgets.findIndex(w => w.name === this.after) + 1;
+      if (to) node.widgets.splice(to, 0, ...node.widgets.splice(node.widgets.indexOf(this.widget), 1));
     } else if (!yes && this.widget) {
       this.widget.onRemove?.();
       this.outer.remove();

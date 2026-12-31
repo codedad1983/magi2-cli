@@ -19,12 +19,14 @@ import torch.nn.functional as F
 from . import kernels as k
 from .layout import STREAMS, WIDTH, rope, time_features
 from .report import Changed
+from .when import border
 
 log = logging.getLogger("MAGI-2 Home")
 KEY = "magi2_against"                                                # in a CONDITIONING: a tuple of Choice
 TAU, ALPHA = 2.5, .25                                                # as in the paper: the longest result, in lengths of the usual one, and how much of it is mixed in
 STRENGTH = 2.5                                                       # ALPHA * (scale - 1): 11, the scale of WanVideoNAG
-FROM, UNTIL = .96, .75                                               # noise levels. Above the first, people and places are decided: with a push there, one man became two. Below the second a clip gets only its fine detail. So steps 3 to 6 of 8, 5 to 12 of 16
+UNTIL = .75                                                          # noise level. Below it a clip gets only its fine detail: after step 6 of 8, 12 of 16
+AFTER, FROM = .25, .96                                               # the part of the steps before it acts. There, people and places are decided: with a push there, one man became two. FROM: as a noise level, in workflows from 2.9.1
 BLOCK, ROWS = 64, 4096
 SCALE = 128 ** -.5
 
@@ -35,9 +37,10 @@ class Choice:
     text: object = field(repr=False)
     prompt: object = field(repr=False)
     strength: float = STRENGTH
+    after: object = None                                             # the part of the steps before it acts. None: up to FROM
 
     def __eq__(self, other):                                         # the session asks whether the settings are still the same
-        return isinstance(other, Choice) and self.strength == other.strength and _same(self.text, other.text) and _same(self.prompt, other.prompt)
+        return isinstance(other, Choice) and (self.strength, self.after) == (other.strength, other.after) and _same(self.text, other.text) and _same(self.prompt, other.prompt)
     __hash__ = None
 
 
@@ -78,22 +81,22 @@ def give(model, clip, options, text, pieces=False):
         return Changed("Negative prompt: it is the same as the prompt, so it changes nothing.") if same else None
     if pieces:
         return Changed("Negative prompt: not used, because this clip is computed in pieces. A smaller or shorter clip can use it.")
-    clip.against = Against(model.project(choice.text), choice.strength, clip)
-    return f"Negative prompt: strength {choice.strength:g} in the steps that begin at a noise level from {FROM:g} to {UNTIL:g}, {clip.against.T} tokens. Experimental."
+    clip.against = Against(model.project(choice.text), choice.strength, clip, choice.after)
+    return f"Negative prompt: strength {choice.strength:g} in the steps that begin at a noise level from {min(1., clip.against.first_level):.3g} to {UNTIL:g}, {clip.against.T} tokens. Experimental."
 
 
 class Against:
     """The negative prompt of one clip: its tokens travel through Model.step like a small clip."""
     sparse = against = first = None
 
-    def __init__(self, text, strength, clip):
+    def __init__(self, text, strength, clip, after=None):
         self.text, self.strength, self.clip, self.T = text, strength, clip, len(text)
+        self.first_level = FROM if after is None else border(after)
         self.sizes, self.rope = [0, 0, self.T], rope((1, 1, 1), 1, self.T, clip.rope.device)[-self.T:]      # a text token's position doesn't depend on the clip
     loras = property(lambda self: getattr(self.clip, "loras", None))
 
-    @staticmethod
-    def on(level):
-        return UNTIL <= float(level.max() if torch.is_tensor(level) else level) <= FROM
+    def on(self, level):
+        return UNTIL <= float(level.max() if torch.is_tensor(level) else level) <= self.first_level
 
     def streams(self):
         s = torch.zeros((self.T, STREAMS * WIDTH), device=self.text.device, dtype=torch.bfloat16)

@@ -238,7 +238,7 @@
       ],
       "small_steps": 6,
       "scale": 0.75,
-      "upscaler": "wan2.2_latent_upscaler_v2_mamad8.safetensors",
+      "upscaler": "wan2.2_latent_upscaler_v3_mamad8.safetensors",
       "detail": 0.3,
       "light": 0.3
     },

@@ -1109,8 +1109,6 @@ def _faster(c, pc, base):
     if pc.free < pc.total - S.DESKTOP - S.CONTEXT - 1:
         free = round(pc.total - S.DESKTOP - S.CONTEXT, 1)
         attempt("card", "setting", "Close other programs that use the card", {"pc": {"card_free_gb": free}}, free=free)
-    if not c.nearby and c.seconds > nearby.LONGER - 1.:
-        attempt("near", "setting", "nearby_seconds -1 in 'MAGI-2 Home Attention'. Experimental", {"clip": {"nearby": -1}}, {"nearby": nearby.choose(-1)})
     best = [next(e for e in tries if e[0] <= 1.07 * min(t[0] for t in tries)) for tries in kinds.values()]
     best.sort(key=lambda e: e[0])
     free = [e for e in best if e[1]["kind"] == "setting"]                                   # costs nothing: stays, even if a purchase would bring more

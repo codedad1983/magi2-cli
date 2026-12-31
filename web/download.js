@@ -46,7 +46,7 @@ const nodes = graph => (graph?.nodes ?? []).flatMap(n => [n, ...(n.subgraph ? no
 const needsLora = n => LORAS.includes(n.comfyClass) || n.comfyClass === "MAGI2HomeQuality" && n.widgets?.find(w => w.name === "quality")?.value !== "Best";
 const usesLora = name => nodes(app.rootGraph ?? app.graph).some(n => needsLora(n) && n.widgets?.some(w => String(w.value).replaceAll("\\", "/").split("/").at(-1) === name));
 const LORA = "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors";          // as in engine/download.py, test_download.py compares them
-const UPSCALER = "wan2.2_latent_upscaler_v1_mamad8.safetensors", LAST = "wan2.2_latent_upscaler_v2_mamad8.safetensors";     // as upscaler() there: after the first steps, and when the picture is nearly finished
+const UPSCALER = "wan2.2_latent_upscaler_v1_mamad8.safetensors", LAST = "wan2.2_latent_upscaler_v3_mamad8.safetensors";     // as upscaler() there: after the first steps, and when the picture is nearly finished
 const CRISP = UPSCALER, DETAIL = 0.3;                                // what `detail` of 'Small Steps' needs beside v2 and later ones, and its value after LAST in 'Choose Quality', as there
 
 /** The missing files of some kinds of nodes, and their download. name: one of EXTRAS in engine/download.py, "" for 'Load Model'. widget: the input that chooses the file. own: every node shows only the file that it chose. */
@@ -186,7 +186,8 @@ class Files {
     return [
       el("b", { textContent: other ? say("Download weights") : begun ? say("Download not finished") : a.offer || say("Files are missing") }),
       weights,
-      a.why ? el("p", { className: a.lack ? "bad" : "soft", textContent: a.why }) : null,
+      a.why ? el("p", { className: a.lack ? "bad" : "soft", textContent: say.heard(a.why) }) : null,
+      a.missing && !a.lack && need > 20e9 ? el("p", { className: "soft", textContent: say`About ${Math.max(1, Math.round(need * 8 / 1e8 / 1800)) / 2} hours at 100 Mbit/s.` }) : null,
       !this.name && !other && !a.lack && files.length > 1 ? el("p", { className: "soft", textContent: say("Download fetches them all, also those of the red nodes.") }) : null,
       weights ? el("p", { className: "soft" }, say("One file of weights is enough."), " ", link(say("Which weights?"), "weights.html"), " · ", link(say("Questions"), "faq.html#files")) : null,
       folder,
