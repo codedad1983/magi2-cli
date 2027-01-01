@@ -1,0 +1,843 @@
+{
+ "revision": 0,
+ "last_node_id": 1,
+ "last_link_id": 0,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "b6ca5427-f06e-53dd-a7fc-24546cbe6c3d",
+   "pos": [
+    100,
+    100
+   ],
+   "size": [
+    460,
+    440
+   ],
+   "flags": {},
+   "order": 0,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "prompt",
+     "type": "STRING",
+     "link": null,
+     "widget": {
+      "name": "prompt"
+     }
+    },
+    {
+     "name": "width",
+     "type": "INT",
+     "link": null,
+     "widget": {
+      "name": "width"
+     }
+    },
+    {
+     "name": "height",
+     "type": "INT",
+     "link": null,
+     "widget": {
+      "name": "height"
+     }
+    },
+    {
+     "name": "seconds",
+     "type": "FLOAT",
+     "link": null,
+     "widget": {
+      "name": "seconds"
+     }
+    },
+    {
+     "name": "quality",
+     "type": "COMBO",
+     "link": null,
+     "widget": {
+      "name": "quality"
+     }
+    },
+    {
+     "name": "seed",
+     "type": "INT",
+     "link": null,
+     "widget": {
+      "name": "seed"
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "VIDEO",
+     "links": []
+    }
+   ],
+   "properties": {
+    "previewExposures": [
+     {
+      "name": "$$canvas-image-preview",
+      "sourceNodeId": "6",
+      "sourcePreviewName": "$$canvas-image-preview"
+     }
+    ]
+   },
+   "widgets_values": [
+    "A continuous realistic chest-up shot in a snowy pine forest on a bright winter morning. A woman of about thirty with freckles, a green wool hat and a dark blue parka crouches in front of the camera. Right behind her a huge brown moose walks slowly from left to right between the trees, its breath steaming. She does not turn around. She looks into the lens and whispers clearly in English, “They are very hard to spot.” Her face and mouth stay fully visible. The camera stays still. Close, clear whisper, hooves crunching in the snow, one deep snort. No music, no captions.",
+    896,
+    512,
+    5.0,
+    "Good",
+    42
+   ],
+   "title": "MAGI-2 Text to Video"
+  }
+ ],
+ "links": [],
+ "version": 0.4,
+ "definitions": {
+  "subgraphs": [
+   {
+    "id": "b6ca5427-f06e-53dd-a7fc-24546cbe6c3d",
+    "version": 1,
+    "state": {
+     "lastGroupId": 0,
+     "lastNodeId": 10,
+     "lastLinkId": 18,
+     "lastRerouteId": 0
+    },
+    "revision": 0,
+    "config": {},
+    "name": "MAGI-2 Text to Video",
+    "inputNode": {
+     "id": -10,
+     "bounding": [
+      -160,
+      110,
+      120,
+      160
+     ]
+    },
+    "outputNode": {
+     "id": -20,
+     "bounding": [
+      2560,
+      110,
+      120,
+      60
+     ]
+    },
+    "inputs": [
+     {
+      "id": "5b83983f-e5ed-591f-af40-1cd084b9d56f",
+      "name": "prompt",
+      "type": "STRING",
+      "linkIds": [
+       12
+      ],
+      "pos": [
+       -60,
+       130
+      ]
+     },
+     {
+      "id": "30b17bd7-6e30-5af3-a362-cc4f79d5c96f",
+      "name": "width",
+      "type": "INT",
+      "linkIds": [
+       13
+      ],
+      "pos": [
+       -60,
+       150
+      ]
+     },
+     {
+      "id": "db447c37-8036-5b5e-8fc6-9ef49cbe4aa1",
+      "name": "height",
+      "type": "INT",
+      "linkIds": [
+       14
+      ],
+      "pos": [
+       -60,
+       170
+      ]
+     },
+     {
+      "id": "fd5f53d7-3bba-538e-aede-48382f54d124",
+      "name": "seconds",
+      "type": "FLOAT",
+      "linkIds": [
+       15
+      ],
+      "pos": [
+       -60,
+       190
+      ]
+     },
+     {
+      "id": "11793bac-ee5c-5b6b-b2ea-a52ee4f50de0",
+      "name": "quality",
+      "type": "COMBO",
+      "linkIds": [
+       16
+      ],
+      "pos": [
+       -60,
+       210
+      ]
+     },
+     {
+      "id": "4845bae5-8c09-56f4-ba5f-ebfe5239c9a7",
+      "name": "seed",
+      "type": "INT",
+      "linkIds": [
+       17
+      ],
+      "pos": [
+       -60,
+       230
+      ]
+     }
+    ],
+    "outputs": [
+     {
+      "id": "3d013154-575c-5d3e-a352-3f06fce7ea6f",
+      "name": "video",
+      "type": "VIDEO",
+      "linkIds": [
+       18
+      ],
+      "pos": [
+       2580,
+       130
+      ]
+     }
+    ],
+    "widgets": [],
+    "nodes": [
+     {
+      "id": 1,
+      "type": "MAGI2HomeLoadModel",
+      "pos": [
+       600,
+       110
+      ],
+      "size": [
+       520,
+       114
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+       {
+        "name": "model",
+        "type": "MAGI2_HOME_MODEL",
+        "links": [
+         8
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeLoadModel"
+      },
+      "widgets_values": [
+       "auto",
+       "auto",
+       0,
+       -1,
+       -1.0,
+       0.0,
+       "auto",
+       3,
+       true,
+       true,
+       true,
+       1.0,
+       "auto"
+      ]
+     },
+     {
+      "id": 2,
+      "type": "MAGI2HomeTextEncode",
+      "pos": [
+       60,
+       110
+      ],
+      "size": [
+       460,
+       560
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "references",
+        "type": "MAGI2_REFERENCES,MAGI2_REF_SPEC",
+        "link": null
+       },
+       {
+        "name": "prompt",
+        "type": "STRING",
+        "widget": {
+         "name": "prompt"
+        },
+        "link": 12
+       }
+      ],
+      "outputs": [
+       {
+        "name": "text",
+        "type": "CONDITIONING,MAGI2_COND,MAGI2_TEXT",
+        "links": [
+         1
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeTextEncode"
+      },
+      "widgets_values": [
+       "qwen3.5_27b_w4a8_int.safetensors",
+       "A continuous realistic chest-up shot in a snowy pine forest on a bright winter morning. A woman of about thirty with freckles, a green wool hat and a dark blue parka crouches in front of the camera. Right behind her a huge brown moose walks slowly from left to right between the trees, its breath steaming. She does not turn around. She looks into the lens and whispers clearly in English, “They are very hard to spot.” Her face and mouth stay fully visible. The camera stays still. Close, clear whisper, hooves crunching in the snow, one deep snort. No music, no captions."
+      ]
+     },
+     {
+      "id": 3,
+      "type": "MAGI2HomeEmptyLatent",
+      "pos": [
+       60,
+       740
+      ],
+      "size": [
+       460,
+       290
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "first_frame",
+        "type": "IMAGE,MAGI2_FRAME,MAGI2_FIRST_FRAME",
+        "link": null
+       },
+       {
+        "name": "guide_audio",
+        "type": "AUDIO",
+        "link": null
+       },
+       {
+        "name": "vae",
+        "type": "VAE",
+        "link": null
+       },
+       {
+        "name": "width",
+        "type": "INT",
+        "widget": {
+         "name": "width"
+        },
+        "link": 13
+       },
+       {
+        "name": "height",
+        "type": "INT",
+        "widget": {
+         "name": "height"
+        },
+        "link": 14
+       },
+       {
+        "name": "seconds",
+        "type": "FLOAT",
+        "widget": {
+         "name": "seconds"
+        },
+        "link": 15
+       }
+      ],
+      "outputs": [
+       {
+        "name": "latent",
+        "type": "LATENT",
+        "links": [
+         2
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeEmptyLatent"
+      },
+      "widgets_values": [
+       896,
+       512,
+       5.0,
+       12.5,
+       "crop",
+       1
+      ]
+     },
+     {
+      "id": 4,
+      "type": "VAELoader",
+      "pos": [
+       1200,
+       760
+      ],
+      "size": [
+       300,
+       60
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+       {
+        "name": "VAE",
+        "type": "VAE",
+        "links": [
+         4,
+         9
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "VAELoader"
+      },
+      "widgets_values": [
+       "wan2.2_vae.safetensors"
+      ]
+     },
+     {
+      "id": 6,
+      "type": "MAGI2HomeKSampler",
+      "pos": [
+       1680,
+       110
+      ],
+      "size": [
+       360,
+       320
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "model",
+        "type": "MAGI2_HOME_MODEL",
+        "link": 10
+       },
+       {
+        "name": "positive",
+        "type": "CONDITIONING,MAGI2_TEXT,MAGI2_COND",
+        "link": 1
+       },
+       {
+        "name": "latent_image",
+        "type": "LATENT",
+        "link": 2
+       },
+       {
+        "name": "ref_latents",
+        "type": "MAGI2_REF_LATENTS",
+        "link": null
+       },
+       {
+        "name": "steps",
+        "type": "INT",
+        "widget": {
+         "name": "steps"
+        },
+        "link": 11
+       },
+       {
+        "name": "seed",
+        "type": "INT",
+        "widget": {
+         "name": "seed"
+        },
+        "link": 17
+       }
+      ],
+      "outputs": [
+       {
+        "name": "latent",
+        "type": "LATENT",
+        "links": [
+         3
+        ]
+       },
+       {
+        "name": "samples",
+        "type": "MAGI2_SAMPLES",
+        "links": []
+       },
+       {
+        "name": "report",
+        "type": "STRING",
+        "links": []
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeKSampler"
+      },
+      "widgets_values": [
+       42,
+       "fixed",
+       8,
+       "euler",
+       "simple",
+       1.0,
+       "balanced"
+      ]
+     },
+     {
+      "id": 8,
+      "type": "MAGI2HomeDecode",
+      "pos": [
+       2100,
+       110
+      ],
+      "size": [
+       380,
+       175
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "samples",
+        "type": "MAGI2_SAMPLES,LATENT",
+        "link": 3
+       },
+       {
+        "name": "vae",
+        "type": "VAE",
+        "link": 4
+       }
+      ],
+      "outputs": [
+       {
+        "name": "images",
+        "type": "IMAGE",
+        "links": [
+         5
+        ]
+       },
+       {
+        "name": "audio",
+        "type": "AUDIO",
+        "links": [
+         7
+        ]
+       },
+       {
+        "name": "fps",
+        "type": "FLOAT",
+        "links": [
+         6
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeDecode"
+      },
+      "widgets_values": [
+       "all",
+       true,
+       0,
+       false,
+       "auto",
+       true,
+       0
+      ]
+     },
+     {
+      "id": 9,
+      "type": "CreateVideo",
+      "pos": [
+       2100,
+       355
+      ],
+      "size": [
+       380,
+       220
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "images",
+        "type": "IMAGE",
+        "link": 5
+       },
+       {
+        "name": "fps",
+        "type": "FLOAT",
+        "link": 6,
+        "widget": {
+         "name": "fps"
+        }
+       },
+       {
+        "name": "audio",
+        "type": "AUDIO",
+        "link": 7
+       }
+      ],
+      "outputs": [
+       {
+        "name": "VIDEO",
+        "type": "VIDEO",
+        "links": [
+         18
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "CreateVideo"
+      },
+      "widgets_values": [
+       12.5,
+       "auto",
+       "sRGB",
+       "auto",
+       "none"
+      ]
+     },
+     {
+      "id": 10,
+      "type": "MAGI2HomeQuality",
+      "pos": [
+       1180,
+       110
+      ],
+      "size": [
+       360,
+       200
+      ],
+      "mode": 0,
+      "inputs": [
+       {
+        "name": "model",
+        "type": "MAGI2_HOME_MODEL",
+        "link": 8
+       },
+       {
+        "name": "vae",
+        "type": "VAE",
+        "link": 9
+       },
+       {
+        "name": "quality",
+        "type": "COMBO",
+        "widget": {
+         "name": "quality"
+        },
+        "link": 16
+       }
+      ],
+      "outputs": [
+       {
+        "name": "model",
+        "type": "MAGI2_HOME_MODEL",
+        "links": [
+         10
+        ]
+       },
+       {
+        "name": "steps",
+        "type": "INT",
+        "links": [
+         11
+        ]
+       }
+      ],
+      "properties": {
+       "Node name for S&R": "MAGI2HomeQuality"
+      },
+      "widgets_values": [
+       "Good",
+       0,
+       -1,
+       "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
+       0.8,
+       "0,1",
+       5
+      ],
+      "flags": {},
+      "order": 7
+     }
+    ],
+    "groups": [],
+    "links": [
+     {
+      "id": 1,
+      "origin_id": 2,
+      "origin_slot": 0,
+      "target_id": 6,
+      "target_slot": 1,
+      "type": "CONDITIONING,MAGI2_COND,MAGI2_TEXT"
+     },
+     {
+      "id": 2,
+      "origin_id": 3,
+      "origin_slot": 0,
+      "target_id": 6,
+      "target_slot": 2,
+      "type": "LATENT"
+     },
+     {
+      "id": 3,
+      "origin_id": 6,
+      "origin_slot": 0,
+      "target_id": 8,
+      "target_slot": 0,
+      "type": "LATENT"
+     },
+     {
+      "id": 4,
+      "origin_id": 4,
+      "origin_slot": 0,
+      "target_id": 8,
+      "target_slot": 1,
+      "type": "VAE"
+     },
+     {
+      "id": 5,
+      "origin_id": 8,
+      "origin_slot": 0,
+      "target_id": 9,
+      "target_slot": 0,
+      "type": "IMAGE"
+     },
+     {
+      "id": 6,
+      "origin_id": 8,
+      "origin_slot": 2,
+      "target_id": 9,
+      "target_slot": 1,
+      "type": "FLOAT"
+     },
+     {
+      "id": 7,
+      "origin_id": 8,
+      "origin_slot": 1,
+      "target_id": 9,
+      "target_slot": 2,
+      "type": "AUDIO"
+     },
+     {
+      "id": 8,
+      "origin_id": 1,
+      "origin_slot": 0,
+      "target_id": 10,
+      "target_slot": 0,
+      "type": "MAGI2_HOME_MODEL"
+     },
+     {
+      "id": 9,
+      "origin_id": 4,
+      "origin_slot": 0,
+      "target_id": 10,
+      "target_slot": 1,
+      "type": "VAE"
+     },
+     {
+      "id": 10,
+      "origin_id": 10,
+      "origin_slot": 0,
+      "target_id": 6,
+      "target_slot": 0,
+      "type": "MAGI2_HOME_MODEL"
+     },
+     {
+      "id": 11,
+      "origin_id": 10,
+      "origin_slot": 1,
+      "target_id": 6,
+      "target_slot": 4,
+      "type": "INT"
+     },
+     {
+      "id": 12,
+      "origin_id": -10,
+      "origin_slot": 0,
+      "target_id": 2,
+      "target_slot": 1,
+      "type": "STRING"
+     },
+     {
+      "id": 13,
+      "origin_id": -10,
+      "origin_slot": 1,
+      "target_id": 3,
+      "target_slot": 3,
+      "type": "INT"
+     },
+     {
+      "id": 14,
+      "origin_id": -10,
+      "origin_slot": 2,
+      "target_id": 3,
+      "target_slot": 4,
+      "type": "INT"
+     },
+     {
+      "id": 15,
+      "origin_id": -10,
+      "origin_slot": 3,
+      "target_id": 3,
+      "target_slot": 5,
+      "type": "FLOAT"
+     },
+     {
+      "id": 16,
+      "origin_id": -10,
+      "origin_slot": 4,
+      "target_id": 10,
+      "target_slot": 2,
+      "type": "COMBO"
+     },
+     {
+      "id": 17,
+      "origin_id": -10,
+      "origin_slot": 5,
+      "target_id": 6,
+      "target_slot": 5,
+      "type": "INT"
+     },
+     {
+      "id": 18,
+      "origin_id": 9,
+      "origin_slot": 0,
+      "target_id": -20,
+      "target_slot": 0,
+      "type": "VIDEO"
+     }
+    ],
+    "extra": {},
+    "category": "MAGI-2 Home",
+    "description": "Makes a clip with sound from your prompt. Connect video to 'Save Video'."
+   }
+  ]
+ },
+ "extra": {
+  "BlueprintDescription": "Makes a clip with sound from your prompt. Connect video to 'Save Video'.",
+  "BlueprintSearchAliases": [
+   "t2v",
+   "text to video",
+   "video with sound"
+  ]
+ }
+}

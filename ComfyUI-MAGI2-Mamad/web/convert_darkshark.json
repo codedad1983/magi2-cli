@@ -1,0 +1,162 @@
+{
+ "pack": "darkshark's MAGI-2", "by": "darkshark9",
+ "prefixes": {"darksharkMAGI2": "darkshark's MAGI-2", "MAGI2": "ComfyUI-MAGI2Wrapper by mesmerlord"},
+ "types": {
+  "darkshark_MAGI2_MODEL": "MAGI2_HOME_MODEL", "darkshark_MAGI2_TEXT": "CONDITIONING", "darkshark_MAGI2_FRAME": "IMAGE", "darkshark_MAGI2_SAMPLES": "LATENT",
+  "darkshark_MAGI2_REFERENCES": "MAGI2_REFERENCES", "darkshark_MAGI2_REF_LATENTS": "MAGI2_REF_LATENTS",
+  "MAGI2_MODEL": "MAGI2_HOME_MODEL", "MAGI2_TEXT": "CONDITIONING", "MAGI2_FRAME": "IMAGE", "MAGI2_SAMPLES": "LATENT"
+ },
+ "shared": {"vae": {"type": "VAELoader", "inputs": {"vae_name": {"is": "wan2.2_vae.safetensors"}}, "output": "VAE"}},
+ "notes": [{"has": "Setup.bat", "text": "**Size and length:** *Empty Latent*. With *Refiner* on, leave *fps* at 12.5: the clip ends at 25 fps.\n\n**Larger picture:** *Refiner*. To switch it off or on, select it and press Ctrl+B.\n\n**RAM:** *ram_gb* in *Load Model*. 0 is automatic.\n\n**Files are missing?** Press *Download* in *Load Model*, and in *Refiner* for its own files."}],
+ "nodes": {
+  "MaxRAM": {
+   "title": "Max RAM",
+   "widgets": ["max_ram_gb", "keep_between_clips"],
+   "to": [],
+   "outputs": {"memory": null},
+   "lost": [{"input": "max_ram_gb", "unless": [0], "say": "Max RAM {0} is now ram_gb in Load Model, 8 GB lower: ram_gb counts only the weights, not the RAM that MAGI-2 needs beside them."}]
+  },
+  "BlockSwap": {
+   "title": "Block Swap",
+   "widgets": ["experts_per_batch", "token_chunk", "prefetch", "fast_grouped_mm", "ram_cache_gb", "vram_cache_gb"],
+   "to": [],
+   "outputs": {"swap": null},
+   "lost": [{"input": "vram_cache_gb", "unless": [0], "say": "vram_cache_gb {0}: ours works out by itself what fits on the card. Your own number goes into card_gb in Load Model."}],
+   "say": ["Batch size, token chunk, prefetch and fast math need no setting in ours."]
+  },
+  "FastMemory": {
+   "title": "Fast Memory",
+   "widgets": ["ram_cache_gb", "pinned_ram_gb", "vram_cache_gb", "keep_loaded", "experts_per_batch", "token_chunk", "sage_attention", "load_ahead"],
+   "to": [],
+   "outputs": {"swap": null},
+   "lost": [
+    {"input": "vram_cache_gb", "unless": [24], "say": "vram_cache_gb {0}: ours works out by itself what fits on the card. Your own number goes into card_gb in Load Model."},
+    {"input": "sage_attention", "unless": [false], "say": "SageAttention: ours takes its usual attention. For long clips, the node Attention offers cheaper ones."}
+   ],
+   "say": ["Locked RAM, batch size, token chunk and loading ahead need no setting in ours."]
+  },
+  "ModelLoader": {
+   "title": "Load Model",
+   "widgets": ["model"],
+   "to": [{"name": "model", "type": "MAGI2HomeLoadModel", "inputs": {
+    "experts": {"from": "model", "or": "auto"},
+    "ram_gb": {"if": {"swap.max_ram_gb": {"not": [0]}}, "then": {"from": "swap.max_ram_gb", "plus": -8, "least": 1}, "else": ["swap.ram_cache_gb", {"is": 0}]},
+    "keep_ram": ["swap.keep_between_clips", "swap.keep_loaded", {"is": true}]
+   }}],
+   "outputs": {"model": "@model.model"}
+  },
+  "LoraLoader": {
+   "title": "Load LoRA",
+   "widgets": ["lora_name", "strength_model"],
+   "to": [{"name": "lora", "type": "MAGI2HomeLoadLoRA", "inputs": {"model": "model", "lora_name": "lora_name", "strength_model": "strength_model"}}],
+   "outputs": {"model": "@lora.model"},
+   "lost": [{"input": "lora_name", "if": {"lora_name": ["magi2_dmd2_v3_4-6step_WIP_g0042.safetensors"]}, "say": "Your values for this LoRA stayed. Our examples use it with strength_model 0.8, skip_layers 0,1 and first_step 5."}]
+  },
+  "TextEncode": {
+   "title": "Text Encode",
+   "widgets": ["text_encoder", "prompt"],
+   "to": [{"name": "text", "type": "MAGI2HomeTextEncode", "inputs": {"text_encoder": {"from": "text_encoder", "values": {"auto": null, "text_encoder": null}, "or": "qwen3.5_27b_w4a8_int.safetensors"}, "prompt": "prompt", "references": "references"}}],
+   "outputs": {"text": "@text.text", "prompt": "@text.text"}
+  },
+  "EncodeFrame": {
+   "title": "Encode First Frame",
+   "widgets": ["vae", "width", "height"],
+   "to": [],
+   "outputs": {"first_frame": "image"}
+  },
+  "ReferenceImage": {
+   "title": "Reference Image",
+   "widgets": [],
+   "to": [
+    {"name": "one", "type": "MAGI2HomeReference", "if": [{"image_2": true}, {"image_3": true}, {"image_4": true}], "inputs": {"references": "references", "image": "image"}},
+    {"name": "two", "type": "MAGI2HomeReference", "if": [{"image_2": true, "image_3": true}, {"image_2": true, "image_4": true}], "inputs": {"references": "@one.references", "image": "image_2"}},
+    {"name": "three", "type": "MAGI2HomeReference", "if": {"image_3": true, "image_4": true}, "inputs": {"references": ["@two.references", "@one.references"], "image": "image_3"}},
+    {"name": "last", "type": "MAGI2HomeReference", "inputs": {"references": ["@three.references", "@two.references", "@one.references", "references"], "image": ["image_4", "image_3", "image_2", "image"]}}
+   ],
+   "outputs": {"references": "@last.references"}
+  },
+  "ReferenceVideo": {
+   "title": "Reference Video",
+   "widgets": ["fps", "include_video_audio"],
+   "to": [{"name": "video", "type": "MAGI2HomeReference", "inputs": {"references": "references", "video": ["video", "frames"], "audio": "audio", "fps": "fps", "video_sound": "include_video_audio"}}],
+   "outputs": {"references": "@video.references"}
+  },
+  "ReferenceAudio": {
+   "title": "Reference Audio",
+   "widgets": [],
+   "to": [{"name": "audio", "type": "MAGI2HomeReference", "inputs": {"references": "references", "audio": "audio"}}],
+   "outputs": {"references": "@audio.references"}
+  },
+  "References": {
+   "title": "References",
+   "widgets": ["video_sound"],
+   "to": [{"name": "refs", "type": "MAGI2HomeReferences", "inputs": {
+    "refs.ref_*": {"list": ["images.image_*", "videos.video_*", "audios.audio_*"]}, "video_sound": "video_sound", "several_pictures": {"is": "one reference each"}
+   }}],
+   "outputs": {"references": "@refs.references"},
+   "say": ["In ours, the name of the input counts: what is connected to ref_2 is ref_2 in the prompt, whether picture, video or sound."]
+  },
+  "EncodeReferences": {
+   "title": "Encode References",
+   "widgets": ["vae", "audio_decoder"],
+   "to": [{"name": "encoded", "type": "MAGI2HomeEncodeReferences", "inputs": {"references": "references", "vae": "+vae"}}],
+   "outputs": {"ref_latents": "@encoded.ref_latents"}
+  },
+  "Sampler": {
+   "title": "Sampler",
+   "widgets": ["width", "height", "seconds", "fps", "steps", "seed", "control_after_generate", "reuse_references", "small_start"],
+   "to": [
+    {"name": "latent", "type": "MAGI2HomeEmptyLatent", "inputs": {"width": "width", "height": "height", "seconds": "seconds", "fps": "fps", "first_frame": "first_frame", "vae": {"if": {"first_frame": true}, "then": "+vae"}}},
+    {"name": "small", "type": "MAGI2HomeSmallSteps", "if": {"small_start": [true]}, "inputs": {"model": "model", "vae": "+vae", "small_steps": {"from": "steps", "times": 0.5, "round": "down"}, "scale": {"is": 0.725}}},
+    {"name": "sampler", "type": "MAGI2HomeKSampler", "inputs": {"model": ["@small.model", "model"], "positive": "text", "latent_image": "@latent.latent", "ref_latents": "ref_latents", "seed": "seed", "control_after_generate": "control_after_generate", "steps": "steps"}}
+   ],
+   "outputs": {"samples": "@sampler.latent"},
+   "lost": [
+    {"input": "reuse_references", "if": {"ref_latents": true, "steps": {"not": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}}, "unless": [false], "say": "reuse_references: ours computes the references in every step."},
+    {"input": "small_start", "unless": [false], "say": "small_start is now the node Small Steps: half of the steps at 0.725 of the width and height."}
+   ]
+  },
+  "Decode": {
+   "title": "Decode Video and Audio",
+   "widgets": ["video_decoder", "audio_decoder", "tile_size"],
+   "to": [{"name": "decode", "type": "MAGI2HomeDecode", "inputs": {"samples": "samples", "tile_size": {"from": "tile_size", "values": {"512": 0}}, "vae": "+vae"}}],
+   "outputs": {"images": "@decode.images", "audio": "@decode.audio", "fps": "@decode.fps"},
+   "say": ["The pictures come from the full Wan 2.2 VAE instead of Turbo-VAED."]
+  },
+  "ClipSize": {
+   "title": "Clip Size",
+   "widgets": ["width", "height", "seconds", "upscale"],
+   "to": [],
+   "outputs": {"width": "width", "height": "height", "seconds": "seconds", "fps": {"from": "upscale", "values": {"true": 12.5, "false": 25}}, "upscaled_width": null, "upscaled_height": null, "upscale": "upscale"},
+   "say": ["Size, length and fps are now in Empty Latent. The upscale is the node Refiner: select it and press Ctrl+B to switch it off or on. With it, set fps to 12.5: it doubles the frames."]
+  },
+  "UpscaleText": {
+   "title": "Upscale Text",
+   "widgets": ["text_encoder", "prompt"],
+   "to": [{"name": "text", "type": "MAGI2HomeTextEncode", "if": {"prompt.text_encoder": false}, "inputs": {"text_encoder": {"from": "text_encoder", "values": {"auto": null, "text_encoder": null}, "or": "qwen3.5_27b_w4a8_int.safetensors"}, "prompt": "prompt"}}],
+   "outputs": {"CONDITIONING": ["@text.text", "prompt"]}
+  },
+  "UpscaleInput": {
+   "title": "Upscale Input",
+   "widgets": [],
+   "to": [],
+   "outputs": {"LATENT": "samples"}
+  },
+  "Upscale": {
+   "title": "Upscale",
+   "widgets": ["refiner", "adapter", "width", "height", "seed", "control_after_generate"],
+   "to": [{"name": "refiner", "type": "MAGI2HomeRefiner", "bypass": {"width.upscale": [false]}, "inputs": {"samples": "samples", "positive": "positive", "refiner": {"from": "refiner", "or": "auto"}, "seed": "seed", "control_after_generate": "control_after_generate"}}],
+   "outputs": {"latent": "@refiner.samples", "fps": {"is": 25}},
+   "lost": [
+    {"input": "width", "if": {"width.upscale": false}, "say": "Refiner takes no width and height: its size is about 2.1 times, 2 times or the same size."},
+    {"input": "adapter", "unless": ["refiner_w1t7_1step_r128/adapters.pt", "refiner_w1t7_1step_r128\\adapters.pt"], "say": "adapter {0}: Refiner takes refiner_w1t7_1step_r128."}
+   ]
+  },
+  "UpscaleSwitch": {
+   "title": "Upscale On/Off",
+   "widgets": ["upscale"],
+   "to": [],
+   "outputs": {"samples": {"if": {"upscaled.width.upscale": true}, "then": "upscaled", "else": {"if": {"upscale": [false]}, "then": "samples", "else": ["upscaled", "samples"]}}}
+  }
+ }
+}

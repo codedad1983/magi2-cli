@@ -1,0 +1,3110 @@
+{
+ "MAGI2HomeAttention": {
+  "description": "Deneysel. Uzun ya da büyük klipleri hızlandırır: model klibin her parçasını diğer bütün parçalarla karşılaştırır, bu düğüm en az önemli karşılaştırmaları atlar. Görüntüyü biraz değiştirir, hareketleri de değiştirebilir. Bilgisayar her adımda SSD'yi bekliyorsa hızlandırmaz.",
+  "inputs": {
+   "extra_tokens": {
+    "tooltip": "Ek olarak korunan tek tek tokenler. Fazlası: bu düğüm olmadan çıkan klibe daha yakın, biraz daha yavaş."
+   },
+   "first_step": {
+    "tooltip": "Yöntem bu adımda başlar; önceki adımlar hiçbir şeyi atlamaz. Düşük: daha hızlı, ama hareketler değişebilir. 0: otomatik."
+   },
+   "full_layers": {
+    "tooltip": "Hiçbir zaman bir şey atlamayan katmanlar, 0 ile 39 arası, örneğin 0-3,36-39. Fazlası: bu düğüm olmadan çıkan klibe daha yakın, daha yavaş. Boş: hiçbiri."
+   },
+   "keep": {
+    "tooltip": "Karşılaştırmaların korunan payı: 0.3, %30 demektir. Düşük: daha hızlı ve bu düğüm olmadan çıkan klipten daha uzak. 0: otomatik."
+   },
+   "last_step": {
+    "tooltip": "Yöntemin kullanıldığı son adım; sonraki adımlar hiçbir şeyi atlamaz. Düşük: bu düğüm olmadan çıkan klibe daha yakın, daha yavaş. 10000: sona kadar."
+   },
+   "method": {
+    "tooltip": "Yöntemi seçin, gerisini düğüm ayarlar. Rapor ne kullandığını gösterir.\nfull: hiçbir şey atlanmaz, bu düğüm yokmuş gibi.\nmamad 0.7: deneysel, bu model için yapılmış en yeni Mamad-Attn'imiz. Şimdilik RTX 50 için; 5 saniyeden uzun ya da parça parça hesaplanan klipler kendiliğinden 0.5, diğer kartlar 0.6 kullanır. Benek ya da koyu leke çıkarsa full kullanın.\nmamad 0.5: olduğu gibi kalması gereken klipler için.\nsol: en önemli karşılaştırmaları korur.\nspark: bunların sabit bir payını korur, pay keep ile ayarlanır.\nspark adaptive: spark gibi, ama paya klip karar verir.\nSonraki dördü deneyseldir ve full gibi hiçbir şeyi atlamaz. Birinin paketi eksikse rapor onu kuracak komutu verir.\nflash (exact): PyTorch'un kendisininki, 16 bit.\nsageattention 2 (8-bit), sageattention 3 (4-bit, RTX 50): SageAttention paketinden.\nkitchen (8-bit): ComfyUI'nin kendi paketinden."
+   },
+   "nearby_seconds": {
+    "tooltip": "Deneysel, 10 ila 30 s'lik klipler için. Adımların ikinci yarısında görüntünün her anı yalnızca kendinden önceki ve sonraki bu kadar saniyeyi görür. Ses, prompt ve referanslar her zaman bütünüyle görülür. Daha az: daha hızlı. 4'ü deneyin. 0: kapalı."
+   },
+   "tau": {
+    "tooltip": "Kaç karşılaştırmanın atlandığı. Yüksek: daha hızlı ve bu düğüm olmadan çıkan klipten daha uzak. 0: otomatik."
+   },
+   "tau_noise": {
+    "tooltip": "Klibin başındaki tau; sona doğru tau değerine yükselir. Düşük: başlangıç, bu düğüm olmadan çıkan klibe daha yakın kalır ve daha yavaştır. 0: bütün adımlarda tau. -1: otomatik."
+   }
+  }
+ },
+ "MAGI2HomeBridge": {
+  "description": "Deneysel. İki klip arasındaki saniyeleri, ikisinin hareketi, ışığı ve sesiyle yapar. next_video olmadan klip bir döngü olur. Promptta arada ne olduğunu yazın.",
+  "inputs": {
+   "audio": {
+    "tooltip": "Kareler halinde geliyorsa video girişinin sesi. Bir videonun yanında, videonun kendi sesinin yerine geçer."
+   },
+   "batch_size": {
+    "tooltip": "Aralarından seçmek için birkaç yeni kısım."
+   },
+   "fps": {
+    "tooltip": "Kareler halinde gelen bir ilk klip için."
+   },
+   "frame_fit": {
+    "tooltip": "Başka biçimdeki bir klip için. crop: görüntüyü doldurur. pad: siyah şeritler. stretch: görüntüyü bozar."
+   },
+   "height": {
+    "tooltip": "0: ilk klip gibi."
+   },
+   "match_colors": {
+    "tooltip": "Yeni kısım ilk klibin parlaklığı, kontrastı ve renkleriyle başlar, sonrakininkilerle biter."
+   },
+   "memory_noise": {
+    "tooltip": "memory_seconds bölümünün küçük görüntülerine ve tek başına verilen bir görüntüye biraz gürültü. 0: yok."
+   },
+   "memory_scale": {
+    "tooltip": "memory_seconds için: modelin o bölümü gördüğü boyut. 0,5: genişliğin ve yüksekliğin yarısı. 0,05: yalnızca duyar."
+   },
+   "memory_seconds": {
+    "tooltip": "Modelin ilk klibin sonundan ne kadarını daha küçük boyutta gördüğü, görüntü ve ses olarak."
+   },
+   "model_fps": {
+    "tooltip": "Modelin saniyede yaptığı kare sayısı. 0: 12.5 ya da 25, hangisi ilk klibinkine yakınsa. Biten klip ilk klibin değerini korur."
+   },
+   "next_audio": {
+    "tooltip": "next_video için aynısı."
+   },
+   "next_fps": {
+    "tooltip": "Kareler halinde gelen bir sonraki klip için."
+   },
+   "next_seconds": {
+    "tooltip": "Modelin sonraki klibin başından ne kadarını gördüğü, görüntü ve ses olarak: böylece yeni kısım onun hareketiyle biter."
+   },
+   "next_video": {
+    "tooltip": "Sonraki klip. Boş: yeni kısım ilk klibin başına döner, bir döngü olur."
+   },
+   "result": {
+    "tooltip": "'MAGI-2 Home Decode' ne veriyorsa o."
+   },
+   "seconds": {
+    "tooltip": "Yeni kısmın süresi."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "Önceki klip, 'Load Video' (Video Yükle) ya da 'MAGI-2 Home Decode' düğümünden."
+   },
+   "width": {
+    "tooltip": "0: ilk klip gibi, alan olarak en fazla 1280 x 720. İki klip de bu boyutu alır."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Sampler'ın latent_image girişi için. Sonra 'MAGI-2 Home Decode' biten klibi verir."
+   }
+  }
+ },
+ "MAGI2HomeCameraMove": {
+  "description": "Deneysel. Kameranın nasıl hareket edeceğine siz karar verirsiniz: bir resim ya da bitmiş bir klip için bir hareket seçin. latent çıkışını sampler'a, prompt çıkışını 'MAGI-2 Home Text Encode' düğümüne bağlayın.",
+  "inputs": {
+   "camera_words": {
+    "tooltip": "Kamera için gereken sözleri prompta ekler. Kapalı: prompt yazdığınız gibi kalır."
+   },
+   "depth": {
+    "tooltip": "Herhangi bir derinlik düğümünden bir derinlik resmi: yakındaki şeyler o zaman gerçek uzaklıklarına göre uzaktakilerden daha çok hareket eder. O olmadan derinlik tahmin edilir."
+   },
+   "depth_colors": {
+    "tooltip": "white is near: derinlik resminin açık kısımları kameraya yakındır. black is near: tersi."
+   },
+   "distance": {
+    "tooltip": "Ne kadar. pan ve orbit için 1, 20 derecelik bir dönüştür, tilt için 14. handheld için: ne kadar sallandığı."
+   },
+   "easing": {
+    "tooltip": "steady: ilk kareden son kareye aynı hız."
+   },
+   "fps": {
+    "tooltip": "Klibin saniyedeki kare sayısı."
+   },
+   "handheld": {
+    "tooltip": "Her harekete bir elin küçük hareketlerini ekler. 0: hiçbiri."
+   },
+   "handheld_seed": {
+    "tooltip": "Başka bir sayı başka küçük hareketler verir."
+   },
+   "height": {
+    "tooltip": "0: genişlikten ya da resmin biçiminden."
+   },
+   "move": {
+    "tooltip": "push, pull, slide, crane: kamera yer değiştirir. pan, tilt: olduğu yerde döner. orbit: ortadakinin çevresinde döner."
+   },
+   "move_seconds": {
+    "tooltip": "Hareketin ne kadar sürdüğü. Kısası daha hızlıdır, kamera sonra sabit durur. 0: klibin sonuna kadar."
+   },
+   "parallax": {
+    "tooltip": "Yakındaki şeylerin uzaktakilerden ne kadar daha çok hareket ettiği. 0: hepsi aynı, resim düzmüş gibi."
+   },
+   "picture": {
+    "tooltip": "Klibin ilk anı. Ya da 'Load Video' düğümünden bitmiş bir klip; o zaman başka bir kamera alır."
+   },
+   "picture_is": {
+    "tooltip": "Klibin resminizi olduğu gibi ne zaman gösterdiği. at the end: kamera ona varır."
+   },
+   "prompt": {
+    "tooltip": "Promptunuz. Kamera için gereken sözler içine, seslerden önceye konur."
+   },
+   "seconds": {
+    "tooltip": "Klibin süresi. Daha uzun olan bitmiş bir klip orada biter."
+   },
+   "sound": {
+    "tooltip": "Bitmiş bir klip için. keep: kendi sesi, değişmeden. new: bir resimde olduğu gibi prompttan yapılır."
+   },
+   "strength": {
+    "tooltip": "Ne kadarının yeni yapıldığı. 0.8: kamerayı daha tam izler. 0.9: daha canlı, daha az kamera. Bitmiş bir klip için: 0.75."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors. latent çıkışı buna ihtiyaç duyar."
+   },
+   "wait_seconds": {
+    "tooltip": "Kameranın hareket etmeden önce ne kadar sabit durduğu."
+   },
+   "width": {
+    "tooltip": "Klibin boyutu. Biçimine sığmayan kısım kesilir. 0: resminizin biçimi, en çok 896 x 512 kadar piksel ile. Bitmiş bir klip boyutunu korur."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Taslak video olarak hareket. 2.9.5 öncesi iş akışları onu 'MAGI-2 Home References' düğümüne bağlar."
+   },
+   "1": {
+    "tooltip": "İçinde kamerayla birlikte promptunuz, 'MAGI-2 Home Text Encode' için."
+   },
+   "2": {
+    "tooltip": "'MAGI-2 Home Empty Latent' yerine, 'MAGI-2 Home Sampler' düğümünün latent_image girişi için. Sampler'ın denoise değerini 1'de bırakın."
+   }
+  }
+ },
+ "MAGI2HomeChangeSeconds": {
+  "description": "Hazır bir klibin bir kısmını yeniden yapar. Öncesi ve sonrası olduğu gibi kalır. Promptta klibi olması gerektiği gibi anlatın.",
+  "inputs": {
+   "audio": {
+    "tooltip": "Kareler halinde gelen bir klibin sesi. Bir videonun yanında, videonun kendi sesinin yerine geçer."
+   },
+   "batch_size": {
+    "tooltip": "Aralarından seçmek için birkaç sürüm."
+   },
+   "change": {
+    "tooltip": "Bu kısımda neyin yeniden yapılacağı. Diğeri kalır."
+   },
+   "end": {
+    "tooltip": "Bittiği saniye. 0: klibin sonu."
+   },
+   "fps": {
+    "tooltip": "Yalnızca kareler halinde gelen bir klip için."
+   },
+   "height": {
+    "tooltip": "0: klip gibi."
+   },
+   "match_colors": {
+    "tooltip": "Yeni kısma çevresindeki klibin parlaklığını, kontrastını ve renklerini verir."
+   },
+   "model_fps": {
+    "tooltip": "Modelin saniyede yaptığı kare sayısı. 0: klip gibi, en çok 32. Klibinkini tam bölen en yakın sayı alınır, biten klip kendi değerini korur."
+   },
+   "seen_seconds": {
+    "tooltip": "Modelin yeni kısımdan önce ve sonra klibin ne kadarını gördüğü. Fazlası daha uzun sürer."
+   },
+   "start": {
+    "tooltip": "Yeni kısmın başladığı saniye. Klibin altındaki tutamaçları da sürükleyebilirsiniz."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "Klip, 'Load Video' (Video Yükle) ya da 'MAGI-2 Home Decode' düğümünden."
+   },
+   "width": {
+    "tooltip": "Yeni kısmın yapıldığı boyut. 0: klip gibi, alan olarak en fazla 1280 x 720. Biten klip kendi boyutunu korur."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Sampler'ın latent_image girişi için. Sonra 'MAGI-2 Home Decode', içinde yeni kısımla birlikte klibin tamamını verir."
+   }
+  }
+ },
+ "MAGI2HomeChangeShape": {
+  "description": "Deneysel. Bitmiş bir klibe telefonlar için 9:16 gibi başka bir biçim verir: MAGI-2 çevresinde eksik olanı boyar. Promptta görüntünün tamamını anlatın, klibin dışında kalanı da.",
+  "inputs": {
+   "audio": {
+    "tooltip": "Kareler halinde gelen bir klibin sesi. Bir videonun yanında, videonun kendi sesinin yerine geçer."
+   },
+   "batch_size": {
+    "tooltip": "Aralarından seçmek için birkaç sürüm."
+   },
+   "follow": {
+    "tooltip": "1'in üstünde bir zoom ile: yanlar kesilince görüntüde ne kalacağı. Bütün klip için tek maske, ya da her kare için bir tane."
+   },
+   "fps": {
+    "tooltip": "Yalnızca kareler halinde gelen bir klip için."
+   },
+   "height": {
+    "tooltip": "0: genişlikten ve biçimden, ya da size ne diyorsa o."
+   },
+   "move_x": {
+    "tooltip": "Klibin yerinden kaç piksel kaydığı. 0'ın üstü: sağa."
+   },
+   "move_y": {
+    "tooltip": "Klibin yerinden kaç piksel kaydığı. 0'ın üstü: aşağıya."
+   },
+   "place": {
+    "tooltip": "Klibin yeni görüntüde nerede durduğu."
+   },
+   "shape": {
+    "tooltip": "Yeni klibin genişliğinin yüksekliğine oranı. 9:16: dikey, telefonlar için. 21:9: geniş, sinemadaki gibi."
+   },
+   "size": {
+    "tooltip": "as the clip: şimdiki kadar piksel, yani klip görüntüde küçülür. the clip keeps its size: görüntü klibin çevresinde büyür, bu daha uzun sürer."
+   },
+   "soft_edge": {
+    "tooltip": "Klibin kenarının içinde, eski ile yeninin karıştığı pikseller."
+   },
+   "sound": {
+    "tooltip": "keep: klibin kendi sesi, değişmeden; sessiz bir klip sessiz kalır. new: görüntüye uysun diye prompttan yapılır."
+   },
+   "strength": {
+    "tooltip": "1: yeni bölüm yalnızca istemden ve klipten çizilir. Daha düşük: klibin bulanık kenarları içinde görünür."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "Klip, 'Load Video' (Video Yükle) ya da 'MAGI-2 Home Decode' düğümünden."
+   },
+   "width": {
+    "tooltip": "size yerine kendi boyutunuz. 0: yükseklikten ve biçimden, ya da size ne diyorsa o. width ve height ile shape etkisizdir."
+   },
+   "zoom": {
+    "tooltip": "1: klibin tamamı görünür. Yükseği: klip daha büyüktür, yanları kesilir ve daha az şey boyanır."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Sampler' düğümünün latent_image girişi için. Oradaki denoise 1 kalsın: güç klip ile birlikte aktarılır."
+   }
+  }
+ },
+ "MAGI2HomeChoosePicture": {
+  "description": "Birkaç resim gösterir ve tıkladığınızı ileri gönderir. Arkasındaki düğümler o zamana kadar bekler: bir resme tıklayın, sonra yeniden Çalıştır düğmesine basın.",
+  "inputs": {
+   "images": {
+    "tooltip": "Seçilecek bütün resimler, 'MAGI-2 Home Decode' ya da başka bir düğümden."
+   },
+   "number": {
+    "tooltip": "Devam eden resim. Seçmek için bir resme tıklayın. 0: bunun arkasındaki düğümler siz seçene kadar bekler."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Seçilen resim, 'MAGI-2 Home Empty Latent' düğümünün 'first_frame' ya da 'MAGI-2 Home References' düğümünün 'ref_1' girişi için."
+   }
+  }
+ },
+ "MAGI2HomeCompareClips": {
+  "description": "Tek videoda birkaç klip, her biri kendi adıyla. 'Save Video' (Videoyu Kaydet) düğümünü bağlayın.",
+  "inputs": {
+   "audio": {
+    "tooltip": "Kareler halinde gelen kliplerin sesi. Yalnızca videolar varsa onların sesinin yerine geçer."
+   },
+   "clips": {
+    "tooltip": "Videolar ya da resimler. Sonuncu bağlanınca yeni bir giriş çıkar. Tek bir 'MAGI-2 Home Decode' düğümünden gelen birkaç klip için bir giriş yeter. Boyutlar, süreler ve kare hızları farklı olabilir."
+   },
+   "columns": {
+    "tooltip": "auto ve grid düzenlerinde yan yana kaç klip olacağı. 0: auto."
+   },
+   "difference_strength": {
+    "tooltip": "'difference' için: farkın ne kadar daha parlak gösterileceği."
+   },
+   "fps": {
+    "tooltip": "Yalnızca kareler halinde gelen klipler için. 'MAGI-2 Home Decode' düğümünün 'fps' çıkışını bağlayın."
+   },
+   "layout": {
+    "tooltip": "auto: bilgisayarda ve telefonda olabildiğince büyük. moving line: klipler üst üste durur, aralarında bir çizgi hareket eder. difference: her klibin ilkinden farkı."
+   },
+   "line_seconds": {
+    "tooltip": "'moving line' için: iki yana gidip dönmesinin ne kadar sürdüğü. 0: ortada kalır."
+   },
+   "name_size": {
+    "tooltip": "Adların boyutu. 0: ad yok."
+   },
+   "names": {
+    "tooltip": "Klip başına bir satır, örneğin ayarları. Yalnızca bir boşluk içeren satır: ad yok."
+   },
+   "sound_from": {
+    "tooltip": "Hangi klibin sesinin duyulduğu. 0: sessiz. 'one after the other' her klibi kendi sesiyle oynatır."
+   },
+   "width": {
+    "tooltip": "Videonun tamamı için. 0: klipler boyutlarını korur, hepsi birlikte en fazla 3840."
+   },
+   "zoom": {
+    "tooltip": "Bütün kliplerin aynı kısmını büyütür. 1: kapalı."
+   },
+   "zoom_shows": {
+    "tooltip": "Görüntünün tamamının büyütülen kısmın yanında kalıp kalmayacağı."
+   },
+   "zoom_x": {
+    "tooltip": "Kısmın ortası. 0: sol kenar, 1: sağ kenar."
+   },
+   "zoom_y": {
+    "tooltip": "Kısmın ortası. 0: üst, 1: alt."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'Save Video' (Videoyu Kaydet) için."
+   }
+  }
+ },
+ "MAGI2HomeContinue": {
+  "description": "Deneysel. Bir klibi hareketi, ışığı ve sesiyle sürdürür, ya da öncesinde ne olduğunu yapar: bkz. 'where'. Promptta yeni kısımda ne olduğunu söyleyin.",
+  "inputs": {
+   "audio": {
+    "tooltip": "Kareler halinde gelen bir klibin sesi. Bir videonun yanında, videonun kendi sesinin yerine geçer."
+   },
+   "batch_size": {
+    "tooltip": "Aralarından seçmek için birkaç devam."
+   },
+   "fps": {
+    "tooltip": "Yalnızca kareler halinde gelen bir klip için."
+   },
+   "frame_fit": {
+    "tooltip": "Yeni boyutun biçimi farklıysa eski kısma ne olacağı."
+   },
+   "height": {
+    "tooltip": "0: klip gibi."
+   },
+   "match_colors": {
+    "tooltip": "Yeni kısma eskisinin parlaklığını, kontrastını ve renklerini verir, böylece birleştikleri yerde sıçrama olmaz."
+   },
+   "match_detail": {
+    "tooltip": "Yeni kısmın ince ayrıntılarını eskisindeki kadar belirgin tutar, böylece birleştikleri yerde bir desen oluşmaz. 0: kapalı."
+   },
+   "memory_noise": {
+    "tooltip": "memory_seconds bölümünün küçük görüntülerine ve tek başına verilen bir görüntüye biraz gürültü. 0: yok."
+   },
+   "memory_scale": {
+    "tooltip": "memory_seconds için: modelin bu saniyeleri ne büyüklükte gördüğü. 0.05: yalnızca duyar. 0.5: genişliğin ve yüksekliğin yarısı, bir süre sonra geri gelen kişiler ya da nesneler için."
+   },
+   "memory_seconds": {
+    "tooltip": "Modelin klibin kaç saniyesini daha duyduğu; böylece bir ses daha az değişir. Onları görüp görmediğini memory_scale belirler. 0: yok. Fazlası daha uzun sürer."
+   },
+   "memory_until": {
+    "tooltip": "memory_seconds için: modelin klibin o kısmını gördüğü adımların payı. 0.5: hareketi ve ışığı belirleyen ilk yarı. Tüm adımlarda (1.0) küçük görüntülerin dokusunu kopyalar ve desenler oluşur."
+   },
+   "model_fps": {
+    "tooltip": "Modelin saniyede yaptığı kare sayısı. 0: 12.5 ya da 25, hangisi klibinkine yakınsa. Biten klip kendi değerini korur."
+   },
+   "seconds": {
+    "tooltip": "Ne kadar ekleneceği."
+   },
+   "seen_seconds": {
+    "tooltip": "Modelin yeni bölümün yanında klibin kaç saniyesini tam boyutta gördüğü. 1: hareket aynı hızda sürer. 0: yalnızca son görüntü, 'where' before ise ilk 8 kare. Fazlası daha uzun sürer."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "Devam ettirilecek klip, 'Load Video' (Video Yükle) ya da 'MAGI-2 Home Decode' düğümünden."
+   },
+   "where": {
+    "tooltip": "after: sonra ne olduğu. before: o ana kadar ne olduğu. Yeni kısım o zaman öne gelir ve klibin ilk resminde biter."
+   },
+   "width": {
+    "tooltip": "0: klip gibi, alan olarak en fazla 1280 x 720. Eski kısım da bu boyutu alır."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Sampler'ın latent_image girişi için. Sonra 'MAGI-2 Home Decode' eski ve yeni kısmı tek klip olarak verir."
+   }
+  }
+ },
+ "MAGI2HomeCutClip": {
+  "description": "Bir klibin iyi saniyelerini saklar, onlardan bir döngü yapar ya da hızlarını değiştirir. 'Save Video' (Videoyu Kaydet) düğümünü bağlayın.",
+  "inputs": {
+   "audio": {
+    "tooltip": "Kareler halinde gelen bir klibin sesi. Bir videonun yanında, videonun kendi sesinin yerine geçer."
+   },
+   "blend_seconds": {
+    "tooltip": "blend için: sonun başa ne kadar sürede geçtiği. Başlangıçtan önceki resimleri kullanır, bu yüzden klip o kadar daha geç başlayabilir."
+   },
+   "end": {
+    "tooltip": "Bittiği saniye. 0: klibin sonu."
+   },
+   "fps": {
+    "tooltip": "Yalnızca kareler halinde gelen bir klip için. 'MAGI-2 Home Decode' düğümünün 'fps' çıkışını bağlayın."
+   },
+   "keep_pitch": {
+    "tooltip": "speed için: konuşma sesleri ve müzik perdesini korur. Kapalı: kaset gibi, yavaşı daha pestir."
+   },
+   "loop": {
+    "tooltip": "Kendini yineleyen bir klip için. cut: baş ve son, birbirine benzeyen iki ana kayar. blend: son ayrıca başa karışarak geçer."
+   },
+   "loop_search": {
+    "tooltip": "loop için: baş ve sonun kaç saniye kayabileceği. Yükseği: daha iyi uyum, belki daha kısa bir klip."
+   },
+   "speed": {
+    "tooltip": "0.5: ağır çekim, yarı hızda. 2: iki kat hızlı. Bütün kareler kalır; kare hızı değişir."
+   },
+   "start": {
+    "tooltip": "Başladığı saniye."
+   },
+   "video": {
+    "tooltip": "Klip, 'Load Video' (Video Yükle) ya da 'MAGI-2 Home Decode' düğümünden."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'Save Video' (Videoyu Kaydet) ya da video alan herhangi bir düğüm için."
+   },
+   "1": {
+    "tooltip": "Kareler, 'MAGI-2 Home Save Clip' için."
+   },
+   "2": {
+    "tooltip": "Onlara ait ses."
+   },
+   "3": {
+    "tooltip": "Seçilen hızda saniyedeki kare sayısı."
+   }
+  }
+ },
+ "MAGI2HomeDecode": {
+  "description": "Sampler'ın yaptığını görüntüye ve sese çevirir. Üç çıkışın hepsini 'Create Video' (Video Oluştur) düğümüne bağlayın. Birkaç klip birkaç video olur.",
+  "inputs": {
+   "clean_cuts": {
+    "tooltip": "Bir çekimden diğerine geçilen yerde en fazla 7 resim ikisini üst üste gösterebilir. Açık: bunun belli olduğu yerde en yakın temiz resim onların yerine geçer. Kapalı: kısa geçişler kalır."
+   },
+   "decoding": {
+    "tooltip": "auto: RTX 50'de daha hızlı, görüntü neredeyse aynı. fast: RTX 30 ve 40'ta da. same as before: ComfyUI'nin kendi yöntemi."
+   },
+   "drop_last_frames": {
+    "tooltip": "Model istediğinizden birkaç kare fazla yapar, bunlar neredeyse hareketsizdir. Açık: sesleriyle birlikte çıkarılırlar. Kapalı: kalırlar."
+   },
+   "even_loudness": {
+    "tooltip": "Kısık sesleri yumuşakça yükseltir, yüksek olanları kısar."
+   },
+   "samples": {
+    "tooltip": "Sampler'dan gelen video ve ses. İki çıkışından herhangi biri olur."
+   },
+   "tile_size": {
+    "tooltip": "Bir seferde çözülen, kenar başına en fazla piksel. Küçük değer: kartın belleğinden daha az ister, daha uzun sürer. 0: kartta yer varsa bütün görüntü, yoksa parça parça."
+   },
+   "treble_db": {
+    "tooltip": "Daha çok tiz, dB olarak. Boğuk bir ses için 3 deneyin. 0: değişmez."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "Sampler birkaç video yaptıysa: hangisinin kodu çözülecek. all: hepsi, her biri ayrı bir video olarak."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Kareler."
+   },
+   "1": {
+    "tooltip": "Ses, kareler kadar uzun. guide_audio'daki kendi sesiniz, ses seçenekleri kapalıysa değişmeden geri gelir."
+   },
+   "2": {
+    "tooltip": "Saniyedeki kare sayısı."
+   }
+  }
+ },
+ "MAGI2HomeEmptyLatent": {
+  "description": "Her sampler için klibin boyutu ve süresi. Bir ilk resim, bir son resim ve kendi sesinizi de alabilir.",
+  "inputs": {
+   "batch_size": {
+    "tooltip": "Kaç klip: seed, seed + 1 ve devamıyla tek bir prompt, ya da her biri için bir prompt. cfg 1 ve euler, uni_pc, res_multistep veya dpmpp_2m ile okumayı paylaşırlar, bu da yavaş bir SSD'de zaman kazandırır. Hepsi aynı resimleri ve sesi alır."
+   },
+   "first_frame": {
+    "tooltip": "Deneysel. Klip bu resimle başlar."
+   },
+   "fps": {
+    "tooltip": "Saniyedeki kare sayısı. Model 12.5 ve 25 için yapıldı. 25 daha akıcı hareket eder ve daha uzun sürer."
+   },
+   "frame_fit": {
+    "tooltip": "Klipten başka biçimdeki bir ilk ya da son resim için. crop: fazlasını keser. pad: siyah kenarlar ekler. stretch: resmi bozar."
+   },
+   "frames": {
+    "tooltip": "Klip tam olarak bu kadar kareden oluşur ve seconds dikkate alınmaz. 0: seconds geçerlidir. 1: tek bir durağan görüntü."
+   },
+   "guide_audio": {
+    "tooltip": "Deneysel. Klip için kendi sesiniz: model videoyu ona göre yapar, 'MAGI-2 Home Decode' de onu değişmeden geri verir. Klipten kısaysa gerisini model yapar. Taklit edilecek bir konuşma sesi için 'MAGI-2 Home Reference' kullanın."
+   },
+   "last_frame": {
+    "tooltip": "Deneysel. Klip bu resmin hemen öncesinde biter, böylece başka bir klip ondan başlayabilir. first_frame ile birlikte daha iyi çalışır."
+   },
+   "seconds": {
+    "tooltip": "Klibin süresi, modelin yapabildiğine yukarı yuvarlanır. Uzunu: daha çok zaman ve kartın belleğinden daha çoğu. 0: tek bir sabit resim, sessiz."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE. first_frame ya da last_frame bir resimse gereklidir."
+   },
+   "width": {
+    "tooltip": "Piksel olarak, 16'lık adımlarla. 896 x 512 iyi bir başlangıçtır. Büyüğü: daha çok ayrıntı, daha çok zaman ve kartın belleğinden daha çoğu."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Video ve ses. 'Separate AV Latent' (AV Latent Ayır) bunları sampler'dan sonra ayırır."
+   }
+  }
+ },
+ "MAGI2HomeEncodeClip": {
+  "description": "Herhangi bir modelden ya da kameradan gelen hazır bir videoyu 'MAGI-2 Home Refiner' için hazırlar. Sesi 'MAGI-2 Home Decode' düğümünden değişmeden çıkar.",
+  "inputs": {
+   "fps": {
+    "tooltip": "Klip bu kare hızına getirilir. Refiner bunu iki katına çıkarır ve 12.5 ile başlamayı öğrendi."
+   },
+   "height": {
+    "tooltip": "0: klip gibi."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "Klip, örneğin 'Load Video' (Video Yükle) ya da 'Create Video' (Video Oluştur) düğümünden."
+   },
+   "width": {
+    "tooltip": "0: klip gibi, alan olarak en fazla 1280 x 720."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Video ve ses, 'MAGI-2 Home Refiner' ya da 'MAGI-2 Home Decode' için."
+   }
+  }
+ },
+ "MAGI2HomeEncodeReferences": {
+  "description": "Referansları sampler için hazırlar. Aynı referansları 'MAGI-2 Home Text Encode' düğümüne bağlayın.",
+  "inputs": {
+   "detail": {
+    "tooltip": "all: resimler ve videolar bütün olarak kullanılır. leave out what looks alike: düz alanlar, siyah kenarlar ve bir videonun tekrarladıkları olmadan, böylece adımlar kısalır. Sesler bütün kalır."
+   },
+   "image_fit": {
+    "tooltip": "Bir resmin modelin 14 biçiminden birini nasıl aldığı. pad: çevresi siyah, Sand.ai'nin kendi kodunda olduğu gibi."
+   },
+   "image_scale": {
+    "tooltip": "Referans resimlerin boyutu. 1: yaklaşık 1 megapiksel. 0.5: alanın dörtte biri, yani daha hızlı adımlar ve daha az ayrıntı."
+   },
+   "leave_out": {
+    "tooltip": "'leave out what looks alike' için: her resim ve videodan en çok ne kadarının çıkarılacağı. 0.5: yarısı. Benzer olan azsa daha azı çıkarılır."
+   },
+   "longest_side": {
+    "tooltip": "Bir videonun ya da resmin uzun kenarındaki en çok piksel. 0: sınır yok."
+   },
+   "loudest": {
+    "tooltip": "Bir referans sesin ortalama ne kadar yüksek olabileceği, dB olarak. Daha yüksek olanlar bu değere kısılır. -31, Sand.ai'nin kendi değeridir. 0: hiçbiri kısılmaz."
+   },
+   "pictures_after": {
+    "tooltip": "Modelin referans resimlerini görmesinden önceki adımların payı. 0.1: 8 adımın ilki dışında hepsinde görür, böylece klip bir an onlardan biriyle başlamaz. 0: ilk adımdan itibaren. Referans videoları ve sesleri her adımda vardır."
+   },
+   "references": {
+    "tooltip": "'MAGI-2 Home References' düğümünden, ya da son 'MAGI-2 Home Reference' düğümünden."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video_fps": {
+    "tooltip": "Bir referans videonun her saniyesinden alınan kareler. Model 12.5 için yapıldı. Azı daha hızlı hesaplanır, ama hızlı hareketler kaybolur. Diğer değerler yalnızca bu düğümlerin sampler'larıyla çalışır."
+   },
+   "video_scale": {
+    "tooltip": "Referans videoların boyutu. 1: modelin yapıldığı boyut, alan olarak en fazla 896 x 512 piksel. 0.5: alanın dörtte biri, yani daha hızlı adımlar ve daha az ayrıntı."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Bir MAGI-2 Home sampler'ının ya da 'MAGI-2 Home for KSampler' düğümünün 'ref_latents' girişi için."
+   }
+  }
+ },
+ "MAGI2HomeEntroPackMix": {
+  "description": "Deneysel. 114 ile 213 GB arasında istediğiniz boyutta ağırlıklar: her katman Alissonerdx'in beş EntroPack boyutundan birinden gelir. İndir düğmesine basın, sonra karışımı 'Load Model' içinde seçin. Başka hiçbir düğümün buna ihtiyacı yok.",
+  "inputs": {
+   "gb": {
+    "tooltip": "Ağırlıkların GB olarak ne kadar büyük olabileceği. Her adım hepsini RAM'den ya da SSD'den okur. Küçüğü daha hızlı, büyüğü daha hassastır. 114 en azı, 213 var olan en çoğudur."
+   },
+   "layers": {
+    "tooltip": "Kendi seçiminiz: 2-6:3.4, 33-37:3.4 bu katmanlara 3.4 bit verir. Diğerleri gb değerine hâlâ sığan en büyük boyutu alır. Katmanlar: 2 ile 37 arası. Boyutlar: 1.7, 2, 2.3, 3, 3.4. Boş: more_bits_for ne diyorsa o."
+   },
+   "more_bits_for": {
+    "tooltip": "outer layers first: sığan en büyük boyut, artanı da ilk ve son katmanlara gider. Bu kabaca bir kuraldır. same for all layers: bütün katmanlar için tek boyut."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Karışımın boyutu ve her katmanın kaç bit aldığı."
+   }
+  }
+ },
+ "MAGI2HomeForKSampler": {
+  "description": "MAGI-2'yi 'KSampler' gibi ComfyUI'nin kendi sampler'ları için bir MODEL yapar. O zaman 'MAGI-2 Home Sampler' yerine onlar geçer.",
+  "inputs": {
+   "audio_shift": {
+    "tooltip": "Ses için. Yüksek: adımların daha çoğu neyin ne zaman duyulduğuna, daha azı ince ayrıntılara gider. Süreyi etkilemez."
+   },
+   "bits": {
+    "tooltip": "quality yerine kendi hassasiyetiniz: 1 ile 4 arasında bir sayı, ya da 1*1+2.25*15 gibi bütün adımlar için bir plan. Fazlası: daha temiz ve daha yavaş. auto: quality ne diyorsa. rise: SSD yeterince hızlıysa quality'den fazlası; o zaman aynı seed başka bir bilgisayarda başka bir klip verir."
+   },
+   "model": {
+    "tooltip": "'MAGI-2 Home Load Model' ya da 'MAGI-2 Home Load LoRA' düğümünden."
+   },
+   "quality": {
+    "tooltip": "Modelin ağırlık başına kaç bit kullandığı. Fazlası: daha temiz ayrıntılar, daha yavaş. fast: 1.4. balanced: 1.58. best: 2.25, SSD'den %40 daha çok okur. QTIP gibi sabit bitli ağırlıklar olduğu gibi kalır."
+   },
+   "ref_latents": {
+    "tooltip": "'MAGI-2 Home Encode References' düğümünden. 'MAGI-2 Home Text Encode' düğümüne de aynı referansları verin. Bir batch içindeki bütün klipler bunları paylaşır."
+   },
+   "text_encoder": {
+    "tooltip": "MAGI-2 için prompt'u okuyan Qwen3.5-27B. models/text_encoders veya models/magi2 içinden: tek dosya (ComfyUI'nin W4A8'i, GGUF) ya da parçalarının bulunduğu klasör (BF16, FP8, AWQ, GPTQ)."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'KSampler' ve ComfyUI'nin diğer sampler'ları için. MAGI-2'nin kendi ayarları: 16 adım, cfg 1, euler, simple."
+   },
+   "1": {
+    "tooltip": "'CLIP Text Encode' (CLIP Metin Kodlama) için."
+   },
+   "2": {
+    "tooltip": "'VAE Decode Audio' (VAESesKodunuÇöz) için."
+   }
+  }
+ },
+ "MAGI2HomeGeneration": {
+  "description": "'MAGI-2 Home Sampler' girişleriyle, 'MAGI-2 Home Run Together' için bir klip. Kendisi bir şey hesaplamaz.",
+  "inputs": {
+   "denoise": {
+    "tooltip": "1 yeni bir klip yapar. Düşüğü, latent_image içindeki klipten daha çoğunu korur."
+   },
+   "latent_image": {
+    "tooltip": "Klibin boyutu ve süresi, 'MAGI-2 Home Empty Latent' düğümünden. Ya da 1'den küçük denoise ile değiştirilecek bir klip."
+   },
+   "model": {
+    "tooltip": "'MAGI-2 Home Load Model' ya da 'MAGI-2 Home Load LoRA' düğümünden."
+   },
+   "positive": {
+    "tooltip": "Promptunuz, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "quality": {
+    "tooltip": "Modelin ağırlık başına kaç bit kullandığı. Fazlası: daha temiz ayrıntılar, daha yavaş. fast: 1.4. balanced: 1.58. best: 2.25, SSD'den %40 daha çok okur. QTIP gibi sabit bitli ağırlıklar olduğu gibi kalır."
+   },
+   "ref_latents": {
+    "tooltip": "'MAGI-2 Home Encode References' düğümünden. 'MAGI-2 Home Text Encode' düğümüne de aynı referansları verin. Bir batch içindeki bütün klipler bunları paylaşır."
+   },
+   "sampler_name": {
+    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendi yöntemidir. uni_pc, LoRA'sız 8 adımı daha temiz yapar, ama hızlı yürüyen insanlar dağılabilir. heun gibi bazıları iki kat uzun sürer."
+   },
+   "scheduler": {
+    "tooltip": "Gürültünün adımlara nasıl dağıtıldığı. simple modelin kendisininkidir. Süreyi etkilemez."
+   },
+   "seed": {
+    "tooltip": "Başka bir sayı başka bir klip verir. Aynı sayı ve ayarlar, aynı ekran kartı ve bu düğümlerin aynı sürümüyle aynı klibi yeniden verir."
+   },
+   "steps": {
+    "tooltip": "Daha çok adım: daha temiz görüntü ve hareketler, aynı oranda daha çok zaman. Model 16 için yapıldı; az adım için bir LoRA ile 8."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Run Together' için."
+   }
+  }
+ },
+ "MAGI2HomeGenerationAdvanced": {
+  "description": "'MAGI-2 Home Sampler (Advanced)' girişleriyle, 'MAGI-2 Home Run Together' için bir klip. Kendisi bir şey hesaplamaz.",
+  "inputs": {
+   "add_noise": {
+    "tooltip": "Yeni bir klip için enable. disable: latent_image, erken duran bir sampler'dan gelir ve zaten gürültü içerir."
+   },
+   "audio_shift": {
+    "tooltip": "Ses için. Yüksek: adımların daha çoğu neyin ne zaman duyulduğuna, daha azı ince ayrıntılara gider. Süreyi etkilemez."
+   },
+   "bits": {
+    "tooltip": "quality yerine ağırlık başına kendi bitleriniz: 1 ile 4 arası bir sayı, ya da 1*1+2.25*15 gibi bütün adımlar için bir plan. Fazlası: daha temiz ve daha yavaş. auto: quality ne diyorsa o. rise: SSD yeterince hızlıysa quality değerinden fazlası; aynı seed o zaman başka bir bilgisayarda başka bir klip verir."
+   },
+   "cfg": {
+    "tooltip": "MAGI-2, 1 için yapıldı. Yükseği promptu daha sıkı izler, negatif promptu kullanır ve iki kat uzun sürer."
+   },
+   "end_at_step": {
+    "tooltip": "İlkinden sayılarak bu adımdan sonra durur. 10000: sonuna kadar sürer."
+   },
+   "latent_image": {
+    "tooltip": "Klibin boyutu ve süresi, 'MAGI-2 Home Empty Latent' düğümünden. Ya da 1'den küçük denoise ile değiştirilecek bir klip."
+   },
+   "model": {
+    "tooltip": "'MAGI-2 Home Load Model' ya da 'MAGI-2 Home Load LoRA' düğümünden."
+   },
+   "negative": {
+    "tooltip": "Klipte istemediğiniz şey. Yalnızca cfg 1'den büyükken etki eder ve iki kat uzun sürer. 'MAGI-2 Home Text Encode' içindeki 'negative' buna gerek duymaz."
+   },
+   "noise": {
+    "tooltip": "Kendi gürültünüz. noise_seed yerine geçer."
+   },
+   "noise_seed": {
+    "tooltip": "Başka bir sayı başka bir klip verir. Aynı sayı ve ayarlar, aynı ekran kartı ve bu düğümlerin aynı sürümüyle aynı klibi yeniden verir."
+   },
+   "positive": {
+    "tooltip": "Promptunuz, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "quality": {
+    "tooltip": "Modelin ağırlık başına kaç bit kullandığı. Fazlası: daha temiz ayrıntılar, daha yavaş. fast: 1.4. balanced: 1.58. best: 2.25, SSD'den %40 daha çok okur. QTIP gibi sabit bitli ağırlıklar olduğu gibi kalır."
+   },
+   "ref_latents": {
+    "tooltip": "'MAGI-2 Home Encode References' düğümünden. 'MAGI-2 Home Text Encode' düğümüne de aynı referansları verin. Bir batch içindeki bütün klipler bunları paylaşır."
+   },
+   "return_with_leftover_noise": {
+    "tooltip": "enable: end_at_step adımında durur ve gürültüyü sonraki sampler için bırakır."
+   },
+   "sampler": {
+    "tooltip": "Kendi sampler'ınız. sampler_name yerine geçer."
+   },
+   "sampler_name": {
+    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendi yöntemidir. uni_pc, LoRA'sız 8 adımı daha temiz yapar, ama hızlı yürüyen insanlar dağılabilir. heun gibi bazıları iki kat uzun sürer."
+   },
+   "scheduler": {
+    "tooltip": "Gürültünün adımlara nasıl dağıtıldığı. simple modelin kendisininkidir. Süreyi etkilemez."
+   },
+   "sigmas": {
+    "tooltip": "Kendi gürültü düzeyleriniz, 1'den 0'a. steps ve scheduler yerine geçer. Sesin gürültü düzeyleri sizinkileri izler, böylece görüntü ve ses birlikte biter."
+   },
+   "start_at_step": {
+    "tooltip": "Başta kaç adımın atlanacağı. 0: hiçbiri."
+   },
+   "steps": {
+    "tooltip": "Daha çok adım: daha temiz görüntü ve hareketler, aynı oranda daha çok zaman. Model 16 için yapıldı; az adım için bir LoRA ile 8."
+   },
+   "video_shift": {
+    "tooltip": "Yüksek: adımların daha çoğu kompozisyona ve harekete, daha azı ince ayrıntılara gider. Süreyi etkilemez."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Run Together' için."
+   }
+  }
+ },
+ "MAGI2HomeGenerationCustom": {
+  "description": "ComfyUI'nin 'SamplerCustomAdvanced' girişleriyle, 'MAGI-2 Home Run Together' için bir klip. Kendisi bir şey hesaplamaz.",
+  "inputs": {
+   "guider": {
+    "tooltip": "'MAGI-2 Home for KSampler' düğümünün MODEL çıkışıyla yapılmıştır."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Run Together' için."
+   }
+  }
+ },
+ "MAGI2HomeIdea": {
+  "description": "Tek bir cümleden bilgisayarınızda uzun, kesin bir prompt yazar. 24 GB ya da üstü bir kartta onu metin kodlayıcı yazar, yani bir şey indirmek gerekmez. Prompt düğümde görünür, orada değiştirebilirsiniz.",
+  "inputs": {
+   "address": {
+    "tooltip": "Ollama ya da LM Studio için. Boş: bu bilgisayar, alışılmış portla. Ya da ağınızdaki başka bir bilgisayar: adresi, iki nokta ve port, Ollama için 11434, LM Studio için 1234."
+   },
+   "idea": {
+    "tooltip": "Herhangi bir dilde. Yazdıklarınız korunur: kişiler, söyledikleri sözler, kamera, müzik, birkaç sahne."
+   },
+   "max_tokens": {
+    "tooltip": "Yazabileceği en uzun prompt. 100 kelime yaklaşık 130 tokendir."
+   },
+   "model_name": {
+    "tooltip": "Ollama ya da LM Studio için, örneğin qwen3.5:9b. Boş: oradaki listenin en üstündeki model."
+   },
+   "picture": {
+    "tooltip": "Promptu yazan model ona bakar. Ne için olduğunu picture_is içinde söyleyin."
+   },
+   "picture_is": {
+    "tooltip": "first picture: klip onunla başlar. ref_1: bir referans, birkaç resim ref_1, ref_2 … olur. only for the idea: MAGI-2 onu almaz, bu yüzden prompt onu anlatır. Sonuncusu dışında resmi MAGI-2'ye de bağlayın."
+   },
+   "prompt": {
+    "tooltip": "Burada değiştirdiğiniz, bir ayarı değiştirdiğinizde kalır. Yeni bir fikir ya da aşağıdaki düğme yeni bir prompt yazar. Boş kutuya yazılan prompt geri gelir."
+   },
+   "scenes": {
+    "tooltip": "1: tek klip. Daha fazlası: bu sayıda sahneden oluşan bir film, her sahne 'seconds' kadar uzun. Çıkışı 'MAGI-2 Home Scenes' içindeki 'scenes' girişine bağlayın."
+   },
+   "seconds": {
+    "tooltip": "Klibin süresi, hareketler ve sözler sığsın diye. 'MAGI-2 Home Empty Latent' içindekiyle aynı."
+   },
+   "seed": {
+    "tooltip": "Başka bir sayı aynı fikir için başka bir prompt verir."
+   },
+   "temperature": {
+    "tooltip": "Düşük: cümlenize daha yakın. Yüksek: kendinden daha çok fikir. 0: her zaman en olası kelime, seed bir şey yapmaz."
+   },
+   "writer": {
+    "tooltip": "auto: ekran kartında 24 GB ya da fazlası varsa Qwen3.5-27B, MAGI-2 promptlarını da o okur. Daha küçük bir kartta models/text_encoders içindeki, sığan en büyük Qwen3.5 ya da Gemma 4. Ya da Ollama veya LM Studio'daki bir model. Klip başlamadan önce kartı boşaltır."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Yazılan prompt. Onu 'MAGI-2 Home Text Encode' düğümünün 'prompt' girişine bağlayın."
+   }
+  }
+ },
+ "MAGI2HomeImprove": {
+  "description": "Hazır bir klibe, başka bir modelden olsa da, daha temiz ayrıntılar verir ve isterseniz onu büyütür. Ya da yalnızca boyanmış bir alanı değiştirir. Promptta klibi olması gerektiği gibi anlatın.",
+  "inputs": {
+   "area": {
+    "tooltip": "Yalnızca bu alan yeniden yapılır, geri kalan her şey olduğu gibi kalır. Klibin tamamı için bir maske, ya da her kare için bir tane."
+   },
+   "audio": {
+    "tooltip": "Kareler halinde gelen bir klibin sesi. Bir videonun yanında, videonun kendi sesinin yerine geçer."
+   },
+   "batch_size": {
+    "tooltip": "Aralarından seçmek için birkaç sürüm."
+   },
+   "fps": {
+    "tooltip": "Yalnızca kareler halinde gelen bir klip için."
+   },
+   "height": {
+    "tooltip": "0: genişliğe göre, ya da size ne diyorsa."
+   },
+   "size": {
+    "tooltip": "Daha büyük boyut daha çok ayrıntı verir ve daha uzun sürer. Farklı biçimdeki klipler biçimini korur ve aynı sayıda piksel alır."
+   },
+   "soft_edge": {
+    "tooltip": "Alanın çevresinde yeninin ve eskinin karıştığı pikseller."
+   },
+   "sound": {
+    "tooltip": "keep: klibin kendi sesi, değişmeden; sessiz bir klip sessiz kalır. new: görüntüye uysun diye prompttan yapılır."
+   },
+   "strength": {
+    "tooltip": "Ne kadarının yeniden yapıldığı. Azı klibe daha yakın kalır, fazlası daha çok onarır. Bir alanda yeni bir şey için: 0.7 ile 0.9 arası. Sampler'da 1'den küçük bir denoise bunun yerine geçer."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "Klip, 'Load Video' (Video Yükle) ya da 'MAGI-2 Home Decode' düğümünden."
+   },
+   "width": {
+    "tooltip": "size yerine kendi boyutunuz. 0: yüksekliğe göre, ya da size ne diyorsa."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Sampler' düğümünün latent_image girişi için. Oradaki denoise 1 kalsın: güç klip ile birlikte aktarılır."
+   }
+  }
+ },
+ "MAGI2HomeJoinClips": {
+  "description": "Herhangi bir programdan klipleri tek bir filmde birleştirir. 'Save Video' (Videoyu Kaydet) düğümünü bağlayın.",
+  "inputs": {
+   "audio": {
+    "tooltip": "Kareler halinde gelen kliplerin sesi."
+   },
+   "clips": {
+    "tooltip": "Filmdeki sırayla. Son giriş bağlanınca yeni bir giriş belirir. Boyutu ve kare hızını ilk klip belirler."
+   },
+   "cut_end": {
+    "tooltip": "Her klibin sonundan kesilecek saniye. Tek sayı: tüm klipler için."
+   },
+   "cut_start": {
+    "tooltip": "Her klibin başından kesilecek saniye. Tek sayı: tüm klipler için."
+   },
+   "film_fps": {
+    "tooltip": "Filmin saniyedeki kare sayısı. 0: ilk klibinki."
+   },
+   "folder": {
+    "tooltip": "Bu klasördeki tüm videolar, adlarına göre sıralı, bağlı kliplerden sonra. Tam bir yol ya da ComfyUI'nin output veya input klasöründeki bir klasör."
+   },
+   "fps": {
+    "tooltip": "Yalnızca kareler halinde gelen klipler için. 'MAGI-2 Home Decode' düğümünün 'fps' çıkışını bağlayın."
+   },
+   "frame_fit": {
+    "tooltip": "Başka biçimdeki klipler için. pad: siyah şeritler. crop: görüntüyü doldurur."
+   },
+   "height": {
+    "tooltip": "0: ilk klibinki."
+   },
+   "quality": {
+    "tooltip": "high: her yerde oynar. lossless: kurguya devam etmek için büyük bir dosya."
+   },
+   "same_loudness": {
+    "tooltip": "Tüm klipler, sesi olan ilk klip kadar yüksek sesli."
+   },
+   "seconds": {
+    "tooltip": "dissolve ya da through black geçişinin süresi, en çok kısa klibin yarısı. cut ile kullanılmaz."
+   },
+   "sound_fade": {
+    "tooltip": "'cut' için: tıkırtıya karşı, bir sesin sonrakine geçtiği saniye. 0: kapalı."
+   },
+   "transition": {
+    "tooltip": "dissolve: klipler üst üste biner, bu yüzden her geçiş filmi kısaltır."
+   },
+   "width": {
+    "tooltip": "0: ilk klibinki."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'Save Video' (Videoyu Kaydet) için."
+   }
+  }
+ },
+ "MAGI2HomeJoinTexts": {
+  "description": "Kodlanmış promptları birleştirir, böylece tek bir sampler kliplerini birlikte hesaplar. Sonuncu bağlanınca yeni bir giriş çıkar.",
+  "inputs": {
+   "texts_text_1": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_10": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_100": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_11": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_12": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_13": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_14": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_15": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_16": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_17": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_18": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_19": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_2": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_20": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_21": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_22": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_23": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_24": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_25": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_26": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_27": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_28": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_29": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_3": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_30": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_31": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_32": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_33": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_34": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_35": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_36": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_37": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_38": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_39": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_4": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_40": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_41": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_42": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_43": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_44": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_45": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_46": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_47": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_48": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_49": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_5": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_50": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_51": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_52": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_53": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_54": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_55": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_56": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_57": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_58": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_59": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_6": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_60": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_61": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_62": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_63": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_64": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_65": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_66": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_67": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_68": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_69": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_7": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_70": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_71": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_72": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_73": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_74": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_75": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_76": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_77": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_78": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_79": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_8": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_80": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_81": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_82": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_83": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_84": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_85": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_86": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_87": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_88": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_89": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_9": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_90": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_91": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_92": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_93": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_94": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_95": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_96": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_97": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_98": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "texts_text_99": {
+    "tooltip": "Bir prompt, 'MAGI-2 Home Text Encode' düğümünden."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Bütün promptlar, tek bir sampler için."
+   },
+   "1": {
+    "tooltip": "Kaç prompt olduğu. Sampler prompt başına bir klip yapar, bu kablo olmadan da."
+   }
+  }
+ },
+ "MAGI2HomeKSampler": {
+  "description": "Klibi yapar, görüntü ve ses birlikte. ComfyUI'nin 'KSampler' düğümü gibi çalışır.",
+  "inputs": {
+   "denoise": {
+    "tooltip": "1 yeni bir klip yapar. Düşüğü, latent_image içindeki klipten daha çoğunu korur."
+   },
+   "latent_image": {
+    "tooltip": "Klibin boyutu ve süresi, 'MAGI-2 Home Empty Latent' düğümünden. Ya da 1'den küçük denoise ile değiştirilecek bir klip."
+   },
+   "model": {
+    "tooltip": "'MAGI-2 Home Load Model' ya da 'MAGI-2 Home Load LoRA' düğümünden."
+   },
+   "positive": {
+    "tooltip": "Promptunuz, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "quality": {
+    "tooltip": "Modelin ağırlık başına kaç bit kullandığı. Fazlası: daha temiz ayrıntılar, daha yavaş. fast: 1.4. balanced: 1.58. best: 2.25, SSD'den %40 daha çok okur. QTIP gibi sabit bitli ağırlıklar olduğu gibi kalır."
+   },
+   "ref_latents": {
+    "tooltip": "'MAGI-2 Home Encode References' düğümünden. 'MAGI-2 Home Text Encode' düğümüne de aynı referansları verin. Bir batch içindeki bütün klipler bunları paylaşır."
+   },
+   "sampler_name": {
+    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendi yöntemidir. uni_pc, LoRA'sız 8 adımı daha temiz yapar, ama hızlı yürüyen insanlar dağılabilir. heun gibi bazıları iki kat uzun sürer."
+   },
+   "scheduler": {
+    "tooltip": "Gürültünün adımlara nasıl dağıtıldığı. simple modelin kendisininkidir. Süreyi etkilemez."
+   },
+   "seed": {
+    "tooltip": "Başka bir sayı başka bir klip verir. Aynı sayı ve ayarlar, aynı ekran kartı ve bu düğümlerin aynı sürümüyle aynı klibi yeniden verir."
+   },
+   "steps": {
+    "tooltip": "Daha çok adım: daha temiz görüntü ve hareketler, aynı oranda daha çok zaman. Model 16 için yapıldı; az adım için bir LoRA ile 8."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Video ve ses; 'MAGI-2 Home Decode', 'VAE Decode' (VAE Kod Çözme), 'VAE Decode Audio' (VAESesKodunuÇöz) ya da başka bir sampler için."
+   },
+   "1": {
+    "tooltip": "Video ve ses, diğer MAGI-2 paketlerinin kod çözücüleri için."
+   },
+   "2": {
+    "tooltip": "Her adımın ne okuduğu ve ne kadar sürdüğü, neyin otomatik seçildiği ve hangi ayarın bunu değiştirdiği. 'Preview as Text' (Herhangi Bir Şeyi Önizle) düğümünü bağlayın."
+   }
+  }
+ },
+ "MAGI2HomeKSamplerAdvanced": {
+  "description": "Klibi her ayarla yapar: ComfyUI'nin 'KSampler (Advanced)' ayarları ve MAGI-2'nin kendi ayarları.",
+  "inputs": {
+   "add_noise": {
+    "tooltip": "Yeni bir klip için enable. disable: latent_image, erken duran bir sampler'dan gelir ve zaten gürültü içerir."
+   },
+   "audio_shift": {
+    "tooltip": "Ses için. Yüksek: adımların daha çoğu neyin ne zaman duyulduğuna, daha azı ince ayrıntılara gider. Süreyi etkilemez."
+   },
+   "bits": {
+    "tooltip": "quality yerine ağırlık başına kendi bitleriniz: 1 ile 4 arası bir sayı, ya da 1*1+2.25*15 gibi bütün adımlar için bir plan. Fazlası: daha temiz ve daha yavaş. auto: quality ne diyorsa o. rise: SSD yeterince hızlıysa quality değerinden fazlası; aynı seed o zaman başka bir bilgisayarda başka bir klip verir."
+   },
+   "cfg": {
+    "tooltip": "MAGI-2, 1 için yapıldı. Yükseği promptu daha sıkı izler, negatif promptu kullanır ve iki kat uzun sürer."
+   },
+   "end_at_step": {
+    "tooltip": "İlkinden sayılarak bu adımdan sonra durur. 10000: sonuna kadar sürer."
+   },
+   "latent_image": {
+    "tooltip": "Klibin boyutu ve süresi, 'MAGI-2 Home Empty Latent' düğümünden. Ya da 1'den küçük denoise ile değiştirilecek bir klip."
+   },
+   "model": {
+    "tooltip": "'MAGI-2 Home Load Model' ya da 'MAGI-2 Home Load LoRA' düğümünden."
+   },
+   "negative": {
+    "tooltip": "Klipte istemediğiniz şey. Yalnızca cfg 1'den büyükken etki eder ve iki kat uzun sürer. 'MAGI-2 Home Text Encode' içindeki 'negative' buna gerek duymaz."
+   },
+   "noise": {
+    "tooltip": "Kendi gürültünüz. noise_seed yerine geçer."
+   },
+   "noise_seed": {
+    "tooltip": "Başka bir sayı başka bir klip verir. Aynı sayı ve ayarlar, aynı ekran kartı ve bu düğümlerin aynı sürümüyle aynı klibi yeniden verir."
+   },
+   "positive": {
+    "tooltip": "Promptunuz, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "quality": {
+    "tooltip": "Modelin ağırlık başına kaç bit kullandığı. Fazlası: daha temiz ayrıntılar, daha yavaş. fast: 1.4. balanced: 1.58. best: 2.25, SSD'den %40 daha çok okur. QTIP gibi sabit bitli ağırlıklar olduğu gibi kalır."
+   },
+   "ref_latents": {
+    "tooltip": "'MAGI-2 Home Encode References' düğümünden. 'MAGI-2 Home Text Encode' düğümüne de aynı referansları verin. Bir batch içindeki bütün klipler bunları paylaşır."
+   },
+   "return_with_leftover_noise": {
+    "tooltip": "enable: end_at_step adımında durur ve gürültüyü sonraki sampler için bırakır."
+   },
+   "sampler": {
+    "tooltip": "Kendi sampler'ınız. sampler_name yerine geçer."
+   },
+   "sampler_name": {
+    "tooltip": "Her adımın nasıl hesaplandığı. euler modelin kendi yöntemidir. uni_pc, LoRA'sız 8 adımı daha temiz yapar, ama hızlı yürüyen insanlar dağılabilir. heun gibi bazıları iki kat uzun sürer."
+   },
+   "scheduler": {
+    "tooltip": "Gürültünün adımlara nasıl dağıtıldığı. simple modelin kendisininkidir. Süreyi etkilemez."
+   },
+   "sigmas": {
+    "tooltip": "Kendi gürültü düzeyleriniz, 1'den 0'a. steps ve scheduler yerine geçer. Sesin gürültü düzeyleri sizinkileri izler, böylece görüntü ve ses birlikte biter."
+   },
+   "start_at_step": {
+    "tooltip": "Başta kaç adımın atlanacağı. 0: hiçbiri."
+   },
+   "steps": {
+    "tooltip": "Daha çok adım: daha temiz görüntü ve hareketler, aynı oranda daha çok zaman. Model 16 için yapıldı; az adım için bir LoRA ile 8."
+   },
+   "video_shift": {
+    "tooltip": "Yüksek: adımların daha çoğu kompozisyona ve harekete, daha azı ince ayrıntılara gider. Süreyi etkilemez."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Video ve ses; 'MAGI-2 Home Decode', 'VAE Decode' (VAE Kod Çözme), 'VAE Decode Audio' (VAESesKodunuÇöz) ya da başka bir sampler için."
+   },
+   "1": {
+    "tooltip": "Video ve ses, diğer MAGI-2 paketlerinin kod çözücüleri için."
+   },
+   "2": {
+    "tooltip": "Her adımın ne okuduğu ve ne kadar sürdüğü, neyin otomatik seçildiği ve hangi ayarın bunu değiştirdiği. 'Preview as Text' (Herhangi Bir Şeyi Önizle) düğümünü bağlayın."
+   }
+  }
+ },
+ "MAGI2HomeLoadLatent": {
+  "description": "'MAGI-2 Home Save Latent' ile kaydedilen klipleri ve 'MAGI-2 Home Decode' başarısız olduğu için kaydettiklerini yükler.",
+  "inputs": {
+   "file": {
+    "tooltip": "output/latents klasöründen, en yeniler önce. Çözülemeyen klipler en sonda gelir, MAGI-2-ComfyUI'nin output/magi2_saved içindekileri de. Yeni bir dosya R'ye basınca görünür."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Video ve ses; 'MAGI-2 Home Decode', 'MAGI-2 Home Refiner' ve diğer MAGI-2 paketlerinin çözücüleri için."
+   },
+   "1": {
+    "tooltip": "Video ve ses, bir sampler için: klibi denoise 1 altındayken değiştirmek ya da eksik adımları yapmak için."
+   }
+  }
+ },
+ "MAGI2HomeLoadLoRA": {
+  "description": "MAGI-2 için yapılmış bir LoRA ekler. Birleştirmek için birkaçını art arda bağlayın.",
+  "inputs": {
+   "end_percent": {
+    "tooltip": "LoRA'nın adımların neresinde bittiği. 1: sonuncudan sonra. 0.75: 4 adımın 3.'sünden ya da 8 adımın 6.'sından sonra. Sırayla çalışan iki LoRA için bu sayıyı ikincisine start_percent olarak verin."
+   },
+   "first_step": {
+    "tooltip": "LoRA bu adımdan itibaren çalışır; önceki adımlar onsuz yapılır. 1: baştan itibaren. Yüksek: hareketler ve sert kesmeler, LoRA'sız modele daha yakın kalır. scheduler 'simple' iken önceki adımlar 16 adımlık bir klipteki kadar küçüktür, kalanı diğerleri paylaşır. Süreyi etkilemez."
+   },
+   "last_step": {
+    "tooltip": "LoRA bu adıma kadar çalışır. Sonraki adımlar onsuz yapılır. 10000: sona kadar."
+   },
+   "lora_name": {
+    "tooltip": "MAGI-2 için yapılmış bir LoRA, models/loras ya da models/magi2/loras klasöründen."
+   },
+   "skip_layers": {
+    "tooltip": "LoRA'nın değiştirmediği katmanlar, 0 ile 39 arası, örneğin 0,1 ya da 0-1,38-39. 38:0.5, 38. katmana gücün yarısını verir. auto: Alissonerdx'in DMD2 v3 ve v4 dosyaları için 0 ve 1, bu daha temiz bir görüntü verir; diğer dosyalar için hiçbiri. Boş: hiçbiri."
+   },
+   "sound_strength": {
+    "tooltip": "LoRA'nın sesi ne kadar değiştirdiği: konuşmalar, gürültüler, müzik. same: strength_model gibi. Ya da ayrı bir sayı: yalnızca görüntüyü yumuşatmak için strength_model değerini düşürün ve önceki sayısını buraya yazın."
+   },
+   "sound_when": {
+    "tooltip": "after the picture: dört adım daha, bu LoRA ile yalnızca sesi yeniden yapar; konuşmalar daha net olur. Görüntü tamamen aynı kalır, ikinci bir dosya gerekmez ve 896 x 512 boyutunda 5 s, 30 s daha uzun sürdü (RTX 5090). Deneysel."
+   },
+   "start_percent": {
+    "tooltip": "LoRA'nın adımların neresinde başladığı, adım sayısı ne olursa olsun. 0: ilk adımda. 0.75: 4 adımın 4.'sünde ya da 8 adımın 7.'sinde. first_step'ten farklı olarak adımlar uzunluklarını korur."
+   },
+   "strength_model": {
+    "tooltip": "LoRA'nın klibi ne kadar değiştirdiği. Görüntü sertleşirse düşürün. 0 onu kapatır. Süreyi etkilemez."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Sampler', 'MAGI-2 Home for KSampler' ya da başka bir LoRA için."
+   }
+  }
+ },
+ "MAGI2HomeLoadLoRAModel": {
+  "description": "'MAGI-2 Home for KSampler' düğümünün MODEL çıkışına bir LoRA ekler. ComfyUI'nin kendi 'Load LoRA' düğümü de çalışır; bu ayrıca katmanları, adımları ve sesi ayarlayabilir.",
+  "inputs": {
+   "end_percent": {
+    "tooltip": "LoRA'nın adımların neresinde bittiği. 1: sonuncudan sonra. 0.75: 4 adımın 3.'sünden ya da 8 adımın 6.'sından sonra. Sırayla çalışan iki LoRA için bu sayıyı ikincisine start_percent olarak verin."
+   },
+   "first_step": {
+    "tooltip": "LoRA bu adımdan itibaren çalışır; önceki adımlar onsuz yapılır. 1: baştan itibaren. Yüksek: hareketler ve sert kesmeler, LoRA'sız modele daha yakın kalır. scheduler 'simple' iken önceki adımlar 16 adımlık bir klipteki kadar küçüktür, kalanı diğerleri paylaşır. Süreyi etkilemez."
+   },
+   "last_step": {
+    "tooltip": "LoRA bu adıma kadar çalışır. Sonraki adımlar onsuz yapılır. 10000: sona kadar."
+   },
+   "lora_name": {
+    "tooltip": "MAGI-2 için yapılmış bir LoRA, models/loras ya da models/magi2/loras klasöründen."
+   },
+   "skip_layers": {
+    "tooltip": "LoRA'nın değiştirmediği katmanlar, 0 ile 39 arası, örneğin 0,1 ya da 0-1,38-39. 38:0.5, 38. katmana gücün yarısını verir. auto: Alissonerdx'in DMD2 v3 ve v4 dosyaları için 0 ve 1, bu daha temiz bir görüntü verir; diğer dosyalar için hiçbiri. Boş: hiçbiri."
+   },
+   "sound_strength": {
+    "tooltip": "LoRA'nın sesi ne kadar değiştirdiği: konuşmalar, gürültüler, müzik. same: strength_model gibi. Ya da ayrı bir sayı: yalnızca görüntüyü yumuşatmak için strength_model değerini düşürün ve önceki sayısını buraya yazın."
+   },
+   "start_percent": {
+    "tooltip": "LoRA'nın adımların neresinde başladığı, adım sayısı ne olursa olsun. 0: ilk adımda. 0.75: 4 adımın 4.'sünde ya da 8 adımın 7.'sinde. first_step'ten farklı olarak adımlar uzunluklarını korur."
+   },
+   "strength_model": {
+    "tooltip": "LoRA'nın klibi ne kadar değiştirdiği. Görüntü sertleşirse düşürün. 0 onu kapatır. Süreyi etkilemez."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'KSampler' ya da başka bir LoRA için."
+   }
+  }
+ },
+ "MAGI2HomeLoadModel": {
+  "description": "MAGI-2 ağırlıklarını ve ne kadar RAM ve kart belleği kullanabileceklerini seçer. Eksik dosya varsa İndir düğmesine basın.",
+  "inputs": {
+   "card_gb": {
+    "tooltip": "Kartta kalan ağırlıklar için GB. Fazlası daha hızlıdır; çok fazlası klibi hatayla durdurabilir. -1: diğer her şeyden geriye kalan."
+   },
+   "experts": {
+    "tooltip": "MAGI-2'nin ağırlıkları. auto: bu düğümler için yapılmış dosya, yoksa kurulu en küçük dosya. Küçük dosyalar daha hızlı okunur, büyükler daha hassastır. Birden çok dosyadaki ağırlıklar: 1-bit dosyasını ya da MAGI-2-INT4-ConvRot veya lf_progressive klasörünü seçin."
+   },
+   "keep_experts": {
+    "tooltip": "Deneysel. Daha az uzman, SSD'sini bekleyen bir PC'de daha hızlıdır, ama ayrıntılar bozulabilir. Tek çekimler için. Birden çok çekimli hikâyelerde kesmeler bulanıklaşabilir. Başka bir klibin devamı olan kliplerde 50% ile açık renkli noktalar oluşabilir: orada en az 75% kullanın. auto: her adım en çok ihtiyaç duyduğu yarıyı okur. 75%, 50%: daha küçük indirmeyle de olur."
+   },
+   "keep_free_gb": {
+    "tooltip": "Ekran kartında ekran ve diğer programlar için boş kalan GB. Kartın belleği bittiği için bir klip durursa artırın. Fazlası biraz daha yavaştır."
+   },
+   "keep_ram": {
+    "tooltip": "Ağırlıkları RAM'de ve ekran kartında tutar, böylece sonraki klip daha erken başlar. Kapalı: diğer programlar her klipten sonra ikisini de geri alır. ComfyUI'deki 'Unload Models' (Modelleri Boşalt) de bunu yapar."
+   },
+   "keep_timings": {
+    "tooltip": "Her klibin boyutunu, ayarlarını ve sürelerini hatırlar, böylece süre tahmini iyileşir. Prompt yok, dosya adı yok; bu bilgisayarda, user/magi2_home/runs.jsonl içinde kalır."
+   },
+   "max_ram_gb": {
+    "tooltip": "ComfyUI'nin toplamda kullanabileceği RAM (GB): ağırlıklar, klip ve bitmiş görüntüler. Düğümler bunu kendileri böler. 0: boş olanın tamamı, çoğu PC için doğrudur. Fare sıçrıyorsa veya diğer programlar yavaşlıyorsa ayarlayın."
+   },
+   "min_bits": {
+    "tooltip": "Modelin herhangi bir parçasının alabileceği ağırlık başına en az bit. Yüksek: daha temiz ayrıntılar, daha yavaş. auto: 1, ya da bir LoRA ve 10 adımdan azı ile 2. Yalnızca 1, 2 ve 4 bitli ağırlıklar için."
+   },
+   "piece_tokens": {
+    "tooltip": "Ekran kartının klibin ne kadarını bir seferde hesapladığı, token olarak: 896 x 512 boyutunda 5 sn yaklaşık 30.000 token içerir. Azı kartın belleğini daha az kullanır ve daha uzun sürer; klip aynı kalır. 0: sığarsa klibin tamamı, yoksa parça parça. -1: her zaman klibin tamamı."
+   },
+   "ram_gb": {
+    "tooltip": "Ağırlıkları tutan RAM, GB; böylece SSD'den daha az okunur. Fazlası daha hızlıdır. 0: klibe göre seçilir, max_ram_gb sınırı içinde. RAM'i sınırlamak için max_ram_gb kullanın: her şeyi sayar."
+   },
+   "read_ahead": {
+    "tooltip": "Prompt kodlanırken ağırlıkları okumaya başlar, böylece ilk adım daha erken başlar. auto: yalnızca RAM ikisine de yetiyorsa. on, az RAM ile başlangıcı yavaşlatır."
+   },
+   "resume": {
+    "tooltip": "Bir iptal, çökme ya da yeniden başlatmadan sonra, aynı ayarlar ve aynı seed ile bir sonraki çalıştırma son biten adımdan devam eder. Adım, klip bitene kadar ComfyUI'nin kullanıcı klasöründeki magi2_home/resume içinde tutulur, en fazla bir hafta."
+   },
+   "retries": {
+    "tooltip": "Ekran kartının belleği biterse klip, ağırlıklar için 2,5 GB daha az yerle kendiliğinden devam eder. Bu, bunu kaç kez yapabileceğidir. Biten adımlar korunur."
+   },
+   "self_test": {
+    "tooltip": "Ekran kartının doğru hesapladığını bir kez denetler; yeni bir sürücü, kart, PyTorch ya da bu düğümlerin yeni bir sürümünden sonra yeniden denetler. En fazla 30 sn."
+   },
+   "ssd_gb_s": {
+    "tooltip": "SSD'nin okuma hızı, GB/sn olarak. Yalnızca klibi planlamak için kullanılır. 0: bir kez, 1,5 saniyede ölçülür."
+   },
+   "top_k": {
+    "tooltip": "Deneysel. Klibin her parçasını kaç uzmanın hesapladığı. 8: modelin eğitildiği gibi. 7 veya 6 ile kartın her adımda yapacağı iş azalır, ama klip değişir ve ayrıntılar bozulabilir."
+   },
+   "trunk": {
+    "tooltip": "Modelin her adımda tamamı kullanılan %4'lük kısmı. auto onu bulur. Yalnızca bu kısım olmadan gelen ağırlıklar için bir dosya seçin."
+   },
+   "trunk_from_ssd": {
+    "tooltip": "RAM'i az olan bilgisayarlar için. auto: ne karta ne RAM'e sığan katmanlar her adımda SSD'den okunur, bu daha yavaştır; klip aynı kalır. QTIP Mix, 4-bit ve EntroPack ile bu amaçla ComfyUI'nin kullanıcı klasörüne bir kez yaklaşık 19 GB yazılır. off: RAM'e giderler, RAM dolarsa ComfyUI kapanabilir. more: deneysel, 16 GB RAM'li bilgisayarlar için. Daha az RAM ister."
+   },
+   "trunk_layers": {
+    "tooltip": "trunk'ın 40 katmanından kaçının ekran kartında kalacağı; diğerleri RAM'de bekler. Azı: daha büyük klipler için yer, daha yavaş adımlar. -1: sığdığı kadar."
+   },
+   "unload_models": {
+    "tooltip": "Klipten önce ComfyUI'nin diğer modellerini ekran kartından çıkarır, böylece yer açılır. Kapalı: kalırlar ve yeniden yüklenmeleri gerekmez."
+   },
+   "waiting_tokens": {
+    "tooltip": "Yalnızca piece_tokens 0'dan büyükse kullanılır. Ekran kartı klibin bir parçasını hesaplarken diğerleri RAM'de bekleyebilir: bu, kaç tokenin bekleyebileceğidir, her biri 49 KB. Fazlası kartta daha çok bellek boşaltır ve daha uzun sürer. -1: gerektiği kadar."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Bir sampler için, ya da aradaki 'MAGI-2 Home Load LoRA' gibi bir düğüm için."
+   }
+  }
+ },
+ "MAGI2HomeMatchLook": {
+  "description": "Bir klibe başka bir klibin renklerini ve grenini verir, örneğin 'MAGI-2 Home Join Clips' öncesinde. Deneysel.",
+  "inputs": {
+   "clip": {
+    "tooltip": "Değiştirilecek klip."
+   },
+   "colors": {
+    "tooltip": "Renklerinin ve ışığının öteki klibe ne kadar yaklaştığı. 0: hiç."
+   },
+   "contrast": {
+    "tooltip": "Açık, koyu ve renklerin öteki klipteki gibi ne kadar yayıldığı. İki klip çok farklı yerler gösteriyorsa düşürün. 0: yalnızca ortalama renk ve ışık değişir."
+   },
+   "fps": {
+    "tooltip": "Yalnızca resimler halinde gelen klipler için. 'MAGI-2 Home Decode' düğümünün 'fps' çıkışını bağlayın."
+   },
+   "grain": {
+    "tooltip": "1: öteki klip kadar gren. 0: hiç eklenmez. Var olan gren asla silinmez."
+   },
+   "grain_seed": {
+    "tooltip": "Başka bir sayı başka gren verir."
+   },
+   "like": {
+    "tooltip": "Görünümünü aldığı klip ya da resim."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Klibin kendi sesiyle. 'MAGI-2 Home Join Clips' veya 'Save Video' için."
+   }
+  }
+ },
+ "MAGI2HomeMixSound": {
+  "description": "Bitmiş bir klibin altına müzik, gürültüler ya da konuşma sesi koyar. Biri konuşurken müzik kendiliğinden kısılır. video çıkışını 'Save Video' (Videoyu Kaydet) düğümüne bağlayın.",
+  "inputs": {
+   "add": {
+    "tooltip": "Eklenecek ses, örneğin 'Load Audio' düğümünden. Her uzunlukta, mono ya da stereo."
+   },
+   "added_is": {
+    "tooltip": "music ve noises klipteki konuşmaların altında kalır. voice: eklenen konuşma sesi öndedir, klip onun altında kısılır."
+   },
+   "fade_in": {
+    "tooltip": "Müziğin kaç saniyede girdiği."
+   },
+   "fade_out": {
+    "tooltip": "Müziğin sonda kaç saniyede söndüğü."
+   },
+   "if_shorter": {
+    "tooltip": "Müzik ya da gürültüler klipten kısaysa. repeat: boşluk olmadan devam eder. once: yumuşakça biter. Bir konuşma sesi asla yinelenmez."
+   },
+   "keep_from_clip": {
+    "tooltip": "Klibin kendi sesinden ne kaldığı. only the speech: gürültüleri duraklamalarda söner, fısıltılar da onlarla gidebilir."
+   },
+   "loudness": {
+    "tooltip": "Bütünün LUFS olarak ses düzeyi. -14: YouTube'daki ve çoğu sitedeki gibi. 0: klip kendininkini korur."
+   },
+   "lower_under_voice": {
+    "tooltip": "Biri konuşurken alttaki sesin kaç dB kısıldığı. 0: hiç."
+   },
+   "start": {
+    "tooltip": "Eklenen sesin klibin kaçıncı saniyesinde başladığı."
+   },
+   "video": {
+    "tooltip": "Bitmiş klip: 'Load Video' (Video Yükle) ya da 'Create Video' (Video Oluştur) düğümünden. Ya da yalnızca sesi: 'MAGI-2 Home Decode' düğümünün 'audio' çıkışı."
+   },
+   "volume_db": {
+    "tooltip": "Eklenen sesin düzeyi. 0: otomatik. Yükseği daha gürdür."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Bir video bağlıysa yeni sesiyle klip. 'Save Video' (Videoyu Kaydet) için."
+   },
+   "1": {
+    "tooltip": "Yeni ses: stereo, 44.1 kHz, klip kadar uzun. 'Create Video' (Video Oluştur) ya da 'Preview Audio' için."
+   }
+  }
+ },
+ "MAGI2HomeNewSound": {
+  "description": "Bitmiş bir video için yeni konuşma ve sesler üretir. Model, görüntülerin küçük bir kopyasını görür. strength 1'in altındaysa eski sesten başlar.",
+  "inputs": {
+   "fps": {
+    "tooltip": "Yalnızca kareler halinde gelen bir video için."
+   },
+   "longest_side": {
+    "tooltip": "Modelin gördüğü resimlerin uzun kenarı, piksel olarak. Düşüğü daha az bellek ister."
+   },
+   "model_fps": {
+    "tooltip": "Modelin saniyede gördüğü kare sayısı. 25: hızlı hareketler için, daha uzun sürer."
+   },
+   "old_sound": {
+    "tooltip": "strength 1'in altındaysa: başlangıç sesi. Örnekleyicinin 'samples' çıkışı ya da bir ses. Videonun kendi sesi varsa gerekmez."
+   },
+   "positive": {
+    "tooltip": "'MAGI-2 Home Text Encode' düğümünden. Ne olduğunu, gürültüleri ve söylenen sözleri anlatın."
+   },
+   "quality": {
+    "tooltip": "Modelin ağırlık başına kaç bit kullandığı. Fazlası: daha temiz ayrıntılar, daha yavaş. fast: 1.4. balanced: 1.58. best: 2.25, SSD'den %40 daha çok okur. QTIP gibi sabit bitli ağırlıklar olduğu gibi kalır."
+   },
+   "ref_latents": {
+    "tooltip": "'MAGI-2 Home Encode References' düğümünden. 'MAGI-2 Home Text Encode' düğümüne de aynı referansları verin. Bir batch içindeki bütün klipler bunları paylaşır."
+   },
+   "seed": {
+    "tooltip": "Başka bir sayı başka bir ses verir."
+   },
+   "steps": {
+    "tooltip": "Daha çok adım daha temiz ses verebilir ve daha uzun sürer."
+   },
+   "strength": {
+    "tooltip": "Sesin ne kadarının yeniden yapılacağı. 1: tamamı, eski ses olmadan. Sözleri ve zamanlarını korumak için 0,6 deneyin."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "video": {
+    "tooltip": "'Load Video' (Video Yükle) düğümünden, ya da 'MAGI-2 Home Decode' düğümünün görüntüleri. Görüntüler için fps girişini de bağlayın."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Yeni ses. Videonun kendi görüntüleri ve fps değeriyle 'Create Video' (Video Oluştur) için, ya da 'Preview Audio' için."
+   },
+   "1": {
+    "tooltip": "Her adımın ne okuduğu ve ne kadar sürdüğü, neyin otomatik seçildiği ve hangi ayarın bunu değiştirdiği. 'Preview as Text' (Herhangi Bir Şeyi Önizle) düğümünü bağlayın."
+   }
+  }
+ },
+ "MAGI2HomeNightList": {
+  "description": "Deneysel. Bir listeden çok sayıda klip yapar: her satıra bir prompt, ya da bir hesap tablosundan tablo. Her satır bu workflow'u kullanır ve kendi dosyası olur. 'Listeyi başlat' düğmesine basın; sayfa kapansa, bir satır başarısız olsa ya da ComfyUI yeniden başlasa da sürer.",
+  "inputs": {
+   "folder": {
+    "tooltip": "Klipler için, ComfyUI'nin output klasörünün içindeki klasör."
+   },
+   "list": {
+    "tooltip": "Her satıra bir prompt; uzunları için aralarına bir --- satırı. Ya da ilk satırında adlar olan bir hesap tablosu: prompt, seed, seconds, size, picture, video, sound, name ya da workflow'un herhangi bir ayarı. Boş bir hücre workflow'un kendi değerini korur."
+   },
+   "together": {
+    "tooltip": "Yalnızca promptları farklıysa bu kadar klip bir çalıştırmayı paylaşır: ağırlıklar hepsi için SSD'den bir kez okunur. Kartın belleğinden daha çoğunu ister. Paylaşılan bir çalıştırma başarısız olursa klipleri tek tek yapılır. 1: her klip tek başına."
+   }
+  }
+ },
+ "MAGI2HomeNightNames": {
+  "description": "'MAGI-2 Home Night List' düğümünün parçası; onu kendisi ekler."
+ },
+ "MAGI2HomePrompt": {
+  "description": "Promptu tek tek alanlardan ve menülerden, MAGI-2'ye uygun sırayla yazar. Boş alanlar atlanır. Değiştirebileceğiniz bir sahne için Örnekler düğmesine basın.",
+  "inputs": {
+   "camera": {
+    "tooltip": "Kameranın ne yaptığı. Örneğin: hareketsiz durur. Ya da: onu arkadan, göz hizasında takip eder."
+   },
+   "camera_moves": {
+    "tooltip": "Kameranın nasıl hareket ettiği. 'camera' içine yazdığınız arkasından gelir."
+   },
+   "from_assistant": {
+    "tooltip": "Yukarıdaki bütün alanların yerine kullanılır. Hazır bir promptu ya da Sand.ai'nin prompt yardımcısından gelen JSON'u alır."
+   },
+   "layout": {
+    "tooltip": "sentences: düz metin. headings: alanlar Sand.ai'nin prompt yardımcısının başlıkları altında, what_happens içindeki her paragraf ya da Shot için bir sahne."
+   },
+   "light": {
+    "tooltip": "Klibin ışığı."
+   },
+   "look": {
+    "tooltip": "Film, telefon, çizgi film ve benzeri. 'style' içine yazdığınız arkasından gelir."
+   },
+   "music": {
+    "tooltip": "none: prompt 'No music.' der. quiet: arka planda hafif müzik. Kendi müziğiniz için 'described in sounds' seçin ve müziği orada anlatın."
+   },
+   "scene": {
+    "tooltip": "Neresi olduğu, ışık ve orada kimin olduğu: yaş, saç, kıyafet. Referansların adları ref_1, ref_2 ya da @Image1, @Video1, @Audio1."
+   },
+   "shot": {
+    "tooltip": "Kameranın ne kadar yakın olduğu ve nereden baktığı. as written: yalnızca metninizde yazan."
+   },
+   "sound": {
+    "tooltip": "Arka planda ne duyulduğu, ya da müzik. 'sounds' içine yazdığınız arkasından gelir."
+   },
+   "sounds": {
+    "tooltip": "Konuşma sesleri dışında ne duyulduğu."
+   },
+   "speech": {
+    "tooltip": "Her konuşan için bir satır: kim (nasıl): sözler. Tırnak işaretleri kendiliğinden eklenir. 5 saniyeye yaklaşık 12 kelime sığar."
+   },
+   "style": {
+    "tooltip": "Klibin nasıl göründüğü. Örneğin: gerçekçi. Ya da: elle çizilmiş çizgi film, yumuşak renkler."
+   },
+   "timeline": {
+    "tooltip": "Deneysel. Saniye saniye ne olduğu, ne söylendiği ve kameranın ne yaptığı. Sayfa bunu bloklar olarak gösterir. Yukarıdaki alanlar kullanılmaya devam eder."
+   },
+   "what_happens": {
+    "tooltip": "Her şey sırayla. 5 saniyeye yaklaşık bir iki hareket sığar. Birkaç sahne için her birine yeni bir satırda başlayın: Shot 1. …"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Hazır prompt, 'MAGI-2 Home Text Encode' düğümünün 'prompt' girişi için. Okumak için 'Preview as Text' (Herhangi Bir Şeyi Önizle) düğümünü bağlayın."
+   }
+  }
+ },
+ "MAGI2HomeQuality": {
+  "description": "Fast, Good ya da Best; klibinizin bu bilgisayarda süreceği zamanla birlikte. 'MAGI-2 Home Load Model' ile sampler arasına koyun ve iki çıkışı da bağlayın.",
+  "inputs": {
+   "first_step": {
+    "tooltip": "LoRA bu adımdan itibaren çalışır. Önceki adımlar sahneyi onsuz belirler."
+   },
+   "lora_name": {
+    "tooltip": "8 adım için LoRA. Best hiçbirini kullanmaz."
+   },
+   "model": {
+    "tooltip": "'MAGI-2 Home Load Model' düğümünden."
+   },
+   "quality": {
+    "tooltip": "Fast: 8 adım, ilk 6 tanesi daha küçük. Biraz daha yumuşak. Büyük kliplerde ve daha yavaş ekran kartlarında zaman kazandırır.\nGood: tam boyutta 8 adım.\nBest: 16 adım, en çok ayrıntı."
+   },
+   "skip_layers": {
+    "tooltip": "LoRA'nın değiştirmediği katmanlar, 0 ile 39 arası."
+   },
+   "small_steps": {
+    "tooltip": "İlkinden başlayarak kaç adımın boyutun dörtte üçünde yapıldığı. -1: Fast ile 6, yoksa hiçbiri. vae gerektirir."
+   },
+   "steps": {
+    "tooltip": "0: 'quality' ne diyorsa, 8 ya da 16."
+   },
+   "strength_model": {
+    "tooltip": "LoRA'nın klibi ne kadar değiştirdiği. Görüntü sertleşirse düşürün."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE, Fast için: küçük adımlardan sonra klibi büyütür."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Sampler için."
+   },
+   "1": {
+    "tooltip": "Sampler'ın 'steps' girişi için."
+   }
+  }
+ },
+ "MAGI2HomeReference": {
+  "description": "Deneysel. Klibin izlemesi gereken bir şey ekler: bir kişi, nesne, yer, stil, hareket ya da konuşma sesi. Art arda birkaç tanesi ref_1, ref_2 ve devamı olur; 'MAGI-2 Home References' hepsini tek düğümde toplar.",
+  "inputs": {
+   "audio": {
+    "tooltip": "Bir konuşma sesi ya da başka bir ses, 2 ile 30 sn arası. Bir videonun yanında, videonun kendi sesinin yerine geçer."
+   },
+   "fps": {
+    "tooltip": "Kareler halinde gelen bir videonun saniyedeki kare sayısı."
+   },
+   "image": {
+    "tooltip": "Promptta resmi ref_1 gibi adıyla anın ve ondan neyin korunacağını söyleyin. Sert kesmeler olabilir: birkaç seed deneyin. Bir gruptaki her resim ayrı bir referanstır."
+   },
+   "references": {
+    "tooltip": "Bundan önceki referanslar."
+   },
+   "too_long": {
+    "tooltip": "Model en fazla 30 sn video ya da ses için yapıldı. stop: daha uzunu tam olarak kullanılır ve bir not bunu söyler. cut: yalnızca ilk 30 sn kullanılır."
+   },
+   "video": {
+    "tooltip": "Klip onun hareketlerini izler, ama ani bir yön değişikliğinden sonra onları kaybedebilir. 2 ile 30 sn arası, 'Load Video' (Video Yükle) düğümünden, ya da aşağıdaki fps ile kareler halinde."
+   },
+   "video_sound": {
+    "tooltip": "Videonun içindeki sesi de kullanır."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Sonraki 'MAGI-2 Home Reference', 'MAGI-2 Home Text Encode' ve 'MAGI-2 Home Encode References' için."
+   }
+  }
+ },
+ "MAGI2HomeReferences": {
+  "description": "Deneysel. Klibin izlemesi gerekenler: kişiler, nesneler, yerler, stiller, hareketler, sesler. Giriş başına bir resim, video ya da ses. Sonuncu bağlanınca yeni bir giriş çıkar.",
+  "inputs": {
+   "detail": {
+    "tooltip": "Bu düğümün resimleri ve videoları için. all: model içlerindeki her şeyi görür. leave out what looks alike: düz alanlar, siyah kenarlar ve bir videonun tekrarladıkları olmadan, bu da adımları kısaltır."
+   },
+   "files": {
+    "tooltip": "Yollarıyla daha çok resim, video ve ses, her satıra bir tane. Numaraları bağlı girişlerden sonra devam eder. Tek başına bir ad ComfyUI'nin input klasöründe aranır. 'MAGI-2 Home Save Clip' klipleri tam yol içermez; diğer kaydetme düğümleri bunları klibin workflow'una yazar."
+   },
+   "fps": {
+    "tooltip": "Resimler halinde gelen bir videonun saniyedeki kare sayısı."
+   },
+   "leave_out": {
+    "tooltip": "'leave out what looks alike' için: her resim ve videodan en çok ne kadarının çıkarılacağı. 0.5: en çok yarısı. Burada ya da 'MAGI-2 Home Encode References' içinde büyük olan sayı geçerlidir."
+   },
+   "references": {
+    "tooltip": "Başka referanslar, 'MAGI-2 Home Reference' ya da başka bir düğümden. Numaraları bu düğümün referanslarından sonra devam eder."
+   },
+   "refs_ref_1": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_10": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_100": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_11": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_12": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_13": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_14": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_15": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_16": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_17": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_18": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_19": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_2": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_20": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_21": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_22": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_23": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_24": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_25": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_26": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_27": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_28": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_29": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_3": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_30": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_31": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_32": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_33": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_34": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_35": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_36": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_37": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_38": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_39": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_4": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_40": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_41": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_42": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_43": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_44": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_45": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_46": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_47": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_48": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_49": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_5": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_50": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_51": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_52": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_53": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_54": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_55": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_56": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_57": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_58": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_59": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_6": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_60": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_61": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_62": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_63": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_64": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_65": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_66": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_67": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_68": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_69": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_7": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_70": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_71": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_72": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_73": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_74": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_75": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_76": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_77": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_78": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_79": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_8": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_80": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_81": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_82": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_83": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_84": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_85": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_86": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_87": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_88": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_89": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_9": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_90": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_91": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_92": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_93": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_94": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_95": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_96": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_97": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_98": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "refs_ref_99": {
+    "tooltip": "Bir resim, video ya da ses. Promptta ref_1 gibi girişin adını kullanın ve ondan neyin korunacağını yazın."
+   },
+   "several_pictures": {
+    "tooltip": "Bir girişten birkaç resim geldiğinde. one video: tek bir videonun kareleridir. one reference each: her resim kendi numarasını alır (ref_1, ref_2 ve devamı), bu yüzden sonraki referansların numaraları büyür. Rapor bunları listeler."
+   },
+   "take": {
+    "tooltip": "Klibin her referanstan ne aldığı. as written: yalnızca promptunuzda yazan. choose: her biri için bir menü, örneğin kişi, yer ya da kamera ve kesmeler. Bunun satırı her promptun önüne konur."
+   },
+   "take_ref_1": {
+    "tooltip": "Klibin ref_1 referansından ne aldığı. as written: yalnızca promptunuzda yazan."
+   },
+   "take_ref_2": {
+    "tooltip": "Klibin ref_2 referansından ne aldığı. as written: yalnızca promptunuzda yazan."
+   },
+   "take_ref_3": {
+    "tooltip": "Klibin ref_3 referansından ne aldığı. as written: yalnızca promptunuzda yazan."
+   },
+   "take_ref_4": {
+    "tooltip": "Klibin ref_4 referansından ne aldığı. as written: yalnızca promptunuzda yazan."
+   },
+   "take_ref_5": {
+    "tooltip": "Klibin ref_5 referansından ne aldığı. as written: yalnızca promptunuzda yazan."
+   },
+   "take_ref_6": {
+    "tooltip": "Klibin ref_6 referansından ne aldığı. as written: yalnızca promptunuzda yazan."
+   },
+   "take_ref_7": {
+    "tooltip": "Klibin ref_7 referansından ne aldığı. as written: yalnızca promptunuzda yazan."
+   },
+   "take_ref_8": {
+    "tooltip": "Klibin ref_8 referansından ne aldığı. as written: yalnızca promptunuzda yazan."
+   },
+   "take_ref_9": {
+    "tooltip": "Klibin ref_9 referansından ne aldığı. as written: yalnızca promptunuzda yazan."
+   },
+   "too_long": {
+    "tooltip": "Model en fazla 30 sn video ya da ses için yapıldı. whole: daha uzunu tam olarak kullanılır. cut: yalnızca ilk 30 sn."
+   },
+   "video_sound": {
+    "tooltip": "Videoların içindeki sesi de alır."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Text Encode' ve 'MAGI-2 Home Encode References' için."
+   }
+  }
+ },
+ "MAGI2HomeRefiner": {
+  "description": "Hazır bir klibi tek adımda yaklaşık iki kat büyütür ve kare sayısını iki katına çıkarır: 12,5 fps ile 896 x 512, 25 fps ile 1920 x 1088 olur. Ses aynı kalır. Sampler ile 'MAGI-2 Home Decode' arasına bağlayın.",
+  "inputs": {
+   "noise": {
+    "tooltip": "Ne kadarının yeniden çizildiği. Refiner 220 ile eğitildi. Azı klibe daha yakın kalır."
+   },
+   "one_step_lora": {
+    "tooltip": "Tek adımın yettiği LoRA. auto: İndir düğmesinin getirdiği. Diğerleri: onları models/loras içine, dosyanın ya da klasörün adında 'refiner' geçecek şekilde koyun."
+   },
+   "picture_parts": {
+    "tooltip": "Görüntünün üst üste binen kaç parçada hesaplandığı. 1: bütün. Fazlası: daha az RAM, parçaların birleştiği yerde ince ayrıntılar biraz değişebilir. 0: auto: bütün, 2560 x 1440 ve 3840 x 2160 boyutunda RAM'de yer yoksa parçalar halinde."
+   },
+   "positive": {
+    "tooltip": "Sampler için olan promptun aynısı, 'MAGI-2 Home Text Encode' düğümünden."
+   },
+   "refine": {
+    "tooltip": "Kapalı: klip değişmeden geçer, hızlı denemeler için."
+   },
+   "refiner": {
+    "tooltip": "auto: varsa BF16 (13.5 GB), yoksa Download'un getirdiği INT8 (7 GB)."
+   },
+   "samples": {
+    "tooltip": "Sampler'dan gelen video ve ses. İki çıkışından herhangi biri olur."
+   },
+   "seconds_at_once": {
+    "tooltip": "Klibin kaç saniyesinin birlikte hesaplandığı. 0: auto, ekran kartında yer varsa klibin tamamı, yoksa üst üste binen parçalar."
+   },
+   "seed": {
+    "tooltip": "Başka bir sayı başka ince ayrıntılar verir. Aynı sayı yine aynılarını verir."
+   },
+   "size": {
+    "tooltip": "about 2.1 times: refiner'ın öğrendiği boyutlar, 896 x 512, 1920 x 1088 olur. same size: yalnızca iki kat kare. 2560 x 1440 ve 3840 x 2160, deneysel: klip bu boyutu doldurur ve biçimini korur."
+   },
+   "text": {
+    "tooltip": "plain prompt: prompt, refiner'ın öğrendiği biçimde bir kez daha kodlanır. as in the sampler: bu saniyeleri kazandırır."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Büyütülmüş klipler, 'MAGI-2 Home Decode' için."
+   }
+  }
+ },
+ "MAGI2HomeRunTogether": {
+  "description": "Tek çalıştırmada birkaç klip yapar, her biri kendi promptu, boyutu, süresi ve adımlarıyla. SSD'den okumayı paylaşırlar, bu da yavaş bir SSD'de zaman kazandırır.",
+  "inputs": {
+   "at_once": {
+    "tooltip": "Aynı anda kaç klibin hesaplandığı. 0: otomatik, karta sığan en hızlı sayı. Kendi sayınız her zaman denenir; kartın belleği biterse daha az klip hesaplanır."
+   },
+   "generations": {
+    "tooltip": "Sonuncu bağlanınca yeni bir giriş çıkar."
+   },
+   "generations_generation_1": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_10": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_100": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_11": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_12": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_13": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_14": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_15": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_16": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_17": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_18": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_19": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_2": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_20": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_21": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_22": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_23": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_24": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_25": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_26": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_27": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_28": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_29": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_3": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_30": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_31": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_32": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_33": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_34": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_35": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_36": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_37": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_38": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_39": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_4": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_40": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_41": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_42": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_43": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_44": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_45": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_46": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_47": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_48": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_49": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_5": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_50": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_51": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_52": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_53": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_54": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_55": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_56": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_57": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_58": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_59": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_6": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_60": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_61": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_62": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_63": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_64": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_65": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_66": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_67": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_68": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_69": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_7": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_70": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_71": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_72": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_73": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_74": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_75": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_76": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_77": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_78": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_79": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_8": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_80": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_81": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_82": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_83": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_84": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_85": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_86": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_87": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_88": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_89": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_9": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_90": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_91": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_92": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_93": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_94": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_95": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_96": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_97": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_98": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   },
+   "generations_generation_99": {
+    "tooltip": "Bir klip, 'MAGI-2 Home Generation' düğümünden."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Klip başına bir tane, girişlerin sırasıyla. Hepsi için tek bir 'MAGI-2 Home Decode' yeter. Başarısız olan bir klip burada bulunmaz; rapor nedenini söyler."
+   },
+   "1": {
+    "tooltip": "Klip başına bir satır ve hepsinin ne kadar sürdüğü. 'Preview as Text' (Herhangi Bir Şeyi Önizle) düğümünü bağlayın."
+   },
+   "2": {
+    "tooltip": "Aynı klipler, diğer MAGI-2 paketlerinin kod çözücüleri için."
+   }
+  }
+ },
+ "MAGI2HomeSampler": {
+  "description": "Sürüm 1'in sampler'ı, onunla kaydedilmiş workflow'lar için. Yenileri için 'MAGI-2 Home Empty Latent' ve 'MAGI-2 Home Sampler' kullanın.",
+  "inputs": {
+   "audio_shift": {
+    "tooltip": "Ses için. Yüksek: adımların daha çoğu neyin ne zaman duyulduğuna, daha azı ince ayrıntılara gider. Süreyi etkilemez."
+   },
+   "bits": {
+    "tooltip": "quality yerine kendi hassasiyetiniz: 1 ile 4 arasında bir sayı, ya da 1*1+2.25*15 gibi bütün adımlar için bir plan. Fazlası: daha temiz ve daha yavaş. auto: quality ne diyorsa. rise: SSD yeterince hızlıysa quality'den fazlası; o zaman aynı seed başka bir bilgisayarda başka bir klip verir."
+   },
+   "first_frame": {
+    "tooltip": "Deneysel. Klip, klibin biçimine kırpılmış bu resimle başlar."
+   },
+   "fps": {
+    "tooltip": "Saniyedeki kare sayısı. Model 12.5 ve 25 için yapıldı. 25 daha akıcı hareket eder ve daha uzun sürer."
+   },
+   "quality": {
+    "tooltip": "Modelin ağırlık başına kaç bit kullandığı. Fazlası: daha temiz ayrıntılar, daha yavaş. fast: 1.4. balanced: 1.58. best: 2.25, SSD'den %40 daha çok okur. QTIP gibi sabit bitli ağırlıklar olduğu gibi kalır."
+   },
+   "seconds": {
+    "tooltip": "Klibin süresi, modelin yapabildiğine yukarı yuvarlanır. Uzunu: daha çok zaman ve kartın belleğinden daha çoğu. 0: tek bir sabit resim, sessiz."
+   },
+   "seed": {
+    "tooltip": "Başka bir sayı başka bir klip verir. Aynı sayı ve ayarlar, aynı ekran kartı ve bu düğümlerin aynı sürümüyle aynı klibi yeniden verir."
+   },
+   "sigmas": {
+    "tooltip": "Kendi gürültü düzeyleriniz, 1'den 0'a, steps'ten bir fazla. steps ve video_shift yerine geçer."
+   },
+   "steps": {
+    "tooltip": "Daha çok adım: daha temiz görüntü ve hareketler, aynı oranda daha çok zaman. Model 16 için yapıldı; az adım için bir LoRA ile 8. sigmas bağlıysa kullanılmaz."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE. first_frame bir resimse gereklidir."
+   },
+   "video_shift": {
+    "tooltip": "Yüksek: adımların daha çoğu kompozisyona ve harekete, daha azı ince ayrıntılara gider. Süreyi etkilemez."
+   },
+   "width": {
+    "tooltip": "Piksel olarak, 16'lık adımlarla. 896 x 512 iyi bir başlangıçtır. Büyüğü: daha çok ayrıntı, daha çok zaman ve kartın belleğinden daha çoğu."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Yalnızca video; ComfyUI'nin kendi latent düğümleri ve Wan 2.2 VAE ile 'VAE Decode' (VAE Kod Çözme) için."
+   },
+   "1": {
+    "tooltip": "Video ve ses, 'MAGI-2 Home Decode' için."
+   },
+   "2": {
+    "tooltip": "Her adımın ne okuduğu ve ne kadar sürdüğü, neyin otomatik seçildiği ve hangi ayarın bunu değiştirdiği. 'Preview as Text' (Herhangi Bir Şeyi Önizle) düğümünü bağlayın."
+   }
+  }
+ },
+ "MAGI2HomeSaveClip": {
+  "description": "Bir klibi, adının arkasına bir sayı ekleyerek ComfyUI'nin output klasörüne kaydeder. 'MAGI-2 Home Decode' düğümünün images, audio ve fps çıkışlarını bağlayın. FFmpeg gerekir.",
+  "inputs": {
+   "also": {
+    "tooltip": "Klibin yanına bir dosya daha. GIF: en çok 640 piksel geniş. WebP: bütün renklerle, klibin boyutunda. single pictures: altyazısız ve ayarsız PNG dosyalarından bir klasör. sound alone: WAV. Hiçbiri workflow'u içermez."
+   },
+   "audio": {
+    "tooltip": "'MAGI-2 Home Decode' düğümünden. Boş: sessiz bir klip."
+   },
+   "codec": {
+    "tooltip": "H.264: neredeyse her yerde oynar. H.265: daha küçük dosyalar. ProRes: video düzenleme programları için."
+   },
+   "encoder": {
+    "tooltip": "graphics card: deneysel. Kartın kendi video kodlayıcısı H.264 veya H.265 yazar ve dosyanın boyutu farklı olur. Yapamazsa işlemci yapar. ProRes ve fits_discord her zaman işlemciyi kullanır."
+   },
+   "filename_prefix": {
+    "tooltip": "Dosyanın adı, klasörsüz. Bir sayı eklenir."
+   },
+   "fits_discord": {
+    "tooltip": "10 MB altında en iyi H.264 kalitesi. codec, quality, ten_bit ve sound yerine geçer. Biraz daha uzun sürer."
+   },
+   "fps": {
+    "tooltip": "'MAGI-2 Home Decode' düğümünden, görüntü ve ses eşzamanlı kalsın diye."
+   },
+   "images": {
+    "tooltip": "'MAGI-2 Home Decode' düğümünden."
+   },
+   "keep_workflow": {
+    "tooltip": "Dosya, promptunuzla birlikte workflow'u içerir; kartınızı, RAM'i, SSD hızını ve her adımın süresini gösterir. Özel ayarlarınızı paylaşmadan önce kapatın."
+   },
+   "quality": {
+    "tooltip": "Yüksek: daha çok ayrıntı, daha büyük dosya."
+   },
+   "show_settings": {
+    "tooltip": "Görüntünün altında bir satır: boyut, saniye, adım, LoRA gücü, attention, ekran kartı ve Run'dan biten klibe kadar geçen süre. Görüntü olduğu gibi kalır."
+   },
+   "sound": {
+    "tooltip": "AAC: paylaşmak için. lossless: kurgu için, daha büyük dosya."
+   },
+   "subtitles": {
+    "tooltip": "Görüntünün içine çizilir. Bir SRT dosyasının metni, zamanlarıyla. Ya da her satıra bir altyazı: o zaman klibin süresini paylaşırlar."
+   },
+   "ten_bit": {
+    "tooltip": "Oynatıcınız gösteriyorsa daha ince renk geçişleri. ProRes'te her zaman vardır."
+   },
+   "while_decoding": {
+    "tooltip": "Deneysel. Görüntüler çözücüden doğrudan dosyaya gider; böylece ikisi aynı anda olur ve uzun bir klip çok daha az RAM ister. Görüntüler aynıdır. images doğrudan Decode'dan gelirse ve başka yere gitmezse çalışır."
+   }
+  }
+ },
+ "MAGI2HomeSaveLatent": {
+  "description": "Video ve sesi sampler'dan çıktıkları gibi output/latents içine kaydeder. 'MAGI-2 Home Load Latent' onları yeniden açar: sonra ya da başka biçimde çözmek veya oradan devam etmek için.",
+  "inputs": {
+   "filename_prefix": {
+    "tooltip": "Dosyanın adı. Sonuna bir numara eklenir. / ile kendi klasörüne gider: fox/take."
+   },
+   "format": {
+    "tooltip": "our nodes: sampler'larımızın klip hakkında bildiği her şeyle, 'MAGI-2 Home Load Latent' için. MAGI-2-ComfyUI: onun Load Saved Clip düğümü için, output/magi2_saved içinde, workflow olmadan."
+   },
+   "keep_workflow": {
+    "tooltip": "Dosya, prompt'unuzla birlikte workflow'u içerir: açmak için sayfaya bırakın. Özel ayarları paylaşmadan önce kapatın."
+   },
+   "samples": {
+    "tooltip": "Sampler'dan gelen video ve ses. İki çıkışı da uyar. Bir gruptaki tüm klipler tek dosyaya gider."
+   }
+  }
+ },
+ "MAGI2HomeSaveScene": {
+  "description": "Sahneyi output/magi2_scenes içine kaydeder ve filmin şimdiye kadarki halini gösterir.",
+  "inputs": {
+   "audio": {
+    "tooltip": "'MAGI-2 Home Decode' düğümünden."
+   },
+   "images": {
+    "tooltip": "'MAGI-2 Home Decode' düğümünden."
+   },
+   "samples": {
+    "tooltip": "Sampler'dan. Sahneyi çözülmemiş olarak da kaydeder, böylece sonra yeniden çözebilirsiniz."
+   },
+   "scene": {
+    "tooltip": "'MAGI-2 Home Scenes' düğümünden."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Filmin şimdiye kadarki hali."
+   }
+  }
+ },
+ "MAGI2HomeScenes": {
+  "description": "Sahne sahne bir film yapar: her çalıştırma, sonuncunun bittiği yerden devam eden bir sonrakini yapar.",
+  "inputs": {
+   "every_scene": {
+    "tooltip": "Her sahnenin promptundan önce gelir."
+   },
+   "first_frame": {
+    "tooltip": "Deneysel. Klip bu resimle başlar."
+   },
+   "first_seed": {
+    "tooltip": "İlk sahnenin seed değeri. İkincisi bir sonraki sayıyı alır ve böyle devam eder."
+   },
+   "fps": {
+    "tooltip": "Saniyedeki kare sayısı. Model 12.5 ve 25 için yapıldı. 25 daha akıcı hareket eder ve daha uzun sürer."
+   },
+   "guide_audio": {
+    "tooltip": "Deneysel. Bütün klibin sesi, örneğin bir konuşma ya da şarkı: her sahne kendi kısmını değişmeden alır. Bittikten sonra sesi model yapar. 'MAGI-2 Home Talk' bir konuşmayı duraklamalarından keser."
+   },
+   "match_detail": {
+    "tooltip": "Yeni kısmın ince ayrıntılarını eskisindeki kadar belirgin tutar, böylece birleştikleri yerde bir desen oluşmaz. 0: kapalı."
+   },
+   "memory_noise": {
+    "tooltip": "memory_seconds bölümünün küçük görüntülerine ve tek başına verilen bir görüntüye biraz gürültü. 0: yok."
+   },
+   "memory_scale": {
+    "tooltip": "memory_seconds için: modelin bu saniyeleri ne büyüklükte gördüğü. 0.05: yalnızca duyar. 0.5: genişliğin ve yüksekliğin yarısı, bir süre sonra geri gelen kişiler ya da nesneler için."
+   },
+   "memory_seconds": {
+    "tooltip": "Modelin şimdiye kadarki filmin kaç saniyesini daha duyduğu; böylece bir ses daha az değişir. memory_scale bunları görüp görmediğini belirler. 0: hiç. Fazlası daha uzun sürer."
+   },
+   "memory_until": {
+    "tooltip": "memory_seconds için: modelin klibin o kısmını gördüğü adımların payı. 0.5: hareketi ve ışığı belirleyen ilk yarı. Tüm adımlarda (1.0) küçük görüntülerin dokusunu kopyalar ve desenler oluşur."
+   },
+   "name": {
+    "tooltip": "output/magi2_scenes içindeki klasör. Başka bir ad yeni bir film başlatır."
+   },
+   "people": {
+    "tooltip": "Yeniden görünen kişiler ve şeyler, her biri bir satır: ad, iki nokta, görünüş. Her sahne yalnızca adını andıklarının satırlarını alır, böylece kimse ait olmadığı yerde görünmez. Bir kişinin iki adı ya da ekli hâli: kadın, kadını, hemşire: altmış yaşlarında. 'MAGI-2 Home References' düğümünden gelen bir resim için: ref_1 named [kadın]: yüzü ve saçı."
+   },
+   "run": {
+    "tooltip": "Bir çalıştırmanın ne yaptığı. next scene: eksik olan ya da promptu, süresi veya seed'i değişen ilk sahne. scene again: bir sahne bir kez daha, başka bir seed ile; sonraki çalıştırmalar ondan sonrakileri de yeniden yapar. all scenes: eksik olanların hepsi, durmadan. still again: bir sahnenin daha çok sabit resmi."
+   },
+   "scene": {
+    "tooltip": "'scene again' ve 'still again' için: hangisi. 0: son yapılan, ya da bütün sahnelerin sabit resimleri."
+   },
+   "scenes": {
+    "tooltip": "Her sahnede ne olduğu, iki sahne arasında bir --- satırıyla. Hepsinde aynı olan every_scene alanına, kişilerin görünüşü people alanına yazılır. Bir sahne seconds: 8, seed: 7, take: 1 ya da cut: yes gibi satırlarla başlayabilir."
+   },
+   "seconds": {
+    "tooltip": "Kendi 'seconds:' satırı olmayan bir sahnenin süresi."
+   },
+   "seen_seconds": {
+    "tooltip": "Modelin önceki sahnenin kaç saniyesini tam boyutta gördüğü ve duyduğu. 1: hareket aynı hızda sürer. 0: yalnızca son resim. Fazlası daha uzun sürer."
+   },
+   "still_words": {
+    "tooltip": "Sabit resimler için: sahnenin metninden önce gelir. Boş: yalnızca metin."
+   },
+   "stills_each": {
+    "tooltip": "stills_first için: seçmek üzere her sahneden kaç sabit resim. Bir çalıştırmanın bütün sabit resimleri SSD'den okumayı paylaşır. 'still again' bir sahne için en az 4 tane yapar."
+   },
+   "stills_first": {
+    "tooltip": "Deneysel. Açık: ilk çalıştırma her sahnenin sabit resimlerini yapar. Aralarından seçin, sonra klipler için Çalıştır düğmesine basın. Her sahne yeni bir çekim olarak sabit resmiyle başlar."
+   },
+   "together": {
+    "tooltip": "Bir çalıştırmanın filmin kaç saniyesini yaptığı. 0: tek sahne, böylece her birine bakabilirsiniz. 10: bilgisayarınızda yer varsa 10 sn'ye sığan sahnelerin hepsi; ötekiler sonraki çalıştırmada gelir. Aralarında ek yeri olmaz ve ağırlıklar hepsi için yalnızca bir kez okunur, bu da SSD yavaşsa işe yarar. Bir sahnede “Yeni çekim” işaretli olmadıkça hepsi tek çekimdir. 'scene again' hepsini yeniden yapar."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE: wan2.2_vae.safetensors."
+   },
+   "width": {
+    "tooltip": "Piksel olarak, 16'lık adımlarla. 896 x 512 iyi bir başlangıçtır. Büyüğü: daha çok ayrıntı, daha çok zaman ve kartın belleğinden daha çoğu."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Text Encode' düğümünün prompt girişi için."
+   },
+   "1": {
+    "tooltip": "Sampler'ın latent_image girişi için."
+   },
+   "2": {
+    "tooltip": "Sampler'ın seed girişi için. 'scene again' başka bir tane verir."
+   },
+   "3": {
+    "tooltip": "'MAGI-2 Home Save Scene' için."
+   }
+  }
+ },
+ "MAGI2HomeShortcuts": {
+  "description": "Deneysel. Kaliteden önce hız: bazı adımlar yeniden hesaplamak yerine önceki bir adımın sonuçlarını kullanır. İnce ayrıntılar ve küçük hareketler bozulur. Ne olacağına karar veren ilk adımlar her zaman hesaplanır.",
+  "inputs": {
+   "change": {
+    "tooltip": "fast ve turbo için: kısayol için klip en fazla ne kadar değişmiş olabilir. Yüksek: daha çok kısayol, daha az kesin. Günlük bunu her adımda gösterir. 0: fast ile 0,065, turbo ile 0,08."
+   },
+   "first_step": {
+    "tooltip": "Kısayol kullanabilecek ilk adım. Düşük: daha hızlı, ama hareketler değişebilir. 0: 5. adım, turbo ile 4. adım."
+   },
+   "in_a_row": {
+    "tooltip": "Bir adım hesaplanmadan önce art arda kaç adım kısayol kullanabilir. Daha çok: daha hızlı, daha az kesin. 0: 1, turbo ile 2."
+   },
+   "last_step": {
+    "tooltip": "Kısayol kullanabilecek son adım. Düşük: daha temiz ayrıntılar, daha yavaş. 0: balanced ile sonuncu dışında hepsi, fast ile son 3 dışında hepsi, turbo ile son 2 dışında hepsi."
+   },
+   "shortcut": {
+    "tooltip": "Hız için nelerden vazgeçtiğiniz.\noff: hiçbir şeyden, her adım hesaplanır.\nbalanced: 5. adımdan itibaren her ikinci adım, uzmanların önceki adımdaki sonuçlarını kullanır ve SSD'den hiçbir şey okumaz. 16 adımın 6'sı, 8 adımın 2'si. En çok RAM'i bu ister.\nfast: klip neredeyse hiç değişmediyse, adım ses dahil hemen her şeyi önceki adımdan alır. En fazla her ikinci adımda.\nturbo: fast gibi, ama 4. adımdan itibaren, art arda iki adıma kadar ve daha büyük değişimle. En hızlısı ve bu düğümsüz klipten en uzağı."
+   }
+  }
+ },
+ "MAGI2HomeSmallSteps": {
+  "description": "Deneysel. İlk adımları daha küçük boyutta yapar, bu daha hızlıdır. Sonra klip büyütülür ve kendi boyutunda bitirilir. Aradaki başka bir boyut için ikinci bir tane bağlayın.",
+  "inputs": {
+   "detail": {
+    "tooltip": "v2 veya v3 kullanan eski iş akışları için: ilk büyütücümüz v1'den ne kadar karıştırılacağı. Daha keskindir, ama çizgiler daha az temiz olur. 0: hiç. v4'ün buna ihtiyacı yok. v1'in dosyası da gerekir."
+   },
+   "light": {
+    "tooltip": "Işık ve rengin, MAGI-2'nin bu boyuttaki değerlerine ne kadar yaklaşacağı. 0: büyütücünün verdiği gibi. 1: tamamen. Daha yüksek: daha da öteye. En iyisi: ilk adımdan sonra 1, daha sonra 0.3. İlk veya son resim, önceki bir klip ya da korunan bir alan varsa etkisi yoktur."
+   },
+   "scale": {
+    "tooltip": "Küçük adımların boyutu: 0.75, genişliğin ve yüksekliğin dörtte üçüdür. Küçüğü daha hızlıdır, ama 0.75 altında ince ayrıntılar bozulur."
+   },
+   "small_steps": {
+    "tooltip": "İlkinden başlayarak kaç adımın küçük olduğu. Fazlası daha hızlı ve biraz daha yumuşaktır. 0: hiçbiri."
+   },
+   "upscaler": {
+    "tooltip": "Küçük adımlardan sonra klibi ne büyütür. v4, kod çözmeden latentler üzerinde çalışır. picture upscaler (mamad8) ve pixels indirme gerektirmez, ama klibin kodunu çözüp yeniden kodlarlar; bu yüzden daha uzun sürerler."
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE. Klibi küçük ve büyük adımlar arasında büyütür."
+   }
+  }
+ },
+ "MAGI2HomeTalk": {
+  "description": "Deneysel. Resminizdeki kişi ses kaydınızı ya da sözlerinizi söyler. Uzun bir kayıt duraklamalarından sahnelere kesilir. 'MAGI-2 Home Scenes' düğümünü bağlayın.",
+  "inputs": {
+   "audio": {
+    "tooltip": "Müziksiz, konuşan tek bir kişinin kaydı. Bağlı değilse model sözlerinizi kendi bulduğu bir sesle söyler."
+   },
+   "longest_scene": {
+    "tooltip": "Daha uzun bir kayıt, duraklamalarından en çok bu kadar saniyelik sahnelere kesilir. Düşüğü: kartın belleğinden daha azını ister. Duraklama yoksa sahne uzar, böylece hiçbir sözcük kesilmez."
+   },
+   "manner": {
+    "tooltip": "Kişinin nasıl konuştuğu: yüz, el kol hareketleri ve kayıt yoksa ses."
+   },
+   "more": {
+    "tooltip": "Her sahnenin promptuna eklenir. Örneğin: Arkasında kar yağıyor."
+   },
+   "person": {
+    "tooltip": "Kimin konuştuğu. Resimde birkaç kişi varsa, örneğin: Kırmızı atkılı kadın."
+   },
+   "picture": {
+    "tooltip": "Konuşan kişi, önden görünüşüyle. Klip bu resmin biçimini alır."
+   },
+   "recording": {
+    "tooltip": "play the recording: klibin sesi budur, değişmeden. only use its voice: ses, yazdığınız sözleri söyler."
+   },
+   "size": {
+    "tooltip": "Klibin resminizin biçiminde ne kadar büyük olduğu. Büyüğü: daha çok ayrıntı, daha uzun sürer ve kartın belleğinden daha çoğunu ister."
+   },
+   "words": {
+    "tooltip": "Bir kayıt varsa: içinde ne söylendiği. Dudaklar o zaman daha iyi uyar. Kayıt yoksa: model bu sözleri söyler. Bir --- satırı sonraki sahneyi başlatır."
+   },
+   "words_per_second": {
+    "tooltip": "Çalınacak bir kayıt yoksa: kişinin ne kadar hızlı konuştuğu; süreyi bu belirler. Yüksek: daha kısa bir klip. 0: otomatik, manner değerine göre 1.8 ile 2.9 arası."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Scenes' düğümünün 'scenes' girişi için."
+   },
+   "1": {
+    "tooltip": "'MAGI-2 Home Scenes' düğümünün 'guide_audio' girişi için. Çalınacak bir kayıt yoksa boştur."
+   },
+   "2": {
+    "tooltip": "'MAGI-2 Home Scenes' düğümünün 'width' girişi için."
+   },
+   "3": {
+    "tooltip": "'MAGI-2 Home Scenes' düğümünün 'height' girişi için."
+   },
+   "4": {
+    "tooltip": "'MAGI-2 Home Text Encode' için. Yalnızca 'only use its voice' ile."
+   },
+   "5": {
+    "tooltip": "Sampler'ın 'ref_latents' girişi için. Yalnızca 'only use its voice' ile."
+   }
+  }
+ },
+ "MAGI2HomeTextEncode": {
+  "description": "Promptunuzu buraya yazın. Metin kodlayıcı Qwen3.5-27B onu MAGI-2'nin okuduğu biçime çevirir, kartın yaklaşık 1 GB'ıyla ve neredeyse hiç RAM kullanmadan.",
+  "inputs": {
+   "clip": {
+    "tooltip": "ComfyUI'nin 'Load CLIP' düğümüyle açılan başka bir Qwen3.5-27B, LoRA ile de olur. text_encoder yerine geçer. ComfyUI bunun 18 GB kadarını RAM'de tutar. Bu bağlantı olmadan her seferinde bir katman okunur."
+   },
+   "convert": {
+    "tooltip": "auto: <image_1>, [Image 1] ya da @图片1 gibi adlar MAGI-2'nin bildiklerine, Sand.ai'nin prompt yardımcısının JSON'u da başlıklara dönüşür. off: yalnızca @Image1, @Video1, @Audio1 ve @Ref1, 2.9.0 öncesindeki gibi."
+   },
+   "keep": {
+    "tooltip": "Kodlanmış prompt'u ve iş akışının kodlanmış görüntülerini, videolarını ve seslerini ComfyUI'nin kullanıcı klasöründeki magi2_home içinde sakla: yeniden başlatınca hemen hazır olurlar. Toplam en fazla 1.3 GB. Sözleriniz kaydedilmez, ama bir görüntü dosyasından yeniden oluşturulabilir; bu yüzden görüntüler, videolar ve sesler 7 gün kullanılmazsa silinir. off: bu iş akışından hiçbir şey saklanmaz."
+   },
+   "negative": {
+    "tooltip": "Deneysel. Görüntüde olmaması gerekenler, örneğin: text, logo, subtitles. cfg 1 ile ve 8 adımlık bir LoRA ile çalışır. Boş: kapalı."
+   },
+   "negative_from": {
+    "tooltip": "negative etki etmeden önceki adımların oranı. O şey hâlâ görünüyorsa 0 yapın: ilk adımdan itibaren. Bu, tüm sahneyi değiştirebilir."
+   },
+   "negative_strength": {
+    "tooltip": "Görüntünün negative metninden ne kadar güçlü uzaklaştırıldığı. Daha yüksek: o şey daha az görünür. Renkler veya biçimler bozulursa düşürün. 0: kapalı."
+   },
+   "prompt": {
+    "tooltip": "Sırayla neler olduğu, kameranın ne yaptığı ve ne duyulduğu. Konuşmayı tırnak içine alın. Referansların adı ref_1, ref_2 ya da @Image1, @Video1, @Audio1 olur. 'MAGI-2 Home Prompt' yazmanıza yardım eder."
+   },
+   "references": {
+    "tooltip": "Promptta adı geçen resimler, videolar ve sesler. Bunları 'MAGI-2 Home Encode References' düğümüne de bağlayın."
+   },
+   "text_encoder": {
+    "tooltip": "MAGI-2 için prompt'u okuyan Qwen3.5-27B. models/text_encoders veya models/magi2 içinden: tek dosya (ComfyUI'nin W4A8'i, GGUF) ya da parçalarının bulunduğu klasör (BF16, FP8, AWQ, GPTQ)."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Kodlanmış prompt, bir sampler'ın 'positive' girişi için. Diğer MAGI-2 paketlerinin sampler'larına da uyar."
+   }
+  }
+ },
+ "MAGI2HomeTextEncodeSeveral": {
+  "description": "Birkaç prompt, her biri için bir klip. Klipler birlikte hesaplanır ve SSD'den okumayı paylaşır.",
+  "inputs": {
+   "clip": {
+    "tooltip": "ComfyUI'nin 'Load CLIP' düğümüyle açılan başka bir Qwen3.5-27B, LoRA ile de olur. text_encoder yerine geçer. ComfyUI bunun 18 GB kadarını RAM'de tutar. Bu bağlantı olmadan her seferinde bir katman okunur."
+   },
+   "convert": {
+    "tooltip": "auto: <image_1>, [Image 1] ya da @图片1 gibi adlar MAGI-2'nin bildiklerine, Sand.ai'nin prompt yardımcısının JSON'u da başlıklara dönüşür. off: yalnızca @Image1, @Video1, @Audio1 ve @Ref1, 2.9.0 öncesindeki gibi."
+   },
+   "prompts": {
+    "tooltip": "Kaç prompt olduğu. Bunu 'Prompt ekle' ve her kutunun × işareti ayarlar."
+   },
+   "prompts_prompt_1": {
+    "tooltip": "Klip 1 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_10": {
+    "tooltip": "Klip 10 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_11": {
+    "tooltip": "Klip 11 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_12": {
+    "tooltip": "Klip 12 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_13": {
+    "tooltip": "Klip 13 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_14": {
+    "tooltip": "Klip 14 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_15": {
+    "tooltip": "Klip 15 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_16": {
+    "tooltip": "Klip 16 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_17": {
+    "tooltip": "Klip 17 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_18": {
+    "tooltip": "Klip 18 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_19": {
+    "tooltip": "Klip 19 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_2": {
+    "tooltip": "Klip 2 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_20": {
+    "tooltip": "Klip 20 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_21": {
+    "tooltip": "Klip 21 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_22": {
+    "tooltip": "Klip 22 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_23": {
+    "tooltip": "Klip 23 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_24": {
+    "tooltip": "Klip 24 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_25": {
+    "tooltip": "Klip 25 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_26": {
+    "tooltip": "Klip 26 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_27": {
+    "tooltip": "Klip 27 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_28": {
+    "tooltip": "Klip 28 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_29": {
+    "tooltip": "Klip 29 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_3": {
+    "tooltip": "Klip 3 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_30": {
+    "tooltip": "Klip 30 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_31": {
+    "tooltip": "Klip 31 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_32": {
+    "tooltip": "Klip 32 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_4": {
+    "tooltip": "Klip 4 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_5": {
+    "tooltip": "Klip 5 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_6": {
+    "tooltip": "Klip 6 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_7": {
+    "tooltip": "Klip 7 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_8": {
+    "tooltip": "Klip 8 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "prompts_prompt_9": {
+    "tooltip": "Klip 9 içinde ne olduğu. Buraya bir kablo bağlıyken kullanılmaz."
+   },
+   "references": {
+    "tooltip": "Promptların söz ettiği resimler, videolar ve sesler, bütün klipler için aynı. Bunları 'MAGI-2 Home Encode References' düğümüne de bağlayın."
+   },
+   "text_encoder": {
+    "tooltip": "MAGI-2 için prompt'u okuyan Qwen3.5-27B. models/text_encoders veya models/magi2 içinden: tek dosya (ComfyUI'nin W4A8'i, GGUF) ya da parçalarının bulunduğu klasör (BF16, FP8, AWQ, GPTQ)."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Bütün promptlar, tek bir sampler için."
+   },
+   "1": {
+    "tooltip": "Kaç prompt olduğu. Sampler prompt başına bir klip yapar, bu kablo olmadan da."
+   }
+  }
+ },
+ "MAGI2HomeTimeEstimate": {
+  "description": "Bir klibin ne kadar süreceğini, yapmadan önce gösterir. Sampler'ın önüne koyun: model, prompt ve latent içinden değişmeden geçer. Kablo olmadan MAGI-2 sampler'ını kendisi bulur.",
+  "inputs": {
+   "latent_image": {
+    "tooltip": "Boyut, süre ve aynı anda klip sayısı."
+   },
+   "model": {
+    "tooltip": "Sampler'ın alacağı model, LoRA'sı ve ayarlarıyla."
+   },
+   "positive": {
+    "tooltip": "Kodlanmış prompt. Çok RAM varsa onu bunun yerine doğrudan sampler'a bağlayın: model o zaman prompt kodlanırken okunur, tahmin de promptu yine bulur."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Aynı model, sampler için."
+   },
+   "1": {
+    "tooltip": "Aynı prompt, sampler için."
+   },
+   "2": {
+    "tooltip": "Aynı latent, sampler için."
+   },
+   "3": {
+    "tooltip": "Birkaç cümlede tahmin."
+   },
+   "4": {
+    "tooltip": "Klip sığmıyorsa 0."
+   }
+  }
+ },
+ "MAGI2HomeTryGather": {
+  "description": "Kendisini otomatik ekleyen 'MAGI-2 Home Try Values' node'unun parçası."
+ },
+ "MAGI2HomeTryKeep": {
+  "description": "Kendisini otomatik ekleyen 'MAGI-2 Home Try Values' node'unun parçası."
+ },
+ "MAGI2HomeTryValues": {
+  "description": "Bu ayar ne yapar? Çıkışı herhangi bir ayara bağlayın. Tek bir Run, arkasındaki her şeyi her değer için bir kez yapar ve 'MAGI-2 Home Compare Clips' sonuçları adlarıyla gösterir. Bu node'lardan ikisi bir ızgara oluşturur.",
+  "inputs": {
+   "place": {
+    "tooltip": "Bu node'lardan ikisiyle: bu değerlerin sütun mu satır mı olacağı. auto: ilk node'unkiler sütun olur."
+   },
+   "values": {
+    "tooltip": "Virgülle: 0.4, 0.6, 0.8 veya euler, lcm. 1-4: 1'den 4'e tam sayılar. 0.2-0.8:0.2: 0.2'lik adımlarla. Bir anahtar için on, off. all: bir menünün tüm seçenekleri. Bir değerde prompt gibi virgül varsa: her satıra bir değer."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "Herhangi bir node'un herhangi bir ayarı için."
+   }
+  }
+ },
+ "MAGI2HomeVariation": {
+  "description": "Beğendiğiniz bir klibin çeşitlemelerini yapar. Klibin seed değerini girin; prompt, boyut, süre ve adımları olduğu gibi bırakın. 'MAGI-2 Home Sampler (Advanced)' düğümünün noise girişini bağlayın.",
+  "inputs": {
+   "clip_seed": {
+    "tooltip": "Beğendiğiniz klibin seed değeri."
+   },
+   "sound_variation": {
+    "tooltip": "Ses için aynısı. -1: variation ile aynı. 0: ses aynı gürültüden başlar. Görüntü ve ses birlikte yapılır, bu yüzden yine birbirini izler."
+   },
+   "variation": {
+    "tooltip": "Yeni klibin ne kadar farklı olduğu. 0: aynı klip. 1: başka bir klip."
+   },
+   "variation_seed": {
+    "tooltip": "Her sayı başka bir çeşitleme verir. batch_size 4 ise tek çalıştırma dört tane yapar: bu sayı ve sonraki üç sayı."
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "'MAGI-2 Home Sampler (Advanced)' veya ComfyUI'nin 'SamplerCustomAdvanced' düğümündeki noise için. Onların seed değerinin yerine geçer."
+   }
+  }
+ }
+}

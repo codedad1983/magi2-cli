@@ -1,0 +1,244 @@
+{
+ "pack": "MAGI-2-ComfyUI", "by": "Alissonerdx",
+ "types": {
+  "MAGI2_MODEL": "MAGI2_HOME_MODEL", "MAGI2_COND": "CONDITIONING", "MAGI2_LATENT": "LATENT", "MAGI2_SAMPLES": "LATENT", "MAGI2_FIRST_FRAME": "IMAGE", "MAGI2_REF_SPEC": "MAGI2_REFERENCES"
+ },
+ "shared": {"vae": {"type": "VAELoader", "inputs": {"vae_name": {"is": "wan2.2_vae.safetensors"}}, "output": "VAE"}},
+ "nodes": {
+  "MAGI2LoadModel": {
+   "title": "Load Model",
+   "widgets": ["model", "ram_gb", "vram_preset", "vram_cache_gb", "experts_per_batch", "token_chunk", "prefetch", "fast_grouped_mm", "direct_io", "model_path_override", "progressive_experts_dir", "progressive_bpw", "keep_in_ram"],
+   "to": [{"name": "model", "type": "MAGI2HomeLoadModel", "inputs": {
+    "experts": [{"if": {"progressive_experts_dir": {"not": ["Auto", "Off"]}}, "then": {"from": "progressive_experts_dir", "or": "auto"}},
+     {"if": [{"model": {"like": "non_moe"}, "progressive_experts_dir": {"not": ["Off"]}, "progressive_bpw": {"not": ["Off"]}}, {"progressive_experts_dir": ["Auto"], "progressive_bpw": {"not": ["Auto", "Off"]}}], "then": {"from": {"is": "lf_progressive"}, "or": "auto"}},
+     {"from": "model", "or": "auto"}],
+    "ram_gb": "ram_gb",
+    "card_gb": {"if": {"vram_preset": ["Manual"], "vram_cache_gb": {"not": [0]}}, "then": "vram_cache_gb"}
+   }}],
+   "outputs": {"model": "@model.model"},
+   "lost": [
+    {"input": "model_path_override", "say": "model_path_override {0}: right-click Load Model and choose Files from another folder."},
+    {"input": "vram_preset", "unless": ["Auto (Detect GPU)"], "say": "vram_preset {0}: ours works out the memory of the card by itself."}
+   ]
+  },
+  "MAGI2EmptyLatent": {
+   "title": "Empty Latent",
+   "widgets": ["width", "height", "seconds", "fps", "batch_size", "vae_name"],
+   "to": [{"name": "latent", "type": "MAGI2HomeEmptyLatent", "inputs": {
+    "width": "width", "height": "height", "seconds": "seconds", "fps": "fps", "batch_size": "batch_size", "first_frame": "first_frame", "guide_audio": "guide_audio",
+    "vae": ["vae", {"if": {"first_frame": true}, "then": "+vae"}]
+   }}],
+   "outputs": {"latent": "@latent.latent"}
+  },
+  "MAGI2Sampler": {
+   "title": "Sampler",
+   "widgets": ["seed", "control_after_generate", "steps", "sampler_name", "scheduler", "speed_mode", "live_metrics", "top_k", "video_shift", "audio_shift", "attention_backend", "spark_keep_percent", "preview_step", "save_resume_checkpoint", "spark_warmup", "grow", "show_simulations", "grow_upscaler"],
+   "before": [["seed", "control_after_generate", "steps", "sampler_name", "scheduler", "speed_mode", "live_metrics", "show_simulations", "top_k", "video_shift", "audio_shift", "attention_backend", "spark_keep_percent", "preview_step", "save_resume_checkpoint", "spark_warmup"], ["seed", "control_after_generate", "steps", "sampler_name", "scheduler", "speed_mode", "live_metrics", "top_k", "video_shift", "audio_shift", "attention_backend", "spark_keep_percent", "preview_step", "save_resume_checkpoint", "grow"]],
+   "tell": {"attention_backend": ["Default", "Flash H8", "SageAttention", "Sol Sparse", "Spark", "Similar"], "spark_warmup": ["Flash H8", "Kitchen Attention", "SageAttention"], "grow": ["Off", "2 sizes", "3 sizes"]},
+   "to": [
+    {"name": "attention", "type": "MAGI2HomeAttention", "if": {"attention_backend": ["Spark", "Sol Sparse", "SageAttention", "Flash H8"]}, "inputs": {
+     "model": "model", "method": {"from": "attention_backend", "values": {"Spark": "spark", "Sol Sparse": "sol", "SageAttention": "sageattention 2 (8-bit)", "Flash H8": "flash (exact)"}},
+     "keep": {"if": {"attention_backend": ["Spark"]}, "then": {"from": "spark_keep_percent", "times": 0.01}}}},
+    {"name": "shortcuts", "type": "MAGI2HomeShortcuts", "if": {"speed_mode": {"not": ["Exact"]}}, "inputs": {"model": ["@attention.model", "model"], "shortcut": {"from": "speed_mode", "values": {"Balanced (1.5x)": "balanced", "Fast (1.5x)": "fast", "Turbo (1.9x)": "turbo"}}}},
+    {"name": "small", "type": "MAGI2HomeSmallSteps", "if": [{"grow": ["2 sizes", "3 sizes"]}, {"latent_image.small_steps": {"not": [0]}}, {"latent_image.latent.small_steps": {"not": [0]}}], "inputs": {
+     "model": ["@shortcuts.model", "@attention.model", "model"], "vae": "+vae",
+     "small_steps": ["latent_image.small_steps", "latent_image.latent.small_steps", {"if": {"grow": ["2 sizes"]}, "then": {"from": "steps", "times": 0.333333, "round": true, "least": 1}, "else": {"from": "steps", "times": 0.75, "round": true}}],
+     "scale": ["latent_image.scale", "latent_image.latent.scale", {"from": "grow", "values": {"2 sizes": 0.5, "3 sizes": 0.75}}]}},
+    {"name": "advanced", "type": "MAGI2HomeKSamplerAdvanced", "if": [{"sampler": true}, {"sigmas": true}, {"video_shift": {"not": [7]}}, {"audio_shift": {"not": [3]}}, {"model*.progressive_experts_dir": {"not": ["Off"]}, "model*.progressive_bpw": {"not": ["Auto", "Off"]}}], "inputs": {
+     "model": ["@small.model", "@shortcuts.model", "@attention.model", "model"], "positive": "positive", "latent_image": "latent_image", "ref_latents": "ref_latents", "sampler": "sampler", "sigmas": "sigmas",
+     "noise_seed": "seed", "control_after_generate": "control_after_generate", "steps": "steps", "sampler_name": "sampler_name",
+     "scheduler": {"from": "scheduler", "values": {"magi2_shifted": "simple"}}, "video_shift": "video_shift", "audio_shift": "audio_shift",
+     "bits": {"if": {"model*.progressive_experts_dir": {"not": ["Off"]}}, "then": {"from": "model*.progressive_bpw", "values": {"Auto": null, "Off": null, "1.60 bpw (Ternary 94GB, Fast)": "1.6", "1.80 bpw (Ternary+2+4, Balanced)": "1.8", "2.0 bpw (2-bit Pure, 118GB)": "2", "2.25 bpw (2+4-bit Max Quality)": "2.25"}}}}},
+    {"name": "sampler", "type": "MAGI2HomeKSampler", "if": {"@advanced": false}, "inputs": {
+     "model": ["@small.model", "@shortcuts.model", "@attention.model", "model"], "positive": "positive", "latent_image": "latent_image", "ref_latents": "ref_latents",
+     "seed": "seed", "control_after_generate": "control_after_generate", "steps": "steps", "sampler_name": "sampler_name",
+     "scheduler": {"from": "scheduler", "values": {"magi2_shifted": "simple"}}}}
+   ],
+   "outputs": {"samples": ["@advanced.latent", "@sampler.latent"], "report": ["@advanced.report", "@sampler.report"]},
+   "lost": [
+    {"input": "speed_mode", "unless": ["Exact"], "if": {"@shortcuts": false}, "say": "speed_mode {0} has no counterpart: every step is computed in full, which is slower and closer to the model."},
+    {"input": "top_k", "unless": [8], "say": "top_k {0}: here it is experts_per_token in Load Model, under More settings. It takes 8, 7 or 6."},
+    {"input": "attention_backend", "unless": ["Default", "Spark", "Sol Sparse", "SageAttention", "Flash H8"], "say": "{0} has no counterpart: ours takes its usual attention. The node Attention offers cheaper ones."},
+    {"input": "attention_backend", "unless": ["Default", "Flash H8", "SageAttention", "Similar"], "say": "{0}: the node Attention decides by itself from which step on. The steps before take our usual attention."},
+    {"input": "grow", "unless": ["Off", "2 sizes"], "say": "grow {0}: Small Steps has one small size, here three quarters of the steps at 0.75 of the width and height."},
+    {"input": "preview_step", "unless": [0], "say": "preview_step {0} has no counterpart."}
+   ]
+  },
+  "MAGI2Decode": {
+   "title": "Decode",
+   "widgets": ["video_decoder", "audio_decoder", "tile_size", "audio_stats_override", "clip_index"],
+   "to": [{"name": "decode", "type": "MAGI2HomeDecode", "inputs": {"samples": "samples", "tile_size": {"from": "tile_size", "values": {"-1": 0}}, "vae": ["vae", "+vae"], "video": {"from": "clip_index", "values": {"0": "all"}, "plus": 1}}}],
+   "outputs": {"images": "@decode.images", "audio": "@decode.audio", "fps": "@decode.fps"}
+  },
+  "MAGI2W4A8LoadLoRA": {
+   "title": "Load LoRA",
+   "widgets": ["lora", "strength", "lora_path_override", "skip_layers", "first_step", "last_step"],
+   "to": [{"name": "lora", "type": "MAGI2HomeLoadLoRA", "inputs": {"model": "model", "lora_name": ["lora_path_override", "lora"], "strength_model": "strength", "skip_layers": {"from": "skip_layers", "values": {"none": null}},
+    "first_step": "first_step", "last_step": {"from": "last_step", "values": {"0": null}}}}],
+   "outputs": {"model": "@lora.model"}
+  },
+  "MAGI2W4A8TextEncode": {
+   "title": "Text Encode",
+   "widgets": ["text_encoder", "prompt", "tokenizer_dir"],
+   "to": [{"name": "text", "type": "MAGI2HomeTextEncode", "inputs": {"text_encoder": {"from": ["clip.clip_name", "text_encoder"], "values": {"auto": null}, "or": "qwen3.5_27b_w4a8_int.safetensors"}, "prompt": "prompt", "references": "references"}}],
+   "outputs": {"cond": "@text.text"},
+   "lost": [{"input": "clip", "say": "Load CLIP is not needed: Text Encode reads the file itself."}]
+  },
+  "MAGI2W4A8PromptFormat": {
+   "title": "Prompt Formatter",
+   "widgets": ["prompt", "convert_at_tags", "render_json_to_markdown", "visual_and_subject", "action_and_camera", "audio_and_dialogue", "constraints"],
+   "to": [{"name": "prompt", "type": "MAGI2HomePrompt", "inputs": {"from_assistant": {"join": ["prompt", "visual_and_subject", "action_and_camera", "audio_and_dialogue", "constraints"]}}}],
+   "outputs": {"prompt": "@prompt.prompt"}
+  },
+  "MAGI2W4A8PromptBatch": {
+   "title": "Prompt Batch",
+   "widgets": ["text_encoder", "prompts", "separator", "tokenizer_dir"],
+   "to": [
+    {"name": "texts", "type": "MAGI2HomeTextEncodeSeveral", "inputs": {
+     "text_encoder": {"from": ["clip.clip_name", "text_encoder"], "values": {"auto": null}, "or": "qwen3.5_27b_w4a8_int.safetensors"},
+     "prompts": {"count": "prompts.prompt_*", "least": 2}, "prompts.prompt_*": {"from": "prompts", "split": {"by": "separator"}}}},
+    {"name": "join", "type": "MAGI2HomeJoinTexts", "if": {"cond_append": true}, "inputs": {"texts.text_*": {"list": ["cond_append", "@texts.text"]}}}
+   ],
+   "outputs": {"cond": ["@join.text", "@texts.text"]},
+   "lost": [{"input": "clip", "say": "Load CLIP is not needed: Text Encode reads the file itself."}]
+  },
+  "MAGI2W4A8DecodeBatch": {
+   "title": "Decode Batch",
+   "widgets": ["video_decoder", "audio_decoder", "tile_size", "audio_stats_override"],
+   "to": [{"name": "decode", "type": "MAGI2HomeDecode", "inputs": {"samples": "samples", "tile_size": {"from": "tile_size", "values": {"-1": 0}}, "vae": "+vae"}}],
+   "outputs": {"images": "@decode.images", "audio": "@decode.audio", "fps": "@decode.fps"}
+  },
+  "MAGI2W4A8ReferenceMedia": {
+   "title": "Reference Media",
+   "widgets": ["image_path", "video_path", "audio_path", "include_video_audio"],
+   "to": [
+    {"name": "several", "type": "MAGI2HomeReferences", "if": [{"video": false}, {"audio": false}, {"image": true}, {"image_2": true}, {"image_3": true}, {"image_4": true}], "inputs": {
+     "references": "prev_refs", "video_sound": "include_video_audio", "several_pictures": {"is": "one reference each"},
+     "refs.ref_*": {"list": ["image", "image_2", "image_3", "image_4", {"if": {"audio": false}, "then": "video"}, {"if": {"video": false}, "then": "audio"}]}}},
+    {"name": "voice", "type": "MAGI2HomeReference", "if": {"video": true, "audio": true}, "inputs": {"references": ["@several.references", "prev_refs"], "video": "video", "audio": "audio"}}
+   ],
+   "outputs": {"references": ["@voice.references", "@several.references"]},
+   "lost": [
+    {"input": "image_path", "say": "The picture {0}: open it in Load Image and connect it to References."},
+    {"input": "video_path", "say": "The video {0}: open it in Load Video and connect it to References."},
+    {"input": "audio_path", "say": "The sound {0}: open it in Load Audio and connect it to References."}
+   ]
+  },
+  "MAGI2W4A8EncodeReferences": {
+   "title": "Encode References",
+   "widgets": ["vae", "audio_decoder", "audio_stats_override"],
+   "to": [{"name": "encoded", "type": "MAGI2HomeEncodeReferences", "inputs": {"references": "references", "vae": "+vae"}}],
+   "outputs": {"ref_latents": "@encoded.ref_latents"}
+  },
+  "MAGI2HardwareAdvisor": {
+   "title": "Hardware Advisor",
+   "widgets": ["goal", "model_choice", "override_vram_gb", "override_ram_gb", "width", "height", "seconds", "fps"],
+   "to": [],
+   "outputs": {"swap": null, "summary": null, "tile_size": {"is": 0}, "ram_gb": {"is": 0}, "vram_cache_gb": {"is": 0}},
+   "say": ["Not needed: Load Model finds the values for your PC by itself."]
+  },
+  "MAGI2EntroPackBuilder": {
+   "title": "EntroPack Builder",
+   "widgets": ["strategy", "budget_gb", "download_now", "output_dir", "custom_recipe", "local_source_root", "ram_reserve_gb"],
+   "to": [{"name": "mix", "type": "MAGI2HomeEntroPackMix", "inputs": {
+    "gb": "budget_gb", "more_bits_for": {"from": "strategy", "values": {"Balanced Uniform": "same for all layers"}, "else": "outer layers first"},
+    "layers": {"if": {"strategy": ["Custom Layer Recipe"]}, "then": {"join": [{"is": "2-37:2.3"}, "custom_recipe"], "with": ", "}}
+   }}],
+   "outputs": {"model_path": null, "summary": "@mix.plan", "estimated_gb": "budget_gb", "effective_bpp": null},
+   "lost": [{"input": "strategy", "unless": ["Edge-Protected (Best Quality/GB)", "Balanced Uniform", "Custom Layer Recipe"], "say": "{0}: write the size that fits your PC into gb."}],
+   "say": ["Press Download in EntroPack Mix, then choose the mix in Load Model."]
+  },
+  "MAGI2LoadSavedClip": {
+   "title": "Load Saved Clip",
+   "widgets": ["file"],
+   "to": [{"name": "latent", "type": "MAGI2HomeLoadLatent", "inputs": {"file": "file"}}],
+   "outputs": {"samples": "@latent.samples"}
+  },
+  "MAGI2SmallStart": {
+   "title": "Small Start",
+   "widgets": ["small_steps", "scale"],
+   "to": [],
+   "outputs": {"latent": "latent"},
+   "passes": "latent",
+   "say": ["It is now the node Small Steps in front of the sampler."]
+  },
+  "MAGI2LongVideo": {
+   "title": "Long Video",
+   "widgets": ["seconds", "window_seconds", "start_seconds", "whole_steps"],
+   "to": [],
+   "outputs": {"latent": "latent"},
+   "passes": "latent",
+   "lost": [{"input": "seconds", "say": "{0} seconds have no counterpart: set seconds in Empty Latent, up to 30, and add more with Continue Clip."}]
+  },
+  "MAGI2Refiner": {
+   "title": "Refiner",
+   "widgets": ["refiner", "one_step_lora", "size", "seed", "control_after_generate", "noise", "text"],
+   "to": [{"name": "refiner", "type": "MAGI2HomeRefiner", "inputs": {
+    "samples": "samples", "positive": "positive", "refiner": {"from": "refiner", "or": "auto"}, "seed": "seed", "control_after_generate": "control_after_generate", "noise": "noise",
+    "size": {"from": "size", "values": {"Trained size (about 2.1x)": "about 2.1 times", "Exactly 2x": "2 times"}},
+    "text": {"from": "text", "values": {"Plain prompt": "plain prompt", "Same as the Sampler": "as in the sampler"}}
+   }}],
+   "outputs": {"samples": "@refiner.samples"}
+  },
+  "MAGI2W4A8BlockSwap": {
+   "title": "Memory & Swap",
+   "widgets": ["vram_preset", "experts_per_batch", "token_chunk", "prefetch", "fast_grouped_mm", "ram_cache_gb", "vram_cache_gb", "direct_io"],
+   "to": [],
+   "outputs": {"swap": null},
+   "say": ["Its GB of RAM are now in Load Model. The rest is worked out automatically."]
+  },
+  "MAGI2W4A8ModelLoader": {
+   "title": "Load Model",
+   "widgets": ["model", "model_path_override", "progressive_experts_dir", "progressive_bpw"],
+   "to": [{"name": "model", "type": "MAGI2HomeLoadModel", "inputs": {
+    "experts": [{"if": {"progressive_experts_dir": {"not": ["Auto", "Off"]}}, "then": {"from": "progressive_experts_dir", "or": "auto"}},
+     {"if": [{"model": {"like": "non_moe"}, "progressive_experts_dir": {"not": ["Off"]}, "progressive_bpw": {"not": ["Off"]}}, {"progressive_experts_dir": ["Auto"], "progressive_bpw": {"not": ["Auto", "Off"]}}], "then": {"from": {"is": "lf_progressive"}, "or": "auto"}},
+     {"from": "model", "or": "auto"}],
+    "ram_gb": "swap.ram_cache_gb",
+    "card_gb": {"if": {"swap.vram_preset": ["Manual"], "swap.vram_cache_gb": {"not": [0]}}, "then": "swap.vram_cache_gb"}
+   }}],
+   "outputs": {"model": "@model.model"},
+   "lost": [
+    {"input": "model_path_override", "say": "model_path_override {0}: right-click Load Model and choose Files from another folder."}
+   ]
+  },
+  "MAGI2W4A8EncodeFrame": {
+   "title": "Encode First Frame",
+   "widgets": ["vae", "width", "height"],
+   "to": [],
+   "outputs": {"first_frame": "image"},
+   "say": ["The picture now goes straight into Empty Latent."]
+  },
+  "MAGI2W4A8Sampler": {
+   "title": "Sampler",
+   "widgets": ["width", "height", "seconds", "fps", "steps", "top_k", "seed", "control_after_generate", "cache_mode", "batch_size", "sampler_name", "scheduler", "video_shift", "audio_shift", "attention_backend", "save_resume_checkpoint", "preview_step", "spark_keep_percent", "spark_warmup"],
+   "to": [
+    {"name": "latent", "type": "MAGI2HomeEmptyLatent", "inputs": {
+     "width": "width", "height": "height", "seconds": "seconds", "fps": "fps", "batch_size": "batch_size", "first_frame": "first_frame", "vae": {"if": {"first_frame": true}, "then": "+vae"}}},
+    {"name": "attention", "type": "MAGI2HomeAttention", "if": {"attention_backend": ["Spark", "Sol Sparse", "SageAttention", "Flash H8"]}, "inputs": {
+     "model": "model", "method": {"from": "attention_backend", "values": {"Spark": "spark", "Sol Sparse": "sol", "SageAttention": "sageattention 2 (8-bit)", "Flash H8": "flash (exact)"}},
+     "keep": {"if": {"attention_backend": ["Spark"]}, "then": {"from": "spark_keep_percent", "times": 0.01}}}},
+    {"name": "shortcuts", "type": "MAGI2HomeShortcuts", "if": {"cache_mode": {"not": ["Off (Exact)"]}}, "inputs": {"model": ["@attention.model", "model"], "shortcut": {"from": "cache_mode", "values": {"Expert Reuse (1.5x, Live Attn)": "balanced", "Fast (1.5x)": "fast", "Turbo (1.9x)": "turbo"}}}},
+    {"name": "sampler", "type": "MAGI2HomeKSamplerAdvanced", "inputs": {
+     "model": ["@shortcuts.model", "@attention.model", "model"], "positive": "cond", "latent_image": "@latent.latent", "ref_latents": "ref_latents", "sampler": "sampler", "sigmas": "sigmas",
+     "noise_seed": "seed", "control_after_generate": "control_after_generate", "steps": "steps", "sampler_name": "sampler_name",
+     "scheduler": {"from": "scheduler", "values": {"magi2_shifted": "simple"}}, "video_shift": "video_shift", "audio_shift": "audio_shift",
+     "bits": {"if": {"model*.progressive_experts_dir": {"not": ["Off"]}}, "then": {"from": "model*.progressive_bpw", "values": {"Auto": null, "Off": null, "1.60 bpw (Ternary 94GB, Fast)": "1.6", "1.80 bpw (Ternary+2+4, Balanced)": "1.8", "2.0 bpw (2-bit Pure, 118GB)": "2", "2.25 bpw (2+4-bit Max Quality)": "2.25"}}}}}
+   ],
+   "outputs": {"samples": "@sampler.latent"},
+   "lost": [
+    {"input": "cache_mode", "unless": ["Off (Exact)"], "if": {"@shortcuts": false}, "say": "cache_mode {0} has no counterpart: every step is computed in full, which is slower and closer to the model."},
+    {"input": "top_k", "unless": [8], "say": "top_k {0}: here it is experts_per_token in Load Model, under More settings. It takes 8, 7 or 6."},
+    {"input": "attention_backend", "unless": ["Default", "Spark", "Sol Sparse", "SageAttention", "Flash H8"], "say": "{0} has no counterpart: ours takes its usual attention. The node Attention offers cheaper ones."},
+    {"input": "attention_backend", "unless": ["Default", "Flash H8", "SageAttention", "Similar"], "say": "{0}: the node Attention decides by itself from which step on. The steps before take our usual attention."},
+    {"input": "preview_step", "unless": [0], "say": "preview_step {0} has no counterpart."}
+   ]
+  },
+  "MAGI2W4A8Decode": {
+   "title": "Decode Video & Audio",
+   "widgets": ["video_decoder", "audio_decoder", "tile_size", "audio_stats_override", "clip_index"],
+   "to": [{"name": "decode", "type": "MAGI2HomeDecode", "inputs": {"samples": "samples", "tile_size": {"from": "tile_size", "values": {"-1": 0}}, "vae": "+vae", "video": {"from": "clip_index", "values": {"0": "all"}, "plus": 1}}}],
+   "outputs": {"images": "@decode.images", "audio": "@decode.audio", "fps": "@decode.fps"}
+  }
+ }
+}

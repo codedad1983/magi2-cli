@@ -1,0 +1,245 @@
+{
+  "1": {
+    "class_type": "MAGI2HomeLoadModel",
+    "inputs": {
+      "experts": "auto",
+      "trunk": "auto",
+      "ram_gb": 0,
+      "trunk_layers": -1,
+      "card_gb": -1.0,
+      "ssd_gb_s": 0.0,
+      "read_ahead": "auto",
+      "retries": 3,
+      "unload_models": true,
+      "self_test": true,
+      "keep_timings": true,
+      "keep_free_gb": 1.0,
+      "min_bits": "auto",
+      "piece_tokens": 0,
+      "waiting_tokens": -1,
+      "trunk_from_ssd": "auto"
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Load Model"
+    }
+  },
+  "2": {
+    "class_type": "MAGI2HomeTextEncode",
+    "inputs": {
+      "text_encoder": "qwen3.5_27b_w4a8_int.safetensors",
+      "prompt": [
+        "3",
+        0
+      ],
+      "references": [
+        "14",
+        4
+      ]
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Text Encode"
+    }
+  },
+  "3": {
+    "class_type": "MAGI2HomeScenes",
+    "inputs": {
+      "scenes": [
+        "14",
+        0
+      ],
+      "name": "talk",
+      "run": "all scenes",
+      "scene": 0,
+      "width": [
+        "14",
+        2
+      ],
+      "height": [
+        "14",
+        3
+      ],
+      "seconds": 5.0,
+      "vae": [
+        "4",
+        0
+      ],
+      "every_scene": "",
+      "first_seed": 42,
+      "fps": 12.5,
+      "memory_seconds": 5.0,
+      "memory_scale": 0.5,
+      "seen_seconds": 0.0,
+      "memory_noise": 0.0,
+      "memory_until": 0.5,
+      "together": 0.0,
+      "match_detail": 1.0,
+      "first_frame": [
+        "12",
+        0
+      ],
+      "guide_audio": [
+        "14",
+        1
+      ]
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Scenes"
+    }
+  },
+  "4": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "wan2.2_vae.safetensors"
+    },
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "5": {
+    "class_type": "MAGI2HomeLoadLoRA",
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "lora_name": "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
+      "strength_model": 0.8,
+      "skip_layers": "0,1",
+      "first_step": 5
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Load LoRA"
+    }
+  },
+  "6": {
+    "class_type": "MAGI2HomeKSampler",
+    "inputs": {
+      "model": [
+        "5",
+        0
+      ],
+      "seed": [
+        "3",
+        2
+      ],
+      "steps": 8,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "positive": [
+        "2",
+        0
+      ],
+      "latent_image": [
+        "3",
+        1
+      ],
+      "denoise": 1.0,
+      "quality": "balanced",
+      "ref_latents": [
+        "14",
+        5
+      ]
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Sampler"
+    }
+  },
+  "7": {
+    "class_type": "PreviewAny",
+    "inputs": {
+      "source": [
+        "6",
+        2
+      ]
+    },
+    "_meta": {
+      "title": "Preview as Text"
+    }
+  },
+  "8": {
+    "class_type": "MAGI2HomeDecode",
+    "inputs": {
+      "samples": [
+        "6",
+        0
+      ],
+      "vae": [
+        "4",
+        0
+      ],
+      "video": "all",
+      "drop_last_frames": true,
+      "decoding": "auto",
+      "clean_cuts": true
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Decode"
+    }
+  },
+  "9": {
+    "class_type": "MAGI2HomeSaveScene",
+    "inputs": {
+      "scene": [
+        "3",
+        3
+      ],
+      "images": [
+        "8",
+        0
+      ],
+      "audio": [
+        "8",
+        1
+      ],
+      "samples": [
+        "6",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Save Scene"
+    }
+  },
+  "12": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example.png"
+    },
+    "_meta": {
+      "title": "The person"
+    }
+  },
+  "13": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": "sound.wav"
+    },
+    "_meta": {
+      "title": "The recording"
+    }
+  },
+  "14": {
+    "class_type": "MAGI2HomeTalk",
+    "inputs": {
+      "picture": [
+        "12",
+        0
+      ],
+      "words": "Good evening. I am Dora, and I bake the bread for this town. At three in the morning I light the oven, when everybody is still asleep. By six the first people stand at my door, and I know every one of them by name.",
+      "manner": "friendly",
+      "size": "896 x 512",
+      "audio": [
+        "13",
+        0
+      ],
+      "recording": "play the recording",
+      "person": "The person in the first picture",
+      "more": "",
+      "longest_scene": 15.0,
+      "words_per_second": 0.0
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Talk"
+    }
+  }
+}

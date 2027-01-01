@@ -1,0 +1,241 @@
+{
+  "1": {
+    "class_type": "MAGI2HomeLoadModel",
+    "inputs": {
+      "experts": "auto",
+      "trunk": "auto",
+      "ram_gb": 0,
+      "trunk_layers": -1,
+      "card_gb": -1.0,
+      "ssd_gb_s": 0.0,
+      "read_ahead": "auto",
+      "retries": 3,
+      "unload_models": true,
+      "self_test": true,
+      "keep_timings": true,
+      "keep_free_gb": 1.0,
+      "min_bits": "auto",
+      "piece_tokens": 0,
+      "waiting_tokens": -1,
+      "trunk_from_ssd": "auto"
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Load Model"
+    }
+  },
+  "2": {
+    "class_type": "MAGI2HomeTextEncode",
+    "inputs": {
+      "text_encoder": "qwen3.5_27b_w4a8_int.safetensors",
+      "prompt": "Neighbours' Summer Games\nDuration: 30 seconds\nOverall style: Realistic, warm cinematic look in golden late-afternoon sun, natural skin, crisp detail on faces and clothes, soft natural colours. Smooth camera moves inside each shot; every change of shot is a hard cut, never a dissolve. Everybody is cheerful, relaxed and friendly. No subtitles, watermarks, or UI.\n\nSUBJECT / Character Binding:\n[Bruno]: a stout man of about fifty-five, bald, with a big grey moustache and red cheeks, in a plain red sweater and dark trousers, consistent throughout.\n[Olga]: a tall, elegant woman of about seventy with short white curls and round glasses, in a plain purple sweater and dark trousers, consistent throughout.\n[Kofi]: a tall, thin Black man of about thirty with short hair and a wide smile, in a plain yellow sweater and dark trousers, consistent throughout.\n[Mei]: a small Chinese woman of about forty with a long black ponytail and a calm, amused smile, in a plain green sweater and dark trousers, consistent throughout.\nEach one keeps the same face, body shape and sweater colour in every shot.\n\nENVIRONMENT:\nA wide, smoothly paved village square on a summer evening, old stone houses with flower boxes, strings of small coloured flags overhead, neighbours watching from benches far in the background, softly out of focus.\n\nAUDIO:\nNo dialogue. Cheerful acoustic music with ukulele, light drums and hand claps. Friendly laughter and applause from the neighbours.\n\n--------------------------------------------------------------------------------\n\nSHOT 1 (0.0s–8.0s) | Soap Bubble Contest\nExactly four people stand side by side on the square, from left to right: Bruno in red, Olga in purple, Kofi in yellow, Mei in green. Each of them holds a bubble wand.\n0.0s Slow side-tracking shot past the four of them while large soap bubbles drift through the golden light.\n2.5s Close-ups, one after the other: Bruno blows a stream of small bubbles and grins; Olga draws one huge, shimmering bubble through the air; Kofi laughs as a bubble settles on his fingertip; Mei blows one small, perfect bubble and smiles.\n6.0s Wide shot of exactly four people among the floating bubbles, looking up as the giant bubble bursts into a fine glittering spray.\nCamera: 35mm, slow tracking, then steady close-ups at eye level.\nSound: Soft pops of bubbles, laughter.\n\nSHOT 2 (8.0s–18.0s) | Office Chair Race\nExactly four people sit on office chairs with wheels, side by side on the smooth square, from left to right: Bruno in red, Olga in purple, Kofi in yellow, Mei in green.\n8.0s Wide shot of all four pushing off with their feet at the same moment and rolling forward.\n10.0s One shot of each rider, in full view from head to wheels:\n- Bruno pushes hard with his feet and laughs, his chair slowly turning.\n- Olga sits upright and glides past with crossed arms and a small smile.\n- Kofi sits on his chair and paddles with one broom like in a canoe, grinning.\n- Mei leans forward on her chair like a cyclist, her ponytail flying.\n14.5s Wide shot of exactly four people rolling through one red finish ribbon together and coming to a stop among big soft cushions, laughing.\nCamera: 35mm at eye level, faces always in the picture, following at the speed of the chairs.\nSound: Rolling chair wheels, cheering neighbours.\n\nSHOT 3 (18.0s–30.0s) | Giant Duck Catch\nA yellow rubber duck as big as an armchair, with round black eyes and an orange beak, flies high over the square.\n18.0s The duck sails through the evening sky; below, all four look up and smile.\n20.5s Tracking shot of exactly four people, from left to right Bruno in red, Olga in purple, Kofi in yellow, Mei in green, as they run across the square, laughing and looking up at the duck.\n23.0s Olga jumps and catches the duck in the air, hugging it with both arms, her laughing face beside it.\n25.5s She lands on her feet and holds the duck up over her head, beaming.\n27.5s Final wide shot of exactly four people, from left to right: Bruno in red clapping, Olga in purple with the duck over her head, Kofi in yellow cheering with raised arms, Mei in green laughing.\nCamera: Dynamic 35mm tracking, one slow-motion moment at the catch, then normal speed.\nSound: A loud rubber squeak at the catch, applause. The music swells.\n\n--------------------------------------------------------------------------------\n\nNEGATIVE CONSTRAINTS:\nNo subtitles, logos, watermarks, writing, face-swapping between the four, body morphing, extra limbs, or clothing changes mid-shot. Faces, body shapes and sweater colours must stay the same in all shots. No speech or dialogue."
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Text Encode"
+    }
+  },
+  "3": {
+    "class_type": "MAGI2HomeEmptyLatent",
+    "inputs": {
+      "width": 720,
+      "height": 512,
+      "seconds": 30.0,
+      "fps": 12.5,
+      "frame_fit": "crop",
+      "batch_size": 1
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Empty Latent"
+    }
+  },
+  "4": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "wan2.2_vae.safetensors"
+    },
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "5": {
+    "class_type": "MAGI2HomeLoadLoRA",
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "lora_name": "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
+      "strength_model": 0.8,
+      "skip_layers": "0,1,38,39"
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Load LoRA"
+    }
+  },
+  "6": {
+    "class_type": "MAGI2HomeKSamplerAdvanced",
+    "inputs": {
+      "model": [
+        "14",
+        0
+      ],
+      "add_noise": "enable",
+      "noise_seed": 42,
+      "steps": 8,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "positive": [
+        "2",
+        0
+      ],
+      "latent_image": [
+        "3",
+        0
+      ],
+      "start_at_step": 0,
+      "end_at_step": 10000,
+      "return_with_leftover_noise": "disable",
+      "quality": "balanced",
+      "bits": "2.25*8",
+      "video_shift": 7.0,
+      "audio_shift": 3.0
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Sampler (Advanced)"
+    }
+  },
+  "7": {
+    "class_type": "PreviewAny",
+    "inputs": {
+      "source": [
+        "6",
+        2
+      ]
+    },
+    "_meta": {
+      "title": "Preview as Text"
+    }
+  },
+  "8": {
+    "class_type": "MAGI2HomeDecode",
+    "inputs": {
+      "samples": [
+        "6",
+        0
+      ],
+      "vae": [
+        "4",
+        0
+      ],
+      "video": "all",
+      "drop_last_frames": true,
+      "decoding": "auto",
+      "clean_cuts": true
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Decode"
+    }
+  },
+  "9": {
+    "class_type": "CreateVideo",
+    "inputs": {
+      "images": [
+        "8",
+        0
+      ],
+      "fps": [
+        "8",
+        2
+      ],
+      "audio": [
+        "8",
+        1
+      ],
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none"
+    },
+    "_meta": {
+      "title": "Create Video"
+    }
+  },
+  "10": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "video": [
+        "9",
+        0
+      ],
+      "filename_prefix": "video/MAGI-2",
+      "format": "mp4",
+      "codec": "auto",
+      "format.codec": "auto"
+    },
+    "_meta": {
+      "title": "Save Video"
+    }
+  },
+  "12": {
+    "inputs": {
+      "method": "mamad",
+      "tau": 0.0,
+      "tau_noise": -1.0,
+      "keep": 0.0,
+      "extra_tokens": "auto",
+      "first_step": 5,
+      "last_step": 10000,
+      "full_layers": "auto",
+      "model": [
+        "5",
+        0
+      ]
+    },
+    "class_type": "MAGI2HomeAttention",
+    "_meta": {
+      "title": "MAGI-2 Home Attention"
+    }
+  },
+  "13": {
+    "class_type": "MAGI2HomeSmallSteps",
+    "inputs": {
+      "model": [
+        "12",
+        0
+      ],
+      "vae": [
+        "4",
+        0
+      ],
+      "small_steps": 1,
+      "scale": 0.5,
+      "upscaler": "wan2.2_latent_upscaler_v4_mamad8.safetensors",
+      "detail": 0.0,
+      "light": 1.0
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Small Steps"
+    }
+  },
+  "14": {
+    "class_type": "MAGI2HomeSmallSteps",
+    "inputs": {
+      "model": [
+        "13",
+        0
+      ],
+      "vae": [
+        "4",
+        0
+      ],
+      "small_steps": 6,
+      "scale": 0.75,
+      "upscaler": "wan2.2_latent_upscaler_v4_mamad8.safetensors",
+      "detail": 0.0,
+      "light": 0.3
+    },
+    "_meta": {
+      "title": "MAGI-2 Home Small Steps"
+    }
+  }
+}

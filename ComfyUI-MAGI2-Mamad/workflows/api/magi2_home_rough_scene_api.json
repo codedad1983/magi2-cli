@@ -1,0 +1,301 @@
+{
+  "1": {
+    "inputs": {
+      "refs.ref_1": [
+        "3",
+        0
+      ],
+      "refs.ref_2": [
+        "2",
+        0
+      ],
+      "refs.ref_3": [
+        "4",
+        0
+      ],
+      "refs.ref_4": [
+        "6",
+        0
+      ],
+      "video_sound": false,
+      "too_long": "whole",
+      "several_pictures": "one video",
+      "fps": 12.5,
+      "detail": "all",
+      "leave_out": 0.5,
+      "take": "choose",
+      "take.ref_1": "camera, cuts and movement",
+      "take.ref_2": "person",
+      "take.ref_3": "person",
+      "take.ref_4": "place",
+      "take.ref_5": "as written",
+      "take.ref_6": "as written",
+      "take.ref_7": "as written",
+      "take.ref_8": "as written",
+      "take.ref_9": "as written"
+    },
+    "class_type": "MAGI2HomeReferences",
+    "_meta": {
+      "title": "MAGI-2 Home References"
+    }
+  },
+  "2": {
+    "inputs": {
+      "image": "example.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Picture 1: a person"
+    }
+  },
+  "4": {
+    "inputs": {
+      "image": "example.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Picture 2: a person"
+    }
+  },
+  "19": {
+    "inputs": {
+      "experts": "auto",
+      "trunk": "auto",
+      "ram_gb": 0,
+      "trunk_layers": -1,
+      "card_gb": -1,
+      "ssd_gb_s": 0,
+      "read_ahead": "auto",
+      "retries": 3,
+      "unload_models": true,
+      "self_test": true,
+      "keep_timings": true,
+      "keep_free_gb": 1,
+      "min_bits": "auto",
+      "piece_tokens": 0,
+      "waiting_tokens": -1,
+      "trunk_from_ssd": "auto"
+    },
+    "class_type": "MAGI2HomeLoadModel",
+    "_meta": {
+      "title": "MAGI-2 Home Load Model"
+    }
+  },
+  "20": {
+    "inputs": {
+      "text_encoder": "qwen3.5_27b_w4a8_int.safetensors",
+      "prompt": "The clip follows ref_1 from its first to its last moment, with its cut. The white figure of ref_1 is the woman from ref_2. The black figure of ref_1 is the man from ref_3. The place is the pier from ref_4, in the evening.\n\nShot 1: the woman from ref_2 walks along the pier towards the man from ref_3, who stands and waits. The camera travels beside her.\nCut to shot 2, closer: she stops in front of him and holds out her hand, and he takes it. The camera moves slowly closer. She says in English: \"You came back.\"\n\nRealistic film, natural skin and cloth. Audio: her voice, steps on wet stone, waves, gulls.",
+      "references": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "MAGI2HomeTextEncode",
+    "_meta": {
+      "title": "MAGI-2 Home Text Encode"
+    }
+  },
+  "21": {
+    "inputs": {
+      "vae_name": "wan2.2_vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "22": {
+    "inputs": {
+      "video_scale": 0.5,
+      "image_scale": 0.5,
+      "longest_side": 0,
+      "video_fps": 12.5,
+      "image_fit": "pad",
+      "loudest": -31,
+      "references": [
+        "1",
+        0
+      ],
+      "vae": [
+        "21",
+        0
+      ],
+      "detail": "all",
+      "leave_out": 0.5,
+      "pictures_after": 0.1
+    },
+    "class_type": "MAGI2HomeEncodeReferences",
+    "_meta": {
+      "title": "MAGI-2 Home Encode References"
+    }
+  },
+  "23": {
+    "inputs": {
+      "lora_name": "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
+      "strength_model": 0.8,
+      "skip_layers": "0,1",
+      "model": [
+        "19",
+        0
+      ]
+    },
+    "class_type": "MAGI2HomeLoadLoRA",
+    "_meta": {
+      "title": "MAGI-2 Home Load LoRA"
+    }
+  },
+  "24": {
+    "inputs": {
+      "width": 896,
+      "height": 512,
+      "seconds": 5,
+      "fps": 12.5,
+      "frame_fit": "crop",
+      "batch_size": 1
+    },
+    "class_type": "MAGI2HomeEmptyLatent",
+    "_meta": {
+      "title": "MAGI-2 Home Empty Latent"
+    }
+  },
+  "25": {
+    "inputs": {
+      "model": [
+        "23",
+        0
+      ],
+      "positive": [
+        "20",
+        0
+      ],
+      "latent_image": [
+        "24",
+        0
+      ]
+    },
+    "class_type": "MAGI2HomeTimeEstimate",
+    "_meta": {
+      "title": "MAGI-2 Home Time Estimate"
+    }
+  },
+  "26": {
+    "inputs": {
+      "seed": 42,
+      "steps": 8,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1,
+      "quality": "balanced",
+      "model": [
+        "25",
+        0
+      ],
+      "positive": [
+        "25",
+        1
+      ],
+      "latent_image": [
+        "25",
+        2
+      ],
+      "ref_latents": [
+        "22",
+        0
+      ]
+    },
+    "class_type": "MAGI2HomeKSampler",
+    "_meta": {
+      "title": "MAGI-2 Home Sampler"
+    }
+  },
+  "27": {
+    "inputs": {
+      "source": [
+        "26",
+        2
+      ]
+    },
+    "class_type": "PreviewAny",
+    "_meta": {
+      "title": "Preview as Text"
+    }
+  },
+  "28": {
+    "inputs": {
+      "video": "all",
+      "drop_last_frames": true,
+      "samples": [
+        "26",
+        0
+      ],
+      "vae": [
+        "21",
+        0
+      ],
+      "decoding": "auto",
+      "clean_cuts": true
+    },
+    "class_type": "MAGI2HomeDecode",
+    "_meta": {
+      "title": "MAGI-2 Home Decode"
+    }
+  },
+  "29": {
+    "inputs": {
+      "fps": [
+        "28",
+        2
+      ],
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
+      "images": [
+        "28",
+        0
+      ],
+      "audio": [
+        "28",
+        1
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Create Video"
+    }
+  },
+  "30": {
+    "inputs": {
+      "filename_prefix": "video/MAGI-2",
+      "format": "mp4",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "29",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Save Video"
+    }
+  },
+  "3": {
+    "inputs": {
+      "file": "example.mp4"
+    },
+    "class_type": "LoadVideo",
+    "_meta": {
+      "title": "Rough scene: your camera and cuts"
+    }
+  },
+  "6": {
+    "inputs": {
+      "image": "example.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Picture 3: a place"
+    }
+  }
+}

@@ -1,0 +1,3110 @@
+{
+ "MAGI2HomeAttention": {
+  "description": "实验性。让长片段或大尺寸片段生成得更快：模型会把片段的每个部分与其他所有部分比较，此节点跳过其中影响最小的比较。画面会略有变化，动作也可能改变。如果每一步都要等待 SSD，则不会更快。",
+  "inputs": {
+   "extra_tokens": {
+    "tooltip": "额外保留的单个 token。越多：越接近不用此节点的片段，稍慢。"
+   },
+   "first_step": {
+    "tooltip": "从这一步开始使用该方法；之前的步什么都不跳过。越小：越快，但动作可能改变。0：自动。"
+   },
+   "full_layers": {
+    "tooltip": "从不跳过任何内容的层，0 到 39，例如 0-3,36-39。越多：越接近不用此节点的片段，越慢。留空：无。"
+   },
+   "keep": {
+    "tooltip": "保留多少比较：0.3 即 30%。越小：越快，与不用此节点的片段差别越大。0：自动。"
+   },
+   "last_step": {
+    "tooltip": "使用该方法的最后一步；之后的步什么都不跳过。越小：越接近不用此节点的片段，越慢。10000：直到结束。"
+   },
+   "method": {
+    "tooltip": "选择方法，其余由节点设置。报告会显示用了什么。\nfull：什么都不跳过，与不用此节点相同。\nmamad 0.7：实验性，我们最新的 Mamad-Attn，专为此模型制作。目前用于 RTX 50；超过 5 秒或分块计算的片段会自动使用 0.5，其他显卡使用 0.6。出现斑点或暗点时：用 full。\nmamad 0.5：用于必须与以前保持一致的片段。\nsol：保留最重要的比较。\nspark：保留固定比例的比较，用 keep 设置。\nspark adaptive：与 spark 类似，比例由片段决定。\n下面四种为实验性，与 full 一样什么都不跳过。如果缺少其中一种所需的软件包，报告会给出安装命令。\nflash (exact)：PyTorch 自带的，16 位。\nsageattention 2 (8-bit)、sageattention 3 (4-bit, RTX 50)：来自软件包 SageAttention。\nkitchen (8-bit)：来自 ComfyUI 自己的软件包。"
+   },
+   "nearby_seconds": {
+    "tooltip": "实验性，用于 10 到 30 s 的片段。在后一半的步中，画面的每一刻只看到它前后这么多秒。声音、提示词和参考始终完整可见。越小越快。可以试试 4。0：关闭。"
+   },
+   "tau": {
+    "tooltip": "跳过多少比较。越大：越快，与不用此节点的片段差别越大。0：自动。"
+   },
+   "tau_noise": {
+    "tooltip": "片段开始时的 tau；之后逐渐升到 tau 的值。越小：开始部分越接近不用此节点的片段，也越慢。0：所有步都用 tau。-1：自动。"
+   }
+  }
+ },
+ "MAGI2HomeBridge": {
+  "description": "实验性。生成两个片段之间的几秒，延续两者的动作、光线和声音。不接 next_video 时，片段会成为循环。在提示词里写中间发生什么。",
+  "inputs": {
+   "audio": {
+    "tooltip": "video 以帧输入时的声音。与视频一起连接时，会替换视频自带的声音。"
+   },
+   "batch_size": {
+    "tooltip": "生成多个新部分供选择。"
+   },
+   "fps": {
+    "tooltip": "用于以帧输入的第一个片段。"
+   },
+   "frame_fit": {
+    "tooltip": "用于形状不同的片段。crop：填满画面。pad：加黑边。stretch：拉伸变形。"
+   },
+   "height": {
+    "tooltip": "0：与第一个片段相同。"
+   },
+   "match_colors": {
+    "tooltip": "新部分以第一个片段的亮度、对比度和颜色开始，以下一个片段的结束。"
+   },
+   "memory_noise": {
+    "tooltip": "给 memory_seconds 的小画面，以及单独给出的一幅画面，加一点噪声。0：不加。"
+   },
+   "memory_scale": {
+    "tooltip": "用于 memory_seconds：模型看到这一部分时的尺寸。0.5：宽和高各一半。0.05：只听声音。"
+   },
+   "memory_seconds": {
+    "tooltip": "模型以较小尺寸看到第一个片段结尾的多少，包括画面和声音。"
+   },
+   "model_fps": {
+    "tooltip": "模型每秒生成的帧数。0：12.5 或 25，取更接近第一个片段的那个。完成的片段保持第一个片段的帧率。"
+   },
+   "next_audio": {
+    "tooltip": "与上面相同，用于 next_video。"
+   },
+   "next_fps": {
+    "tooltip": "用于以帧输入的下一个片段。"
+   },
+   "next_seconds": {
+    "tooltip": "模型看到下一个片段开头的多少，包括画面和声音：这样新部分会以它的动作结束。"
+   },
+   "next_video": {
+    "tooltip": "后面的片段。留空：新部分回到第一个片段的开头，形成循环。"
+   },
+   "result": {
+    "tooltip": "'MAGI-2 Home Decode' 输出的内容。"
+   },
+   "seconds": {
+    "tooltip": "新部分的长度。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
+   },
+   "video": {
+    "tooltip": "前面的片段，来自 'Load Video'（加载视频） 或 'MAGI-2 Home Decode'。"
+   },
+   "width": {
+    "tooltip": "0：与第一个片段相同，面积最大 1280 x 720。两个片段都会变成这个尺寸。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到采样器的 latent_image。之后 'MAGI-2 Home Decode' 会输出完成的片段。"
+   }
+  }
+ },
+ "MAGI2HomeCameraMove": {
+  "description": "实验性。由您决定镜头怎么动：为一张图片或一个完成的片段选择一种运动。把 latent 接到采样器，把 prompt 接到 'MAGI-2 Home Text Encode'。",
+  "inputs": {
+   "camera_words": {
+    "tooltip": "把镜头的描述加进提示词。关闭：提示词保持您写的样子。"
+   },
+   "depth": {
+    "tooltip": "来自任何深度节点的深度图：近处的物体会比远处的移动得更多，符合它们的真实位置。没有它时，深度由估计得出。"
+   },
+   "depth_colors": {
+    "tooltip": "white is near：深度图中亮的部分离镜头近。black is near：相反。"
+   },
+   "distance": {
+    "tooltip": "幅度。pan 和 orbit 时，1 是转动 20 度，tilt 时是 14 度。handheld 时：晃动的程度。"
+   },
+   "easing": {
+    "tooltip": "steady：从第一帧到最后一帧速度相同。"
+   },
+   "fps": {
+    "tooltip": "片段的每秒帧数。"
+   },
+   "handheld": {
+    "tooltip": "给任何运动加上手持的细微晃动。0：没有。"
+   },
+   "handheld_seed": {
+    "tooltip": "换一个数字，得到另一种细微晃动。"
+   },
+   "height": {
+    "tooltip": "0：根据宽度，或图片的形状。"
+   },
+   "move": {
+    "tooltip": "push、pull、slide、crane：镜头移动位置。pan、tilt：镜头原地转动。orbit：镜头环绕中间的物体。"
+   },
+   "move_seconds": {
+    "tooltip": "运动持续多久。越短越快，之后镜头保持静止。0：直到片段结束。"
+   },
+   "parallax": {
+    "tooltip": "近处的物体比远处的多移动多少。0：全都一样，就像图片是平的。"
+   },
+   "picture": {
+    "tooltip": "片段的第一个瞬间。或来自 'Load Video' 的完成的片段，它会得到另一种镜头。"
+   },
+   "picture_is": {
+    "tooltip": "片段在什么时候原样显示您的图片。at the end：镜头最后到达它。"
+   },
+   "prompt": {
+    "tooltip": "您的提示词。镜头的描述会加在声音描述之前。"
+   },
+   "seconds": {
+    "tooltip": "片段的长度。更长的完成片段到此结束。"
+   },
+   "sound": {
+    "tooltip": "用于完成的片段。keep：它自己的声音，不变。new：根据提示词生成，与图片的情况相同。"
+   },
+   "strength": {
+    "tooltip": "重新生成多少。0.8：更准确地跟随镜头。0.9：更有生气，镜头更弱。对完成的片段：0.75。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。输出 latent 需要它。"
+   },
+   "wait_seconds": {
+    "tooltip": "镜头开始运动之前静止多久。"
+   },
+   "width": {
+    "tooltip": "片段的大小。不符合其形状的部分会被裁掉。0：您图片的形状，像素最多与 896 x 512 相同。完成的片段保持自己的大小。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "这种运动的粗略视频。2.9.5 之前的工作流把它接到 'MAGI-2 Home References'。"
+   },
+   "1": {
+    "tooltip": "带有镜头描述的提示词，接到 'MAGI-2 Home Text Encode'。"
+   },
+   "2": {
+    "tooltip": "接到 'MAGI-2 Home Sampler' 的 latent_image，代替 'MAGI-2 Home Empty Latent'。采样器的 denoise 保持为 1。"
+   }
+  }
+ },
+ "MAGI2HomeChangeSeconds": {
+  "description": "把完成的片段中的一部分重做。它前后的内容保持不变。在提示词里描述片段应有的样子。",
+  "inputs": {
+   "audio": {
+    "tooltip": "以帧输入的片段的声音。与视频一起连接时，会替换视频自带的声音。"
+   },
+   "batch_size": {
+    "tooltip": "生成多个版本供选择。"
+   },
+   "change": {
+    "tooltip": "这一部分中重做什么。另一项保持不变。"
+   },
+   "end": {
+    "tooltip": "在第几秒结束。0：片段的结尾。"
+   },
+   "fps": {
+    "tooltip": "仅用于以帧输入的片段。"
+   },
+   "height": {
+    "tooltip": "0：与片段相同。"
+   },
+   "match_colors": {
+    "tooltip": "让新部分的亮度、对比度和颜色与周围的片段一致。"
+   },
+   "model_fps": {
+    "tooltip": "模型每秒生成的帧数。0：与片段相同，最多 32。会取能整除片段帧率的最接近的值，完成的片段保持自己的帧率。"
+   },
+   "seen_seconds": {
+    "tooltip": "模型看到新部分前后多少片段。越多越慢。"
+   },
+   "start": {
+    "tooltip": "新部分从第几秒开始。也可以拖动片段下方的滑块。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
+   },
+   "video": {
+    "tooltip": "片段，来自 'Load Video'（加载视频） 或 'MAGI-2 Home Decode'。"
+   },
+   "width": {
+    "tooltip": "生成新部分时的尺寸。0：与片段相同，面积最大 1280 x 720。完成的片段保持自己的尺寸。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到采样器的 latent_image。之后 'MAGI-2 Home Decode' 会输出包含新部分的整个片段。"
+   }
+  }
+ },
+ "MAGI2HomeChangeShape": {
+  "description": "实验性。让完成的片段换成另一种形状，例如手机用的 9:16：MAGI-2 画出周围缺少的部分。请在提示词里描述整个画面，包括片段之外的内容。",
+  "inputs": {
+   "audio": {
+    "tooltip": "以帧输入的片段的声音。与视频一起连接时，会替换视频自带的声音。"
+   },
+   "batch_size": {
+    "tooltip": "生成多个版本供选择。"
+   },
+   "follow": {
+    "tooltip": "zoom 大于 1 时：两侧被裁掉的地方，哪些内容要留在画面里。整个片段一个遮罩，或每帧一个。"
+   },
+   "fps": {
+    "tooltip": "仅用于以帧输入的片段。"
+   },
+   "height": {
+    "tooltip": "0：根据宽度和形状，或按 size 所说。"
+   },
+   "move_x": {
+    "tooltip": "片段从原位移动多少像素。大于 0：向右。"
+   },
+   "move_y": {
+    "tooltip": "片段从原位移动多少像素。大于 0：向下。"
+   },
+   "place": {
+    "tooltip": "片段在新画面中的位置。"
+   },
+   "shape": {
+    "tooltip": "新片段的宽高比。9:16：竖长，适合手机。21:9：宽，像电影院一样。"
+   },
+   "size": {
+    "tooltip": "as the clip：像素数量与现在相同，所以片段在画面中会变小。the clip keeps its size：画面在它周围扩大，用时更长。"
+   },
+   "soft_edge": {
+    "tooltip": "片段边缘内侧新旧融合的像素数。"
+   },
+   "sound": {
+    "tooltip": "keep：片段自己的声音，不变；无声的片段仍然无声。new：根据提示词生成，与画面相配。"
+   },
+   "strength": {
+    "tooltip": "1：新的部分只根据提示词和片段来画。更低：片段模糊的边缘会透出来。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
+   },
+   "video": {
+    "tooltip": "片段，来自 'Load Video'（加载视频） 或 'MAGI-2 Home Decode'。"
+   },
+   "width": {
+    "tooltip": "用您自己的尺寸代替 size。0：根据高度和形状，或按 size 所说。设置了宽和高时，shape 不起作用。"
+   },
+   "zoom": {
+    "tooltip": "1：可以看到整个片段。更高：片段更大，两侧被裁掉，需要画的也更少。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'MAGI-2 Home Sampler' 的 latent_image。让那里的 denoise 保持为 1：强度会一起传过去。"
+   }
+  }
+ },
+ "MAGI2HomeChoosePicture": {
+  "description": "显示多张图片，并传出您点选的那一张。后面的节点会等到那时：点选一张图片，然后再点击运行。",
+  "inputs": {
+   "images": {
+    "tooltip": "供选择的所有图片，来自 'MAGI-2 Home Decode' 或任何其他节点。"
+   },
+   "number": {
+    "tooltip": "继续传出的图片。点选一张图片即可设置。0：后面的节点会等到您选择。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "选中的图片，接到 'MAGI-2 Home Empty Latent' 的 'first_frame' 或 'MAGI-2 Home References' 的 'ref_1'。"
+   }
+  }
+ },
+ "MAGI2HomeCompareClips": {
+  "description": "把多个片段放进一个视频，每个都带名称。接到 'Save Video'（保存视频）。",
+  "inputs": {
+   "audio": {
+    "tooltip": "以帧输入的片段的声音。只有视频时，会替换视频的声音。"
+   },
+   "clips": {
+    "tooltip": "视频或图片。最后一个接口连上后，会出现新的接口。来自一个 'MAGI-2 Home Decode' 的多个片段只需一个接口。尺寸、长度和帧率可以不同。"
+   },
+   "columns": {
+    "tooltip": "并排放几个片段，用于布局 auto 和 grid。0：自动。"
+   },
+   "difference_strength": {
+    "tooltip": "用于 'difference'：差别显示得亮多少倍。"
+   },
+   "fps": {
+    "tooltip": "仅用于以帧输入的片段。接上 'MAGI-2 Home Decode' 的 'fps'。"
+   },
+   "layout": {
+    "tooltip": "auto：在电脑和手机上都尽可能大。moving line：片段重叠在一起，一条线在它们之间移动。difference：每个片段与第一个片段的差别。"
+   },
+   "line_seconds": {
+    "tooltip": "用于 'moving line'：线移到两边再回来需要多久。0：停在中间。"
+   },
+   "name_size": {
+    "tooltip": "名称的大小。0：不显示。"
+   },
+   "names": {
+    "tooltip": "每个片段一行，例如它的设置。只有一个空格的行：没有名称。"
+   },
+   "sound_from": {
+    "tooltip": "播放哪个片段的声音。0：无声。'one after the other' 依次播放每个片段和它自己的声音。"
+   },
+   "width": {
+    "tooltip": "整个视频的尺寸。0：片段保持自己的尺寸，合计最大 3840。"
+   },
+   "zoom": {
+    "tooltip": "放大所有片段的同一部分。1：关闭。"
+   },
+   "zoom_shows": {
+    "tooltip": "是否在放大的部分旁边保留整个画面。"
+   },
+   "zoom_x": {
+    "tooltip": "这一部分的中心。0：左边缘，1：右边缘。"
+   },
+   "zoom_y": {
+    "tooltip": "这一部分的中心。0：顶部，1：底部。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'Save Video'（保存视频）。"
+   }
+  }
+ },
+ "MAGI2HomeContinue": {
+  "description": "实验性。让片段继续下去，延续动作、光线和人声，或生成它之前发生的事：见 'where'。请在提示词里写新的部分发生什么。",
+  "inputs": {
+   "audio": {
+    "tooltip": "以帧输入的片段的声音。与视频一起连接时，会替换视频自带的声音。"
+   },
+   "batch_size": {
+    "tooltip": "生成多个续段供选择。"
+   },
+   "fps": {
+    "tooltip": "仅用于以帧输入的片段。"
+   },
+   "frame_fit": {
+    "tooltip": "新尺寸的形状不同时，旧部分怎么处理。"
+   },
+   "height": {
+    "tooltip": "0：与片段相同。"
+   },
+   "match_colors": {
+    "tooltip": "让新部分的亮度、对比度和颜色与旧部分一致，衔接处不会跳变。"
+   },
+   "match_detail": {
+    "tooltip": "让新部分的细节与旧部分一样强，衔接处不会出现纹路。0：关闭。"
+   },
+   "memory_noise": {
+    "tooltip": "给 memory_seconds 的小画面，以及单独给出的一幅画面，加一点噪声。0：不加。"
+   },
+   "memory_scale": {
+    "tooltip": "用于 memory_seconds：模型以多大的尺寸看到那几秒。0.05：只听不看。0.5：宽和高的一半，适合过一会儿又出现的人或物。"
+   },
+   "memory_seconds": {
+    "tooltip": "模型再多听片段的多少秒，让声音变化更小。是否也看到这几秒，由 memory_scale 决定。0：不听。越多越慢。"
+   },
+   "memory_until": {
+    "tooltip": "用于 memory_seconds：在多大比例的步中，模型能看到那部分片段。0.5：前一半的步，决定动作和光线。如果在所有步中（1.0），它会从缩小的画面复制纹理，出现纹路。"
+   },
+   "model_fps": {
+    "tooltip": "模型每秒生成的帧数。0：12.5 或 25，取更接近片段的那个。完成的片段保持自己的帧率。"
+   },
+   "seconds": {
+    "tooltip": "要增加多长。"
+   },
+   "seen_seconds": {
+    "tooltip": "模型在新部分旁以原尺寸看到片段的多少秒。1：动作以同样的速度继续。0：只看最后一幅画面；'where' 为 before 时看前 8 帧。越多越慢。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
+   },
+   "video": {
+    "tooltip": "要延续的片段，来自 'Load Video'（加载视频） 或 'MAGI-2 Home Decode'。"
+   },
+   "where": {
+    "tooltip": "after：接下来发生什么。before：在那之前发生了什么。新的部分会放在前面，并以片段的第一张画面结束。"
+   },
+   "width": {
+    "tooltip": "0：与片段相同，面积最大 1280 x 720。旧部分也会变成这个尺寸。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到采样器的 latent_image。之后 'MAGI-2 Home Decode' 会把旧部分和新部分输出为一个片段。"
+   }
+  }
+ },
+ "MAGI2HomeCutClip": {
+  "description": "保留片段中好的几秒，把它们做成循环，或改变速度。请连接 'Save Video'（保存视频）。",
+  "inputs": {
+   "audio": {
+    "tooltip": "以帧输入的片段的声音。与视频一起连接时，会替换视频自带的声音。"
+   },
+   "blend_seconds": {
+    "tooltip": "用于 blend：结尾用多久过渡到开头。它会用到开头之前的画面，所以片段可能会晚这么多才开始。"
+   },
+   "end": {
+    "tooltip": "在第几秒结束。0：片段的结尾。"
+   },
+   "fps": {
+    "tooltip": "仅用于以帧输入的片段。接上 'MAGI-2 Home Decode' 的 'fps'。"
+   },
+   "keep_pitch": {
+    "tooltip": "用于 speed：人声和音乐保持音高。关闭：像磁带一样，越慢越低沉。"
+   },
+   "loop": {
+    "tooltip": "用于重复播放的片段。cut：开头和结尾移到两个看起来相似的瞬间。blend：结尾还会过渡到开头。"
+   },
+   "loop_search": {
+    "tooltip": "用于 loop：开头和结尾可以移动多少秒。越高：衔接更好，片段可能更短。"
+   },
+   "speed": {
+    "tooltip": "0.5：慢动作，速度减半。2：快一倍。所有帧都保留；改变的是帧率。"
+   },
+   "start": {
+    "tooltip": "从第几秒开始。"
+   },
+   "video": {
+    "tooltip": "片段，来自 'Load Video'（加载视频） 或 'MAGI-2 Home Decode'。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'Save Video'（保存视频） 或任何接收视频的节点。"
+   },
+   "1": {
+    "tooltip": "各帧，接到 'MAGI-2 Home Save Clip'。"
+   },
+   "2": {
+    "tooltip": "与它们对应的声音。"
+   },
+   "3": {
+    "tooltip": "所选速度下的每秒帧数。"
+   }
+  }
+ },
+ "MAGI2HomeDecode": {
+  "description": "把采样器的结果变成画面和声音。把三个输出都接到 'Create Video'（创建视频）。多个片段会成为多个视频。",
+  "inputs": {
+   "clean_cuts": {
+    "tooltip": "在镜头切换处，最多可能有 7 张画面叠着显示两个镜头。开启：能明确判断时，用最近的干净画面代替它们。关闭则保留短的叠化。"
+   },
+   "decoding": {
+    "tooltip": "auto：在 RTX 50 上更快，画面几乎相同。fast：在 RTX 30 和 40 上也使用。same as before：ComfyUI 自己的方式。"
+   },
+   "drop_last_frames": {
+    "tooltip": "模型会比要求的多生成几帧，它们几乎静止。开启：把它们连同声音一起去掉。关闭：保留。"
+   },
+   "even_loudness": {
+    "tooltip": "轻微提高较小的声音，降低较大的声音。"
+   },
+   "samples": {
+    "tooltip": "来自采样器的视频和声音。它的两个输出都可以接。"
+   },
+   "tile_size": {
+    "tooltip": "一次解码时每边最多的像素数。越小，占用的显存越少，但时间越长。0：显存够就整幅解码，否则分块。"
+   },
+   "treble_db": {
+    "tooltip": "增加高音，单位 dB。人声沉闷时试试 3。0：不变。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
+   },
+   "video": {
+    "tooltip": "采样器生成了多个视频时：解码哪一个。all：全部，每个都是单独的视频。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "视频帧。"
+   },
+   "1": {
+    "tooltip": "声音，与视频帧等长。声音选项关闭时，来自 guide_audio 的自己的声音会原样返回。"
+   },
+   "2": {
+    "tooltip": "每秒帧数。"
+   }
+  }
+ },
+ "MAGI2HomeEmptyLatent": {
+  "description": "片段的尺寸和长度，适用于任何采样器。还可以加入首张图片、最后一张图片和您自己的声音。",
+  "inputs": {
+   "batch_size": {
+    "tooltip": "生成多少个片段：一个提示词配种子、种子 + 1，依此类推；或每个提示词一个片段。cfg 为 1 且采样器为 euler、uni_pc、res_multistep 或 dpmpp_2m 时，它们共用读取，在慢速 SSD 上可节省时间。所有片段使用相同的图片和声音。"
+   },
+   "first_frame": {
+    "tooltip": "实验性。片段从这张图片开始。"
+   },
+   "fps": {
+    "tooltip": "每秒帧数。模型是为 12.5 和 25 制作的。25 动作更流畅，用时更长。"
+   },
+   "frame_fit": {
+    "tooltip": "用于形状与片段不同的首张或最后一张图片。crop：裁掉多余部分。pad：加黑边。stretch：拉伸变形。"
+   },
+   "frames": {
+    "tooltip": "片段正好有这么多帧，seconds 不起作用。0：使用 seconds。1：一张静态图片。"
+   },
+   "guide_audio": {
+    "tooltip": "实验性。片段使用您自己的声音：模型据此生成画面，'MAGI-2 Home Decode' 会原样输出这段声音。如果它比片段短，其余由模型生成。想模仿某个嗓音，请用 'MAGI-2 Home Reference'。"
+   },
+   "last_frame": {
+    "tooltip": "实验性。片段恰好在这张图片之前结束，所以另一个片段可以从它开始。与 first_frame 一起用效果更好。"
+   },
+   "seconds": {
+    "tooltip": "片段的长度，向上取到模型能生成的值。越长用时越多，占用的显存也越多。0：一张静态图片，没有声音。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE。first_frame 或 last_frame 是图片时需要。"
+   },
+   "width": {
+    "tooltip": "以像素为单位，每 16 为一档。896 x 512 是不错的起点。越大细节越多，用时越长，占用的显存也越多。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "视频和声音。采样之后，'Separate AV Latent'（分离 AV 潜空间） 可以把它们分开。"
+   }
+  }
+ },
+ "MAGI2HomeEncodeClip": {
+  "description": "为 'MAGI-2 Home Refiner' 准备一个已完成的视频，可来自任何模型或相机。它的声音会从 'MAGI-2 Home Decode' 原样返回。",
+  "inputs": {
+   "fps": {
+    "tooltip": "片段会转换到这个帧率。refiner 会把它加倍，训练时从 12.5 开始。"
+   },
+   "height": {
+    "tooltip": "0：与片段相同。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
+   },
+   "video": {
+    "tooltip": "片段，例如来自 'Load Video'（加载视频） 或 'Create Video'（创建视频）。"
+   },
+   "width": {
+    "tooltip": "0：与片段相同，面积最大 1280 x 720。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "视频和声音，接到 'MAGI-2 Home Refiner' 或 'MAGI-2 Home Decode'。"
+   }
+  }
+ },
+ "MAGI2HomeEncodeReferences": {
+  "description": "为采样器准备参考内容。把同样的参考也接到 'MAGI-2 Home Text Encode'。",
+  "inputs": {
+   "detail": {
+    "tooltip": "all：图片和视频完整使用。leave out what looks alike：去掉平滑区域、黑边和视频中重复的内容，每步因此更短。声音始终完整。"
+   },
+   "image_fit": {
+    "tooltip": "图片怎样变成模型的 14 种形状之一。pad：四周补黑，与 Sand.ai 自己的代码相同。"
+   },
+   "image_scale": {
+    "tooltip": "参考图片的尺寸。1：约 1 百万像素。0.5：面积的四分之一，每步更快，细节更少。"
+   },
+   "leave_out": {
+    "tooltip": "用于 'leave out what looks alike'：每张图片和每个视频最多去掉的比例。0.5：一半。相似内容较少时，去掉的也较少。"
+   },
+   "longest_side": {
+    "tooltip": "视频或图片长边的最大像素数。0：不限制。"
+   },
+   "loudest": {
+    "tooltip": "参考声音的平均音量上限，单位 dB。更响的会降到这个值。-31 是 Sand.ai 自己的值。0：都不降低。"
+   },
+   "pictures_after": {
+    "tooltip": "模型看到参考图片之前的步所占的比例。0.1：在 8 步中，除第一步外每一步都看到，这样片段开头不会闪现其中一张。0：从第一步开始。参考视频和声音在每一步都有。"
+   },
+   "references": {
+    "tooltip": "来自 'MAGI-2 Home References'，或最后一个 'MAGI-2 Home Reference'。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
+   },
+   "video_fps": {
+    "tooltip": "从参考视频的每一秒取多少帧。模型是为 12.5 制作的。更少则计算更快，但快速动作会丢失。其他值只能用于这些节点的采样器。"
+   },
+   "video_scale": {
+    "tooltip": "参考视频的尺寸。1：模型所针对的尺寸，面积最大 896 x 512 像素。0.5：面积的四分之一，每步更快，细节更少。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 MAGI-2 Home 采样器或 'MAGI-2 Home for KSampler' 的 'ref_latents'。"
+   }
+  }
+ },
+ "MAGI2HomeEntroPackMix": {
+  "description": "实验性。您想要多大的权重就有多大，从 114 到 213 GB：每一层都来自 Alissonerdx 的五种 EntroPack 尺寸之一。点击“下载”，然后在 'Load Model' 中选择这个混合文件。其他节点都不需要接它。",
+  "inputs": {
+   "gb": {
+    "tooltip": "权重最多多大，单位 GB。每一步都会从内存或 SSD 读取全部权重。越小越快，越大越精确。114 是最小值，213 是现有的最大值。"
+   },
+   "layers": {
+    "tooltip": "您自己的选择：2-6:3.4, 33-37:3.4 让这些层使用 3.4 位。其他层使用仍能放进 gb 的最大尺寸。层：2 到 37。尺寸：1.7、2、2.3、3、3.4。留空：按 more_bits_for 所说。"
+   },
+   "more_bits_for": {
+    "tooltip": "outer layers first：能放下的最大尺寸，剩余的给最前和最后的层。这是经验法则。same for all layers：所有层使用同一尺寸。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "混合文件的大小，以及每一层得到多少位。"
+   }
+  }
+ },
+ "MAGI2HomeForKSampler": {
+  "description": "把 MAGI-2 变成 MODEL，供 ComfyUI 自己的采样器使用，例如 'KSampler'（K采样器）。它们会代替 'MAGI-2 Home Sampler'。",
+  "inputs": {
+   "audio_shift": {
+    "tooltip": "用于声音。越高：越多的步用于确定能听到什么、何时听到，越少用于细节。不增加用时。"
+   },
+   "bits": {
+    "tooltip": "用自己的精度代替 quality：1 到 4 的数字，或所有步的计划，例如 1*1+2.25*15。越高：越干净，越慢。auto：按 quality。rise：SSD 足够快时高于 quality；这时同一个种子在另一台电脑上会得到不同的片段。"
+   },
+   "model": {
+    "tooltip": "来自 'MAGI-2 Home Load Model' 或 'MAGI-2 Home Load LoRA'。"
+   },
+   "quality": {
+    "tooltip": "模型每个权重使用多少位。越多：细节越干净，越慢。fast：1.4。balanced：1.58。best：2.25，从 SSD 多读 40%。QTIP 等固定位数的权重保持不变。"
+   },
+   "ref_latents": {
+    "tooltip": "来自 'MAGI-2 Home Encode References'。请给 'MAGI-2 Home Text Encode' 接上同样的参考。一批中的所有片段共用它们。"
+   },
+   "text_encoder": {
+    "tooltip": "为 MAGI-2 读取提示词的 Qwen3.5-27B。来自 models/text_encoders 或 models/magi2：单个文件（ComfyUI 的 W4A8、GGUF），或包含各部分的文件夹（BF16、FP8、AWQ、GPTQ）。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'KSampler'（K采样器） 和 ComfyUI 的其他采样器。MAGI-2 自己的设置：16 步、cfg 1、euler、simple。"
+   },
+   "1": {
+    "tooltip": "接到 'CLIP Text Encode'（CLIP文本编码）。"
+   },
+   "2": {
+    "tooltip": "接到 'VAE Decode Audio'（VAE解码（音频））。"
+   }
+  }
+ },
+ "MAGI2HomeGeneration": {
+  "description": "'MAGI-2 Home Run Together' 的一个片段，输入与 'MAGI-2 Home Sampler' 相同。它自己不做计算。",
+  "inputs": {
+   "denoise": {
+    "tooltip": "1 生成新片段。越小，保留 latent_image 中片段的内容越多。"
+   },
+   "latent_image": {
+    "tooltip": "片段的尺寸和长度，来自 'MAGI-2 Home Empty Latent'。或要用小于 1 的 denoise 修改的片段。"
+   },
+   "model": {
+    "tooltip": "来自 'MAGI-2 Home Load Model' 或 'MAGI-2 Home Load LoRA'。"
+   },
+   "positive": {
+    "tooltip": "您的提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "quality": {
+    "tooltip": "模型每个权重使用多少位。越多：细节越干净，越慢。fast：1.4。balanced：1.58。best：2.25，从 SSD 多读 40%。QTIP 等固定位数的权重保持不变。"
+   },
+   "ref_latents": {
+    "tooltip": "来自 'MAGI-2 Home Encode References'。请给 'MAGI-2 Home Text Encode' 接上同样的参考。一批中的所有片段共用它们。"
+   },
+   "sampler_name": {
+    "tooltip": "每一步的计算方式。euler 是模型自己的。uni_pc 让不带 LoRA 的 8 步更干净，但快步行走的人可能会溶解。另一些，如 heun，要花两倍时间。"
+   },
+   "scheduler": {
+    "tooltip": "噪声怎样分配到各步。simple 是模型自己的。不增加用时。"
+   },
+   "seed": {
+    "tooltip": "换一个数字就得到另一个片段。相同的数字和设置，在相同的显卡和相同版本的本节点上，会再次得到同一个片段。"
+   },
+   "steps": {
+    "tooltip": "步数越多：画面和动作越干净，用时按比例增加。模型是为 16 步制作的；使用少步数 LoRA 时用 8。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'MAGI-2 Home Run Together'。"
+   }
+  }
+ },
+ "MAGI2HomeGenerationAdvanced": {
+  "description": "'MAGI-2 Home Run Together' 的一个片段，输入与 'MAGI-2 Home Sampler (Advanced)' 相同。它自己不做计算。",
+  "inputs": {
+   "add_noise": {
+    "tooltip": "新片段选 enable。disable：latent_image 来自提前停止的采样器，已经带有噪声。"
+   },
+   "audio_shift": {
+    "tooltip": "用于声音。越高：越多的步用于确定能听到什么、何时听到，越少用于细节。不增加用时。"
+   },
+   "bits": {
+    "tooltip": "用您自己的每权重位数代替 quality：1 到 4 之间的数字，或所有步的计划，例如 1*1+2.25*15。越多：越干净，越慢。auto：按 quality。rise：SSD 够快时高于 quality；这样同一个种子在另一台电脑上会得到不同的片段。"
+   },
+   "cfg": {
+    "tooltip": "MAGI-2 是为 1 制作的。更高则更严格地遵循提示词，并使用负面提示词，用时是两倍。"
+   },
+   "end_at_step": {
+    "tooltip": "在这一步之后停止，从第一步算起。10000：一直到最后。"
+   },
+   "latent_image": {
+    "tooltip": "片段的尺寸和长度，来自 'MAGI-2 Home Empty Latent'。或要用小于 1 的 denoise 修改的片段。"
+   },
+   "model": {
+    "tooltip": "来自 'MAGI-2 Home Load Model' 或 'MAGI-2 Home Load LoRA'。"
+   },
+   "negative": {
+    "tooltip": "您不想在片段里出现的内容。只有 cfg 大于 1 时才起作用，时间要两倍。'MAGI-2 Home Text Encode' 里的 'negative' 不需要这样。"
+   },
+   "noise": {
+    "tooltip": "自己的噪声。代替 noise_seed。"
+   },
+   "noise_seed": {
+    "tooltip": "换一个数字就得到另一个片段。相同的数字和设置，在相同的显卡和相同版本的本节点上，会再次得到同一个片段。"
+   },
+   "positive": {
+    "tooltip": "您的提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "quality": {
+    "tooltip": "模型每个权重使用多少位。越多：细节越干净，越慢。fast：1.4。balanced：1.58。best：2.25，从 SSD 多读 40%。QTIP 等固定位数的权重保持不变。"
+   },
+   "ref_latents": {
+    "tooltip": "来自 'MAGI-2 Home Encode References'。请给 'MAGI-2 Home Text Encode' 接上同样的参考。一批中的所有片段共用它们。"
+   },
+   "return_with_leftover_noise": {
+    "tooltip": "enable：在 end_at_step 停止，把噪声留给下一个采样器。"
+   },
+   "sampler": {
+    "tooltip": "自己的采样器。代替 sampler_name。"
+   },
+   "sampler_name": {
+    "tooltip": "每一步的计算方式。euler 是模型自己的。uni_pc 让不带 LoRA 的 8 步更干净，但快步行走的人可能会溶解。另一些，如 heun，要花两倍时间。"
+   },
+   "scheduler": {
+    "tooltip": "噪声怎样分配到各步。simple 是模型自己的。不增加用时。"
+   },
+   "sigmas": {
+    "tooltip": "自己的噪声级别，从 1 到 0。代替 steps 和 scheduler。声音的噪声级别由它们推算，让画面和声音同时完成。"
+   },
+   "start_at_step": {
+    "tooltip": "开头跳过多少步。0：不跳过。"
+   },
+   "steps": {
+    "tooltip": "步数越多：画面和动作越干净，用时按比例增加。模型是为 16 步制作的；使用少步数 LoRA 时用 8。"
+   },
+   "video_shift": {
+    "tooltip": "越高：越多的步用于构图和动作，越少用于细节。不增加用时。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'MAGI-2 Home Run Together'。"
+   }
+  }
+ },
+ "MAGI2HomeGenerationCustom": {
+  "description": "'MAGI-2 Home Run Together' 的一个片段，输入与 ComfyUI 的 'SamplerCustomAdvanced' 相同。它自己不做计算。",
+  "inputs": {
+   "guider": {
+    "tooltip": "用 'MAGI-2 Home for KSampler' 的 MODEL 制作。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'MAGI-2 Home Run Together'。"
+   }
+  }
+ },
+ "MAGI2HomeIdea": {
+  "description": "在您的电脑上，用一句话写出详细而准确的提示词。显卡有 24 GB 或更多显存时，由文本编码器来写，无需下载任何文件。提示词会显示在节点里，您可以修改。",
+  "inputs": {
+   "address": {
+    "tooltip": "用于 Ollama 或 LM Studio。留空：这台电脑，使用通常的端口。也可以是网络中的另一台电脑：它的地址、冒号和端口，Ollama 为 11434，LM Studio 为 1234。"
+   },
+   "idea": {
+    "tooltip": "任何语言都可以。写到的内容会保留：人物、他们说的话、镜头、音乐、多个场景。"
+   },
+   "max_tokens": {
+    "tooltip": "最多可以写多长的提示词。100 个英文单词约为 130 个 token。"
+   },
+   "model_name": {
+    "tooltip": "用于 Ollama 或 LM Studio，例如 qwen3.5:9b。留空：那里列表中的第一个模型。"
+   },
+   "picture": {
+    "tooltip": "写提示词的模型会看这张图片。请在 picture_is 中说明它的用途。"
+   },
+   "picture_is": {
+    "tooltip": "first picture：片段从它开始。ref_1：一个参考，多张图片为 ref_1、ref_2 …。only for the idea：MAGI-2 不会得到它，所以提示词会描述它。除了最后一种，也要把图片接到 MAGI-2。"
+   },
+   "prompt": {
+    "tooltip": "更改设置时，在这里修改的内容会保留。换一个新想法或按下面的按钮，会写出新的提示词。清空输入框会恢复写好的提示词。"
+   },
+   "scenes": {
+    "tooltip": "1：一个片段。更大：由这么多个场景组成的影片，每个场景的长度为 'seconds'。把输出连接到 'MAGI-2 Home Scenes' 的 'scenes'。"
+   },
+   "seconds": {
+    "tooltip": "片段的长度，让动作和台词放得下。与 'MAGI-2 Home Empty Latent' 中的相同。"
+   },
+   "seed": {
+    "tooltip": "换一个数字，同一个想法会得到另一条提示词。"
+   },
+   "temperature": {
+    "tooltip": "越低：越接近原来的句子。越高：自己的想法越多。0：总是选最可能的词，种子不起作用。"
+   },
+   "writer": {
+    "tooltip": "auto：显卡有 24 GB 或更多显存时用 Qwen3.5-27B，MAGI-2 的提示词也由它读取。显存较小时，用 models/text_encoders 中放得下的最大的 Qwen3.5 或 Gemma 4。也可以选 Ollama 或 LM Studio 中的模型。片段开始前，它会离开显卡。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "写好的提示词。接到 'MAGI-2 Home Text Encode' 的 'prompt'。"
+   }
+  }
+ },
+ "MAGI2HomeImprove": {
+  "description": "让完成的片段细节更干净，也适用于其他模型生成的片段，还可以放大。或者只修改涂抹的区域。在提示词里描述片段应有的样子。",
+  "inputs": {
+   "area": {
+    "tooltip": "只重做这个区域，其他内容保持不变。整个片段用一个遮罩，或每帧一个。"
+   },
+   "audio": {
+    "tooltip": "以帧输入的片段的声音。与视频一起连接时，会替换视频自带的声音。"
+   },
+   "batch_size": {
+    "tooltip": "生成多个版本供选择。"
+   },
+   "fps": {
+    "tooltip": "仅用于以帧输入的片段。"
+   },
+   "height": {
+    "tooltip": "0：按宽度计算，或按 size。"
+   },
+   "size": {
+    "tooltip": "尺寸越大，细节越多，用时越长。其他形状的片段保持自己的形状，像素数相同。"
+   },
+   "soft_edge": {
+    "tooltip": "区域周围新旧内容融合的像素数。"
+   },
+   "sound": {
+    "tooltip": "keep：片段自己的声音，不变；无声的片段仍然无声。new：根据提示词生成，与画面相配。"
+   },
+   "strength": {
+    "tooltip": "重做多少。越少越接近原片段，越多修复越多。要在某个区域加入新内容：0.7 到 0.9。采样器中小于 1 的 denoise 会代替它。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
+   },
+   "video": {
+    "tooltip": "片段，来自 'Load Video'（加载视频） 或 'MAGI-2 Home Decode'。"
+   },
+   "width": {
+    "tooltip": "自己的尺寸，代替 size。0：按高度计算，或按 size。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'MAGI-2 Home Sampler' 的 latent_image。让那里的 denoise 保持为 1：强度会一起传过去。"
+   }
+  }
+ },
+ "MAGI2HomeJoinClips": {
+  "description": "把来自任何程序的多个片段连成一部影片。请连接 'Save Video'（保存视频）。",
+  "inputs": {
+   "audio": {
+    "tooltip": "以帧输入的片段的声音。"
+   },
+   "clips": {
+    "tooltip": "按影片中的顺序。连接最后一个接口后会出现新的接口。第一个片段决定尺寸和帧率。"
+   },
+   "cut_end": {
+    "tooltip": "每个片段结尾剪掉的秒数。只写一个数：用于所有片段。"
+   },
+   "cut_start": {
+    "tooltip": "每个片段开头剪掉的秒数。只写一个数：用于所有片段。"
+   },
+   "film_fps": {
+    "tooltip": "影片的每秒帧数。0：与第一个片段相同。"
+   },
+   "folder": {
+    "tooltip": "此文件夹中的所有视频，按名称排序，接在已连接的片段之后。填写完整路径，或 ComfyUI 的 output 或 input 文件夹中的文件夹。"
+   },
+   "fps": {
+    "tooltip": "仅用于以帧输入的片段。接上 'MAGI-2 Home Decode' 的 'fps'。"
+   },
+   "frame_fit": {
+    "tooltip": "用于形状不同的片段。pad：加黑边。crop：填满画面。"
+   },
+   "height": {
+    "tooltip": "0：与第一个片段相同。"
+   },
+   "quality": {
+    "tooltip": "high：到处都能播放。lossless：文件很大，适合继续剪辑。"
+   },
+   "same_loudness": {
+    "tooltip": "让所有片段与第一个有声音的片段一样响。"
+   },
+   "seconds": {
+    "tooltip": "dissolve 或 through black 持续多久，最多为较短片段的一半。选 cut 时不使用。"
+   },
+   "sound_fade": {
+    "tooltip": "用于 'cut'：两段声音相互过渡的秒数，避免咔嗒声。0：关闭。"
+   },
+   "transition": {
+    "tooltip": "dissolve：片段会重叠，因此每次过渡都会让影片变短。"
+   },
+   "width": {
+    "tooltip": "0：与第一个片段相同。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'Save Video'（保存视频）。"
+   }
+  }
+ },
+ "MAGI2HomeJoinTexts": {
+  "description": "合并编码后的提示词，让一个采样器一起计算它们的片段。最后一个接口连上后，会出现新的接口。",
+  "inputs": {
+   "texts_text_1": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_10": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_100": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_11": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_12": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_13": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_14": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_15": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_16": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_17": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_18": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_19": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_2": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_20": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_21": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_22": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_23": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_24": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_25": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_26": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_27": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_28": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_29": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_3": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_30": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_31": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_32": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_33": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_34": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_35": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_36": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_37": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_38": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_39": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_4": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_40": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_41": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_42": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_43": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_44": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_45": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_46": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_47": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_48": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_49": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_5": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_50": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_51": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_52": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_53": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_54": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_55": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_56": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_57": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_58": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_59": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_6": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_60": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_61": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_62": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_63": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_64": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_65": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_66": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_67": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_68": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_69": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_7": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_70": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_71": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_72": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_73": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_74": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_75": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_76": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_77": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_78": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_79": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_8": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_80": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_81": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_82": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_83": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_84": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_85": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_86": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_87": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_88": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_89": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_9": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_90": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_91": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_92": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_93": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_94": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_95": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_96": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_97": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_98": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "texts_text_99": {
+    "tooltip": "一个提示词，来自 'MAGI-2 Home Text Encode'。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "全部提示词，供一个采样器使用。"
+   },
+   "1": {
+    "tooltip": "有多少个提示词。采样器为每个提示词生成一个片段，不接这条线也一样。"
+   }
+  }
+ },
+ "MAGI2HomeKSampler": {
+  "description": "生成片段，画面和声音一起。用法与 ComfyUI 的 'KSampler'（K采样器） 相同。",
+  "inputs": {
+   "denoise": {
+    "tooltip": "1 生成新片段。越小，保留 latent_image 中片段的内容越多。"
+   },
+   "latent_image": {
+    "tooltip": "片段的尺寸和长度，来自 'MAGI-2 Home Empty Latent'。或要用小于 1 的 denoise 修改的片段。"
+   },
+   "model": {
+    "tooltip": "来自 'MAGI-2 Home Load Model' 或 'MAGI-2 Home Load LoRA'。"
+   },
+   "positive": {
+    "tooltip": "您的提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "quality": {
+    "tooltip": "模型每个权重使用多少位。越多：细节越干净，越慢。fast：1.4。balanced：1.58。best：2.25，从 SSD 多读 40%。QTIP 等固定位数的权重保持不变。"
+   },
+   "ref_latents": {
+    "tooltip": "来自 'MAGI-2 Home Encode References'。请给 'MAGI-2 Home Text Encode' 接上同样的参考。一批中的所有片段共用它们。"
+   },
+   "sampler_name": {
+    "tooltip": "每一步的计算方式。euler 是模型自己的。uni_pc 让不带 LoRA 的 8 步更干净，但快步行走的人可能会溶解。另一些，如 heun，要花两倍时间。"
+   },
+   "scheduler": {
+    "tooltip": "噪声怎样分配到各步。simple 是模型自己的。不增加用时。"
+   },
+   "seed": {
+    "tooltip": "换一个数字就得到另一个片段。相同的数字和设置，在相同的显卡和相同版本的本节点上，会再次得到同一个片段。"
+   },
+   "steps": {
+    "tooltip": "步数越多：画面和动作越干净，用时按比例增加。模型是为 16 步制作的；使用少步数 LoRA 时用 8。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "视频和声音，接到 'MAGI-2 Home Decode'、'VAE Decode'（VAE解码）、'VAE Decode Audio'（VAE解码（音频）） 或另一个采样器。"
+   },
+   "1": {
+    "tooltip": "视频和声音，供其他 MAGI-2 节点包的解码器使用。"
+   },
+   "2": {
+    "tooltip": "每一步读取了什么、用时多久、自动选择了什么，以及哪个设置可以改变它。接到 'Preview as Text'（预览任意）。"
+   }
+  }
+ },
+ "MAGI2HomeKSamplerAdvanced": {
+  "description": "生成片段，提供所有设置：ComfyUI 的 'KSampler (Advanced)'（K采样器（高级）） 的设置，以及 MAGI-2 自己的设置。",
+  "inputs": {
+   "add_noise": {
+    "tooltip": "新片段选 enable。disable：latent_image 来自提前停止的采样器，已经带有噪声。"
+   },
+   "audio_shift": {
+    "tooltip": "用于声音。越高：越多的步用于确定能听到什么、何时听到，越少用于细节。不增加用时。"
+   },
+   "bits": {
+    "tooltip": "用您自己的每权重位数代替 quality：1 到 4 之间的数字，或所有步的计划，例如 1*1+2.25*15。越多：越干净，越慢。auto：按 quality。rise：SSD 够快时高于 quality；这样同一个种子在另一台电脑上会得到不同的片段。"
+   },
+   "cfg": {
+    "tooltip": "MAGI-2 是为 1 制作的。更高则更严格地遵循提示词，并使用负面提示词，用时是两倍。"
+   },
+   "end_at_step": {
+    "tooltip": "在这一步之后停止，从第一步算起。10000：一直到最后。"
+   },
+   "latent_image": {
+    "tooltip": "片段的尺寸和长度，来自 'MAGI-2 Home Empty Latent'。或要用小于 1 的 denoise 修改的片段。"
+   },
+   "model": {
+    "tooltip": "来自 'MAGI-2 Home Load Model' 或 'MAGI-2 Home Load LoRA'。"
+   },
+   "negative": {
+    "tooltip": "您不想在片段里出现的内容。只有 cfg 大于 1 时才起作用，时间要两倍。'MAGI-2 Home Text Encode' 里的 'negative' 不需要这样。"
+   },
+   "noise": {
+    "tooltip": "自己的噪声。代替 noise_seed。"
+   },
+   "noise_seed": {
+    "tooltip": "换一个数字就得到另一个片段。相同的数字和设置，在相同的显卡和相同版本的本节点上，会再次得到同一个片段。"
+   },
+   "positive": {
+    "tooltip": "您的提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "quality": {
+    "tooltip": "模型每个权重使用多少位。越多：细节越干净，越慢。fast：1.4。balanced：1.58。best：2.25，从 SSD 多读 40%。QTIP 等固定位数的权重保持不变。"
+   },
+   "ref_latents": {
+    "tooltip": "来自 'MAGI-2 Home Encode References'。请给 'MAGI-2 Home Text Encode' 接上同样的参考。一批中的所有片段共用它们。"
+   },
+   "return_with_leftover_noise": {
+    "tooltip": "enable：在 end_at_step 停止，把噪声留给下一个采样器。"
+   },
+   "sampler": {
+    "tooltip": "自己的采样器。代替 sampler_name。"
+   },
+   "sampler_name": {
+    "tooltip": "每一步的计算方式。euler 是模型自己的。uni_pc 让不带 LoRA 的 8 步更干净，但快步行走的人可能会溶解。另一些，如 heun，要花两倍时间。"
+   },
+   "scheduler": {
+    "tooltip": "噪声怎样分配到各步。simple 是模型自己的。不增加用时。"
+   },
+   "sigmas": {
+    "tooltip": "自己的噪声级别，从 1 到 0。代替 steps 和 scheduler。声音的噪声级别由它们推算，让画面和声音同时完成。"
+   },
+   "start_at_step": {
+    "tooltip": "开头跳过多少步。0：不跳过。"
+   },
+   "steps": {
+    "tooltip": "步数越多：画面和动作越干净，用时按比例增加。模型是为 16 步制作的；使用少步数 LoRA 时用 8。"
+   },
+   "video_shift": {
+    "tooltip": "越高：越多的步用于构图和动作，越少用于细节。不增加用时。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "视频和声音，接到 'MAGI-2 Home Decode'、'VAE Decode'（VAE解码）、'VAE Decode Audio'（VAE解码（音频）） 或另一个采样器。"
+   },
+   "1": {
+    "tooltip": "视频和声音，供其他 MAGI-2 节点包的解码器使用。"
+   },
+   "2": {
+    "tooltip": "每一步读取了什么、用时多久、自动选择了什么，以及哪个设置可以改变它。接到 'Preview as Text'（预览任意）。"
+   }
+  }
+ },
+ "MAGI2HomeLoadLatent": {
+  "description": "加载由 'MAGI-2 Home Save Latent' 保存的片段，以及 'MAGI-2 Home Decode' 因失败而保存的片段。",
+  "inputs": {
+   "file": {
+    "tooltip": "来自 output/latents 文件夹，最新的在前。解码失败的片段排在最后，包括 output/magi2_saved 中 MAGI-2-ComfyUI 的片段。按 R 后会显示新文件。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "视频和声音，用于 'MAGI-2 Home Decode'、'MAGI-2 Home Refiner' 和其他 MAGI-2 节点包的解码器。"
+   },
+   "1": {
+    "tooltip": "视频和声音，用于采样器：把 denoise 设为低于 1 来改变片段，或完成缺少的步骤。"
+   }
+  }
+ },
+ "MAGI2HomeLoadLoRA": {
+  "description": "添加为 MAGI-2 制作的 LoRA。依次连接多个即可组合使用。",
+  "inputs": {
+   "end_percent": {
+    "tooltip": "LoRA 在步骤中的哪里结束。1：最后一步之后。0.75：4 步中的第 3 步之后，或 8 步中的第 6 步之后。两个 LoRA 先后使用时，把这个数字填到第二个的 start_percent。"
+   },
+   "first_step": {
+    "tooltip": "LoRA 从这一步开始起作用；之前的步不使用它。1：从头开始。越大：动作和硬切镜头越接近不用 LoRA 的模型。scheduler 为 'simple' 时，之前的步与 16 步片段中的一样小，其余的步分担剩下的部分。不增加用时。"
+   },
+   "last_step": {
+    "tooltip": "LoRA 到这一步为止起作用。之后的步不使用它。10000：直到结束。"
+   },
+   "lora_name": {
+    "tooltip": "为 MAGI-2 制作的 LoRA，来自 models/loras 或 models/magi2/loras。"
+   },
+   "skip_layers": {
+    "tooltip": "LoRA 不改变的层，0 到 39，例如 0,1 或 0-1,38-39。38:0.5 让第 38 层只用一半强度。auto：对 Alissonerdx 的 DMD2 v3 和 v4 为 0 和 1，画面更干净；对其他文件则无。留空：无。"
+   },
+   "sound_strength": {
+    "tooltip": "LoRA 对声音的改变强度：人声、杂音、音乐。same：与 strength_model 相同。也可以单独填数字：只想减弱画面时，降低 strength_model，并在这里填它原来的数字。"
+   },
+   "sound_when": {
+    "tooltip": "after the picture：再多走四步，用这个 LoRA 只重新生成声音，让说话更清晰。画面完全不变，不需要第二个文件，896 x 512、5 秒的视频多用了 30 秒（RTX 5090）。实验性。"
+   },
+   "start_percent": {
+    "tooltip": "LoRA 在步骤中的哪里开始，适用于任何步数。0：第一步。0.75：4 步中的第 4 步，或 8 步中的第 7 步。与 first_step 不同，每步的长度不变。"
+   },
+   "strength_model": {
+    "tooltip": "LoRA 对片段的改变强度。画面变得生硬时请降低。0 为关闭。不增加用时。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'MAGI-2 Home Sampler'、'MAGI-2 Home for KSampler' 或另一个 LoRA。"
+   }
+  }
+ },
+ "MAGI2HomeLoadLoRAModel": {
+  "description": "为 'MAGI-2 Home for KSampler' 的 MODEL 添加 LoRA。ComfyUI 自己的 'Load LoRA' 也能用；这个节点还可以设置层、步数和声音。",
+  "inputs": {
+   "end_percent": {
+    "tooltip": "LoRA 在步骤中的哪里结束。1：最后一步之后。0.75：4 步中的第 3 步之后，或 8 步中的第 6 步之后。两个 LoRA 先后使用时，把这个数字填到第二个的 start_percent。"
+   },
+   "first_step": {
+    "tooltip": "LoRA 从这一步开始起作用；之前的步不使用它。1：从头开始。越大：动作和硬切镜头越接近不用 LoRA 的模型。scheduler 为 'simple' 时，之前的步与 16 步片段中的一样小，其余的步分担剩下的部分。不增加用时。"
+   },
+   "last_step": {
+    "tooltip": "LoRA 到这一步为止起作用。之后的步不使用它。10000：直到结束。"
+   },
+   "lora_name": {
+    "tooltip": "为 MAGI-2 制作的 LoRA，来自 models/loras 或 models/magi2/loras。"
+   },
+   "skip_layers": {
+    "tooltip": "LoRA 不改变的层，0 到 39，例如 0,1 或 0-1,38-39。38:0.5 让第 38 层只用一半强度。auto：对 Alissonerdx 的 DMD2 v3 和 v4 为 0 和 1，画面更干净；对其他文件则无。留空：无。"
+   },
+   "sound_strength": {
+    "tooltip": "LoRA 对声音的改变强度：人声、杂音、音乐。same：与 strength_model 相同。也可以单独填数字：只想减弱画面时，降低 strength_model，并在这里填它原来的数字。"
+   },
+   "start_percent": {
+    "tooltip": "LoRA 在步骤中的哪里开始，适用于任何步数。0：第一步。0.75：4 步中的第 4 步，或 8 步中的第 7 步。与 first_step 不同，每步的长度不变。"
+   },
+   "strength_model": {
+    "tooltip": "LoRA 对片段的改变强度。画面变得生硬时请降低。0 为关闭。不增加用时。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'KSampler'（K采样器） 或另一个 LoRA。"
+   }
+  }
+ },
+ "MAGI2HomeLoadModel": {
+  "description": "选择 MAGI-2 的权重，以及它们可以使用多少内存和显存。如果缺少文件，请点击“下载”。",
+  "inputs": {
+   "card_gb": {
+    "tooltip": "常驻显卡的权重占用多少 GB 显存。越多越快，太多则片段可能报错停止。-1：其他内容之外剩下的全部。"
+   },
+   "experts": {
+    "tooltip": "MAGI-2 的权重。auto：为这些节点制作的文件，没有则用已安装的最小文件。文件越小读取越快，越大越精确。分成多个文件的权重：选择 1-bit 文件，或 MAGI-2-INT4-ConvRot、lf_progressive 的文件夹。"
+   },
+   "keep_experts": {
+    "tooltip": "实验性。专家越少，等待 SSD 的电脑就越快，但细节可能变差。适合单个镜头。在有多个镜头的故事里，镜头切换处可能变模糊。接续另一段视频的片段，用 50% 时可能出现亮点：这时请用 75% 或更多。auto：每一步只读取它最需要的一半。75%、50%：较小的下载文件也可以用。"
+   },
+   "keep_free_gb": {
+    "tooltip": "为屏幕和其他程序留出多少 GB 显存。如果片段因显存不足而停止，请调高。越多会稍慢。"
+   },
+   "keep_ram": {
+    "tooltip": "把权重留在内存和显存中，下一个片段更快开始。关闭：每个片段之后把两者还给其他程序。ComfyUI 的 'Unload Models'（卸载模型） 也能做到。"
+   },
+   "keep_timings": {
+    "tooltip": "记住每个片段的尺寸、设置和用时，让时间估计更准确。不记录提示词和文件名；只保存在这台电脑上，位于 user/magi2_home/runs.jsonl。"
+   },
+   "max_ram_gb": {
+    "tooltip": "ComfyUI 总共可用的内存（GB）：权重、片段和完成的画面。节点会自行分配。0：所有空闲内存，适合大多数电脑。如果鼠标跳动或其他程序变慢，请设置它。"
+   },
+   "min_bits": {
+    "tooltip": "模型任何部分至少使用的每权重位数。越高：细节越干净，越慢。auto：1；使用 LoRA 且少于 10 步时为 2。仅用于 1、2 和 4 位的权重。"
+   },
+   "piece_tokens": {
+    "tooltip": "显卡一次计算片段的多少，以 token 计：896 x 512 的 5 秒约有 30,000 个。越小占用显存越少，用时越长；片段不变。0：放得下就计算整个片段，否则分块。-1：始终计算整个片段。"
+   },
+   "ram_gb": {
+    "tooltip": "存放权重的内存（GB），这样从 SSD 读取更少。越多越快。0：在 max_ram_gb 以内按片段选择。要限制内存，请用 max_ram_gb：它计算全部。"
+   },
+   "read_ahead": {
+    "tooltip": "在编码提示词时就开始读取权重，让第一步更早开始。auto：仅在内存足够两者使用时。内存少时选 on 会让开始变慢。"
+   },
+   "resume": {
+    "tooltip": "取消、崩溃或重启之后，用相同的设置和种子再次 Run，会从最后完成的一步继续。这一步保存在 ComfyUI 用户文件夹的 magi2_home/resume 中，直到片段完成，最多一周。"
+   },
+   "retries": {
+    "tooltip": "显存不足时，片段会自动继续，并给权重少用 2.5 GB。这里是最多可以这样做的次数。已完成的步会保留。"
+   },
+   "self_test": {
+    "tooltip": "检查一次显卡计算是否正确；更换驱动、显卡、PyTorch 或本节点的版本后会再次检查。最多 30 秒。"
+   },
+   "ssd_gb_s": {
+    "tooltip": "SSD 的读取速度，单位 GB/s。仅用于规划片段。0：测量一次，需 1.5 秒。"
+   },
+   "top_k": {
+    "tooltip": "实验性。视频的每个部分由多少个专家计算。8：与模型训练时相同。选 7 或 6 时，显卡在每一步要做的事更少，但视频会改变，细节可能变差。"
+   },
+   "trunk": {
+    "tooltip": "每一步都完整使用的那 4% 模型。auto 会自动找到。只有权重不带它时才需要选择文件。"
+   },
+   "trunk_from_ssd": {
+    "tooltip": "用于内存较少的电脑。auto：显卡和内存都放不下的层，每一步都从 SSD 读取，这样较慢；片段保持不变。使用 QTIP Mix、4-bit 和 EntroPack 时，会为此在 ComfyUI 的用户文件夹中写入一次约 19 GB。off：它们放进内存，如果内存满了，ComfyUI 可能会关闭。more：实验性，用于 16 GB 内存的电脑。需要的内存更少。"
+   },
+   "trunk_layers": {
+    "tooltip": "主干的 40 层中有多少留在显卡上；其余在内存中等待。越少：越有空间做大尺寸片段，每步越慢。-1：放得下多少就放多少。"
+   },
+   "unload_models": {
+    "tooltip": "在生成片段前把 ComfyUI 的其他模型移出显卡，腾出空间。关闭：它们留在显卡上，不需要重新载入。"
+   },
+   "waiting_tokens": {
+    "tooltip": "仅在 piece_tokens 大于 0 时使用。显卡计算片段的一块时，其他块可以在内存中等待：这里是最多多少 token 可以等待，每个 49 KB。越多，腾出的显存越多，用时越长。-1：需要多少就多少。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到采样器，或中间的节点，例如 'MAGI-2 Home Load LoRA'。"
+   }
+  }
+ },
+ "MAGI2HomeMatchLook": {
+  "description": "让一个片段具有另一个片段的颜色和颗粒，例如用在 'MAGI-2 Home Join Clips' 之前。实验性。",
+  "inputs": {
+   "clip": {
+    "tooltip": "要改变的片段。"
+   },
+   "colors": {
+    "tooltip": "它的颜色和光线向另一个片段靠近多少。0：完全不变。"
+   },
+   "contrast": {
+    "tooltip": "明暗和颜色的分布有多接近另一个片段。如果两个片段的地点差别很大，就调低。0：只改变平均颜色和光线。"
+   },
+   "fps": {
+    "tooltip": "仅用于以图片输入的片段。接上 'MAGI-2 Home Decode' 的 'fps'。"
+   },
+   "grain": {
+    "tooltip": "1：颗粒与另一个片段一样多。0：不添加。已有的颗粒不会去掉。"
+   },
+   "grain_seed": {
+    "tooltip": "换一个数字，颗粒也不同。"
+   },
+   "like": {
+    "tooltip": "提供外观的片段或图片。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "带有片段自己的声音。用于 'MAGI-2 Home Join Clips' 或 'Save Video'。"
+   }
+  }
+ },
+ "MAGI2HomeMixSound": {
+  "description": "在完成的片段下加入音乐、声响或人声。有人说话时，音乐会自动变轻。把 video 接到 'Save Video'（保存视频）。",
+  "inputs": {
+   "add": {
+    "tooltip": "要加入的声音，例如来自 'Load Audio'。任意长度，单声道或立体声。"
+   },
+   "added_is": {
+    "tooltip": "music 和 noises 垫在片段的人声之下。voice：加入的人声在前，片段的声音在它之下变轻。"
+   },
+   "fade_in": {
+    "tooltip": "音乐渐入的秒数。"
+   },
+   "fade_out": {
+    "tooltip": "音乐在结尾渐出的秒数。"
+   },
+   "if_shorter": {
+    "tooltip": "音乐或声响比片段短时。repeat：无缝接着播放。once：柔和地结束。人声从不重复。"
+   },
+   "keep_from_clip": {
+    "tooltip": "片段自己的声音保留什么。only the speech：它的声响在停顿处淡出，耳语也可能一起消失。"
+   },
+   "loudness": {
+    "tooltip": "整体的响度，单位 LUFS。-14：与 YouTube 和大多数网站相同。0：片段保持自己的响度。"
+   },
+   "lower_under_voice": {
+    "tooltip": "有人说话时，人声之下的声音降低多少 dB。0：不降低。"
+   },
+   "start": {
+    "tooltip": "加入的声音从片段的第几秒开始。"
+   },
+   "video": {
+    "tooltip": "完成的片段：来自 'Load Video'（加载视频） 或 'Create Video'（创建视频）。或只有它的声音：来自 'MAGI-2 Home Decode' 的 'audio'。"
+   },
+   "volume_db": {
+    "tooltip": "加入的声音的音量。0：自动。越高越响。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "带有新声音的片段，前提是连接了视频。接到 'Save Video'（保存视频）。"
+   },
+   "1": {
+    "tooltip": "新的声音：立体声，44.1 kHz，与片段一样长。接到 'Create Video'（创建视频） 或 'Preview Audio'。"
+   }
+  }
+ },
+ "MAGI2HomeNewSound": {
+  "description": "为做好的视频生成新的语音和声响。模型看到的是画面的小尺寸副本。strength 小于 1 时，从原来的声音开始。",
+  "inputs": {
+   "fps": {
+    "tooltip": "仅用于以帧输入的视频。"
+   },
+   "longest_side": {
+    "tooltip": "模型看到的画面的长边，以像素为单位。越小占用内存越少。"
+   },
+   "model_fps": {
+    "tooltip": "模型每秒看到的帧数。25：适合快速动作，用时更长。"
+   },
+   "old_sound": {
+    "tooltip": "strength 小于 1 时作为起点的声音：采样器的 'samples'，或一段音频。视频自带声音时不需要。"
+   },
+   "positive": {
+    "tooltip": "来自 'MAGI-2 Home Text Encode'。描述发生什么、有哪些声响、说了什么话。"
+   },
+   "quality": {
+    "tooltip": "模型每个权重使用多少位。越多：细节越干净，越慢。fast：1.4。balanced：1.58。best：2.25，从 SSD 多读 40%。QTIP 等固定位数的权重保持不变。"
+   },
+   "ref_latents": {
+    "tooltip": "来自 'MAGI-2 Home Encode References'。请给 'MAGI-2 Home Text Encode' 接上同样的参考。一批中的所有片段共用它们。"
+   },
+   "seed": {
+    "tooltip": "换一个数字，得到另一种声音。"
+   },
+   "steps": {
+    "tooltip": "步数越多，声音可能越干净，用时也越长。"
+   },
+   "strength": {
+    "tooltip": "声音重新生成多少。1：全部，不用原来的声音。想保留台词和时间点，试试 0.6。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
+   },
+   "video": {
+    "tooltip": "来自 'Load Video'（加载视频），或 'MAGI-2 Home Decode' 的 images。使用 images 时也要连接 fps。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "新的声音。与视频自己的 images 和 fps 一起接到 'Create Video'（创建视频），或接到 'Preview Audio'。"
+   },
+   "1": {
+    "tooltip": "每一步读取了什么、用时多久、自动选择了什么，以及哪个设置可以改变它。接到 'Preview as Text'（预览任意）。"
+   }
+  }
+ },
+ "MAGI2HomeNightList": {
+  "description": "实验性。根据列表生成许多片段：每行一个提示词，或来自电子表格的表格。每一行都使用此工作流，并成为自己的文件。点击“开始列表”；关闭页面、某一行失败或 ComfyUI 重启后，它都会继续。",
+  "inputs": {
+   "folder": {
+    "tooltip": "ComfyUI 输出文件夹中存放片段的文件夹。"
+   },
+   "list": {
+    "tooltip": "每行一个提示词；较长的提示词之间用一行 --- 隔开。或来自电子表格的表格，第一行是名称：prompt、seed、seconds、size、picture、video、sound、name，或工作流的任何设置。空单元格保留工作流自己的值。"
+   },
+   "together": {
+    "tooltip": "只有提示词不同时，这么多片段共用一次运行：它们的权重只从 SSD 读取一次。需要更多显存。如果共用的运行失败，其中的片段会逐个生成。1：每个片段单独生成。"
+   }
+  }
+ },
+ "MAGI2HomeNightNames": {
+  "description": "'MAGI-2 Home Night List' 的一部分，由它自动添加。"
+ },
+ "MAGI2HomePrompt": {
+  "description": "用各个单独的栏目和菜单写出提示词，顺序适合 MAGI-2。空栏目会略过。点击“Examples”可得到一个能修改的场景。",
+  "inputs": {
+   "camera": {
+    "tooltip": "镜头怎么动。例如：stays still（保持不动）。或：follows her from behind, at eye level（从背后跟随她，与视线同高）。"
+   },
+   "camera_moves": {
+    "tooltip": "镜头怎样运动。在 'camera' 中写的内容排在它后面。"
+   },
+   "from_assistant": {
+    "tooltip": "代替上面的所有栏目。可以填完成的提示词，或 Sand.ai 提示词助手的 JSON。"
+   },
+   "layout": {
+    "tooltip": "sentences：连续的文字。headings：把各栏目放在 Sand.ai 提示词助手的标题下，what_happens 中的每一段或每个 Shot 为一个场景。"
+   },
+   "light": {
+    "tooltip": "片段的光线。"
+   },
+   "look": {
+    "tooltip": "电影、手机、卡通等等。在 'style' 中写的内容排在它后面。"
+   },
+   "music": {
+    "tooltip": "none：提示词会写 'No music.'。quiet：背景里有轻柔的音乐。想要自己的音乐，请选 'described in sounds' 并在那里描述。"
+   },
+   "scene": {
+    "tooltip": "地点、光线，以及有谁：年龄、头发、衣服。参考的名称是 ref_1、ref_2，或 @Image1、@Video1、@Audio1。"
+   },
+   "shot": {
+    "tooltip": "镜头离得多近，从哪里看。as written：只按文字中写的。"
+   },
+   "sound": {
+    "tooltip": "背景中能听到什么，或音乐。在 'sounds' 中写的内容排在它后面。"
+   },
+   "sounds": {
+    "tooltip": "除说话声以外能听到什么。"
+   },
+   "speech": {
+    "tooltip": "每个说话的人一行：谁（怎样说）：说的话。格式为 who (how): the words。引号会自动添加。5 秒大约能说 12 个英文单词。"
+   },
+   "style": {
+    "tooltip": "片段的风格。例如：realistic（写实）。或：hand-drawn cartoon, soft colors（手绘卡通，柔和的颜色）。"
+   },
+   "timeline": {
+    "tooltip": "实验性。发生什么、说什么、镜头怎么动，逐秒安排。页面以方块显示。上面的栏目仍然有效。"
+   },
+   "what_happens": {
+    "tooltip": "按顺序写发生的事。5 秒大约能容纳一到两个动作。有多个场景时，每个另起一行：Shot 1. …"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "完成的提示词，接到 'MAGI-2 Home Text Encode' 的 'prompt'。想查看它，请连接 'Preview as Text'（预览任意）。"
+   }
+  }
+ },
+ "MAGI2HomeQuality": {
+  "description": "Fast、Good 或 Best，并显示片段在这台电脑上需要的时间。放在 'MAGI-2 Home Load Model' 和采样器之间，把两个输出都接上。",
+  "inputs": {
+   "first_step": {
+    "tooltip": "LoRA 从这一步开始起作用。之前的步不使用它，决定场景。"
+   },
+   "lora_name": {
+    "tooltip": "用于 8 步的 LoRA。Best 不使用 LoRA。"
+   },
+   "model": {
+    "tooltip": "来自 'MAGI-2 Home Load Model'。"
+   },
+   "quality": {
+    "tooltip": "Fast：8 步，前 6 步用较小尺寸。画面略软。大尺寸片段和较慢的显卡能省时。\nGood：8 步，完整尺寸。\nBest：16 步，细节最多。"
+   },
+   "skip_layers": {
+    "tooltip": "LoRA 不改变的层，0 到 39。"
+   },
+   "small_steps": {
+    "tooltip": "从第一步起，有多少步以四分之三的尺寸计算。-1：Fast 为 6，否则没有。需要 vae。"
+   },
+   "steps": {
+    "tooltip": "0：按 'quality'，8 或 16。"
+   },
+   "strength_model": {
+    "tooltip": "LoRA 对片段的改变强度。画面变得生硬时请降低。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE，用于 Fast：在较小尺寸的步之后放大片段。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到采样器。"
+   },
+   "1": {
+    "tooltip": "接到采样器的 'steps'。"
+   }
+  }
+ },
+ "MAGI2HomeReference": {
+  "description": "实验性。添加片段要遵循的内容：人物、物体、地点、风格、动作或嗓音。多个这样的节点依次相连，就成为 ref_1、ref_2，依此类推；'MAGI-2 Home References' 可在一个节点里接收全部。",
+  "inputs": {
+   "audio": {
+    "tooltip": "一段人声或其他声音，2 到 30 秒。与视频一起连接时，会替换视频自带的声音。"
+   },
+   "fps": {
+    "tooltip": "以帧输入的视频的每秒帧数。"
+   },
+   "image": {
+    "tooltip": "在提示词里提到这张图片，例如 ref_1，并说明要保留它的什么。可能出现突然的画面切换：请多试几个种子。一批中的每张图片都是单独的参考。"
+   },
+   "references": {
+    "tooltip": "排在这个之前的参考。"
+   },
+   "too_long": {
+    "tooltip": "模型是为最长 30 秒的视频或声音制作的。stop：更长的会完整使用，并显示提示。cut：只用前 30 秒。"
+   },
+   "video": {
+    "tooltip": "片段会跟随它的动作，但突然改变方向后可能跟丢。2 到 30 秒，来自 'Load Video'（加载视频），或以帧输入并使用下面的 fps。"
+   },
+   "video_sound": {
+    "tooltip": "同时使用视频中的声音。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到下一个 'MAGI-2 Home Reference'、'MAGI-2 Home Text Encode' 和 'MAGI-2 Home Encode References'。"
+   }
+  }
+ },
+ "MAGI2HomeReferences": {
+  "description": "实验性。片段要遵循的内容：人物、物体、地点、风格、动作、嗓音。每个插槽接一张图片、一个视频或一段声音。最后一个插槽连上后，会出现新的插槽。",
+  "inputs": {
+   "detail": {
+    "tooltip": "用于此节点的图片和视频。all：模型看到其中的全部内容。leave out what looks alike：去掉平滑区域、黑边和视频中重复的内容，每步因此更短。"
+   },
+   "files": {
+    "tooltip": "用路径添加更多图片、视频和声音，每行一个。它们的编号接在已连接的输入之后。只写名称时，会在 ComfyUI 的 input 文件夹中查找。'MAGI-2 Home Save Clip' 保存的片段不含完整路径；其他保存节点会把路径写进片段的工作流。"
+   },
+   "fps": {
+    "tooltip": "以图片输入的视频的每秒帧数。"
+   },
+   "leave_out": {
+    "tooltip": "用于 'leave out what looks alike'：每张图片和每个视频最多去掉的比例。0.5：最多一半。这里和 'MAGI-2 Home Encode References' 中，以较大的数字为准。"
+   },
+   "references": {
+    "tooltip": "更多参考，来自 'MAGI-2 Home Reference' 或另一个节点。它们的编号接在此节点的参考之后。"
+   },
+   "refs_ref_1": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_10": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_100": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_11": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_12": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_13": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_14": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_15": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_16": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_17": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_18": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_19": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_2": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_20": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_21": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_22": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_23": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_24": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_25": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_26": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_27": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_28": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_29": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_3": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_30": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_31": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_32": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_33": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_34": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_35": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_36": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_37": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_38": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_39": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_4": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_40": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_41": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_42": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_43": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_44": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_45": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_46": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_47": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_48": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_49": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_5": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_50": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_51": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_52": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_53": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_54": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_55": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_56": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_57": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_58": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_59": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_6": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_60": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_61": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_62": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_63": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_64": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_65": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_66": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_67": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_68": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_69": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_7": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_70": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_71": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_72": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_73": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_74": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_75": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_76": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_77": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_78": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_79": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_8": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_80": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_81": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_82": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_83": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_84": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_85": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_86": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_87": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_88": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_89": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_9": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_90": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_91": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_92": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_93": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_94": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_95": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_96": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_97": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_98": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "refs_ref_99": {
+    "tooltip": "一张图片、一个视频或一段声音。在提示词中使用输入的名称，例如 ref_1，并说明要保留它的什么。"
+   },
+   "several_pictures": {
+    "tooltip": "一个输入带来多张图片时。one video：它们是一个视频的帧。one reference each：每张图片都有自己的编号（ref_1、ref_2 等），所以后面的参考编号会变大。报告会列出它们。"
+   },
+   "take": {
+    "tooltip": "片段从每个参考中取什么。as written：只按提示词中写的。choose：每个参考一个菜单，例如人物、地点，或镜头和剪辑。相应的一行会放在每条提示词的前面。"
+   },
+   "take_ref_1": {
+    "tooltip": "片段从 ref_1 中取什么。as written：只按提示词中写的。"
+   },
+   "take_ref_2": {
+    "tooltip": "片段从 ref_2 中取什么。as written：只按提示词中写的。"
+   },
+   "take_ref_3": {
+    "tooltip": "片段从 ref_3 中取什么。as written：只按提示词中写的。"
+   },
+   "take_ref_4": {
+    "tooltip": "片段从 ref_4 中取什么。as written：只按提示词中写的。"
+   },
+   "take_ref_5": {
+    "tooltip": "片段从 ref_5 中取什么。as written：只按提示词中写的。"
+   },
+   "take_ref_6": {
+    "tooltip": "片段从 ref_6 中取什么。as written：只按提示词中写的。"
+   },
+   "take_ref_7": {
+    "tooltip": "片段从 ref_7 中取什么。as written：只按提示词中写的。"
+   },
+   "take_ref_8": {
+    "tooltip": "片段从 ref_8 中取什么。as written：只按提示词中写的。"
+   },
+   "take_ref_9": {
+    "tooltip": "片段从 ref_9 中取什么。as written：只按提示词中写的。"
+   },
+   "too_long": {
+    "tooltip": "模型是为最长 30 秒的视频或声音制作的。whole：更长的会完整使用。cut：只用前 30 秒。"
+   },
+   "video_sound": {
+    "tooltip": "同时使用各个视频中的声音。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'MAGI-2 Home Text Encode' 和 'MAGI-2 Home Encode References'。"
+   }
+  }
+ },
+ "MAGI2HomeRefiner": {
+  "description": "一步把完成的片段放大到约两倍，帧数也变为两倍：12.5 fps 的 896 x 512 变成 25 fps 的 1920 x 1088。声音不变。接在采样器和 'MAGI-2 Home Decode' 之间。",
+  "inputs": {
+   "noise": {
+    "tooltip": "重新绘制多少。refiner 是按 220 训练的。越小越接近原片段。"
+   },
+   "one_step_lora": {
+    "tooltip": "只需一步的 LoRA。auto：“下载”取得的那个。其他的：放进 models/loras，文件或文件夹的名称中要有 'refiner'。"
+   },
+   "picture_parts": {
+    "tooltip": "把画面分成多少个重叠的部分来计算。1：整体计算。更多：占用内存更少，各部分相接处的细节可能略有不同。0：自动：整体计算；在 2560 x 1440 和 3840 x 2160 时，如果内存不够则分部分计算。"
+   },
+   "positive": {
+    "tooltip": "与采样器使用相同的提示词，来自 'MAGI-2 Home Text Encode'。"
+   },
+   "refine": {
+    "tooltip": "关闭：片段原样通过，便于快速尝试。"
+   },
+   "refiner": {
+    "tooltip": "auto：有 BF16（13.5 GB）就用它，否则用 INT8（7 GB），即 Download 下载的那个。"
+   },
+   "samples": {
+    "tooltip": "来自采样器的视频和声音。它的两个输出都可以接。"
+   },
+   "seconds_at_once": {
+    "tooltip": "一起计算片段的多少秒。0：自动，显存放得下就计算整个片段，否则分成互相重叠的部分。"
+   },
+   "seed": {
+    "tooltip": "换一个数字会得到不同的细节。相同的数字会再次得到相同的细节。"
+   },
+   "size": {
+    "tooltip": "about 2.1 times：放大模型学过的尺寸，896 x 512 变成 1920 x 1088。same size：只把帧数加倍。2560 x 1440 和 3840 x 2160，实验性：片段填满这个尺寸，并保持自己的形状。"
+   },
+   "text": {
+    "tooltip": "plain prompt：按 refiner 训练时的形式再编码一次提示词。as in the sampler：省下这几秒。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "放大后的片段，接到 'MAGI-2 Home Decode'。"
+   }
+  }
+ },
+ "MAGI2HomeRunTogether": {
+  "description": "一次运行生成多个片段，每个都有自己的提示词、尺寸、长度和步数。它们共用 SSD 的读取，在慢速 SSD 上可节省时间。",
+  "inputs": {
+   "at_once": {
+    "tooltip": "同时计算多少个片段。0：自动，取最快且显存放得下的数量。自己填的数字总会尝试；显存不足时，会减少数量。"
+   },
+   "generations": {
+    "tooltip": "最后一个接口连上后，会出现新的接口。"
+   },
+   "generations_generation_1": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_10": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_100": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_11": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_12": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_13": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_14": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_15": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_16": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_17": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_18": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_19": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_2": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_20": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_21": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_22": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_23": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_24": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_25": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_26": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_27": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_28": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_29": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_3": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_30": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_31": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_32": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_33": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_34": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_35": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_36": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_37": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_38": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_39": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_4": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_40": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_41": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_42": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_43": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_44": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_45": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_46": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_47": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_48": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_49": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_5": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_50": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_51": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_52": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_53": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_54": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_55": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_56": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_57": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_58": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_59": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_6": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_60": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_61": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_62": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_63": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_64": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_65": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_66": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_67": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_68": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_69": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_7": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_70": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_71": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_72": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_73": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_74": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_75": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_76": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_77": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_78": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_79": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_8": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_80": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_81": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_82": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_83": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_84": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_85": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_86": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_87": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_88": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_89": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_9": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_90": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_91": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_92": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_93": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_94": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_95": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_96": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_97": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_98": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   },
+   "generations_generation_99": {
+    "tooltip": "一个片段，来自 'MAGI-2 Home Generation'。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "每个片段一个，按输入的顺序。所有片段只需一个 'MAGI-2 Home Decode'。失败的片段不在其中；报告会说明原因。"
+   },
+   "1": {
+    "tooltip": "每个片段一行，以及整次运行的用时。接到 'Preview as Text'（预览任意）。"
+   },
+   "2": {
+    "tooltip": "相同的片段，供其他 MAGI-2 节点包的解码器使用。"
+   }
+  }
+ },
+ "MAGI2HomeSampler": {
+  "description": "版本 1 的采样器，供用它保存的工作流使用。新的工作流请用 'MAGI-2 Home Empty Latent' 和 'MAGI-2 Home Sampler'。",
+  "inputs": {
+   "audio_shift": {
+    "tooltip": "用于声音。越高：越多的步用于确定能听到什么、何时听到，越少用于细节。不增加用时。"
+   },
+   "bits": {
+    "tooltip": "用自己的精度代替 quality：1 到 4 的数字，或所有步的计划，例如 1*1+2.25*15。越高：越干净，越慢。auto：按 quality。rise：SSD 足够快时高于 quality；这时同一个种子在另一台电脑上会得到不同的片段。"
+   },
+   "first_frame": {
+    "tooltip": "实验性。片段从这张图片开始，并按片段的形状裁剪。"
+   },
+   "fps": {
+    "tooltip": "每秒帧数。模型是为 12.5 和 25 制作的。25 动作更流畅，用时更长。"
+   },
+   "quality": {
+    "tooltip": "模型每个权重使用多少位。越多：细节越干净，越慢。fast：1.4。balanced：1.58。best：2.25，从 SSD 多读 40%。QTIP 等固定位数的权重保持不变。"
+   },
+   "seconds": {
+    "tooltip": "片段的长度，向上取到模型能生成的值。越长用时越多，占用的显存也越多。0：一张静态图片，没有声音。"
+   },
+   "seed": {
+    "tooltip": "换一个数字就得到另一个片段。相同的数字和设置，在相同的显卡和相同版本的本节点上，会再次得到同一个片段。"
+   },
+   "sigmas": {
+    "tooltip": "自己的噪声级别，从 1 到 0，比 steps 多一个。代替 steps 和 video_shift。"
+   },
+   "steps": {
+    "tooltip": "步数越多：画面和动作越干净，用时按比例增加。模型是为 16 步制作的；使用少步数 LoRA 时用 8。连接 sigmas 时不使用。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE。first_frame 是图片时需要。"
+   },
+   "video_shift": {
+    "tooltip": "越高：越多的步用于构图和动作，越少用于细节。不增加用时。"
+   },
+   "width": {
+    "tooltip": "以像素为单位，每 16 为一档。896 x 512 是不错的起点。越大细节越多，用时越长，占用的显存也越多。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "只有视频，供 ComfyUI 自己的 latent 节点和使用 Wan 2.2 VAE 的 'VAE Decode'（VAE解码）。"
+   },
+   "1": {
+    "tooltip": "视频和声音，接到 'MAGI-2 Home Decode'。"
+   },
+   "2": {
+    "tooltip": "每一步读取了什么、用时多久、自动选择了什么，以及哪个设置可以改变它。接到 'Preview as Text'（预览任意）。"
+   }
+  }
+ },
+ "MAGI2HomeSaveClip": {
+  "description": "把片段保存到 ComfyUI 的输出文件夹，名称后面加上编号。请连接 'MAGI-2 Home Decode' 的 images、audio 和 fps。需要 FFmpeg。",
+  "inputs": {
+   "also": {
+    "tooltip": "片段之外再保存一个文件。GIF：最宽 640 像素。WebP：全彩，与片段尺寸相同。single pictures：一个 PNG 文件的文件夹，不含字幕和设置。sound alone：WAV。它们都不包含工作流。"
+   },
+   "audio": {
+    "tooltip": "来自 'MAGI-2 Home Decode'。留空：没有声音的片段。"
+   },
+   "codec": {
+    "tooltip": "H.264：几乎到处都能播放。H.265：文件更小。ProRes：用于视频剪辑软件。"
+   },
+   "encoder": {
+    "tooltip": "graphics card：实验性。由显卡自带的视频编码器写出 H.264 或 H.265，文件大小会不同。如果显卡做不到，就由处理器完成。ProRes 和 fits_discord 始终使用处理器。"
+   },
+   "filename_prefix": {
+    "tooltip": "文件名，不含文件夹。会加上编号。"
+   },
+   "fits_discord": {
+    "tooltip": "10 MB 以内的最佳 H.264 质量。会取代 codec、quality、ten_bit 和 sound。用时稍长。"
+   },
+   "fps": {
+    "tooltip": "来自 'MAGI-2 Home Decode'，让画面和声音保持同步。"
+   },
+   "images": {
+    "tooltip": "来自 'MAGI-2 Home Decode'。"
+   },
+   "keep_workflow": {
+    "tooltip": "文件中含有带提示词的工作流，并会说明您的显卡、内存、SSD 速度和每一步的时间。分享前若不想公开设置，请关闭。"
+   },
+   "quality": {
+    "tooltip": "越高：细节越多，文件越大。"
+   },
+   "show_settings": {
+    "tooltip": "画面下方的一行文字：尺寸、秒数、步数、LoRA 强度、注意力、显卡，以及从 Run 到片段完成的时间。画面保持不变。"
+   },
+   "sound": {
+    "tooltip": "AAC：用于分享。lossless：用于剪辑，文件更大。"
+   },
+   "subtitles": {
+    "tooltip": "绘制到画面中。SRT 文件的文本，带有时间。或每行一条字幕：它们平分片段的长度。"
+   },
+   "ten_bit": {
+    "tooltip": "更细腻的渐变，前提是播放器能显示。ProRes 始终如此。"
+   },
+   "while_decoding": {
+    "tooltip": "实验性。画面从解码器直接写入文件，两件事同时进行，长片段所需的内存少得多。画面不变。只有当 images 直接来自 Decode 且没有接到别处时才起作用。"
+   }
+  }
+ },
+ "MAGI2HomeSaveLatent": {
+  "description": "把采样器输出的视频和声音原样保存到 output/latents。'MAGI-2 Home Load Latent' 可以重新打开：以后再解码、换一种方式解码，或从这里继续。",
+  "inputs": {
+   "filename_prefix": {
+    "tooltip": "文件名。会自动加上编号。带 / 时放入单独的文件夹：fox/take。"
+   },
+   "format": {
+    "tooltip": "our nodes：包含我们的采样器所知道的关于片段的一切，用于 'MAGI-2 Home Load Latent'。MAGI-2-ComfyUI：用于它的节点 Load Saved Clip，存放在 output/magi2_saved，不含工作流。"
+   },
+   "keep_workflow": {
+    "tooltip": "文件包含带有您提示词的工作流：把它拖到页面上即可打开。分享前若不想公开设置，请关闭。"
+   },
+   "samples": {
+    "tooltip": "来自采样器的视频和声音。它的两个输出都可以。一批中的所有片段存入一个文件。"
+   }
+  }
+ },
+ "MAGI2HomeSaveScene": {
+  "description": "把场景保存到 output/magi2_scenes，并显示目前为止的影片。",
+  "inputs": {
+   "audio": {
+    "tooltip": "来自 'MAGI-2 Home Decode'。"
+   },
+   "images": {
+    "tooltip": "来自 'MAGI-2 Home Decode'。"
+   },
+   "samples": {
+    "tooltip": "来自采样器。同时保存未解码的场景，以后可以再次解码。"
+   },
+   "scene": {
+    "tooltip": "来自 'MAGI-2 Home Scenes'。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "目前为止的影片。"
+   }
+  }
+ },
+ "MAGI2HomeScenes": {
+  "description": "一个场景接一个场景地制作影片：每次运行生成下一个场景，从上一个结束的地方继续。",
+  "inputs": {
+   "every_scene": {
+    "tooltip": "放在每个场景的提示词之前。"
+   },
+   "first_frame": {
+    "tooltip": "实验性。片段从这张图片开始。"
+   },
+   "first_seed": {
+    "tooltip": "第一个场景的种子。第二个用下一个数字，依此类推。"
+   },
+   "fps": {
+    "tooltip": "每秒帧数。模型是为 12.5 和 25 制作的。25 动作更流畅，用时更长。"
+   },
+   "guide_audio": {
+    "tooltip": "实验性。整个片段的声音，例如一段讲话或一首歌：每个场景得到其中属于它的部分，原样不变。声音结束后，由模型生成声音。'MAGI-2 Home Talk' 会在停顿处切开讲话。"
+   },
+   "match_detail": {
+    "tooltip": "让新部分的细节与旧部分一样强，衔接处不会出现纹路。0：关闭。"
+   },
+   "memory_noise": {
+    "tooltip": "给 memory_seconds 的小画面，以及单独给出的一幅画面，加一点噪声。0：不加。"
+   },
+   "memory_scale": {
+    "tooltip": "用于 memory_seconds：模型以多大的尺寸看到那几秒。0.05：只听不看。0.5：宽和高的一半，适合过一会儿又出现的人或物。"
+   },
+   "memory_seconds": {
+    "tooltip": "模型再多听到已完成影片的多少秒，这样声音变化更小。memory_scale 决定它是否也看到这些画面。0：不听。越多越慢。"
+   },
+   "memory_until": {
+    "tooltip": "用于 memory_seconds：在多大比例的步中，模型能看到那部分片段。0.5：前一半的步，决定动作和光线。如果在所有步中（1.0），它会从缩小的画面复制纹理，出现纹路。"
+   },
+   "name": {
+    "tooltip": "output/magi2_scenes 中的文件夹。换一个名称就开始一部新的影片。"
+   },
+   "people": {
+    "tooltip": "反复出现的人和物，每行一个：名字、冒号、外貌。每个场景只得到它提到的那几行，这样就不会有人出现在不该出现的地方。一个人有两个名字：女人, 护士: 六十岁左右。来自 'MAGI-2 Home References' 的图片：ref_1 named [女人]: 她的脸和头发。"
+   },
+   "run": {
+    "tooltip": "点击运行会生成什么。next scene：第一个缺少的场景，或提示词、长度、种子有改动的场景。scene again：把一个场景用另一个种子再做一次，之后的每次运行会接着重做它后面的场景。all scenes：不停顿地生成所有缺少的场景。still again：为一个场景再生成静态图。"
+   },
+   "scene": {
+    "tooltip": "用于 'scene again' 和 'still again'：哪一个场景。0：最后生成的场景，或所有场景的静态图。"
+   },
+   "scenes": {
+    "tooltip": "每个场景里发生什么，两个场景之间用一行 --- 隔开。所有场景里相同的内容写进 every_scene，人物的外貌写进 people。场景开头可以写这样的行：seconds: 8、seed: 7、take: 1 或 cut: yes。"
+   },
+   "seconds": {
+    "tooltip": "没有自己的 'seconds:' 的场景的长度。"
+   },
+   "seen_seconds": {
+    "tooltip": "模型以完整尺寸看到和听到上一个场景的多少秒。1：动作以同样的速度延续。0：只有最后一张画面。越多越慢。"
+   },
+   "still_words": {
+    "tooltip": "用于静态图：放在场景的文字之前。留空：只有文字。"
+   },
+   "stills_each": {
+    "tooltip": "用于 stills_first：每个场景生成多少张静态图供选择。一次运行的所有静态图共用 SSD 的读取。'still again' 至少为一个场景生成 4 张。"
+   },
+   "stills_first": {
+    "tooltip": "实验性。开启：第一次运行生成每个场景的静态图。从中选择，然后点击运行生成片段。每个场景从自己的静态图开始，成为新的镜头。"
+   },
+   "together": {
+    "tooltip": "一次运行生成影片的多少秒。0：只生成一个场景，可以逐个查看。10：如果您的电脑放得下，10 秒内能容纳几个场景就一起生成几个，其余的在下一次运行中生成。它们之间没有接缝，权重只需为全部场景读取一次，SSD 较慢时很有帮助。它们是同一个镜头，除非某个场景勾选了“新镜头”。'scene again' 会把它们全部重做。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE：wan2.2_vae.safetensors。"
+   },
+   "width": {
+    "tooltip": "以像素为单位，每 16 为一档。896 x 512 是不错的起点。越大细节越多，用时越长，占用的显存也越多。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'MAGI-2 Home Text Encode' 的 prompt。"
+   },
+   "1": {
+    "tooltip": "接到采样器的 latent_image。"
+   },
+   "2": {
+    "tooltip": "接到采样器的 seed。'scene again' 会给出另一个种子。"
+   },
+   "3": {
+    "tooltip": "接到 'MAGI-2 Home Save Scene'。"
+   }
+  }
+ },
+ "MAGI2HomeShortcuts": {
+  "description": "实验性。速度优先于质量：有些步直接使用前面某一步的结果，不再重新计算。细节和细小的动作会变差。决定剧情的前几步总是完整计算。",
+  "inputs": {
+   "change": {
+    "tooltip": "用于 fast 和 turbo：片段最多变化多少，仍然可以走捷径。越大：捷径越多，但越不精确。日志会显示每一步的数值。0：fast 为 0.065，turbo 为 0.08。"
+   },
+   "first_step": {
+    "tooltip": "从这一步开始可以走捷径。越小：越快，但动作可能改变。0：第 5 步，turbo 为第 4 步。"
+   },
+   "in_a_row": {
+    "tooltip": "最多连续几步走捷径，之后必须完整计算一步。越多：越快，但越不精确。0：1，turbo 为 2。"
+   },
+   "last_step": {
+    "tooltip": "最后一个可以走捷径的步。越小：细节越干净，但更慢。0：balanced 为除最后一步外的所有步，fast 除最后 3 步，turbo 除最后 2 步。"
+   },
+   "shortcut": {
+    "tooltip": "为了速度放弃什么。\noff：什么都不放弃，每一步都计算。\nbalanced：从第 5 步起，每隔一步使用前一步的专家结果，不从 SSD 读取任何内容。16 步中有 6 步，8 步中有 2 步。占用内存最多。\nfast：如果片段几乎没有变化，这一步几乎全部沿用前一步的结果，声音也一样。最多每隔一步一次。\nturbo：与 fast 相同，但从第 4 步开始，最多连续两步，并允许更大的变化。最快，也与不用此节点的片段差别最大。"
+   }
+  }
+ },
+ "MAGI2HomeSmallSteps": {
+  "description": "实验性。前几步用较小的尺寸，因此更快。之后把片段放大，并以自己的尺寸完成。再连接一个，可以加入一个中间尺寸。",
+  "inputs": {
+   "detail": {
+    "tooltip": "用于带 v2 或 v3 的旧工作流：混入多少 v1，也就是我们的第一个放大模型。它更锐利，但线条没那么干净。0：不混入。v4 不需要它。还需要 v1 的文件。"
+   },
+   "light": {
+    "tooltip": "光线和颜色向 MAGI-2 在此尺寸下的效果靠近多少。0：保持放大模型的结果。1：完全一致。更高：超过它。最佳：第一步之后用 1，之后用 0.3。有首尾图片、前一个片段或保留区域时不起作用。"
+   },
+   "scale": {
+    "tooltip": "小尺寸步的尺寸：0.75 是宽和高的四分之三。越小越快，但低于 0.75 时细节会变差。"
+   },
+   "small_steps": {
+    "tooltip": "从第一步起，有多少步用小尺寸。越多越快，画面略软。0：无。"
+   },
+   "upscaler": {
+    "tooltip": "小尺寸步骤之后用什么放大片段。v4 直接处理潜空间，无需解码。picture upscaler (mamad8) 和 pixels 不用下载，但要先解码片段再重新编码，所以更慢。"
+   },
+   "vae": {
+    "tooltip": "Wan 2.2 VAE。在小尺寸步和大尺寸步之间放大片段。"
+   }
+  }
+ },
+ "MAGI2HomeTalk": {
+  "description": "实验性。图片里的人物说出您的录音或您写的话。较长的录音会在停顿处切成多个场景。请连接 'MAGI-2 Home Scenes'。",
+  "inputs": {
+   "audio": {
+    "tooltip": "一个人说话的录音，没有音乐。不连接时：模型用它自己的嗓音说出您写的话。"
+   },
+   "longest_scene": {
+    "tooltip": "更长的录音会在停顿处切成多个场景，每个最多这么多秒。越小：需要的显存越少。没有停顿时，场景会更长，以免切断词语。"
+   },
+   "manner": {
+    "tooltip": "人物怎么说话：表情、手势，以及没有录音时的嗓音。"
+   },
+   "more": {
+    "tooltip": "加到每个场景的提示词中。例如：Snow falls behind her（雪在她身后落下）。"
+   },
+   "person": {
+    "tooltip": "谁在说话。图片里有几个人时，例如：The woman with the red scarf（戴红围巾的女人）。"
+   },
+   "picture": {
+    "tooltip": "说话的人物，正面。片段采用这张图片的形状。"
+   },
+   "recording": {
+    "tooltip": "play the recording：片段使用这段声音，原样不变。only use its voice：用这个嗓音说出您输入的话。"
+   },
+   "size": {
+    "tooltip": "片段有多大，形状与您的图片相同。越大：细节越多，用时更长，需要的显存也更多。"
+   },
+   "words": {
+    "tooltip": "有录音时：录音里说的话，这样口型更吻合。没有录音时：模型说出这些话。一行 --- 开始下一个场景。"
+   },
+   "words_per_second": {
+    "tooltip": "没有可播放的录音时：人物说话的速度，它决定长度。越高：片段越短。0：自动，根据说话方式为 1.8 到 2.9。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "接到 'MAGI-2 Home Scenes' 的 'scenes'。"
+   },
+   "1": {
+    "tooltip": "接到 'MAGI-2 Home Scenes' 的 'guide_audio'。没有可播放的录音时为空。"
+   },
+   "2": {
+    "tooltip": "接到 'MAGI-2 Home Scenes' 的 'width'。"
+   },
+   "3": {
+    "tooltip": "接到 'MAGI-2 Home Scenes' 的 'height'。"
+   },
+   "4": {
+    "tooltip": "接到 'MAGI-2 Home Text Encode'。仅用于 'only use its voice'。"
+   },
+   "5": {
+    "tooltip": "接到采样器的 'ref_latents'。仅用于 'only use its voice'。"
+   }
+  }
+ },
+ "MAGI2HomeTextEncode": {
+  "description": "在这里写提示词。文本编码器 Qwen3.5-27B 把它变成 MAGI-2 能读的内容，约占 1 GB 显存，几乎不占内存。",
+  "inputs": {
+   "clip": {
+    "tooltip": "由 ComfyUI 的 'Load CLIP' 打开的另一个 Qwen3.5-27B，也可以带 LoRA。它代替 text_encoder。ComfyUI 最多会把其中 18 GB 留在内存里。不接这根线时，一次只读一层。"
+   },
+   "convert": {
+    "tooltip": "auto：<image_1>、[Image 1] 或 @图片1 这样的名称会变成 MAGI-2 认识的名称，Sand.ai 提示词助手的 JSON 会变成标题。off：只有 @Image1、@Video1、@Audio1 和 @Ref1，与 2.9.0 之前相同。"
+   },
+   "keep": {
+    "tooltip": "把编码后的提示词，以及此工作流中编码后的图片、视频和声音，保存在 ComfyUI 用户文件夹的 magi2_home 中：重启后立即可用。总共最多 1.3 GB。你写的文字不会被保存，但图片可以从文件中还原，因此图片、视频和声音在 7 天未使用后会删除。off：此工作流的内容一概不保存。"
+   },
+   "negative": {
+    "tooltip": "实验性。画面中不应出现的东西，例如：text, logo, subtitles。cfg 1 时可用，也可与 8 步的 LoRA 一起用。留空：关闭。"
+   },
+   "negative_from": {
+    "tooltip": "negative 开始起作用之前的步数比例。如果那个东西仍然出现，设为 0：从第一步起就起作用。这可能改变整个场景。"
+   },
+   "negative_strength": {
+    "tooltip": "把画面推离 negative 的力度。越高，该内容出现得越少。如果颜色或形状变差，就调低。0：关闭。"
+   },
+   "prompt": {
+    "tooltip": "依次发生什么，镜头怎么动，能听到什么。说的话请放在引号里。参考内容叫作 ref_1、ref_2，或 @Image1、@Video1、@Audio1。'MAGI-2 Home Prompt' 可以帮您写。"
+   },
+   "references": {
+    "tooltip": "提示词中提到的图片、视频和声音。也要接到 'MAGI-2 Home Encode References'。"
+   },
+   "text_encoder": {
+    "tooltip": "为 MAGI-2 读取提示词的 Qwen3.5-27B。来自 models/text_encoders 或 models/magi2：单个文件（ComfyUI 的 W4A8、GGUF），或包含各部分的文件夹（BF16、FP8、AWQ、GPTQ）。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "编码后的提示词，接到采样器的 'positive'。也适用于其他 MAGI-2 节点包的采样器。"
+   }
+  }
+ },
+ "MAGI2HomeTextEncodeSeveral": {
+  "description": "多个提示词，每个生成一个片段。这些片段一起计算，共用 SSD 的读取。",
+  "inputs": {
+   "clip": {
+    "tooltip": "由 ComfyUI 的 'Load CLIP' 打开的另一个 Qwen3.5-27B，也可以带 LoRA。它代替 text_encoder。ComfyUI 最多会把其中 18 GB 留在内存里。不接这根线时，一次只读一层。"
+   },
+   "convert": {
+    "tooltip": "auto：<image_1>、[Image 1] 或 @图片1 这样的名称会变成 MAGI-2 认识的名称，Sand.ai 提示词助手的 JSON 会变成标题。off：只有 @Image1、@Video1、@Audio1 和 @Ref1，与 2.9.0 之前相同。"
+   },
+   "prompts": {
+    "tooltip": "有多少个提示词。由 'Add prompt' 和每个框的 × 设置。"
+   },
+   "prompts_prompt_1": {
+    "tooltip": "片段 1 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_10": {
+    "tooltip": "片段 10 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_11": {
+    "tooltip": "片段 11 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_12": {
+    "tooltip": "片段 12 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_13": {
+    "tooltip": "片段 13 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_14": {
+    "tooltip": "片段 14 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_15": {
+    "tooltip": "片段 15 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_16": {
+    "tooltip": "片段 16 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_17": {
+    "tooltip": "片段 17 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_18": {
+    "tooltip": "片段 18 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_19": {
+    "tooltip": "片段 19 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_2": {
+    "tooltip": "片段 2 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_20": {
+    "tooltip": "片段 20 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_21": {
+    "tooltip": "片段 21 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_22": {
+    "tooltip": "片段 22 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_23": {
+    "tooltip": "片段 23 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_24": {
+    "tooltip": "片段 24 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_25": {
+    "tooltip": "片段 25 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_26": {
+    "tooltip": "片段 26 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_27": {
+    "tooltip": "片段 27 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_28": {
+    "tooltip": "片段 28 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_29": {
+    "tooltip": "片段 29 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_3": {
+    "tooltip": "片段 3 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_30": {
+    "tooltip": "片段 30 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_31": {
+    "tooltip": "片段 31 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_32": {
+    "tooltip": "片段 32 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_4": {
+    "tooltip": "片段 4 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_5": {
+    "tooltip": "片段 5 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_6": {
+    "tooltip": "片段 6 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_7": {
+    "tooltip": "片段 7 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_8": {
+    "tooltip": "片段 8 中发生什么。这里连着线时不使用。"
+   },
+   "prompts_prompt_9": {
+    "tooltip": "片段 9 中发生什么。这里连着线时不使用。"
+   },
+   "references": {
+    "tooltip": "提示词中提到的图片、视频和声音，所有片段相同。也要接到 'MAGI-2 Home Encode References'。"
+   },
+   "text_encoder": {
+    "tooltip": "为 MAGI-2 读取提示词的 Qwen3.5-27B。来自 models/text_encoders 或 models/magi2：单个文件（ComfyUI 的 W4A8、GGUF），或包含各部分的文件夹（BF16、FP8、AWQ、GPTQ）。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "全部提示词，供一个采样器使用。"
+   },
+   "1": {
+    "tooltip": "有多少个提示词。采样器为每个提示词生成一个片段，不接这条线也一样。"
+   }
+  }
+ },
+ "MAGI2HomeTimeEstimate": {
+  "description": "在生成之前显示片段需要多长时间。放在采样器之前：模型、提示词和 latent 原样通过。不连线时，它会自己找到 MAGI-2 采样器。",
+  "inputs": {
+   "latent_image": {
+    "tooltip": "尺寸、长度和片段数一次给出。"
+   },
+   "model": {
+    "tooltip": "采样器将使用的模型，包括它的 LoRA 和设置。"
+   },
+   "positive": {
+    "tooltip": "编码后的提示词。内存多时，请改为把它直接接到采样器：这样在编码提示词的同时就会读取模型，时间估计仍能找到提示词。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "同一个模型，接到采样器。"
+   },
+   "1": {
+    "tooltip": "同一条提示词，接到采样器。"
+   },
+   "2": {
+    "tooltip": "同一个 latent，接到采样器。"
+   },
+   "3": {
+    "tooltip": "用几句话说明时间估计。"
+   },
+   "4": {
+    "tooltip": "片段放不下时为 0。"
+   }
+  }
+ },
+ "MAGI2HomeTryGather": {
+  "description": "属于 'MAGI-2 Home Try Values'，由它自动添加。"
+ },
+ "MAGI2HomeTryKeep": {
+  "description": "属于 'MAGI-2 Home Try Values'，由它自动添加。"
+ },
+ "MAGI2HomeTryValues": {
+  "description": "这个设置有什么作用？把输出连接到任意设置。运行一次，后面的一切会对每个值各生成一次，'MAGI-2 Home Compare Clips' 会显示带名称的结果。两个这样的节点组成一个网格。",
+  "inputs": {
+   "place": {
+    "tooltip": "使用两个这样的节点时：这些值作为列还是行。auto：第一个节点的值作为列。"
+   },
+   "values": {
+    "tooltip": "用逗号：0.4, 0.6, 0.8 或 euler, lcm。1-4：从 1 到 4 的整数。0.2-0.8:0.2：每步 0.2。on, off 用于开关。all：菜单中的所有选项。如果值本身含有逗号，例如提示词：每行一个值。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "用于任意节点的任意设置。"
+   }
+  }
+ },
+ "MAGI2HomeVariation": {
+  "description": "为您喜欢的片段生成变体。填入它的种子，提示词、尺寸、长度和步数保持不变。接到 'MAGI-2 Home Sampler (Advanced)' 的 noise。",
+  "inputs": {
+   "clip_seed": {
+    "tooltip": "你喜欢的片段的 seed。"
+   },
+   "sound_variation": {
+    "tooltip": "声音的差异程度。-1：与 variation 相同。0：声音从相同的噪声开始。画面和声音是一起生成的，因此仍会相互配合。"
+   },
+   "variation": {
+    "tooltip": "新片段的差异程度。0：同一个片段。1：另一个片段。"
+   },
+   "variation_seed": {
+    "tooltip": "每个数字得到一个不同的变体。batch_size 为 4 时，一次运行生成四个：这个数字和接下来的三个。"
+   }
+  },
+  "outputs": {
+   "0": {
+    "tooltip": "连接到 'MAGI-2 Home Sampler (Advanced)' 或 ComfyUI 的 'SamplerCustomAdvanced' 的 noise，取代它们的 seed。"
+   }
+  }
+ }
+}

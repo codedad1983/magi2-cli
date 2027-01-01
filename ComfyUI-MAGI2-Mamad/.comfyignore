@@ -1,0 +1,14 @@
+# Not in the copy that ComfyUI Manager installs (comfy node pack). Same rules as .gitignore.
+# The Manager installs and updates the nodes itself, so the installer stays out.
+/installer.py
+/install_windows.bat
+/notebooks/
+/samples/
+/tests/
+/locales/update.py
+/locales/words.py
+/kernels/build*
+/.github/
+/.gitattributes
+/.gitignore
+/.comfyignore

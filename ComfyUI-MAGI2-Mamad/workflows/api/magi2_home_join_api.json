@@ -1,0 +1,65 @@
+{
+ "1": {
+  "class_type": "LoadVideo",
+  "inputs": {
+   "file": "clip.mp4"
+  },
+  "_meta": {
+   "title": "First clip"
+  }
+ },
+ "2": {
+  "class_type": "LoadVideo",
+  "inputs": {
+   "file": "next.mp4"
+  },
+  "_meta": {
+   "title": "Second clip"
+  }
+ },
+ "3": {
+  "class_type": "MAGI2HomeJoinClips",
+  "inputs": {
+   "clips.clip_1": [
+    "1",
+    0
+   ],
+   "clips.clip_2": [
+    "2",
+    0
+   ],
+   "folder": "",
+   "transition": "cut",
+   "seconds": 0.5,
+   "frame_fit": "pad",
+   "same_loudness": true,
+   "quality": "high",
+   "cut_start": "",
+   "cut_end": "",
+   "sound_fade": 0.02,
+   "width": 0,
+   "height": 0,
+   "film_fps": 0.0,
+   "fps": 12.5
+  },
+  "_meta": {
+   "title": "MAGI-2 Home Join Clips"
+  }
+ },
+ "4": {
+  "class_type": "SaveVideo",
+  "inputs": {
+   "video": [
+    "3",
+    0
+   ],
+   "filename_prefix": "film/MAGI-2",
+   "format": "mp4",
+   "codec": "auto",
+   "format.codec": "auto"
+  },
+  "_meta": {
+   "title": "Save Video"
+  }
+ }
+}
