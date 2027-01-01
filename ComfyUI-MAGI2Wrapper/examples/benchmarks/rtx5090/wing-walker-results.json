@@ -1,0 +1,42 @@
+{
+  "wrapper_revision": "d175746d8b1dec6df2771ec699d4556c76f9d61e",
+  "comfyui_revision": "f0c5e28f8d8e083bff003c144175964b94e40eaf",
+  "sampled_device_memory_peak_gib": 20.661,
+  "step_seconds": [
+    52.5,
+    44.9,
+    44.7,
+    44.7,
+    44.5,
+    44.1,
+    44.9,
+    44.2,
+    44.1,
+    44.0,
+    44.0,
+    44.4,
+    44.5,
+    44.2,
+    44.2,
+    44.2
+  ],
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "checkpoint": "MAGI-2-NVFP4",
+  "text_encoder": "Qwen3.5-27B-Q4_K_M.gguf",
+  "reference_tokens": 8160,
+  "sum_of_logged_step_seconds": 718.1,
+  "execution_seconds": 756.0,
+  "sha256": "fc8bcbe93ce2accda0d42436b65bea62480859a080daf3bbb1092ffe2109d5f5",
+  "references": [
+    {
+      "slot": "ref_1",
+      "file": "examples/media/aviator.jpg",
+      "sha256": "d670abded76306366e25ea8fffd81bb1eaa89532cb99d14af964e8f6bc157ed6"
+    },
+    {
+      "slot": "ref_2",
+      "file": "examples/media/fox.jpg",
+      "sha256": "e3c7622df31651750b7541ce085495923892a0bfa17fc2a6f4c9b29ac6c81738"
+    }
+  ]
+}

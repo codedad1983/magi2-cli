@@ -1,0 +1,97 @@
+{
+  "torch": "2.13.0+cu130",
+  "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+  "seed": 4145,
+  "rows": 1775,
+  "input_features": 5120,
+  "output_features": 24576,
+  "dtype": "fp32",
+  "cap_gib": 2.5,
+  "scope": "text rows only through StreamingTransformer.__call__, transformer layers skipped, CPU-resident synthetic projection, wall time with CUDA synchronization",
+  "samples": [
+    {
+      "token_chunk": 256,
+      "bitwise_equal": true,
+      "ms": {
+        "baseline": [
+          286.042,
+          285.205,
+          286.848,
+          285.011,
+          284.969,
+          289.263,
+          285.359
+        ],
+        "updated": [
+          56.078,
+          56.086,
+          56.088,
+          56.118,
+          56.052,
+          56.063,
+          56.071
+        ]
+      },
+      "median_ms": {
+        "baseline": 285.359,
+        "updated": 56.078
+      }
+    },
+    {
+      "token_chunk": 512,
+      "bitwise_equal": true,
+      "ms": {
+        "baseline": [
+          169.948,
+          169.881,
+          169.875,
+          169.951,
+          169.916,
+          169.96,
+          169.938
+        ],
+        "updated": [
+          55.553,
+          55.499,
+          56.672,
+          55.658,
+          55.642,
+          55.577,
+          55.615
+        ]
+      },
+      "median_ms": {
+        "baseline": 169.938,
+        "updated": 55.615
+      }
+    },
+    {
+      "token_chunk": 1024,
+      "bitwise_equal": true,
+      "ms": {
+        "baseline": [
+          93.504,
+          93.45,
+          93.344,
+          93.475,
+          93.385,
+          93.451,
+          93.369
+        ],
+        "updated": [
+          55.325,
+          55.321,
+          55.256,
+          55.423,
+          55.268,
+          55.263,
+          55.266
+        ]
+      },
+      "median_ms": {
+        "baseline": 93.45,
+        "updated": 55.268
+      }
+    }
+  ]
+}

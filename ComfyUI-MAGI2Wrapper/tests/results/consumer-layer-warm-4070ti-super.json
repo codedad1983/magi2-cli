@@ -1,0 +1,254 @@
+{
+  "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+  "torch": "2.13.0+cu130",
+  "n": 4096,
+  "cfg": {
+    "num_layers": 1,
+    "hidden_size": 2048,
+    "head_dim": 128,
+    "num_heads_q": 16,
+    "num_heads_kv": 2,
+    "video_in_channels": 48,
+    "audio_in_channels": 64,
+    "text_in_channels": 5120,
+    "intermediate_size": 16384,
+    "mm_layers": [],
+    "use_multimodal_rope": true,
+    "mhc_config": {
+      "num_stream": 4
+    },
+    "moe_config": {
+      "num_experts": 32,
+      "top_k": 8,
+      "route_scale": 5.16,
+      "num_heads": 4,
+      "moe_layers": [
+        0
+      ],
+      "expert_intermediate_size": 2048,
+      "shared_expert_intermediate_size": 2048,
+      "modality_specific_expert_intermediate_size": 2048,
+      "split_merge_intermediate_size": 2048
+    }
+  },
+  "seed": 7891,
+  "cap_gib": 2.5,
+  "experts_per_batch": 8,
+  "chunk": 256,
+  "eviction_requested": false,
+  "description": "One reduced synthetic streamed MoE layer, prefetch on, no weight caches. No model downloads.",
+  "formats": {
+    "int8_tensorwise": {
+      "bitwise_equal": true,
+      "relative_l2": 0.0,
+      "file_bytes": 475308982,
+      "peak_extra_bytes": {
+        "baseline": 183208960,
+        "updated": 183208960
+      },
+      "read_bytes": {
+        "baseline": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "updated": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "ms": {
+        "baseline": [
+          103.183,
+          96.275,
+          95.594,
+          97.04,
+          96.436,
+          107.728,
+          104.801
+        ],
+        "updated": [
+          81.799,
+          82.687,
+          82.056,
+          86.963,
+          90.145,
+          89.042,
+          88.125
+        ]
+      },
+      "median_ms": {
+        "baseline": 97.04,
+        "updated": 86.963
+      }
+    },
+    "nvfp4": {
+      "bitwise_equal": true,
+      "relative_l2": 0.0,
+      "file_bytes": 266839082,
+      "peak_extra_bytes": {
+        "baseline": 218042880,
+        "updated": 173347328
+      },
+      "read_bytes": {
+        "baseline": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "updated": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "ms": {
+        "baseline": [
+          71.047,
+          70.88,
+          70.909,
+          74.146,
+          70.513,
+          75.873,
+          84.198
+        ],
+        "updated": [
+          60.223,
+          56.526,
+          57.381,
+          56.744,
+          57.578,
+          56.607,
+          64.715
+        ]
+      },
+      "median_ms": {
+        "baseline": 71.047,
+        "updated": 57.381
+      }
+    },
+    "convrot_w4a4": {
+      "bitwise_equal": true,
+      "relative_l2": 0.0,
+      "file_bytes": 239903616,
+      "peak_extra_bytes": {
+        "baseline": 220810752,
+        "updated": 189664768
+      },
+      "read_bytes": {
+        "baseline": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "updated": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "ms": {
+        "baseline": [
+          79.877,
+          70.621,
+          69.124,
+          69.107,
+          71.561,
+          74.687,
+          68.859
+        ],
+        "updated": [
+          61.913,
+          64.19,
+          56.749,
+          54.737,
+          55.891,
+          57.114,
+          59.247
+        ]
+      },
+      "median_ms": {
+        "baseline": 70.621,
+        "updated": 57.114
+      }
+    },
+    "asym_w4a8_int8": {
+      "bitwise_equal": true,
+      "relative_l2": 0.0,
+      "file_bytes": 269332396,
+      "peak_extra_bytes": {
+        "baseline": 222384640,
+        "updated": 194744832
+      },
+      "read_bytes": {
+        "baseline": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "updated": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "ms": {
+        "baseline": [
+          73.633,
+          73.329,
+          76.06,
+          76.578,
+          73.085,
+          72.735,
+          74.946
+        ],
+        "updated": [
+          66.103,
+          58.847,
+          63.696,
+          59.406,
+          59.448,
+          58.871,
+          65.255
+        ]
+      },
+      "median_ms": {
+        "baseline": 73.633,
+        "updated": 59.448
+      }
+    }
+  }
+}

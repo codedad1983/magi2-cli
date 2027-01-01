@@ -1,0 +1,530 @@
+{
+  "id": "9db14b86-9996-58cf-b9fd-c8bdba849630",
+  "revision": 1,
+  "last_node_id": 10,
+  "last_link_id": 8,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MAGI2BlockSwap",
+      "pos": [
+        26,
+        96
+      ],
+      "size": [
+        308,
+        222
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "slot_index": 0,
+          "links": [
+            1
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Memory settings",
+      "properties": {
+        "Node name for S&R": "MAGI2BlockSwap"
+      },
+      "widgets_values": [
+        32,
+        1024,
+        true,
+        true,
+        176,
+        64
+      ],
+      "widgets_values_named": {
+        "experts_per_batch": 32,
+        "token_chunk": 1024,
+        "prefetch": true,
+        "fast_grouped_mm": true,
+        "ram_cache_gb": 176,
+        "vram_cache_gb": 64
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 2,
+      "type": "MAGI2ModelLoader",
+      "pos": [
+        400,
+        96
+      ],
+      "size": [
+        350,
+        116
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "link": 1,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "slot_index": 0,
+          "links": [
+            2
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Load transformer",
+      "properties": {
+        "Node name for S&R": "MAGI2ModelLoader"
+      },
+      "widgets_values": [
+        "MAGI-2-INT8-ConvRot"
+      ],
+      "widgets_values_named": {
+        "model": "MAGI-2-INT8-ConvRot"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 3,
+      "type": "MAGI2TextEncode",
+      "pos": [
+        400,
+        280
+      ],
+      "size": [
+        350,
+        334
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "slot_index": 0,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Describe motion and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2TextEncode"
+      },
+      "widgets_values": [
+        "text_encoder",
+        "# global_layer\n\ncontext:An alluring golden-hour fashion reel at the edge of a beach club in Ibiza. A woman in a fitted coral beach dress catches the eye of someone behind the camera and draws them out onto the sand.\ndescription:Three distinct handheld shots joined by cuts on movement. Start on her eyes looking back over narrow sunglasses. She slides them off, turns away with a knowing smile, then strides down to the sea. She spins to face us at the water's edge, tucks her hair behind one ear and leans a little closer, holding our gaze at sunset.\n\n## aesthetics\n\nstyle:A polished live-action summer fashion reel. Photoreal human movement, subtle handheld drift and real skin detail. Flirtatious, warm and intimate, with candid eye contact. Natural expressions, a consistent face and the same complete opaque outfit in every frame. Clean full-screen image, no graphics.\ncontrast:Deep luminous shadows and controlled highlights\nvisual_effects:Subtle natural motion blur on fast edges. Clean image without titles.\n\n## audio_baseline\n\nambience:Soft waves on sand and the tiny sounds of jewelry and footfalls. A gentle sea breeze. Crisp, restrained foreground audio Only diegetic location sound, no music or dialogue.\n\n## video_metadata\n\nduration:10.0\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Warm sunlight pours across her cheekbones and rim-lights individual curls. White walls bounce a milky fill onto her face. The sun is just above the horizon, sparkling on the blue water.\n\n## environment_baseline\n\nbackground_setting:The low white steps of a Mediterranean beach club lead to smooth damp sand. A row of cream canvas umbrellas catches the breeze on the left. The shoreline curves away to the right in soft focus.\n\n## camera_cinematography\n\noverall_camera_style:A personal handheld travel reel in three clearly framed shots, horizontal 16:9. The camera feels like a companion walking beside her. Keep her in sharp focus against soft glowing highlights.\ndefault_depth_of_field:Readable action and clear spatial separation.\nlens_focal_length:45 mm\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:A 29-year-old adult fashion creator with warm brown skin, a curvy athletic figure, long dark loose curls, defined brows and gold hoop earrings. She wears a bright coral one-shoulder beach mini dress fitted through the waist, softly gathered at one hip and ending at mid-thigh, with a fully lined matte fabric. Bare legs, bare feet, fine gold anklet, slim amber sunglasses. The dress stays on and covers her torso and hips through the turn.\nposition:The only person in the scene. In the center of the image, in easy reach of the moving camera.\n\n## objects_static\n\n### objects_static1\n\nobject_id:<object 1>\ndescription:One pair of narrow translucent amber cat-eye sunglasses.\nposition:On her face at the opening. She carries them in her right hand after taking them off.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:02.4\nsegment_description:SHOT 1. She glances back from the top of the wooden beach steps and makes playful eye contact.\n\n##### camera_delta\n\nfocus:Close portrait at eye level. A slight push closer as she looks over the rims.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:02.4\n\n###### action\n\nprimary_action:She turns her chin back, holds the camera's gaze over her sunglasses, then takes them off in one fluid movement with her right hand. A small crooked smile grows across her face.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:00.0-00:02.4\n\n###### dynamic_state\n\nmotion_detail:The sun glints across the lenses as she slides them forward off her ears.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:02.4\ntrigger:She takes the sunglasses off\neffect_outcome:Her eyes come into sharp focus. A loose curl blows across one cheek.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:01.5\nsound_description:A light tap of a gold earring.\nvisual_sync:She takes the sunglasses off\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:02.4-00:05.8\nsegment_description:CUT ON HER TURN. She descends the last two steps and walks out across the sand, moving her hips easily with each step.\n\n##### camera_delta\n\nfocus:Wide, three-quarter side view. Track alongside her whole figure, head to toes, as the steps give way to damp sand.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:02.4-00:05.8\n\n###### action\n\nprimary_action:She watches her footing for a moment, then lifts her chin, lengthens her stride and looks back at us, a little amused. Her left hand brushes the end of the wooden rail.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:02.4-00:05.8\n\n###### dynamic_state\n\nmotion_detail:The sunglasses hang from the fingers of her right hand, swinging gently with her stride.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:02.4-00:05.8\ntrigger:Her bare foot leaves the last step\neffect_outcome:A shallow footprint appears behind her in the wet sand.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:03.6\nsound_description:Two light wooden footfalls followed by a soft sandy step.\nvisual_sync:Her bare foot leaves the last step\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:05.8-00:08.0\nsegment_description:Same wide shot. A gentle wave reaches her feet. She makes a quick half turn toward the camera.\n\n##### camera_delta\n\nfocus:Follow her arc as she spins and step back slightly to keep the silhouette clean against the sea.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:05.8-00:08.0\n\n###### action\n\nprimary_action:She plants one foot and pivots, letting her arms open slightly for balance. Her curls fan out and follow the turn. She faces the camera, weight resting on one leg.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:05.8-00:08.0\n\n###### dynamic_state\n\nmotion_detail:The glasses catch a small flare in her lowered right hand.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:05.8-00:08.0\ntrigger:She pivots in the shallow water\neffect_outcome:A delicate crescent of spray sparkles behind her heel.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:06.7\nsound_description:A light splash at her feet.\nvisual_sync:She pivots in the shallow water\n\n### timeline_segments4\n\n#### segment_basic_info\n\ntimestamp_range:00:08.0-00:10.0\nsegment_description:CUT to an intimate portrait. She lets the camera come close and holds a slow teasing smile.\n\n##### camera_delta\n\nfocus:Chest-up portrait with a soft horizon behind, steady focus on her eyes.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:08.0-00:10.0\n\n###### action\n\nprimary_action:She sweeps her curls back behind her ear with her left hand, tips her head toward the lens and holds a warm, flirtatious gaze for the final second.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:08.0-00:10.0\n\n###### dynamic_state\n\nmotion_detail:The glasses stay down at her right side.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 4\ntimestamp_range:00:08.0-00:10.0\ntrigger:The breeze settles\neffect_outcome:The last strand of hair falls across her shoulder as she smiles.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:09.2\nsound_description:A small wave settles onto shore behind her.\nvisual_sync:The breeze settles"
+      ],
+      "widgets_values_named": {
+        "text_encoder": "text_encoder",
+        "prompt": "# global_layer\n\ncontext:An alluring golden-hour fashion reel at the edge of a beach club in Ibiza. A woman in a fitted coral beach dress catches the eye of someone behind the camera and draws them out onto the sand.\ndescription:Three distinct handheld shots joined by cuts on movement. Start on her eyes looking back over narrow sunglasses. She slides them off, turns away with a knowing smile, then strides down to the sea. She spins to face us at the water's edge, tucks her hair behind one ear and leans a little closer, holding our gaze at sunset.\n\n## aesthetics\n\nstyle:A polished live-action summer fashion reel. Photoreal human movement, subtle handheld drift and real skin detail. Flirtatious, warm and intimate, with candid eye contact. Natural expressions, a consistent face and the same complete opaque outfit in every frame. Clean full-screen image, no graphics.\ncontrast:Deep luminous shadows and controlled highlights\nvisual_effects:Subtle natural motion blur on fast edges. Clean image without titles.\n\n## audio_baseline\n\nambience:Soft waves on sand and the tiny sounds of jewelry and footfalls. A gentle sea breeze. Crisp, restrained foreground audio Only diegetic location sound, no music or dialogue.\n\n## video_metadata\n\nduration:10.0\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Warm sunlight pours across her cheekbones and rim-lights individual curls. White walls bounce a milky fill onto her face. The sun is just above the horizon, sparkling on the blue water.\n\n## environment_baseline\n\nbackground_setting:The low white steps of a Mediterranean beach club lead to smooth damp sand. A row of cream canvas umbrellas catches the breeze on the left. The shoreline curves away to the right in soft focus.\n\n## camera_cinematography\n\noverall_camera_style:A personal handheld travel reel in three clearly framed shots, horizontal 16:9. The camera feels like a companion walking beside her. Keep her in sharp focus against soft glowing highlights.\ndefault_depth_of_field:Readable action and clear spatial separation.\nlens_focal_length:45 mm\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:A 29-year-old adult fashion creator with warm brown skin, a curvy athletic figure, long dark loose curls, defined brows and gold hoop earrings. She wears a bright coral one-shoulder beach mini dress fitted through the waist, softly gathered at one hip and ending at mid-thigh, with a fully lined matte fabric. Bare legs, bare feet, fine gold anklet, slim amber sunglasses. The dress stays on and covers her torso and hips through the turn.\nposition:The only person in the scene. In the center of the image, in easy reach of the moving camera.\n\n## objects_static\n\n### objects_static1\n\nobject_id:<object 1>\ndescription:One pair of narrow translucent amber cat-eye sunglasses.\nposition:On her face at the opening. She carries them in her right hand after taking them off.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:02.4\nsegment_description:SHOT 1. She glances back from the top of the wooden beach steps and makes playful eye contact.\n\n##### camera_delta\n\nfocus:Close portrait at eye level. A slight push closer as she looks over the rims.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:02.4\n\n###### action\n\nprimary_action:She turns her chin back, holds the camera's gaze over her sunglasses, then takes them off in one fluid movement with her right hand. A small crooked smile grows across her face.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:00.0-00:02.4\n\n###### dynamic_state\n\nmotion_detail:The sun glints across the lenses as she slides them forward off her ears.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:02.4\ntrigger:She takes the sunglasses off\neffect_outcome:Her eyes come into sharp focus. A loose curl blows across one cheek.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:01.5\nsound_description:A light tap of a gold earring.\nvisual_sync:She takes the sunglasses off\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:02.4-00:05.8\nsegment_description:CUT ON HER TURN. She descends the last two steps and walks out across the sand, moving her hips easily with each step.\n\n##### camera_delta\n\nfocus:Wide, three-quarter side view. Track alongside her whole figure, head to toes, as the steps give way to damp sand.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:02.4-00:05.8\n\n###### action\n\nprimary_action:She watches her footing for a moment, then lifts her chin, lengthens her stride and looks back at us, a little amused. Her left hand brushes the end of the wooden rail.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:02.4-00:05.8\n\n###### dynamic_state\n\nmotion_detail:The sunglasses hang from the fingers of her right hand, swinging gently with her stride.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:02.4-00:05.8\ntrigger:Her bare foot leaves the last step\neffect_outcome:A shallow footprint appears behind her in the wet sand.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:03.6\nsound_description:Two light wooden footfalls followed by a soft sandy step.\nvisual_sync:Her bare foot leaves the last step\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:05.8-00:08.0\nsegment_description:Same wide shot. A gentle wave reaches her feet. She makes a quick half turn toward the camera.\n\n##### camera_delta\n\nfocus:Follow her arc as she spins and step back slightly to keep the silhouette clean against the sea.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:05.8-00:08.0\n\n###### action\n\nprimary_action:She plants one foot and pivots, letting her arms open slightly for balance. Her curls fan out and follow the turn. She faces the camera, weight resting on one leg.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:05.8-00:08.0\n\n###### dynamic_state\n\nmotion_detail:The glasses catch a small flare in her lowered right hand.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:05.8-00:08.0\ntrigger:She pivots in the shallow water\neffect_outcome:A delicate crescent of spray sparkles behind her heel.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:06.7\nsound_description:A light splash at her feet.\nvisual_sync:She pivots in the shallow water\n\n### timeline_segments4\n\n#### segment_basic_info\n\ntimestamp_range:00:08.0-00:10.0\nsegment_description:CUT to an intimate portrait. She lets the camera come close and holds a slow teasing smile.\n\n##### camera_delta\n\nfocus:Chest-up portrait with a soft horizon behind, steady focus on her eyes.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:08.0-00:10.0\n\n###### action\n\nprimary_action:She sweeps her curls back behind her ear with her left hand, tips her head toward the lens and holds a warm, flirtatious gaze for the final second.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:08.0-00:10.0\n\n###### dynamic_state\n\nmotion_detail:The glasses stay down at her right side.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 4\ntimestamp_range:00:08.0-00:10.0\ntrigger:The breeze settles\neffect_outcome:The last strand of hair falls across her shoulder as she smiles.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:09.2\nsound_description:A small wave settles onto shore behind her.\nvisual_sync:The breeze settles"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 4,
+      "type": "MAGI2Sampler",
+      "pos": [
+        851,
+        130
+      ],
+      "size": [
+        320,
+        314
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "link": 2
+        },
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "link": 3
+        },
+        {
+          "name": "first_frame",
+          "type": "MAGI2_FRAME",
+          "link": null,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "slot_index": 0,
+          "links": [
+            4
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Sample video and audio",
+      "properties": {
+        "Node name for S&R": "MAGI2Sampler"
+      },
+      "widgets_values": [
+        1280,
+        720,
+        10.0,
+        12.5,
+        16,
+        57843,
+        "fixed"
+      ],
+      "widgets_values_named": {
+        "width": 1280,
+        "height": 720,
+        "seconds": 10.0,
+        "fps": 12.5,
+        "steps": 16,
+        "seed": 57843,
+        "control_after_generate": "fixed"
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 5,
+      "type": "MAGI2Decode",
+      "pos": [
+        1246,
+        130
+      ],
+      "size": [
+        310,
+        185
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "slot_index": 1,
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "slot_index": 2,
+          "links": [
+            7
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Decode picture and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2Decode"
+      },
+      "widgets_values": [
+        "turbo_vae",
+        "ear_vae.pyt",
+        512
+      ],
+      "widgets_values_named": {
+        "video_decoder": "turbo_vae",
+        "audio_decoder": "ear_vae.pyt",
+        "tile_size": 512
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 6,
+      "type": "CreateVideo",
+      "pos": [
+        1657,
+        130
+      ],
+      "size": [
+        280,
+        216
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 5
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 6,
+          "shape": 7
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "link": 7,
+          "widget": {
+            "name": "fps"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": [
+            8
+          ]
+        }
+      ],
+      "title": "Combine frames and audio",
+      "properties": {
+        "Node name for S&R": "CreateVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        12.5,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 12.5,
+        "bit_depth": "auto",
+        "color_space": "sRGB",
+        "chroma_subsampling": "auto",
+        "codec": "none"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 7,
+      "type": "SaveVideo",
+      "pos": [
+        2010,
+        130
+      ],
+      "size": [
+        410,
+        420
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": null
+        }
+      ],
+      "title": "Preview and save MP4",
+      "properties": {
+        "Node name for S&R": "SaveVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        "video/MAGI-2/goldenhour",
+        "mp4",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "video/MAGI-2/goldenhour",
+        "format": "mp4",
+        "format.codec": "auto",
+        "codec": "auto"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 10,
+      "type": "MarkdownNote",
+      "pos": [
+        26,
+        390
+      ],
+      "size": [
+        308,
+        224
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Start here",
+      "properties": {},
+      "widgets_values": [
+        "This workflow uses an RTX PRO 6000 high-memory preset. For smaller cards, set both memory caches to zero and reduce the expert batch size to 16 and the token chunk to 512."
+      ],
+      "color": "#263747",
+      "bgcolor": "#1c2936"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "MAGI2_SWAP"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      0,
+      "MAGI2_MODEL"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      1,
+      "MAGI2_TEXT"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      0,
+      "MAGI2_SAMPLES"
+    ],
+    [
+      5,
+      5,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      6,
+      5,
+      1,
+      6,
+      1,
+      "AUDIO"
+    ],
+    [
+      7,
+      5,
+      2,
+      6,
+      2,
+      "FLOAT"
+    ],
+    [
+      8,
+      6,
+      0,
+      7,
+      0,
+      "VIDEO"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "01   Model and prompt",
+      "bounding": [
+        0,
+        0,
+        777,
+        642
+      ],
+      "color": "#446a88",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "02   Sampling and decoding",
+      "bounding": [
+        824,
+        0,
+        759,
+        642
+      ],
+      "color": "#407e70",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "03   Video output",
+      "bounding": [
+        1630,
+        0,
+        817,
+        642
+      ],
+      "color": "#826292",
+      "font_size": 23,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.51,
+      "offset": [
+        90,
+        135
+      ]
+    }
+  },
+  "version": 0.4
+}

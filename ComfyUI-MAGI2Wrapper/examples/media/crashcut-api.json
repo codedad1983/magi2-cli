@@ -1,0 +1,116 @@
+{
+  "1": {
+    "inputs": {
+      "experts_per_batch": 32,
+      "token_chunk": 1024,
+      "prefetch": true,
+      "fast_grouped_mm": true,
+      "ram_cache_gb": 180,
+      "vram_cache_gb": 76
+    },
+    "class_type": "MAGI2BlockSwap",
+    "_meta": {
+      "title": "MAGI-2  ·  Memory settings"
+    }
+  },
+  "2": {
+    "inputs": {
+      "model": "MAGI-2-INT8-ConvRot",
+      "swap": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "MAGI2ModelLoader",
+    "_meta": {
+      "title": "MAGI-2  ·  Load transformer"
+    }
+  },
+  "3": {
+    "inputs": {
+      "text_encoder": "text_encoder",
+      "prompt": "# global_layer\n\ncontext:Two adult women in a hand-drawn 2D anime rooftop fight. The first frame catches a strike already in flight. A fast uninterrupted burst of combat with a moving camera inside every shot.\ndescription:A five-second fight in two shots. Rue's spinning heel caves in a roof vent as Mina ducks under the blow. Mina counters with a rising hook that sends Rue into the fence. Rue rebounds and both launch their last punch at the lens. End on a pink flash just before impact. Mina is black hair, orange pants and black gloves. Rue is pink hair, black shorts and bare ringed hands. Follow their hair colors through every crossing. No idle stances, slow motion, held frames, blood, text or subtitles.\n\n## aesthetics\n\nstyle:Dynamic 2D Japanese fight animation drawn on cels. Thick calligraphic contours, flat graphic shapes with angular hard cel shading. A violently foreshortened sneaker fills the first frame. Rapid curves of hair trace the fighters' trajectories.\ncontrast:Deep ink shadows, flat cel colors and hard graphic edges.\ncolor_scheme:Blue-teal concrete and cyan sky. Punchy orange and hot pink flashes on contact.\nvisual_effects:Stretch the leading arm or shoe into a bold foreshortened smear. At impact use two quick graphic drawings, a white silhouette on solid color then a black brushstroke burst. Snap straight back to clean linework and moving bodies.\n\n## audio_baseline\n\nambience:Clear dry sound synchronized to contact. Short sharp glove hits, sneakers scuffing concrete, jingling jewelry and a bed of rooftop wind. No music, dialogue or narration.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Hard afternoon light. Angular blue-violet shadows race over the pale turquoise concrete. White edge highlights separate each fighter from the other.\n\n## environment_baseline\n\nbackground_setting:A flat concrete rooftop with a chain-link fence across the rear edge. One waist-high rectangular silver steel vent is bolted down at center-right, just in front of the fence. Cool blue skyscrapers beyond.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:Mina, an athletic adult woman aged 27 with long jet-black hair. Green striped crop top, baggy orange cargo pants covered in black graffiti shapes, white sneakers, black fingerless boxing gloves and a chain bracelet.\nposition:Starts on the left attacking toward the right.\norientation:Eyes locked on Rue.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:Rue, an athletic adult woman aged 29 with flowing bubblegum pink hair, black crop top, black cargo shorts with loose silver chains, bright lime sneakers and silver dog tags. Bare hands with silver rings, no gloves.\nposition:Starts on the right facing left.\norientation:Eyes on Mina.\n\n## camera_cinematography\n\noverall_camera_style:High-energy hand-drawn anime perspective animation. A wide lens moves through real depth around the fighters. Short punchy cuts on motion. Keep silhouettes readable.\ndefault_depth_of_field:Sharp outlined fighters in front of simplified painted backgrounds.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:02.6\nsegment_description:SHOT 1. A spinning heel slices through the foreground. Mina folds beneath it, then comes up with a hook under Rue's guard.\n\n##### camera_delta\n\nfocus:Mina and Rue at the point of contact\ncamera_position:Low, looking up from the left of the vent.\ncomposition:Start with the sole of Rue's lime shoe huge in foreground and Mina's face directly under it. Pull wide enough to see both women and the steel panel.\n\n###### camera_movement\n\ntype:Whip around the arc of Rue's kick. Plunge below the kick with Mina and sweep up after the counterpunch.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:02.6\n\n###### action\n\nprimary_action:Mina throws her upper body backward and ducks as the kick shaves past the ends of her black hair. She catches herself on one gloved palm, twists her hips over her planted white shoe and explodes upward with a short black-gloved hook.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:02.6\n\n###### action\n\nprimary_action:Rue whips her leg across the lens. Her lime heel slams into the vent behind Mina, leaving a deep dent. As she recoils the rising hook catches her raised forearms and knocks her off both feet toward the fence.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:02.6\ntrigger:Mina's rising hook snaps into Rue's guard\neffect_outcome:A hot orange burst with a black ink silhouette. Rue sails backward as a single pink arc. The dent in the vent stays visible.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:02.2\nsound_description:A dry punch crack over the short ringing decay of the dented steel.\nvisual_sync:Mina's rising hook snaps into Rue's guard\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:02.6-00:05.2\nsegment_description:CUT on Rue's backward flight. The wire fence bows and catapults her back. Mina races under her, pivots, and leaps into a perfectly opposed punch.\n\n##### camera_delta\n\nfocus:Mina and Rue at the point of contact\ncamera_position:Behind the fence looking onto the roof, then between the fighters.\ncomposition:Rue flies toward the camera. End with Mina on the left and Rue on the right, a narrow gap separating a black glove from a bare ringed fist.\n\n###### camera_movement\n\ntype:Rush through the flexing mesh, follow Rue's rebound, spiral between their shoulders and snap to a side profile in midair.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:02.6-00:05.2\n\n###### action\n\nprimary_action:Mina charges forward low in her orange trousers, turns sharply on her white sneaker and launches upward. She drives her right glove straight at the returning Rue, the chain bracelet snapping out behind her wrist.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:02.6-00:05.2\n\n###### action\n\nprimary_action:Rue catches the chain-link fence feet first, knees folding deep, then kicks off with both lime shoes. Her silver dog tags stream backward. She punches toward Mina with her bare right fist.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:02.6-00:05.2\ntrigger:Rue drives off the mesh\neffect_outcome:The fence whips upright behind her. Their fists race together. The sky turns solid hot pink and the shot ends with a razor-thin gap between knuckles, both fighters still moving.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:03.4\nsound_description:Violent short chain-link rattle and a cutting whistle of air.\nvisual_sync:Rue drives off the mesh"
+    },
+    "class_type": "MAGI2TextEncode",
+    "_meta": {
+      "title": "MAGI-2  ·  Describe motion and sound"
+    }
+  },
+  "4": {
+    "inputs": {
+      "width": 1280,
+      "height": 720,
+      "seconds": 5.0,
+      "fps": 12.5,
+      "steps": 16,
+      "seed": 54039,
+      "model": [
+        "2",
+        0
+      ],
+      "text": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "MAGI2Sampler",
+    "_meta": {
+      "title": "MAGI-2  ·  Sample video and audio"
+    }
+  },
+  "5": {
+    "inputs": {
+      "video_decoder": "turbo_vae",
+      "audio_decoder": "ear_vae.pyt",
+      "tile_size": 512,
+      "samples": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "MAGI2Decode",
+    "_meta": {
+      "title": "MAGI-2  ·  Decode picture and sound"
+    }
+  },
+  "6": {
+    "inputs": {
+      "fps": [
+        "5",
+        2
+      ],
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
+      "images": [
+        "5",
+        0
+      ],
+      "audio": [
+        "5",
+        1
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Combine frames and audio"
+    }
+  },
+  "7": {
+    "inputs": {
+      "filename_prefix": "video/MAGI-2/crashcut",
+      "format": "mp4",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Preview and save MP4"
+    }
+  }
+}

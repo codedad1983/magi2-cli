@@ -1,0 +1,72 @@
+{
+  "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+  "torch": "2.13.0+cu130",
+  "cuda": "13.0",
+  "dtype": "bfloat16",
+  "heads": 64,
+  "kv_heads": 8,
+  "head_dim": 128,
+  "cap_gib": 2.5,
+  "samples": [
+    {
+      "tokens": 8192,
+      "bitwise_equal": true,
+      "baseline": {
+        "ms": [
+          29.206,
+          29.174,
+          29.175,
+          28.125,
+          27.202,
+          27.255,
+          27.259
+        ],
+        "median_ms": 28.125,
+        "peak_extra_bytes": 185073664
+      },
+      "reuse": {
+        "ms": [
+          28.715,
+          28.658,
+          28.62,
+          28.618,
+          26.706,
+          26.707,
+          26.707
+        ],
+        "median_ms": 28.618,
+        "peak_extra_bytes": 17563648
+      }
+    },
+    {
+      "tokens": 27391,
+      "bitwise_equal": true,
+      "baseline": {
+        "ms": [
+          296.624,
+          296.606,
+          296.625,
+          296.649,
+          296.654,
+          297.24,
+          297.266
+        ],
+        "median_ms": 296.649,
+        "peak_extra_bytes": 499646464
+      },
+      "reuse": {
+        "ms": [
+          295.38,
+          295.363,
+          295.359,
+          295.374,
+          295.508,
+          296.006,
+          295.948
+        ],
+        "median_ms": 295.38,
+        "peak_extra_bytes": 17563648
+      }
+    }
+  ]
+}

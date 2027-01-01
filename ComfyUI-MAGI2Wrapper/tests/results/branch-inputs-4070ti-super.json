@@ -1,0 +1,113 @@
+{
+  "torch": "2.13.0+cu130",
+  "gpu": "NVIDIA GeForce RTX 4070 Ti SUPER",
+  "seed": 9841,
+  "rows": 27391,
+  "sizes": [
+    27030,
+    224,
+    137
+  ],
+  "width": 6144,
+  "dtype": "bfloat16",
+  "cap_gib": 2.5,
+  "scope": "One mHC branch input, random BF16 streams, FP32 parameters, baseline vs batched Sinkhorn, synchronized elapsed wall time",
+  "samples": [
+    {
+      "token_chunk": 256,
+      "bitwise_equal": true,
+      "peak_extra_bytes": {
+        "baseline": 394344448,
+        "updated": 388933632
+      },
+      "ms": {
+        "baseline": [
+          56.113,
+          55.984,
+          56.134,
+          56.094,
+          56.065,
+          56.113,
+          55.9
+        ],
+        "updated": [
+          23.928,
+          23.927,
+          23.96,
+          23.949,
+          23.969,
+          23.936,
+          23.945
+        ]
+      },
+      "median_ms": {
+        "baseline": 56.094,
+        "updated": 23.945
+      }
+    },
+    {
+      "token_chunk": 512,
+      "bitwise_equal": true,
+      "peak_extra_bytes": {
+        "baseline": 451012608,
+        "updated": 439314432
+      },
+      "ms": {
+        "baseline": [
+          56.156,
+          56.21,
+          56.162,
+          56.153,
+          56.193,
+          56.22,
+          56.237
+        ],
+        "updated": [
+          39.034,
+          39.053,
+          39.034,
+          39.048,
+          39.039,
+          39.047,
+          39.046
+        ]
+      },
+      "median_ms": {
+        "baseline": 56.193,
+        "updated": 39.046
+      }
+    },
+    {
+      "token_chunk": 1024,
+      "bitwise_equal": true,
+      "peak_extra_bytes": {
+        "baseline": 564348928,
+        "updated": 540076032
+      },
+      "ms": {
+        "baseline": [
+          53.339,
+          53.394,
+          53.392,
+          53.383,
+          53.39,
+          53.386,
+          53.378
+        ],
+        "updated": [
+          40.808,
+          40.821,
+          40.839,
+          40.835,
+          40.804,
+          40.823,
+          40.816
+        ]
+      },
+      "median_ms": {
+        "baseline": 53.386,
+        "updated": 40.821
+      }
+    }
+  ]
+}

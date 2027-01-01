@@ -1,0 +1,116 @@
+{
+  "1": {
+    "inputs": {
+      "experts_per_batch": 16,
+      "token_chunk": 512,
+      "prefetch": true,
+      "fast_grouped_mm": true,
+      "ram_cache_gb": 24,
+      "vram_cache_gb": 8
+    },
+    "class_type": "MAGI2BlockSwap",
+    "_meta": {
+      "title": "MAGI-2  ·  Memory settings"
+    }
+  },
+  "2": {
+    "inputs": {
+      "model": "MAGI-2-NVFP4",
+      "swap": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "MAGI2ModelLoader",
+    "_meta": {
+      "title": "MAGI-2  ·  Load transformer"
+    }
+  },
+  "3": {
+    "inputs": {
+      "text_encoder": "Qwen3.5-27B-Q4_K_M.gguf",
+      "prompt": "A cinematic alpine rescue shot. A single professional skier in a vivid orange jacket, black helmet and dark trousers is already racing straight toward the camera down a steep white canyon. A gigantic powder avalanche rolls over the ridge right behind the skier and begins catching up. The chase camera flies backward just above the snow. The skier leans hard into a carve, sprays a wide glittering fan of snow across the lens, launches off a sharp rock lip and twists sideways in the air as the avalanche engulfs the rocks behind. The camera drops with the skier, keeping both skis in the frame. The skier lands with deeply flexed knees and rockets past us into a stand of blue fir trees just as the white cloud swallows the empty slope. One uninterrupted shot at real speed, luminous cold morning light, deep blue shadows, long-lens documentary sports photography. The razor hiss of ski edges gives way to a moment of wind in midair, a heavy landing and the deep rolling thunder of the avalanche. No music, voices or captions."
+    },
+    "class_type": "MAGI2TextEncode",
+    "_meta": {
+      "title": "MAGI-2  ·  Describe motion and sound"
+    }
+  },
+  "4": {
+    "inputs": {
+      "width": 848,
+      "height": 480,
+      "seconds": 5.0,
+      "fps": 12.5,
+      "steps": 16,
+      "seed": 4980,
+      "model": [
+        "2",
+        0
+      ],
+      "text": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "MAGI2Sampler",
+    "_meta": {
+      "title": "MAGI-2  ·  Sample video and audio"
+    }
+  },
+  "5": {
+    "inputs": {
+      "video_decoder": "turbo_vae",
+      "audio_decoder": "ear_vae.pyt",
+      "tile_size": 512,
+      "samples": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "MAGI2Decode",
+    "_meta": {
+      "title": "MAGI-2  ·  Decode picture and sound"
+    }
+  },
+  "6": {
+    "inputs": {
+      "fps": [
+        "5",
+        2
+      ],
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
+      "images": [
+        "5",
+        0
+      ],
+      "audio": [
+        "5",
+        1
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Combine frames and audio"
+    }
+  },
+  "7": {
+    "inputs": {
+      "filename_prefix": "video/MAGI-2/avalanche",
+      "format": "mp4",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Preview and save MP4"
+    }
+  }
+}

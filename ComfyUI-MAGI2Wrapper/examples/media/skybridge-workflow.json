@@ -1,0 +1,530 @@
+{
+  "id": "b2816363-d00a-4c37-a6cf-41e8c4e8c277",
+  "revision": 1,
+  "last_node_id": 10,
+  "last_link_id": 8,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MAGI2BlockSwap",
+      "pos": [
+        26,
+        62
+      ],
+      "size": [
+        308,
+        222
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "slot_index": 0,
+          "links": [
+            1
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Memory settings",
+      "properties": {
+        "Node name for S&R": "MAGI2BlockSwap"
+      },
+      "widgets_values": [
+        128,
+        4096,
+        true,
+        true,
+        188,
+        74
+      ],
+      "widgets_values_named": {
+        "experts_per_batch": 128,
+        "token_chunk": 4096,
+        "prefetch": true,
+        "fast_grouped_mm": true,
+        "ram_cache_gb": 188,
+        "vram_cache_gb": 74
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 2,
+      "type": "MAGI2ModelLoader",
+      "pos": [
+        400,
+        96
+      ],
+      "size": [
+        350,
+        116
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "link": 1,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "slot_index": 0,
+          "links": [
+            2
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Load transformer",
+      "properties": {
+        "Node name for S&R": "MAGI2ModelLoader"
+      },
+      "widgets_values": [
+        "MAGI-2-NVFP4"
+      ],
+      "widgets_values_named": {
+        "model": "MAGI-2-NVFP4"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 3,
+      "type": "MAGI2TextEncode",
+      "pos": [
+        400,
+        280
+      ],
+      "size": [
+        350,
+        334
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "slot_index": 0,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Describe motion and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2TextEncode"
+      },
+      "widgets_values": [
+        "auto",
+        "# global_layer\n\ncontext:A courier flees across the roof of a moving elevated train as a giant mechanical falcon lunges out of a sunrise thunderstorm.\ndescription:A low steel gantry is rushing toward the courier. She slides underneath it just in time. The pursuing mechanical falcon clips the gantry with one wing and spins away in a shower of sparks. She rolls up running as the same train races on.\n\n## aesthetics\n\nstyle:Original high-end animated action short. Bold graphic silhouettes, hand-painted clouds, tactile three-dimensional metal, physically grounded momentum, hard orange highlights against deep blue shadows.\ncontrast:Deep luminous shadows and controlled highlights\nvisual_effects:Subtle natural motion blur on fast edges. Clean image without titles.\n\n## audio_baseline\n\nambience:Rattling rail joints and the whistle of wind across a train roof, metallic wing beats behind. Only diegetic location sound, no music or dialogue.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Slanting golden sunlight through blue storm clouds, red warning lights and a brief burst of orange sparks.\n\n## environment_baseline\n\nbackground_setting:An elevated silver train races above a fog-covered industrial city. A low yellow steel crossbeam spans the track. Wind tears long streaks through the rain.\n\n## camera_cinematography\n\noverall_camera_style:One uninterrupted chase shot. A low camera retreats down the roof ahead of the runner, looking back at her and the pursuing bird. Maintain the same screen direction throughout.\ndefault_depth_of_field:Readable action and clear spatial separation.\nlens_focal_length:24 mm\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:An athletic adult courier wearing a vivid orange hooded raincoat, dark boots and a small white backpack. Her hair is tucked under her hood.\nposition:In the center of the silver roof, running at the camera.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:A giant hawk-shaped flying machine with a black articulated steel body, broad jointed metal wings and a single bright cyan eye. Its wings span twice the width of the train.\nposition:Above and behind the courier.\n\n## objects_static\n\n### objects_static1\n\nobject_id:<object 1>\ndescription:One waist-high yellow steel gantry with diagonal black hazard stripes across the track.\nposition:Ahead of the runner, fixed to the city as the train races underneath.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:01.6\nsegment_description:The chase closes to within a few feet.\n\n##### camera_delta\n\nfocus:Retreat at running speed with the courier large in the foreground and the hawk rising into view behind.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:01.6\n\n###### action\n\nprimary_action:She sprints straight toward us, glances up, and drops her weight onto one bent leg.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:01.6\n\n###### action\n\nprimary_action:The falcon dives steeply, talons opening just behind her white backpack.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:00.0-00:01.6\n\n###### dynamic_state\n\nmotion_detail:The yellow bar sweeps into the top of frame.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:01.6\ntrigger:A steel talon rakes the roof just behind her boot\neffect_outcome:Three bright grooves flash in the silver roof.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:01.2\nsound_description:A sharp steel scrape above the rushing rails.\nvisual_sync:A steel talon rakes the roof just behind her boot\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:01.6-00:03.4\nsegment_description:The courier slides feet first underneath the bar. The massive bird tries to bank away too late.\n\n##### camera_delta\n\nfocus:The tracking camera drops almost flush to the roof, traveling under the beam just before she does.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:01.6-00:03.4\n\n###### action\n\nprimary_action:She leans flat onto her back, knees low, one gloved palm trailing on the roof. Her orange hood clears the bar by inches.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:01.6-00:03.4\n\n###### action\n\nprimary_action:The machine banks sharply, its right wing slamming into the steel beam.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:01.6-00:03.4\n\n###### dynamic_state\n\nmotion_detail:The beam vibrates as the metal feathers strike.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:01.6-00:03.4\ntrigger:Wing strikes beam\neffect_outcome:A bright spray of orange sparks streaks backward over the courier while she slides clear.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:02.8\nsound_description:A concussive metallic clang, then the ticking hiss of flying sparks.\nvisual_sync:Wing strikes beam\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:03.4-00:05.2\nsegment_description:The courier regains her feet while the damaged falcon tumbles away to the side.\n\n##### camera_delta\n\nfocus:Rise smoothly with the runner as the falcon falls away into the distant cloud layer.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:03.4-00:05.2\n\n###### action\n\nprimary_action:She tucks a knee, plants her palm, pushes into a sprint and accelerates toward the lens.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:03.4-00:05.2\n\n###### action\n\nprimary_action:It spins sideways beyond the right edge of the train, trailing a thin curl of smoke.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:03.4-00:05.2\n\n###### dynamic_state\n\nmotion_detail:The gantry shrinks rapidly behind the train.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:03.4-00:05.2\ntrigger:Her leading boot regains traction\neffect_outcome:Her wet raincoat snaps behind her as she resumes running.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:04.4\nsound_description:Two hard footfalls over a fading mechanical whine.\nvisual_sync:Her leading boot regains traction"
+      ],
+      "widgets_values_named": {
+        "text_encoder": "auto",
+        "prompt": "# global_layer\n\ncontext:A courier flees across the roof of a moving elevated train as a giant mechanical falcon lunges out of a sunrise thunderstorm.\ndescription:A low steel gantry is rushing toward the courier. She slides underneath it just in time. The pursuing mechanical falcon clips the gantry with one wing and spins away in a shower of sparks. She rolls up running as the same train races on.\n\n## aesthetics\n\nstyle:Original high-end animated action short. Bold graphic silhouettes, hand-painted clouds, tactile three-dimensional metal, physically grounded momentum, hard orange highlights against deep blue shadows.\ncontrast:Deep luminous shadows and controlled highlights\nvisual_effects:Subtle natural motion blur on fast edges. Clean image without titles.\n\n## audio_baseline\n\nambience:Rattling rail joints and the whistle of wind across a train roof, metallic wing beats behind. Only diegetic location sound, no music or dialogue.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Slanting golden sunlight through blue storm clouds, red warning lights and a brief burst of orange sparks.\n\n## environment_baseline\n\nbackground_setting:An elevated silver train races above a fog-covered industrial city. A low yellow steel crossbeam spans the track. Wind tears long streaks through the rain.\n\n## camera_cinematography\n\noverall_camera_style:One uninterrupted chase shot. A low camera retreats down the roof ahead of the runner, looking back at her and the pursuing bird. Maintain the same screen direction throughout.\ndefault_depth_of_field:Readable action and clear spatial separation.\nlens_focal_length:24 mm\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:An athletic adult courier wearing a vivid orange hooded raincoat, dark boots and a small white backpack. Her hair is tucked under her hood.\nposition:In the center of the silver roof, running at the camera.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:A giant hawk-shaped flying machine with a black articulated steel body, broad jointed metal wings and a single bright cyan eye. Its wings span twice the width of the train.\nposition:Above and behind the courier.\n\n## objects_static\n\n### objects_static1\n\nobject_id:<object 1>\ndescription:One waist-high yellow steel gantry with diagonal black hazard stripes across the track.\nposition:Ahead of the runner, fixed to the city as the train races underneath.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:01.6\nsegment_description:The chase closes to within a few feet.\n\n##### camera_delta\n\nfocus:Retreat at running speed with the courier large in the foreground and the hawk rising into view behind.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:01.6\n\n###### action\n\nprimary_action:She sprints straight toward us, glances up, and drops her weight onto one bent leg.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:01.6\n\n###### action\n\nprimary_action:The falcon dives steeply, talons opening just behind her white backpack.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:00.0-00:01.6\n\n###### dynamic_state\n\nmotion_detail:The yellow bar sweeps into the top of frame.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:01.6\ntrigger:A steel talon rakes the roof just behind her boot\neffect_outcome:Three bright grooves flash in the silver roof.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:01.2\nsound_description:A sharp steel scrape above the rushing rails.\nvisual_sync:A steel talon rakes the roof just behind her boot\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:01.6-00:03.4\nsegment_description:The courier slides feet first underneath the bar. The massive bird tries to bank away too late.\n\n##### camera_delta\n\nfocus:The tracking camera drops almost flush to the roof, traveling under the beam just before she does.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:01.6-00:03.4\n\n###### action\n\nprimary_action:She leans flat onto her back, knees low, one gloved palm trailing on the roof. Her orange hood clears the bar by inches.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:01.6-00:03.4\n\n###### action\n\nprimary_action:The machine banks sharply, its right wing slamming into the steel beam.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:01.6-00:03.4\n\n###### dynamic_state\n\nmotion_detail:The beam vibrates as the metal feathers strike.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:01.6-00:03.4\ntrigger:Wing strikes beam\neffect_outcome:A bright spray of orange sparks streaks backward over the courier while she slides clear.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:02.8\nsound_description:A concussive metallic clang, then the ticking hiss of flying sparks.\nvisual_sync:Wing strikes beam\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:03.4-00:05.2\nsegment_description:The courier regains her feet while the damaged falcon tumbles away to the side.\n\n##### camera_delta\n\nfocus:Rise smoothly with the runner as the falcon falls away into the distant cloud layer.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:03.4-00:05.2\n\n###### action\n\nprimary_action:She tucks a knee, plants her palm, pushes into a sprint and accelerates toward the lens.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:03.4-00:05.2\n\n###### action\n\nprimary_action:It spins sideways beyond the right edge of the train, trailing a thin curl of smoke.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:03.4-00:05.2\n\n###### dynamic_state\n\nmotion_detail:The gantry shrinks rapidly behind the train.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:03.4-00:05.2\ntrigger:Her leading boot regains traction\neffect_outcome:Her wet raincoat snaps behind her as she resumes running.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:04.4\nsound_description:Two hard footfalls over a fading mechanical whine.\nvisual_sync:Her leading boot regains traction"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 4,
+      "type": "MAGI2Sampler",
+      "pos": [
+        851,
+        130
+      ],
+      "size": [
+        320,
+        314
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "link": 2
+        },
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "link": 3
+        },
+        {
+          "name": "first_frame",
+          "type": "MAGI2_FRAME",
+          "link": null,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "slot_index": 0,
+          "links": [
+            4
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Sample video and audio",
+      "properties": {
+        "Node name for S&R": "MAGI2Sampler"
+      },
+      "widgets_values": [
+        848,
+        480,
+        5.0,
+        12.5,
+        16,
+        3962,
+        "fixed"
+      ],
+      "widgets_values_named": {
+        "width": 848,
+        "height": 480,
+        "seconds": 5.0,
+        "fps": 12.5,
+        "steps": 16,
+        "seed": 3962,
+        "control_after_generate": "fixed"
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 5,
+      "type": "MAGI2Decode",
+      "pos": [
+        1246,
+        130
+      ],
+      "size": [
+        310,
+        185
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "slot_index": 1,
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "slot_index": 2,
+          "links": [
+            7
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Decode picture and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2Decode"
+      },
+      "widgets_values": [
+        "turbo_vae",
+        "ear_vae.pyt",
+        0
+      ],
+      "widgets_values_named": {
+        "video_decoder": "turbo_vae",
+        "audio_decoder": "ear_vae.pyt",
+        "tile_size": 0
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 6,
+      "type": "CreateVideo",
+      "pos": [
+        1657,
+        130
+      ],
+      "size": [
+        280,
+        216
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 5
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 6,
+          "shape": 7
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "link": 7,
+          "widget": {
+            "name": "fps"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": [
+            8
+          ]
+        }
+      ],
+      "title": "Combine frames and audio",
+      "properties": {
+        "Node name for S&R": "CreateVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        12.5,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 12.5,
+        "bit_depth": "auto",
+        "color_space": "sRGB",
+        "chroma_subsampling": "auto",
+        "codec": "none"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 7,
+      "type": "SaveVideo",
+      "pos": [
+        2010,
+        130
+      ],
+      "size": [
+        410,
+        420
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": null
+        }
+      ],
+      "title": "Preview and save MP4",
+      "properties": {
+        "Node name for S&R": "SaveVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        "video/MAGI-2/skybridge",
+        "mp4",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "video/MAGI-2/skybridge",
+        "format": "mp4",
+        "format.codec": "auto",
+        "codec": "auto"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 10,
+      "type": "MarkdownNote",
+      "pos": [
+        26,
+        390
+      ],
+      "size": [
+        308,
+        235
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Start here",
+      "properties": {},
+      "widgets_values": [
+        "**High-memory render preset**\n\nUses up to 74 GiB of VRAM and 188 GiB of system RAM for weights. On smaller systems, set both caches to **0**, use **16** experts per batch and **512** tokens, and decode with **512** pixel tiles."
+      ],
+      "color": "#263747",
+      "bgcolor": "#1c2936"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "MAGI2_SWAP"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      0,
+      "MAGI2_MODEL"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      1,
+      "MAGI2_TEXT"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      0,
+      "MAGI2_SAMPLES"
+    ],
+    [
+      5,
+      5,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      6,
+      5,
+      1,
+      6,
+      1,
+      "AUDIO"
+    ],
+    [
+      7,
+      5,
+      2,
+      6,
+      2,
+      "FLOAT"
+    ],
+    [
+      8,
+      6,
+      0,
+      7,
+      0,
+      "VIDEO"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "01   Model and prompt",
+      "bounding": [
+        0,
+        0,
+        777,
+        642
+      ],
+      "color": "#446a88",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "02   Sampling and decoding",
+      "bounding": [
+        824,
+        0,
+        759,
+        642
+      ],
+      "color": "#407e70",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "03   Video output",
+      "bounding": [
+        1630,
+        0,
+        817,
+        642
+      ],
+      "color": "#826292",
+      "font_size": 23,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.51,
+      "offset": [
+        90,
+        135
+      ]
+    }
+  },
+  "version": 0.4
+}

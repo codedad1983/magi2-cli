@@ -1,0 +1,530 @@
+{
+  "id": "f593bd24-8d66-5765-a554-4ae940496e37",
+  "revision": 1,
+  "last_node_id": 10,
+  "last_link_id": 8,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MAGI2BlockSwap",
+      "pos": [
+        26,
+        96
+      ],
+      "size": [
+        308,
+        222
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "slot_index": 0,
+          "links": [
+            1
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Memory settings",
+      "properties": {
+        "Node name for S&R": "MAGI2BlockSwap"
+      },
+      "widgets_values": [
+        64,
+        2048,
+        true,
+        true,
+        180,
+        68
+      ],
+      "widgets_values_named": {
+        "experts_per_batch": 64,
+        "token_chunk": 2048,
+        "prefetch": true,
+        "fast_grouped_mm": true,
+        "ram_cache_gb": 180,
+        "vram_cache_gb": 68
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 2,
+      "type": "MAGI2ModelLoader",
+      "pos": [
+        400,
+        96
+      ],
+      "size": [
+        350,
+        116
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "link": 1,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "slot_index": 0,
+          "links": [
+            2
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Load transformer",
+      "properties": {
+        "Node name for S&R": "MAGI2ModelLoader"
+      },
+      "widgets_values": [
+        "MAGI-2-INT8-ConvRot"
+      ],
+      "widgets_values_named": {
+        "model": "MAGI-2-INT8-ConvRot"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 3,
+      "type": "MAGI2TextEncode",
+      "pos": [
+        400,
+        280
+      ],
+      "size": [
+        350,
+        334
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "slot_index": 0,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Describe motion and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2TextEncode"
+      },
+      "widgets_values": [
+        "text_encoder",
+        "# global_layer\n\ncontext:The glass observation tunnel of a deep-sea research station is collapsing. A lone rescue diver races the flood to reach the surface of an open moon pool, a floating escape capsule already rising above her.\ndescription:Four intercut shots of one uninterrupted escape. Start on a hairline crack in the underwater glass, pull focus to the diver and follow her sprint toward the round hatch. A jet of seawater bursts through the tunnel wall. She slides into the open pool, kicks beneath a falling girder and bursts to the surface clutching the orange capsule's ladder. The camera breaks the surface with her. End on relief. No titles.\n\n## aesthetics\n\nstyle:Photoreal live-action survival thriller with practical storm tank photography. Clear, unhurried geography punctuated by sudden violent movement. Water has weight and momentum.\ncontrast:Pools of warm emergency light against deep cobalt water.\ncolor_scheme:Cobalt, safety yellow, orange and white.\nvisual_effects:High-pressure spray, underwater light caustics, refracted highlights, fast trails of silver bubbles and convincing wet-lens effects.\nmood_atmosphere:Urgency and breathless determination.\n\n## audio_baseline\n\nambience:A quiet mechanical hum under the first shot. Water surges loudly as the glass gives way, then goes deeply muffled underwater. The last shot opens up into clear air with one sharp inhale. Only diegetic sound, no music, no dialogue or voice-over.\n\n## video_metadata\n\nduration:10.0\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Cold blue marine light overhead. Amber emergency lamps along the floor. The moon pool is lit by a brilliant rectangle of daylight from the open roof.\ndirection:The brightest light is always ahead of the diver, showing the way out.\n\n## environment_baseline\n\nbackground_setting:A submerged steel walkway under a continuous curved transparent tunnel roof, dark ocean outside. An open circular hatch at the far end leads to a moon pool where an orange escape pod is being hoisted through the open roof.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:An athletic adult rescue diver with a short dark buzz cut, a bright yellow fitted full-length rescue wetsuit with charcoal shoulders, black swimming boots and a clear dive mask pushed up onto her forehead.\nposition:In the walkway beside the curved glass wall.\norientation:Facing the open hatch at the far end of the tunnel.\n\n#### visual_attributes\n\nage_group:mid thirties\nfacial_features:Brown eyes, a strong jawline and a wet face.\nclothing:The same yellow and black rescue wetsuit and black boots throughout.\n\n## objects_static\n\n### objects_static1\n\nobject_id:<object 1>\ndescription:The continuous arched glass wall of the observation tunnel under immense water pressure.\nposition:Left of the central walkway.\n\n### objects_static2\n\nobject_id:<object 2>\ndescription:A round industrial hatch with an orange rim and an open watertight door, leading into a square pool of deep water.\nposition:At the far end of the walkway.\n\n### objects_static3\n\nobject_id:<object 3>\ndescription:A narrow steel roof brace with a black and yellow stripe along its length.\nposition:Suspended across the far side of the pool.\n\n### objects_static4\n\nobject_id:<object 4>\ndescription:A bright orange enclosed rescue capsule with a short metal ladder hanging down into the water.\nposition:Just beyond the brace, being lifted above the center of the moon pool.\n\n## camera_cinematography\n\noverall_camera_style:Four clean cinema shots. Cut sharply at the three specified action beats. Preserve geography and direction across cuts. Each shot starts in motion and follows one clear path.\ndefault_depth_of_field:Strong subject separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:01.9\nsegment_description:SHOT 1. A tiny fracture races up the glass. The diver sees it and bolts.\nactive_background:Curved blue tunnel wall. An open orange hatch is visible behind her.\n\n##### camera_delta\n\nfocus:The rescue diver in yellow\ncamera_position:A 60 mm camera inches away from the fracture.\ncomposition:Macro foreground crack, focus racing back to the diver's face.\n\n###### camera_movement\n\ntype:Snap the focus from the glass to her eyes and pull back as she starts running.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:01.9\n\n###### action\n\nprimary_action:She turns toward the sharp sound, flinches when a thin jet of water sprays her cheek and breaks into a sprint toward the far end.\nfacial_expression:One quick widening of her eyes, then she sets her jaw.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:00.0-00:01.9\n\n###### dynamic_state\n\nmotion_detail:A thin white fracture races across the glass. A narrow, brilliant white jet of water punches through.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:01.9\ntrigger:The glass splits\neffect_outcome:The jet crosses the frame, leaving droplets on her cheek.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:00.4\nsound_description:A sharp, isolated glass tick followed by a skittering crackle.\nvisual_sync:The first fracture branches across the panel.\n\n###### special_audio_events2\n\ntimestamp:00:01.1\nsound_description:A sudden thin, high hiss of pressurized water.\nvisual_sync:Water jets through the seam.\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:01.9-00:04.6\nsegment_description:CUT to the chase. The diver runs toward us, the tunnel filling in a violent cascade behind her.\nactive_background:The entire length of the glass tunnel recedes behind her. The moon pool is directly in front of her.\n\n##### camera_delta\n\nfocus:The rescue diver in yellow\ncamera_position:A low camera retreats down the walkway and through the orange hatch.\ncomposition:Full figure, flood front directly behind her, circular doorway framing the action.\n\n###### camera_movement\n\ntype:Dolly backward, ending at the lip of the moon pool.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:01.9-00:04.6\n\n###### action\n\nprimary_action:She sprints hard, shoulders driving forward. As the wave reaches her heels she slides feet first through the doorway and off the edge into the pool.\nfacial_expression:Her lips press together as she takes one deep breath.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:01.9-00:04.6\n\n###### dynamic_state\n\nmotion_detail:A large panel bursts inward, followed by a rolling wall of white water.\n\n##### objects2\n\nobject_id:<object 2>\ntimestamp:00:01.9-00:04.6\n\n###### dynamic_state\n\nmotion_detail:The open orange hatch disappears under a curtain of spray just as she clears it.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:01.9-00:04.6\ntrigger:She drops through the surface\neffect_outcome:Water explodes outward in a white ring and fills the lens.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:02.5\nsound_description:A single rushing crash, a beat of pounding bootsteps, then a roaring surge.\nvisual_sync:The first large glass panel collapses.\n\n###### special_audio_events2\n\ntimestamp:00:04.4\nsound_description:Hollow splash followed by abruptly muffled sound.\nvisual_sync:She enters the pool.\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:04.6-00:07.5\nsegment_description:HARD CUT UNDERWATER. The diver swims under a falling brace toward the dangling ladder.\nactive_background:Deep cobalt moon pool. Sunlight ripples above and the shadow of the escape capsule moves across the surface.\n\n##### camera_delta\n\nfocus:The rescue diver in yellow\ncamera_position:Underwater camera in profile looking slightly up.\ncomposition:Wide side view of the yellow suit, the falling steel bar and the bright ladder on the far right.\n\n###### camera_movement\n\ntype:Track her rightward and tilt upward as she kicks for the surface.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:04.6-00:07.5\n\n###### action\n\nprimary_action:She streamlines her arms, kicks hard, ducks under the sinking brace and turns sharply upward, reaching her right hand toward the lowest ladder rung.\nfacial_expression:Cheeks inflated and eyes fixed on the bright ladder.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 3>\ntimestamp:00:04.6-00:07.5\n\n###### dynamic_state\n\nmotion_detail:The brace drops through the surface, rotating downward behind her boots in a stream of bubbles.\n\n##### objects2\n\nobject_id:<object 4>\ntimestamp:00:04.6-00:07.5\n\n###### dynamic_state\n\nmotion_detail:The orange capsule begins to rise and the ladder moves up through the water.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:04.6-00:07.5\ntrigger:The steel brace breaks the surface\neffect_outcome:A circular cloud of bubbles briefly silhouettes her as she swims underneath.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:05.5\nsound_description:Distant, muffled metal impact and resonant underwater bubbles.\nvisual_sync:The brace enters the water.\n\n### timeline_segments4\n\n#### segment_basic_info\n\ntimestamp_range:00:07.5-00:10.0\nsegment_description:MATCH CUT. Her hand closes around the ladder. The camera rises through the surface with her.\nactive_background:Bright open roof and the orange capsule, with the flooded hatch receding below.\n\n##### camera_delta\n\nfocus:The rescue diver in yellow\ncamera_position:Waterline lens just beside the ladder.\ncomposition:Close on her hand, then a medium portrait with her face rising clear of the water.\n\n###### camera_movement\n\ntype:Rise with the capsule, keeping her face in focus as the horizon straightens.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:07.5-00:10.0\n\n###### action\n\nprimary_action:Her right hand locks onto the lowest rung. Her left joins it. She pulls her head and shoulders above the foam and takes a sudden gulp of air, water pouring off the yellow suit.\nfacial_expression:Her eyes open in relief. She laughs breathlessly for one instant.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 4>\ntimestamp:00:07.5-00:10.0\n\n###### dynamic_state\n\nmotion_detail:The ladder draws taut and lifts her shoulders clear of the water.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 4\ntimestamp_range:00:07.5-00:10.0\ntrigger:Her face breaks the surface\neffect_outcome:A sheet of water sweeps down the lens, revealing bright daylight and her expression.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:08.1\nsound_description:A rush from muffled bubbles to open air and one clear gasping inhale.\nvisual_sync:Her mouth clears the water.\n\n###### special_audio_events2\n\ntimestamp:00:09.2\nsound_description:A chain rattles above the soft wash of water.\nvisual_sync:The capsule hoist takes the weight."
+      ],
+      "widgets_values_named": {
+        "text_encoder": "text_encoder",
+        "prompt": "# global_layer\n\ncontext:The glass observation tunnel of a deep-sea research station is collapsing. A lone rescue diver races the flood to reach the surface of an open moon pool, a floating escape capsule already rising above her.\ndescription:Four intercut shots of one uninterrupted escape. Start on a hairline crack in the underwater glass, pull focus to the diver and follow her sprint toward the round hatch. A jet of seawater bursts through the tunnel wall. She slides into the open pool, kicks beneath a falling girder and bursts to the surface clutching the orange capsule's ladder. The camera breaks the surface with her. End on relief. No titles.\n\n## aesthetics\n\nstyle:Photoreal live-action survival thriller with practical storm tank photography. Clear, unhurried geography punctuated by sudden violent movement. Water has weight and momentum.\ncontrast:Pools of warm emergency light against deep cobalt water.\ncolor_scheme:Cobalt, safety yellow, orange and white.\nvisual_effects:High-pressure spray, underwater light caustics, refracted highlights, fast trails of silver bubbles and convincing wet-lens effects.\nmood_atmosphere:Urgency and breathless determination.\n\n## audio_baseline\n\nambience:A quiet mechanical hum under the first shot. Water surges loudly as the glass gives way, then goes deeply muffled underwater. The last shot opens up into clear air with one sharp inhale. Only diegetic sound, no music, no dialogue or voice-over.\n\n## video_metadata\n\nduration:10.0\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Cold blue marine light overhead. Amber emergency lamps along the floor. The moon pool is lit by a brilliant rectangle of daylight from the open roof.\ndirection:The brightest light is always ahead of the diver, showing the way out.\n\n## environment_baseline\n\nbackground_setting:A submerged steel walkway under a continuous curved transparent tunnel roof, dark ocean outside. An open circular hatch at the far end leads to a moon pool where an orange escape pod is being hoisted through the open roof.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:An athletic adult rescue diver with a short dark buzz cut, a bright yellow fitted full-length rescue wetsuit with charcoal shoulders, black swimming boots and a clear dive mask pushed up onto her forehead.\nposition:In the walkway beside the curved glass wall.\norientation:Facing the open hatch at the far end of the tunnel.\n\n#### visual_attributes\n\nage_group:mid thirties\nfacial_features:Brown eyes, a strong jawline and a wet face.\nclothing:The same yellow and black rescue wetsuit and black boots throughout.\n\n## objects_static\n\n### objects_static1\n\nobject_id:<object 1>\ndescription:The continuous arched glass wall of the observation tunnel under immense water pressure.\nposition:Left of the central walkway.\n\n### objects_static2\n\nobject_id:<object 2>\ndescription:A round industrial hatch with an orange rim and an open watertight door, leading into a square pool of deep water.\nposition:At the far end of the walkway.\n\n### objects_static3\n\nobject_id:<object 3>\ndescription:A narrow steel roof brace with a black and yellow stripe along its length.\nposition:Suspended across the far side of the pool.\n\n### objects_static4\n\nobject_id:<object 4>\ndescription:A bright orange enclosed rescue capsule with a short metal ladder hanging down into the water.\nposition:Just beyond the brace, being lifted above the center of the moon pool.\n\n## camera_cinematography\n\noverall_camera_style:Four clean cinema shots. Cut sharply at the three specified action beats. Preserve geography and direction across cuts. Each shot starts in motion and follows one clear path.\ndefault_depth_of_field:Strong subject separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:01.9\nsegment_description:SHOT 1. A tiny fracture races up the glass. The diver sees it and bolts.\nactive_background:Curved blue tunnel wall. An open orange hatch is visible behind her.\n\n##### camera_delta\n\nfocus:The rescue diver in yellow\ncamera_position:A 60 mm camera inches away from the fracture.\ncomposition:Macro foreground crack, focus racing back to the diver's face.\n\n###### camera_movement\n\ntype:Snap the focus from the glass to her eyes and pull back as she starts running.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:01.9\n\n###### action\n\nprimary_action:She turns toward the sharp sound, flinches when a thin jet of water sprays her cheek and breaks into a sprint toward the far end.\nfacial_expression:One quick widening of her eyes, then she sets her jaw.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:00.0-00:01.9\n\n###### dynamic_state\n\nmotion_detail:A thin white fracture races across the glass. A narrow, brilliant white jet of water punches through.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:01.9\ntrigger:The glass splits\neffect_outcome:The jet crosses the frame, leaving droplets on her cheek.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:00.4\nsound_description:A sharp, isolated glass tick followed by a skittering crackle.\nvisual_sync:The first fracture branches across the panel.\n\n###### special_audio_events2\n\ntimestamp:00:01.1\nsound_description:A sudden thin, high hiss of pressurized water.\nvisual_sync:Water jets through the seam.\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:01.9-00:04.6\nsegment_description:CUT to the chase. The diver runs toward us, the tunnel filling in a violent cascade behind her.\nactive_background:The entire length of the glass tunnel recedes behind her. The moon pool is directly in front of her.\n\n##### camera_delta\n\nfocus:The rescue diver in yellow\ncamera_position:A low camera retreats down the walkway and through the orange hatch.\ncomposition:Full figure, flood front directly behind her, circular doorway framing the action.\n\n###### camera_movement\n\ntype:Dolly backward, ending at the lip of the moon pool.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:01.9-00:04.6\n\n###### action\n\nprimary_action:She sprints hard, shoulders driving forward. As the wave reaches her heels she slides feet first through the doorway and off the edge into the pool.\nfacial_expression:Her lips press together as she takes one deep breath.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:01.9-00:04.6\n\n###### dynamic_state\n\nmotion_detail:A large panel bursts inward, followed by a rolling wall of white water.\n\n##### objects2\n\nobject_id:<object 2>\ntimestamp:00:01.9-00:04.6\n\n###### dynamic_state\n\nmotion_detail:The open orange hatch disappears under a curtain of spray just as she clears it.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:01.9-00:04.6\ntrigger:She drops through the surface\neffect_outcome:Water explodes outward in a white ring and fills the lens.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:02.5\nsound_description:A single rushing crash, a beat of pounding bootsteps, then a roaring surge.\nvisual_sync:The first large glass panel collapses.\n\n###### special_audio_events2\n\ntimestamp:00:04.4\nsound_description:Hollow splash followed by abruptly muffled sound.\nvisual_sync:She enters the pool.\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:04.6-00:07.5\nsegment_description:HARD CUT UNDERWATER. The diver swims under a falling brace toward the dangling ladder.\nactive_background:Deep cobalt moon pool. Sunlight ripples above and the shadow of the escape capsule moves across the surface.\n\n##### camera_delta\n\nfocus:The rescue diver in yellow\ncamera_position:Underwater camera in profile looking slightly up.\ncomposition:Wide side view of the yellow suit, the falling steel bar and the bright ladder on the far right.\n\n###### camera_movement\n\ntype:Track her rightward and tilt upward as she kicks for the surface.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:04.6-00:07.5\n\n###### action\n\nprimary_action:She streamlines her arms, kicks hard, ducks under the sinking brace and turns sharply upward, reaching her right hand toward the lowest ladder rung.\nfacial_expression:Cheeks inflated and eyes fixed on the bright ladder.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 3>\ntimestamp:00:04.6-00:07.5\n\n###### dynamic_state\n\nmotion_detail:The brace drops through the surface, rotating downward behind her boots in a stream of bubbles.\n\n##### objects2\n\nobject_id:<object 4>\ntimestamp:00:04.6-00:07.5\n\n###### dynamic_state\n\nmotion_detail:The orange capsule begins to rise and the ladder moves up through the water.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:04.6-00:07.5\ntrigger:The steel brace breaks the surface\neffect_outcome:A circular cloud of bubbles briefly silhouettes her as she swims underneath.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:05.5\nsound_description:Distant, muffled metal impact and resonant underwater bubbles.\nvisual_sync:The brace enters the water.\n\n### timeline_segments4\n\n#### segment_basic_info\n\ntimestamp_range:00:07.5-00:10.0\nsegment_description:MATCH CUT. Her hand closes around the ladder. The camera rises through the surface with her.\nactive_background:Bright open roof and the orange capsule, with the flooded hatch receding below.\n\n##### camera_delta\n\nfocus:The rescue diver in yellow\ncamera_position:Waterline lens just beside the ladder.\ncomposition:Close on her hand, then a medium portrait with her face rising clear of the water.\n\n###### camera_movement\n\ntype:Rise with the capsule, keeping her face in focus as the horizon straightens.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:07.5-00:10.0\n\n###### action\n\nprimary_action:Her right hand locks onto the lowest rung. Her left joins it. She pulls her head and shoulders above the foam and takes a sudden gulp of air, water pouring off the yellow suit.\nfacial_expression:Her eyes open in relief. She laughs breathlessly for one instant.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 4>\ntimestamp:00:07.5-00:10.0\n\n###### dynamic_state\n\nmotion_detail:The ladder draws taut and lifts her shoulders clear of the water.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 4\ntimestamp_range:00:07.5-00:10.0\ntrigger:Her face breaks the surface\neffect_outcome:A sheet of water sweeps down the lens, revealing bright daylight and her expression.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:08.1\nsound_description:A rush from muffled bubbles to open air and one clear gasping inhale.\nvisual_sync:Her mouth clears the water.\n\n###### special_audio_events2\n\ntimestamp:00:09.2\nsound_description:A chain rattles above the soft wash of water.\nvisual_sync:The capsule hoist takes the weight."
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 4,
+      "type": "MAGI2Sampler",
+      "pos": [
+        851,
+        130
+      ],
+      "size": [
+        320,
+        314
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "link": 2
+        },
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "link": 3
+        },
+        {
+          "name": "first_frame",
+          "type": "MAGI2_FRAME",
+          "link": null,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "slot_index": 0,
+          "links": [
+            4
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Sample video and audio",
+      "properties": {
+        "Node name for S&R": "MAGI2Sampler"
+      },
+      "widgets_values": [
+        1280,
+        720,
+        10.0,
+        12.5,
+        16,
+        81895,
+        "fixed"
+      ],
+      "widgets_values_named": {
+        "width": 1280,
+        "height": 720,
+        "seconds": 10.0,
+        "fps": 12.5,
+        "steps": 16,
+        "seed": 81895,
+        "control_after_generate": "fixed"
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 5,
+      "type": "MAGI2Decode",
+      "pos": [
+        1246,
+        130
+      ],
+      "size": [
+        310,
+        185
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "slot_index": 1,
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "slot_index": 2,
+          "links": [
+            7
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Decode picture and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2Decode"
+      },
+      "widgets_values": [
+        "turbo_vae",
+        "ear_vae.pyt",
+        512
+      ],
+      "widgets_values_named": {
+        "video_decoder": "turbo_vae",
+        "audio_decoder": "ear_vae.pyt",
+        "tile_size": 512
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 6,
+      "type": "CreateVideo",
+      "pos": [
+        1657,
+        130
+      ],
+      "size": [
+        280,
+        216
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 5
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 6,
+          "shape": 7
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "link": 7,
+          "widget": {
+            "name": "fps"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": [
+            8
+          ]
+        }
+      ],
+      "title": "Combine frames and audio",
+      "properties": {
+        "Node name for S&R": "CreateVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        12.5,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 12.5,
+        "bit_depth": "auto",
+        "color_space": "sRGB",
+        "chroma_subsampling": "auto",
+        "codec": "none"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 7,
+      "type": "SaveVideo",
+      "pos": [
+        2010,
+        130
+      ],
+      "size": [
+        410,
+        420
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": null
+        }
+      ],
+      "title": "Preview and save MP4",
+      "properties": {
+        "Node name for S&R": "SaveVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        "video/MAGI-2/undertow",
+        "mp4",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "video/MAGI-2/undertow",
+        "format": "mp4",
+        "format.codec": "auto",
+        "codec": "auto"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 10,
+      "type": "MarkdownNote",
+      "pos": [
+        26,
+        390
+      ],
+      "size": [
+        308,
+        224
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Start here",
+      "properties": {},
+      "widgets_values": [
+        "This workflow uses an RTX PRO 6000 high-memory preset. For smaller cards, set both memory caches to zero and reduce the expert batch size to 16 and the token chunk to 512."
+      ],
+      "color": "#263747",
+      "bgcolor": "#1c2936"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "MAGI2_SWAP"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      0,
+      "MAGI2_MODEL"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      1,
+      "MAGI2_TEXT"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      0,
+      "MAGI2_SAMPLES"
+    ],
+    [
+      5,
+      5,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      6,
+      5,
+      1,
+      6,
+      1,
+      "AUDIO"
+    ],
+    [
+      7,
+      5,
+      2,
+      6,
+      2,
+      "FLOAT"
+    ],
+    [
+      8,
+      6,
+      0,
+      7,
+      0,
+      "VIDEO"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "01   Model and prompt",
+      "bounding": [
+        0,
+        0,
+        777,
+        642
+      ],
+      "color": "#446a88",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "02   Sampling and decoding",
+      "bounding": [
+        824,
+        0,
+        759,
+        642
+      ],
+      "color": "#407e70",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "03   Video output",
+      "bounding": [
+        1630,
+        0,
+        817,
+        642
+      ],
+      "color": "#826292",
+      "font_size": 23,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.51,
+      "offset": [
+        90,
+        135
+      ]
+    }
+  },
+  "version": 0.4
+}

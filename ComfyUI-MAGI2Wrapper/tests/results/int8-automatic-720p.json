@@ -1,0 +1,164 @@
+{
+  "actual_settings": {
+    "experts_per_batch": 32,
+    "token_chunk": 1024,
+    "ram_cache_gb": 178,
+    "vram_cache_gb": 78,
+    "tokens": 62920,
+    "available_vram_gib": 94.3,
+    "prefetch": true,
+    "keep_cache": false
+  },
+  "reader_threads_observed": 8,
+  "extra_io_helpers": false,
+  "keep_cache": false,
+  "driver_sample_period_ms": 200,
+  "clip_peak_driver_sampled_MiB": 87588,
+  "storage_bytes_denoise": 3644126257152,
+  "storage_bytes_warm_median": 210122539008,
+  "storage_bytes_cold": 491423473664,
+  "wrapper": "5f0f470cbb6ea5e9e4878e8cd0a6e3c86f298dba",
+  "clip": "lagoon",
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition 96 GB",
+  "model": "MAGI-2-INT8-ConvRot",
+  "text_encoder": "Qwen3.5-27B BF16",
+  "height": 720,
+  "width": 1280,
+  "fps": 12.5,
+  "frames": 65,
+  "seed": 4382,
+  "execution_seconds": 2347.847,
+  "denoising_seconds": 2120.625,
+  "prompt_and_loader_seconds_approx": 214,
+  "median_warm_step_seconds": 124.318,
+  "steps": [
+    {
+      "step": 1,
+      "step_seconds": 251.61803,
+      "read_bytes": 491423473664,
+      "cuda_peak_allocated_bytes_to_date": 90435261440,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 2,
+      "step_seconds": 128.58533,
+      "read_bytes": 210986885120,
+      "cuda_peak_allocated_bytes_to_date": 90445994496,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 3,
+      "step_seconds": 124.30453,
+      "read_bytes": 210122891264,
+      "cuda_peak_allocated_bytes_to_date": 90447174656,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 4,
+      "step_seconds": 124.6332,
+      "read_bytes": 210122539008,
+      "cuda_peak_allocated_bytes_to_date": 90447174656,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 5,
+      "step_seconds": 124.3339,
+      "read_bytes": 210122539008,
+      "cuda_peak_allocated_bytes_to_date": 90447174656,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 6,
+      "step_seconds": 124.33893,
+      "read_bytes": 210122539008,
+      "cuda_peak_allocated_bytes_to_date": 90447174656,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 7,
+      "step_seconds": 124.3179,
+      "read_bytes": 210122539008,
+      "cuda_peak_allocated_bytes_to_date": 90447174656,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 8,
+      "step_seconds": 124.35951,
+      "read_bytes": 210122539008,
+      "cuda_peak_allocated_bytes_to_date": 90447174656,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 9,
+      "step_seconds": 124.38876,
+      "read_bytes": 210122539008,
+      "cuda_peak_allocated_bytes_to_date": 90447174656,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 10,
+      "step_seconds": 124.32932,
+      "read_bytes": 210122539008,
+      "cuda_peak_allocated_bytes_to_date": 90447174656,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 11,
+      "step_seconds": 124.29781,
+      "read_bytes": 210122539008,
+      "cuda_peak_allocated_bytes_to_date": 90447174656,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 12,
+      "step_seconds": 124.24441,
+      "read_bytes": 210122539008,
+      "cuda_peak_allocated_bytes_to_date": 90447174656,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 13,
+      "step_seconds": 124.23904,
+      "read_bytes": 210122539008,
+      "cuda_peak_allocated_bytes_to_date": 90451368960,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 14,
+      "step_seconds": 124.17097,
+      "read_bytes": 210122539008,
+      "cuda_peak_allocated_bytes_to_date": 90451368960,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 15,
+      "step_seconds": 124.19691,
+      "read_bytes": 210122539008,
+      "cuda_peak_allocated_bytes_to_date": 90451368960,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    },
+    {
+      "step": 16,
+      "step_seconds": 124.26632,
+      "read_bytes": 210122539008,
+      "cuda_peak_allocated_bytes_to_date": 90451368960,
+      "driver_peak_mib": 87588,
+      "observed_reader_threads": 8
+    }
+  ]
+}

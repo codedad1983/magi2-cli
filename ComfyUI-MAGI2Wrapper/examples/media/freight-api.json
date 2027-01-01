@@ -1,0 +1,116 @@
+{
+  "1": {
+    "inputs": {
+      "experts_per_batch": 32,
+      "token_chunk": 2048,
+      "prefetch": true,
+      "fast_grouped_mm": true,
+      "ram_cache_gb": 182,
+      "vram_cache_gb": 72
+    },
+    "class_type": "MAGI2BlockSwap",
+    "_meta": {
+      "title": "MAGI-2  ·  Memory settings"
+    }
+  },
+  "2": {
+    "inputs": {
+      "model": "MAGI-2-INT8-ConvRot",
+      "swap": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "MAGI2ModelLoader",
+    "_meta": {
+      "title": "MAGI-2  ·  Load transformer"
+    }
+  },
+  "3": {
+    "inputs": {
+      "text_encoder": "text_encoder",
+      "prompt": "# global_layer\n\ncontext:A live-action Hong Kong stunt movie. Inside a speeding freight train, a courier is fighting a much larger man for a silver case. Three sharp cuts on impact. The fight is already happening at frame one.\ndescription:A woman in a yellow motorcycle jacket ducks a swinging crowbar, springboards off the wall and kicks a black-clad guard through a wall of fruit crates. She catches the falling case, then looks up just as the carriage roof peels away. Energy, physical contact and surprise. Real stunts performed by two adults.\n\n## aesthetics\n\nstyle:35mm anamorphic action cinematography, richly textured faces, crisp staccato motion, expressive close-ups. Cool iron and warm sun, yellow jacket and orange fruit. No titles.\ncontrast:High, with detailed shadows\nvisual_effects:Practical breakaway wood, flying oranges, a few sparks and moving sunlight.\n\n## audio_baseline\n\nambience:Clean location sound. A low train rhythm. Each impact has one distinct sound in the foreground. No music, no dialogue.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Alternating strips of afternoon sun race over the actors from the train's slatted side walls.\n\n## subjects\n\n### subject1\n\nsubject_id:<subject 1>\ndescription:An athletic thirty-year-old woman with short black hair, a vivid yellow riding jacket with black sleeve stripes, black jeans and boots.\n\n### subject2\n\nsubject_id:<subject 2>\ndescription:A tall muscular forty-year-old man in a charcoal work shirt and black trousers carrying a red crowbar.\n\n# temporal_layer\n\n## shot1\n\ntimestamp_range:00:00.0-00:01.3\ndescription:Tight frontal tracking shot. The guard's crowbar whistles straight across the lens. The woman drops her head under the bar by inches, hair whipping over her eyes. The bar bites into a metal upright behind her with a bright shower of sparks. She plants one boot on the carriage wall.\ncamera:A quick pan following the bar into a low angle on her boot.\naudio:Whip of air, sharp metal clang.\n\n## shot2\n\ntimestamp_range:00:01.3-00:03.5\ndescription:Hard cut to a wide side view showing both actors from head to toe. The woman drives off the wall, twists horizontally through the air and lands a two-footed kick squarely on the guard's chest. Clear contact. His body flies backward into stacked orange crates. The wood explodes in splinters and a hundred oranges burst toward the camera. The silver case flips up from his hand. She lands low on the carriage floor.\ncamera:Fast lateral dolly with the kick. Brief speed ramp at impact, then a jolt as the crates collapse.\naudio:A deep body impact, a cascade of splintering wood and bouncing fruit.\n\n## shot3\n\ntimestamp_range:00:03.5-00:05.2\ndescription:Smash cut to a low tight shot looking up past rolling oranges. The woman snatches the spinning silver case by its black handle. She gives a quick relieved grin. Suddenly the roof tears open above her and races out of frame, revealing a sunlit mountain gorge. A blast of wind throws her hair across her startled face.\ncamera:Snap tilt from her hand to her face and the open sky.\naudio:Hard latch click then a short steel rip and open-air wind."
+    },
+    "class_type": "MAGI2TextEncode",
+    "_meta": {
+      "title": "MAGI-2  ·  Describe motion and sound"
+    }
+  },
+  "4": {
+    "inputs": {
+      "width": 1280,
+      "height": 720,
+      "seconds": 5.0,
+      "fps": 12.5,
+      "steps": 16,
+      "seed": 92135,
+      "model": [
+        "2",
+        0
+      ],
+      "text": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "MAGI2Sampler",
+    "_meta": {
+      "title": "MAGI-2  ·  Sample video and audio"
+    }
+  },
+  "5": {
+    "inputs": {
+      "video_decoder": "turbo_vae",
+      "audio_decoder": "ear_vae.pyt",
+      "tile_size": 0,
+      "samples": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "MAGI2Decode",
+    "_meta": {
+      "title": "MAGI-2  ·  Decode picture and sound"
+    }
+  },
+  "6": {
+    "inputs": {
+      "fps": [
+        "5",
+        2
+      ],
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
+      "images": [
+        "5",
+        0
+      ],
+      "audio": [
+        "5",
+        1
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Combine frames and audio"
+    }
+  },
+  "7": {
+    "inputs": {
+      "filename_prefix": "video/MAGI-2/freight",
+      "format": "mp4",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Preview and save MP4"
+    }
+  }
+}

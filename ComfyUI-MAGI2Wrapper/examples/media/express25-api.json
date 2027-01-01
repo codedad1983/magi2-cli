@@ -1,0 +1,116 @@
+{
+  "1": {
+    "inputs": {
+      "experts_per_batch": 32,
+      "token_chunk": 1024,
+      "prefetch": true,
+      "fast_grouped_mm": true,
+      "ram_cache_gb": 176,
+      "vram_cache_gb": 64
+    },
+    "class_type": "MAGI2BlockSwap",
+    "_meta": {
+      "title": "MAGI-2  ·  Memory settings"
+    }
+  },
+  "2": {
+    "inputs": {
+      "model": "MAGI-2-INT8-ConvRot",
+      "swap": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "MAGI2ModelLoader",
+    "_meta": {
+      "title": "MAGI-2  ·  Load transformer"
+    }
+  },
+  "3": {
+    "inputs": {
+      "text_encoder": "text_encoder",
+      "prompt": "# global_layer\n\ncontext:The getaway continues in a grand railway terminus at blue hour. The courier in red races to catch the last express with a single pursuit drone at her heels. Ten seconds of real-time action in four tightly linked shots.\ndescription:Start already in motion. She sprints left to right along the platform beside an accelerating midnight-blue passenger train, vaults a luggage cart, slides under a half-lowered shutter and launches through the open rear door of the very last carriage. The brass door slams shut between her and the pursuing drone. Keep forward momentum through every cut. A cyan gemstone shines on her chest in every shot.\n\n## aesthetics\n\nstyle:Photoreal action cinematography. Sharp, fluid full-speed running, no slow motion, short natural exposure, coherent foot placement and convincing weight on landing. A clean frame free of captions.\ncontrast:Rich dark steel and hard glints of sunlight.\nsaturation:Vivid scarlet against muted blue and bronze.\ncolor_scheme:Scarlet, cyan, honey gold and petrol blue.\nvisual_effects:Small sparks on metal contact, damp stone reflections and a thin veil of steam from the track.\nmood_atmosphere:Breathless pursuit giving way to exhilaration.\n\n## audio_baseline\n\nambience:Crisp sound from the station, brisk running steps and an accelerating pulse of steel wheels. Quiet gaps between impacts. The acoustics change abruptly when the carriage door closes. No score, speech or narration.\n\n## video_metadata\n\nduration:10.0\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Warm shafts of sunlight slant through the arched glass roof. The polished platform reflects the train's amber windows. The inside of the last carriage is lit with warm tungsten lamps.\ndirection:Train windows and station lamps rake across the runner's face as she passes them.\n\n## environment_baseline\n\nbackground_setting:A vast, almost empty European rail terminus. Tall ribbed iron arches, wet stone floor and brass fixtures. One long blue express rolls toward the open end of the station on the right, alongside the platform. A low baggage cart sits across the runner's path. A metal shutter is sliding down across the platform ahead of her.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:An athletic adult woman with a sharp black bob, wearing a fitted scarlet stunt jumpsuit with a thick ivory stripe along both sleeves, black gloves and boots. A cyan gemstone is locked into the center of her black chest harness.\nposition:Sprinting rightward down the empty platform.\norientation:Faces the departing train's final carriage.\n\n#### visual_attributes\n\nage_group:early thirties\nfacial_features:Brown eyes, strong eyebrows and a determined expression.\nclothing:Same scarlet jumpsuit, black chest harness and cyan gem in all four shots.\n\n## objects_static\n\n### objects_static1\n\nobject_id:<object 1>\ndescription:A single aggressive black security drone the size of a suitcase, with four ducted rotors and a bright amber central lens.\nposition:Chasing at head height, behind the woman.\n\n### objects_static2\n\nobject_id:<object 2>\ndescription:A low stationary brass trolley stacked with tan leather suitcases, waist high.\nposition:Across the path on the stone platform.\n\n### objects_static3\n\nobject_id:<object 3>\ndescription:A broad gray steel shutter descending over a platform passage, with a bright yellow stripe on the lower edge.\nposition:Straight ahead beyond the luggage trolley.\n\n### objects_static4\n\nobject_id:<object 4>\ndescription:A streamlined midnight-blue night train with glowing amber windows. The very last car has an open rear vestibule with brass handrails, a heavy sliding door and two round red tail lamps.\nposition:Moving left to right alongside the platform, accelerating toward the daylight outside the station.\n\n## camera_cinematography\n\noverall_camera_style:Four clean cinema shots. Cut sharply at the three specified action beats. Preserve geography and direction across cuts. Each shot starts in motion and follows one clear path.\ndefault_depth_of_field:Strong subject separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:02.2\nsegment_description:SHOT 1. Already at a dead sprint, she gains on the rear carriage. A black drone swings out from behind an iron column.\nactive_background:The glass-vaulted station concourse at platform level.\n\n##### camera_delta\n\nfocus:The woman in red\ncamera_position:A moving 35 mm camera just ahead and to her left, on the platform.\ncomposition:Medium close. Her bob cuts across her cheek, the amber drone eye visible above her trailing shoulder.\n\n###### camera_movement\n\ntype:Fast backward dolly at matching speed.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:02.2\n\n###### action\n\nprimary_action:Her boots pound the platform. She glances back sharply, sees the drone and drives her arms harder, fixing her gaze on a stack of luggage ahead.\nfacial_expression:Quick alarm, then absolute focus.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:00.0-00:02.2\n\n###### dynamic_state\n\nmotion_detail:The drone banks around a column and drops to shoulder level.\n\n##### objects2\n\nobject_id:<object 4>\ntimestamp:00:00.0-00:02.2\n\n###### dynamic_state\n\nmotion_detail:Warm compartment lights sweep one after another across her face.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:02.2\ntrigger:The drone dives close behind her\neffect_outcome:She ducks briefly, lowers her center of gravity and takes a powerful last stride before the trolley.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:00.4\nsound_description:Sharp alternating running footfalls on stone.\nvisual_sync:Her boots hit the platform.\n\n###### special_audio_events2\n\ntimestamp:00:01.6\nsound_description:A high rotor whine rushes closer behind her.\nvisual_sync:The drone banks around the column.\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:02.2-00:04.6\nsegment_description:CUT to a wide side view. Without breaking stride she vaults a loaded luggage trolley. The drone plows into the top suitcase.\nactive_background:Luggage trolley in the foreground, train still moving right behind it. The beginning of the closing shutter is visible ahead.\n\n##### camera_delta\n\nfocus:The woman in red\ncamera_position:Side-on full body, just below the top of the trolley.\ncomposition:The runner, the suitcase stack and room to land remain in view.\n\n###### camera_movement\n\ntype:Track right parallel to the train.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:02.2-00:04.6\n\n###### action\n\nprimary_action:She plants her left palm on the top suitcase, swings both bent legs over the trolley to the right, releases her hand and lands cleanly on one boot before driving into a sprint.\nfacial_expression:Her jaw tightens on impact.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 2>\ntimestamp:00:02.2-00:04.6\n\n###### dynamic_state\n\nmotion_detail:The trolley rocks on its casters. A suitcase spins off the top and springs open.\n\n##### objects2\n\nobject_id:<object 1>\ntimestamp:00:02.2-00:04.6\n\n###### dynamic_state\n\nmotion_detail:The drone clips the case and spins, then rights itself.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:02.2-00:04.6\ntrigger:The drone knocks the suitcase open\neffect_outcome:Loose white shirts fly into the air behind the courier. She is already two steps beyond the obstacle.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:03.5\nsound_description:Hollow luggage thud, a metallic latch popping open.\nvisual_sync:The drone strikes the suitcase.\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:04.6-00:07.0\nsegment_description:MATCH CUT down to floor level as she slides feet first under a closing shutter. She pushes off the stone and gets back to her feet.\nactive_background:The metal shutter drops across the platform passage. Light falls through the narrowing horizontal gap.\n\n##### camera_delta\n\nfocus:The woman in red\ncamera_position:Low camera beyond the shutter looking back at her through the opening.\ncomposition:Keep her face and boots readable as she slides. The yellow metal edge crosses above her.\n\n###### camera_movement\n\ntype:Retreat quickly and rise smoothly with her.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:04.6-00:07.0\n\n###### action\n\nprimary_action:She drops onto her hip, legs forward, leans back with her head just clear of the metal edge, then presses one gloved hand to the floor, twists and gets upright in a single motion.\nfacial_expression:Eyes track the yellow edge as it passes above her nose.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 3>\ntimestamp:00:04.6-00:07.0\n\n###### dynamic_state\n\nmotion_detail:The yellow striped edge drops rapidly to ankle height.\n\n##### objects2\n\nobject_id:<object 1>\ntimestamp:00:04.6-00:07.0\n\n###### dynamic_state\n\nmotion_detail:The drone dives after her and slips through the final gap, a rotor grazing the shutter.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:04.6-00:07.0\ntrigger:One rotor grazes steel\neffect_outcome:A brief line of orange sparks skitters across the damp platform behind her.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:05.5\nsound_description:Sharp scrape of fabric and a short sharp exhale.\nvisual_sync:She slides across the floor.\n\n###### special_audio_events2\n\ntimestamp:00:06.6\nsound_description:Short ringing steel scrape.\nvisual_sync:The rotor brushes the metal.\n\n### timeline_segments4\n\n#### segment_basic_info\n\ntimestamp_range:00:07.0-00:10.0\nsegment_description:HARD CUT to the open rear doorway. She leaps aboard, turns on the moving step and slams the door in the drone's path.\nactive_background:The camera is now inside the glowing vestibule of the departing last carriage, looking back along the receding platform.\n\n##### camera_delta\n\nfocus:The woman in red\ncamera_position:Just inside the open doorway, looking outward.\ncomposition:Start wide, with the doorway framing her whole body. End close on her face and the cyan gemstone with the station racing away behind the glass.\n\n###### camera_movement\n\ntype:Retreat slightly into the carriage as she lands.\nintensity:Fast and controlled\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:07.0-00:10.0\n\n###### action\n\nprimary_action:She jumps, catches the brass rail with her right hand and lands with both boots on the moving step. She swings her body inside and hauls the blue door shut with her left hand. She leans back against the door, eyes closing in relief for a beat.\nfacial_expression:A startled breath becomes a smile.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 4>\ntimestamp:00:07.0-00:10.0\n\n###### dynamic_state\n\nmotion_detail:The carriage gathers speed. Its blue sliding door closes firmly into the frame.\n\n##### objects2\n\nobject_id:<object 1>\ntimestamp:00:07.0-00:10.0\n\n###### dynamic_state\n\nmotion_detail:The drone brakes inches behind the small door window and drops away into the distance.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 4\ntimestamp_range:00:07.0-00:10.0\ntrigger:The door slams closed\neffect_outcome:The rattling station sounds become instantly muffled. Warm light settles on her face as she smiles.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:07.9\nsound_description:A sharp metallic boot impact.\nvisual_sync:She lands aboard.\n\n###### special_audio_events2\n\ntimestamp:00:09.0\nsound_description:Solid door clunk, sudden hush, then muted wheels on rails.\nvisual_sync:The sliding door closes."
+    },
+    "class_type": "MAGI2TextEncode",
+    "_meta": {
+      "title": "MAGI-2  ·  Describe motion and sound"
+    }
+  },
+  "4": {
+    "inputs": {
+      "width": 848,
+      "height": 480,
+      "seconds": 10.0,
+      "fps": 25.0,
+      "steps": 16,
+      "seed": 68214,
+      "model": [
+        "2",
+        0
+      ],
+      "text": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "MAGI2Sampler",
+    "_meta": {
+      "title": "MAGI-2  ·  Sample video and audio"
+    }
+  },
+  "5": {
+    "inputs": {
+      "video_decoder": "turbo_vae",
+      "audio_decoder": "ear_vae.pyt",
+      "tile_size": 512,
+      "samples": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "MAGI2Decode",
+    "_meta": {
+      "title": "MAGI-2  ·  Decode picture and sound"
+    }
+  },
+  "6": {
+    "inputs": {
+      "fps": [
+        "5",
+        2
+      ],
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
+      "images": [
+        "5",
+        0
+      ],
+      "audio": [
+        "5",
+        1
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Combine frames and audio"
+    }
+  },
+  "7": {
+    "inputs": {
+      "filename_prefix": "video/MAGI-2/express25",
+      "format": "mp4",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Preview and save MP4"
+    }
+  }
+}

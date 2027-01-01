@@ -1,0 +1,530 @@
+{
+  "id": "40488e6f-bce9-5dee-b267-347753c3f7f1",
+  "revision": 1,
+  "last_node_id": 10,
+  "last_link_id": 8,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MAGI2BlockSwap",
+      "pos": [
+        26,
+        96
+      ],
+      "size": [
+        308,
+        222
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "slot_index": 0,
+          "links": [
+            1
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Memory settings",
+      "properties": {
+        "Node name for S&R": "MAGI2BlockSwap"
+      },
+      "widgets_values": [
+        64,
+        2048,
+        true,
+        true,
+        180,
+        76
+      ],
+      "widgets_values_named": {
+        "experts_per_batch": 64,
+        "token_chunk": 2048,
+        "prefetch": true,
+        "fast_grouped_mm": true,
+        "ram_cache_gb": 180,
+        "vram_cache_gb": 76
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 2,
+      "type": "MAGI2ModelLoader",
+      "pos": [
+        400,
+        96
+      ],
+      "size": [
+        350,
+        116
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "link": 1,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "slot_index": 0,
+          "links": [
+            2
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Load transformer",
+      "properties": {
+        "Node name for S&R": "MAGI2ModelLoader"
+      },
+      "widgets_values": [
+        "MAGI-2-INT8-ConvRot"
+      ],
+      "widgets_values_named": {
+        "model": "MAGI-2-INT8-ConvRot"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 3,
+      "type": "MAGI2TextEncode",
+      "pos": [
+        400,
+        280
+      ],
+      "size": [
+        350,
+        334
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "slot_index": 0,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Describe motion and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2TextEncode"
+      },
+      "widgets_values": [
+        "text_encoder",
+        "# global_layer\n\ncontext:An explosive hand-drawn anime chase in a rain-lashed night market. A roller-skating courier in a lemon-yellow jacket is one handspan ahead of the white mechanical tiger lunging for her ankle at the very first frame.\ndescription:Three shots. The skater drops under a closing shutter. The giant tiger bursts through the steel. She turns backward, vaults a noodle cart and kicks a wok full of burning oil straight into the tiger's open jaws. A fireball lights up her grin. Each impact moves both bodies and the surrounding objects. Cut on movement. No pauses, dialogue, titles, text, watermarks, gore or music.\n\n## aesthetics\n\nstyle:Traditional 2D action animation. Bold black ink strokes, graphic shadows and flat cel colors. Wild foreshortening. Clear silhouettes in complex motion. Hair and fabric trail every change in direction.\ncontrast:Strong silhouettes, high contrast with readable detail.\ncolor_scheme:Ultramarine rain, electric pink reflections, brilliant lemon yellow against pearl white armor.\nvisual_effects:A few stretched speed smears, then a white impact drawing on orange and an immediate return to color. Stylized rain splashes and great curling shapes of fire.\n\n## audio_baseline\n\nambience:Precise sound effects, a clear foreground and a much quieter environment. Synchronized location sound only. No music, speech or narration.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Magenta shop lights streak past wet cobalt shadows. Flaming orange light arrives with the last hit.\n\n## environment_baseline\n\nbackground_setting:A narrow night market in a vertical city. A steel roller shutter closes halfway down the alley. A lone red pushcart with a sizzling black wok sits just beyond it. Empty dark stalls and rain.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:A grown woman of 27, short black hair with a long electric blue forelock, yellow rain jacket, dark cycling shorts, red elbow pads and black inline skates with glowing orange wheels.\nposition:Already crouched low, moving straight at the camera.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:An enormous white robot tiger twice the size of the woman, pointed triangular ears, thick articulated paws, an exposed black mechanical jaw and two luminous pink eyes.\nposition:Charging through puddles right behind the skater.\n\n## camera_cinematography\n\noverall_camera_style:Daring wide-angle cinematography, clear physical geography, dynamic bursts of speed. One continuous camera move within each shot. Hard cuts only on the indicated action beats.\ndefault_depth_of_field:Strong separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:01.5\nsegment_description:A huge steel paw slams down an inch behind a spinning skate wheel. The skater drops into a back slide through the last gap in a falling shutter.\n\n##### camera_delta\n\nfocus:The tiger smashes the shutter\ncamera_position:At puddle height, inches in front of the wheels.\ncomposition:Pink eyes reflected in a puddle, then the girl's determined face under the falling steel.\n\n###### camera_movement\n\ntype:Race backward under the falling shutter with her.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:01.5\n\n###### action\n\nprimary_action:The skater throws her shoulders back, hips forward, slides under the door and slaps one gloved hand onto the road to twist herself upright.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:01.5\n\n###### action\n\nprimary_action:The tiger overshoots, claws rake sparks off the pavement. Its massive shoulder strikes the closing door head-on.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:01.5\ntrigger:The tiger smashes the shutter\neffect_outcome:The steel buckles toward us. Ribbed metal curls into crashing waves over the skater's head.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:01.3\nsound_description:Rapid skate hiss and a sharp metal crash.\nvisual_sync:The tiger smashes the shutter\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:01.5-00:03.6\nsegment_description:SMASH CUT sideways. The injured door tears apart and the tiger flies through the opening. The courier uses a food cart as a springboard.\n\n##### camera_delta\n\nfocus:Her skate kicks the underside of the wok\ncamera_position:Knee height beside the red pushcart.\ncomposition:Wide profile. Skater leading at the right, tiger flying in from the left.\n\n###### camera_movement\n\ntype:Pan right with her, then whip around the cart with the rising kick.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:01.5-00:03.6\n\n###### action\n\nprimary_action:The skater pivots onto backward wheels. She plants one palm on the cart, scissors both legs overhead and strikes the base of the hot black wok with one heel.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:01.5-00:03.6\n\n###### action\n\nprimary_action:The tiger snaps its jaws and leaps after her. Its head fills the left side as a yellow reflection spreads across its white armor.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:01.5-00:03.6\ntrigger:Her skate kicks the underside of the wok\neffect_outcome:A huge inked arc of flaming oil flies back into the open jaw, igniting in a sudden orange burst.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:03.3\nsound_description:A bright metallic ping and explosive whoomp.\nvisual_sync:Her skate kicks the underside of the wok\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:03.6-00:05.2\nsegment_description:CUT through the flash. She lands on both skates in a deep crouch while the robot plows face first into the road behind her.\n\n##### camera_delta\n\nfocus:Skates reconnect with the wet pavement\ncamera_position:Directly in front of her at waist height.\ncomposition:A close moving portrait, her blue forelock cutting across one eye. The white tiger tumbles in the background.\n\n###### camera_movement\n\ntype:Pull away with her and tilt up as she springs out of the landing.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:03.6-00:05.2\n\n###### action\n\nprimary_action:She carves sideways, straightens and flashes a cocky grin past the lens as the fire gust lifts the tails of her jacket.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:03.6-00:05.2\n\n###### action\n\nprimary_action:The mechanical jaws snap shut on the wok. Its paws slip and the whole machine rolls through abandoned stools.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:03.6-00:05.2\ntrigger:Skates reconnect with the wet pavement\neffect_outcome:Twin fans of glowing water streak past the camera as the skater races onward.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:04.0\nsound_description:Two quick clicks and a long tire-like skid fading behind her.\nvisual_sync:Skates reconnect with the wet pavement"
+      ],
+      "widgets_values_named": {
+        "text_encoder": "text_encoder",
+        "prompt": "# global_layer\n\ncontext:An explosive hand-drawn anime chase in a rain-lashed night market. A roller-skating courier in a lemon-yellow jacket is one handspan ahead of the white mechanical tiger lunging for her ankle at the very first frame.\ndescription:Three shots. The skater drops under a closing shutter. The giant tiger bursts through the steel. She turns backward, vaults a noodle cart and kicks a wok full of burning oil straight into the tiger's open jaws. A fireball lights up her grin. Each impact moves both bodies and the surrounding objects. Cut on movement. No pauses, dialogue, titles, text, watermarks, gore or music.\n\n## aesthetics\n\nstyle:Traditional 2D action animation. Bold black ink strokes, graphic shadows and flat cel colors. Wild foreshortening. Clear silhouettes in complex motion. Hair and fabric trail every change in direction.\ncontrast:Strong silhouettes, high contrast with readable detail.\ncolor_scheme:Ultramarine rain, electric pink reflections, brilliant lemon yellow against pearl white armor.\nvisual_effects:A few stretched speed smears, then a white impact drawing on orange and an immediate return to color. Stylized rain splashes and great curling shapes of fire.\n\n## audio_baseline\n\nambience:Precise sound effects, a clear foreground and a much quieter environment. Synchronized location sound only. No music, speech or narration.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Magenta shop lights streak past wet cobalt shadows. Flaming orange light arrives with the last hit.\n\n## environment_baseline\n\nbackground_setting:A narrow night market in a vertical city. A steel roller shutter closes halfway down the alley. A lone red pushcart with a sizzling black wok sits just beyond it. Empty dark stalls and rain.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:A grown woman of 27, short black hair with a long electric blue forelock, yellow rain jacket, dark cycling shorts, red elbow pads and black inline skates with glowing orange wheels.\nposition:Already crouched low, moving straight at the camera.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:An enormous white robot tiger twice the size of the woman, pointed triangular ears, thick articulated paws, an exposed black mechanical jaw and two luminous pink eyes.\nposition:Charging through puddles right behind the skater.\n\n## camera_cinematography\n\noverall_camera_style:Daring wide-angle cinematography, clear physical geography, dynamic bursts of speed. One continuous camera move within each shot. Hard cuts only on the indicated action beats.\ndefault_depth_of_field:Strong separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:01.5\nsegment_description:A huge steel paw slams down an inch behind a spinning skate wheel. The skater drops into a back slide through the last gap in a falling shutter.\n\n##### camera_delta\n\nfocus:The tiger smashes the shutter\ncamera_position:At puddle height, inches in front of the wheels.\ncomposition:Pink eyes reflected in a puddle, then the girl's determined face under the falling steel.\n\n###### camera_movement\n\ntype:Race backward under the falling shutter with her.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:01.5\n\n###### action\n\nprimary_action:The skater throws her shoulders back, hips forward, slides under the door and slaps one gloved hand onto the road to twist herself upright.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:01.5\n\n###### action\n\nprimary_action:The tiger overshoots, claws rake sparks off the pavement. Its massive shoulder strikes the closing door head-on.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:01.5\ntrigger:The tiger smashes the shutter\neffect_outcome:The steel buckles toward us. Ribbed metal curls into crashing waves over the skater's head.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:01.3\nsound_description:Rapid skate hiss and a sharp metal crash.\nvisual_sync:The tiger smashes the shutter\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:01.5-00:03.6\nsegment_description:SMASH CUT sideways. The injured door tears apart and the tiger flies through the opening. The courier uses a food cart as a springboard.\n\n##### camera_delta\n\nfocus:Her skate kicks the underside of the wok\ncamera_position:Knee height beside the red pushcart.\ncomposition:Wide profile. Skater leading at the right, tiger flying in from the left.\n\n###### camera_movement\n\ntype:Pan right with her, then whip around the cart with the rising kick.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:01.5-00:03.6\n\n###### action\n\nprimary_action:The skater pivots onto backward wheels. She plants one palm on the cart, scissors both legs overhead and strikes the base of the hot black wok with one heel.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:01.5-00:03.6\n\n###### action\n\nprimary_action:The tiger snaps its jaws and leaps after her. Its head fills the left side as a yellow reflection spreads across its white armor.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:01.5-00:03.6\ntrigger:Her skate kicks the underside of the wok\neffect_outcome:A huge inked arc of flaming oil flies back into the open jaw, igniting in a sudden orange burst.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:03.3\nsound_description:A bright metallic ping and explosive whoomp.\nvisual_sync:Her skate kicks the underside of the wok\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:03.6-00:05.2\nsegment_description:CUT through the flash. She lands on both skates in a deep crouch while the robot plows face first into the road behind her.\n\n##### camera_delta\n\nfocus:Skates reconnect with the wet pavement\ncamera_position:Directly in front of her at waist height.\ncomposition:A close moving portrait, her blue forelock cutting across one eye. The white tiger tumbles in the background.\n\n###### camera_movement\n\ntype:Pull away with her and tilt up as she springs out of the landing.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:03.6-00:05.2\n\n###### action\n\nprimary_action:She carves sideways, straightens and flashes a cocky grin past the lens as the fire gust lifts the tails of her jacket.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:03.6-00:05.2\n\n###### action\n\nprimary_action:The mechanical jaws snap shut on the wok. Its paws slip and the whole machine rolls through abandoned stools.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:03.6-00:05.2\ntrigger:Skates reconnect with the wet pavement\neffect_outcome:Twin fans of glowing water streak past the camera as the skater races onward.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:04.0\nsound_description:Two quick clicks and a long tire-like skid fading behind her.\nvisual_sync:Skates reconnect with the wet pavement"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 4,
+      "type": "MAGI2Sampler",
+      "pos": [
+        851,
+        130
+      ],
+      "size": [
+        320,
+        314
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "link": 2
+        },
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "link": 3
+        },
+        {
+          "name": "first_frame",
+          "type": "MAGI2_FRAME",
+          "link": null,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "slot_index": 0,
+          "links": [
+            4
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Sample video and audio",
+      "properties": {
+        "Node name for S&R": "MAGI2Sampler"
+      },
+      "widgets_values": [
+        1280,
+        720,
+        5.0,
+        12.5,
+        16,
+        12647,
+        "fixed"
+      ],
+      "widgets_values_named": {
+        "width": 1280,
+        "height": 720,
+        "seconds": 5.0,
+        "fps": 12.5,
+        "steps": 16,
+        "seed": 12647,
+        "control_after_generate": "fixed"
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 5,
+      "type": "MAGI2Decode",
+      "pos": [
+        1246,
+        130
+      ],
+      "size": [
+        310,
+        185
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            5
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "slot_index": 1,
+          "links": [
+            6
+          ]
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "slot_index": 2,
+          "links": [
+            7
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Decode picture and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2Decode"
+      },
+      "widgets_values": [
+        "turbo_vae",
+        "ear_vae.pyt",
+        512
+      ],
+      "widgets_values_named": {
+        "video_decoder": "turbo_vae",
+        "audio_decoder": "ear_vae.pyt",
+        "tile_size": 512
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 6,
+      "type": "CreateVideo",
+      "pos": [
+        1657,
+        130
+      ],
+      "size": [
+        280,
+        216
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 5
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 6,
+          "shape": 7
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "link": 7,
+          "widget": {
+            "name": "fps"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": [
+            8
+          ]
+        }
+      ],
+      "title": "Combine frames and audio",
+      "properties": {
+        "Node name for S&R": "CreateVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        12.5,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 12.5,
+        "bit_depth": "auto",
+        "color_space": "sRGB",
+        "chroma_subsampling": "auto",
+        "codec": "none"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 7,
+      "type": "SaveVideo",
+      "pos": [
+        2010,
+        130
+      ],
+      "size": [
+        410,
+        420
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": null
+        }
+      ],
+      "title": "Preview and save MP4",
+      "properties": {
+        "Node name for S&R": "SaveVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        "video/MAGI-2/neonrush",
+        "mp4",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "video/MAGI-2/neonrush",
+        "format": "mp4",
+        "format.codec": "auto",
+        "codec": "auto"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 10,
+      "type": "MarkdownNote",
+      "pos": [
+        26,
+        390
+      ],
+      "size": [
+        308,
+        224
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Start here",
+      "properties": {},
+      "widgets_values": [
+        "This workflow uses an RTX PRO 6000 high-memory preset. For smaller cards, set both memory caches to zero and reduce the expert batch size to 16 and the token chunk to 512."
+      ],
+      "color": "#263747",
+      "bgcolor": "#1c2936"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "MAGI2_SWAP"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      0,
+      "MAGI2_MODEL"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      1,
+      "MAGI2_TEXT"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      0,
+      "MAGI2_SAMPLES"
+    ],
+    [
+      5,
+      5,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      6,
+      5,
+      1,
+      6,
+      1,
+      "AUDIO"
+    ],
+    [
+      7,
+      5,
+      2,
+      6,
+      2,
+      "FLOAT"
+    ],
+    [
+      8,
+      6,
+      0,
+      7,
+      0,
+      "VIDEO"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "01   Model and prompt",
+      "bounding": [
+        0,
+        0,
+        777,
+        642
+      ],
+      "color": "#446a88",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "02   Sampling and decoding",
+      "bounding": [
+        824,
+        0,
+        759,
+        642
+      ],
+      "color": "#407e70",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "03   Video output",
+      "bounding": [
+        1630,
+        0,
+        817,
+        642
+      ],
+      "color": "#826292",
+      "font_size": 23,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.51,
+      "offset": [
+        90,
+        135
+      ]
+    }
+  },
+  "version": 0.4
+}

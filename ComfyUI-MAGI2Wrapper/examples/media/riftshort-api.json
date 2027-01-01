@@ -1,0 +1,116 @@
+{
+  "1": {
+    "inputs": {
+      "experts_per_batch": 128,
+      "token_chunk": 4096,
+      "prefetch": true,
+      "fast_grouped_mm": true,
+      "ram_cache_gb": 180,
+      "vram_cache_gb": 76
+    },
+    "class_type": "MAGI2BlockSwap",
+    "_meta": {
+      "title": "MAGI-2  ·  Memory settings"
+    }
+  },
+  "2": {
+    "inputs": {
+      "model": "MAGI-2-INT8-ConvRot",
+      "swap": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "MAGI2ModelLoader",
+    "_meta": {
+      "title": "MAGI-2  ·  Load transformer"
+    }
+  },
+  "3": {
+    "inputs": {
+      "text_encoder": "text_encoder",
+      "prompt": "# global_layer\n\ncontext:A hand-drawn anime fight in a bathhouse at night. A giant with a heavy red iron fist pursues a woman who can paint circular doors in the air with a single brushstroke. A door always leads out of the other matching door.\ndescription:Two fast views of a single counterattack. Sora paints a glowing turquoise ring in the path of a giant red fist. The guard punches straight through it. The same fist bursts from a matching ring behind him, sends him skimming across the water and shatters the sun mosaic at the far end of the bath. A curling wave fills the lens. One cut on motion. No pauses, speech, titles, text, watermarks, gore or music.\n\n## aesthetics\n\nstyle:Theatrical 2D Japanese action animation with rich painted backgrounds, hand-drawn black contours and angular cel shadows. Exaggerate the leading fist and feet in perspective. A stretched smear drawing precedes each contact. Follow the line of force with the camera.\ncontrast:Strong silhouettes, high contrast with readable detail.\ncolor_scheme:Two bright turquoise rings against deep plum tiles, vermilion iron, lemon yellow scarf and luminous white splashes.\nvisual_effects:Each element obeys a distinct rule. The turquoise brush rings lie perfectly flat. The red iron fist has mass and keeps its speed through the ring. Pool water bends into heavy translucent blue sheets. At impact flash one black silhouette on ivory, then one orange silhouette on plum, then return to the wide moving view as tiles burst free.\n\n## audio_baseline\n\nambience:Precise sound effects, a clear foreground and a much quieter environment. Synchronized location sound only. No music, speech or narration.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Strips of golden lantern light reflected in ankle-deep indigo water. A circular wash of turquoise travels over the faces as each painted doorway opens.\n\n## environment_baseline\n\nbackground_setting:A vast empty tiled bathhouse. A shallow rectangular pool runs down the center aisle. Huge round pillars on both sides. A wall of square purple tiles with a painted orange sun closes the far end of the aisle.\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:Sora, a 29-year-old woman artist with a sharp black bob, loose ivory martial arts uniform, brilliant yellow scarf and black cloth shoes. She grips one oversized calligraphy brush with a long bamboo shaft and ink-black bristles in both hands.\nposition:At the left edge of the pool with the tip of her brush already sweeping up from the water.\n\n### alive_subjects_static2\n\nsubject_id:<subject 2>\ndescription:The guard, a towering muscular adult man aged 39 with a shaved head, white eyebrows and dark plum work trousers. A massive red iron gauntlet covers his right fist and forearm. His left hand is bare.\nposition:Attacking from the right, with his gauntlet already in motion.\n\n## camera_cinematography\n\noverall_camera_style:Daring wide-angle cinematography, clear physical geography, dynamic bursts of speed. One continuous camera move within each shot. Hard cuts only on the indicated action beats.\ndefault_depth_of_field:Strong separation with readable environments.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:02.7\nsegment_description:Open on the iron fist sweeping straight at Sora. She paints a vertical portal in its path. The whole right arm disappears up to the elbow. The guard looks down at the glowing ring in astonishment.\n\n##### camera_delta\n\nfocus:The gauntlet disappears into the doorway\ncamera_position:Shoulder level alongside the fist, crossing the wet central aisle.\ncomposition:Left profile of Sora framed inside a turquoise ring. The red forearm enters from the opposite side.\n\n###### camera_movement\n\ntype:Track the charging guard then curl tightly around the polished edge of the portal.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:02.7\n\n###### action\n\nprimary_action:Sora plants one foot, makes a quick rising loop with the brush and dives sideways out of the line of attack. Her scarf traces a yellow spiral through the spray.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:00.0-00:02.7\n\n###### action\n\nprimary_action:The guard drives a massive right cross through the hole. He twists to see where his hand has gone. A second bright rim lights the back of his head.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:02.7\ntrigger:The gauntlet disappears into the doorway\neffect_outcome:Its red reflection races across the pool toward a second portal opening behind the guard.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:01.5\nsound_description:A low sucking pop, the distant clink of loose iron plates.\nvisual_sync:The gauntlet disappears into the doorway\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:02.7-00:05.2\nsegment_description:REVERSE CUT. The same giant red fist explodes out of the matching hole and strikes its owner's back. A violent orange impact drawing. He skips across the water like a stone and smashes into the far sun mosaic.\n\n##### camera_delta\n\nfocus:The guard slams into the orange sun mosaic\ncamera_position:Just behind the new circle, looking along the length of the bath.\ncomposition:Foreground fist strikes the guard at the center. Sora is safely off to the left. End on the collapsing tiles and wall of water.\n\n###### camera_movement\n\ntype:Burst out through the portal with the fist, then chase the tumbling guard low across the water.\nintensity:Fast and fluid\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:02.7-00:05.2\n\n###### action\n\nprimary_action:Sora braces her brush against the floor and turns one shoulder into the rushing wave. Her yellow scarf whips straight toward the camera.\n\n##### alive_subjects2\n\nsubject_id:<subject 2>\ntimestamp:00:02.7-00:05.2\n\n###### action\n\nprimary_action:The guard arches from the impact, tears his arm free, skims twice across the pool and hits the far tiled wall back first, flinging his arms wide.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:02.7-00:05.2\ntrigger:The guard slams into the orange sun mosaic\neffect_outcome:The painted sun splits into a thousand tile pieces. A giant curling wave crosses the lens while the fragments are still in flight.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:04.4\nsound_description:Two quick slaps on water and one huge ceramic crash swallowed by a wave.\nvisual_sync:The guard slams into the orange sun mosaic"
+    },
+    "class_type": "MAGI2TextEncode",
+    "_meta": {
+      "title": "MAGI-2  ·  Describe motion and sound"
+    }
+  },
+  "4": {
+    "inputs": {
+      "width": 1280,
+      "height": 720,
+      "seconds": 5.0,
+      "fps": 12.5,
+      "steps": 16,
+      "seed": 89551,
+      "model": [
+        "2",
+        0
+      ],
+      "text": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "MAGI2Sampler",
+    "_meta": {
+      "title": "MAGI-2  ·  Sample video and audio"
+    }
+  },
+  "5": {
+    "inputs": {
+      "video_decoder": "turbo_vae",
+      "audio_decoder": "ear_vae.pyt",
+      "tile_size": 512,
+      "samples": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "MAGI2Decode",
+    "_meta": {
+      "title": "MAGI-2  ·  Decode picture and sound"
+    }
+  },
+  "6": {
+    "inputs": {
+      "fps": [
+        "5",
+        2
+      ],
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
+      "images": [
+        "5",
+        0
+      ],
+      "audio": [
+        "5",
+        1
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Combine frames and audio"
+    }
+  },
+  "7": {
+    "inputs": {
+      "filename_prefix": "video/MAGI-2/riftshort",
+      "format": "mp4",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Preview and save MP4"
+    }
+  }
+}

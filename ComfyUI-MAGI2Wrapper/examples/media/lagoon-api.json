@@ -1,0 +1,117 @@
+{
+  "1": {
+    "inputs": {
+      "experts_per_batch": 0,
+      "token_chunk": 0,
+      "prefetch": true,
+      "fast_grouped_mm": true,
+      "ram_cache_gb": -1,
+      "vram_cache_gb": -1
+    },
+    "class_type": "MAGI2BlockSwap",
+    "_meta": {
+      "title": "MAGI-2  ·  Memory settings"
+    }
+  },
+  "2": {
+    "inputs": {
+      "model": "MAGI-2-INT8-ConvRot",
+      "swap": [
+        "1",
+        0
+      ],
+      "keep_cache": false
+    },
+    "class_type": "MAGI2ModelLoader",
+    "_meta": {
+      "title": "MAGI-2  ·  Load transformer"
+    }
+  },
+  "3": {
+    "inputs": {
+      "text_encoder": "text_encoder",
+      "prompt": "# global_layer\n\ncontext:A sun-drenched fashion portrait beside a turquoise lagoon. A confident woman steps from the shade of a striped cabana and turns into the light, holding a wide-brimmed straw hat.\ndescription:One fluid handheld take. She lifts a straw hat from her face and looks directly into the lens, smiles with her eyes, then drifts out of the cabana. A gust catches the hem of her turquoise wrap skirt as she turns and holds the hat at her side.\n\n## aesthetics\n\nstyle:A polished live-action summer fashion reel. Photoreal human movement, subtle handheld drift and real skin detail. Flirtatious, warm and intimate, with candid eye contact. Natural expressions, a consistent face and the same complete opaque outfit in every frame. Clean full-screen image, no graphics.\ncontrast:Deep luminous shadows and controlled highlights\nvisual_effects:Subtle natural motion blur on fast edges. Clean image without titles.\n\n## audio_baseline\n\nambience:Water lapping against stone, dry rustle of palm leaves and a soft flutter of linen Only diegetic location sound, no music or dialogue.\n\n## video_metadata\n\nduration:5.2\naspect_ratio:16:9\n\n## lighting_baseline\n\nconditions:Dappled morning sunlight filters through the woven hat, then opens into a luminous warm glow as she steps into the sun. Soft reflection from the pale stone.\n\n## environment_baseline\n\nbackground_setting:A breezy lagoon-side beach club with a white and turquoise striped canvas canopy. Bright limestone steps descend toward crystal-clear shallow water. No bystanders.\n\n## camera_cinematography\n\noverall_camera_style:Begin in a close portrait behind the woven hat. Track backward and slightly sideways into a wider full-length view as she crosses the threshold. Finish with direct eye contact in a three-quarter portrait. Gentle human handheld movement.\ndefault_depth_of_field:Readable action and clear spatial separation.\nlens_focal_length:45 mm\n\n## alive_subjects_static\n\n### alive_subjects_static1\n\nsubject_id:<subject 1>\ndescription:A beautiful 31-year-old adult model with a curvy silhouette, rich dark brown skin, natural short curls, soft gold makeup and small shell earrings. A fitted ivory square-neck cropped top in thick opaque matte fabric, a high-waisted turquoise wrap skirt tied securely at one hip over matching opaque shorts, thin gold bangles and flat leather sandals. Her waist is partly visible. The skirt stays securely wrapped.\nposition:The only person in the scene. In the center of the image, in easy reach of the moving camera.\n\n## objects_static\n\n### objects_static1\n\nobject_id:<object 1>\ndescription:A broad natural straw sun hat with a thin turquoise band.\nposition:Held lightly in her right hand by the brim in front of her face.\n\n# dynamic_layer\n\n## timeline_segments\n\n### timeline_segments1\n\n#### segment_basic_info\n\ntimestamp_range:00:00.0-00:01.6\nsegment_description:A woven hat fills the foreground. She slowly lowers it to reveal a flirtatious look.\n\n##### camera_delta\n\nfocus:Focus shifts from the straw to her eyes, then remains on her face.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:00.0-00:01.6\n\n###### action\n\nprimary_action:She lowers her right hand, lifts her chin and lets the corners of her mouth curve into a confident half-smile.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:00.0-00:01.6\n\n###### dynamic_state\n\nmotion_detail:The hat tilts and lowers to her right side.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 1\ntimestamp_range:00:00.0-00:01.6\ntrigger:The hat moves down\neffect_outcome:The pattern of woven shadows slides off her cheeks.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:00.7\nsound_description:A brief dry brush of woven straw.\nvisual_sync:The hat moves down\n\n### timeline_segments2\n\n#### segment_basic_info\n\ntimestamp_range:00:01.6-00:03.4\nsegment_description:She steps down from the shaded cabana onto the sunlit limestone path.\n\n##### camera_delta\n\nfocus:Move backward with her, revealing the wrapped skirt, both legs and sandals against the bright lagoon.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:01.6-00:03.4\n\n###### action\n\nprimary_action:She takes two easy steps, hips swaying naturally. She steadies the skirt knot with her left hand as a breeze passes.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:01.6-00:03.4\n\n###### dynamic_state\n\nmotion_detail:The hat swings from her right hand beside her knee.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 2\ntimestamp_range:00:01.6-00:03.4\ntrigger:A gust lifts the free outer corner of her skirt\neffect_outcome:The turquoise fabric streams sideways in a graceful wave, the underlying shorts stay covered.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:02.5\nsound_description:A clear, delicate clink of gold bangles.\nvisual_sync:A gust lifts the free outer corner of her skirt\n\n### timeline_segments3\n\n#### segment_basic_info\n\ntimestamp_range:00:03.4-00:05.2\nsegment_description:She turns in profile against the water, glances back slowly and smiles directly at us.\n\n##### camera_delta\n\nfocus:Make a shallow arc to follow the turn and settle in a three-quarter portrait.\n\n#### alive_subjects\n\n##### alive_subjects1\n\nsubject_id:<subject 1>\ntimestamp:00:03.4-00:05.2\n\n###### action\n\nprimary_action:She turns her shoulders toward the lagoon, rests her weight on the far foot and looks back, eyes soft and playful.\n\n#### objects\n\n##### objects1\n\nobject_id:<object 1>\ntimestamp:00:03.4-00:05.2\n\n###### dynamic_state\n\nmotion_detail:She rests the brim against her outer thigh.\n\n#### causal_events\n\n##### causal_events1\n\nevent_id:event 3\ntimestamp_range:00:03.4-00:05.2\ntrigger:She eases to a stop\neffect_outcome:The skirt ripples once and settles against her legs.\n\n#### audio\n\n##### special_audio_events\n\n###### special_audio_events1\n\ntimestamp:00:04.6\nsound_description:The sound of a small wave meeting the stone steps.\nvisual_sync:She eases to a stop"
+    },
+    "class_type": "MAGI2TextEncode",
+    "_meta": {
+      "title": "MAGI-2  ·  Describe motion and sound"
+    }
+  },
+  "4": {
+    "inputs": {
+      "width": 1280,
+      "height": 720,
+      "seconds": 5.0,
+      "fps": 12.5,
+      "steps": 16,
+      "seed": 4382,
+      "model": [
+        "2",
+        0
+      ],
+      "text": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "MAGI2Sampler",
+    "_meta": {
+      "title": "MAGI-2  ·  Sample video and audio"
+    }
+  },
+  "5": {
+    "inputs": {
+      "video_decoder": "turbo_vae",
+      "audio_decoder": "ear_vae.pyt",
+      "tile_size": 512,
+      "samples": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "MAGI2Decode",
+    "_meta": {
+      "title": "MAGI-2  ·  Decode picture and sound"
+    }
+  },
+  "6": {
+    "inputs": {
+      "fps": [
+        "5",
+        2
+      ],
+      "bit_depth": "auto",
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
+      "images": [
+        "5",
+        0
+      ],
+      "audio": [
+        "5",
+        1
+      ]
+    },
+    "class_type": "CreateVideo",
+    "_meta": {
+      "title": "Combine frames and audio"
+    }
+  },
+  "7": {
+    "inputs": {
+      "filename_prefix": "video/MAGI-2/lagoon",
+      "format": "mp4",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "SaveVideo",
+    "_meta": {
+      "title": "Preview and save MP4"
+    }
+  }
+}

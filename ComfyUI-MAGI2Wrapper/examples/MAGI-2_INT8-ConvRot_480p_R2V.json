@@ -1,0 +1,790 @@
+{
+  "id": "a22db3fd-9348-550b-8e98-a9a61bf5cf9a",
+  "revision": 0,
+  "last_node_id": 12,
+  "last_link_id": 15,
+  "nodes": [
+    {
+      "id": 8,
+      "type": "LoadImage",
+      "pos": [
+        24,
+        94
+      ],
+      "size": [
+        314,
+        356
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            11
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "slot_index": 1,
+          "links": null
+        }
+      ],
+      "title": "ref_1  ·  Pilot",
+      "properties": {
+        "Node name for S&R": "LoadImage",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        "aviator.jpg",
+        "image"
+      ],
+      "widgets_values_named": {
+        "image": "aviator.jpg",
+        "upload": "image"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 9,
+      "type": "LoadImage",
+      "pos": [
+        24,
+        516
+      ],
+      "size": [
+        314,
+        356
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            12
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "slot_index": 1,
+          "links": null
+        }
+      ],
+      "title": "ref_2  ·  Fox",
+      "properties": {
+        "Node name for S&R": "LoadImage",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        "fox.jpg",
+        "image"
+      ],
+      "widgets_values_named": {
+        "image": "fox.jpg",
+        "upload": "image"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 10,
+      "type": "MAGI2ReferenceImage",
+      "pos": [
+        390,
+        180
+      ],
+      "size": [
+        302,
+        172
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 11
+        },
+        {
+          "name": "references",
+          "type": "MAGI2_REFERENCES",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "image_2",
+          "type": "IMAGE",
+          "link": 12,
+          "shape": 7
+        },
+        {
+          "name": "image_3",
+          "type": "IMAGE",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "image_4",
+          "type": "IMAGE",
+          "link": null,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "references",
+          "type": "MAGI2_REFERENCES",
+          "slot_index": 0,
+          "links": [
+            13,
+            14
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Reference images",
+      "properties": {
+        "Node name for S&R": "MAGI2ReferenceImage"
+      },
+      "widgets_values": [],
+      "widgets_values_named": {},
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 11,
+      "type": "MAGI2EncodeReferences",
+      "pos": [
+        390,
+        572
+      ],
+      "size": [
+        302,
+        140
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "references",
+          "type": "MAGI2_REFERENCES",
+          "link": 14
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ref_latents",
+          "type": "MAGI2_REF_LATENTS",
+          "slot_index": 0,
+          "links": [
+            15
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Encode references",
+      "properties": {
+        "Node name for S&R": "MAGI2EncodeReferences"
+      },
+      "widgets_values": [
+        "Wan2.2_VAE.pth",
+        "ear_vae.pyt"
+      ],
+      "widgets_values_named": {
+        "vae": "Wan2.2_VAE.pth",
+        "audio_decoder": "ear_vae.pyt"
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 1,
+      "type": "MAGI2BlockSwap",
+      "pos": [
+        799,
+        96
+      ],
+      "size": [
+        310,
+        220
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "slot_index": 0,
+          "links": [
+            1
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Memory settings",
+      "properties": {
+        "Node name for S&R": "MAGI2BlockSwap"
+      },
+      "widgets_values": [
+        0,
+        0,
+        true,
+        true,
+        -1,
+        -1
+      ],
+      "widgets_values_named": {
+        "experts_per_batch": 0,
+        "token_chunk": 0,
+        "prefetch": true,
+        "fast_grouped_mm": true,
+        "ram_cache_gb": -1,
+        "vram_cache_gb": -1
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 2,
+      "type": "MAGI2ModelLoader",
+      "pos": [
+        1165,
+        96
+      ],
+      "size": [
+        338,
+        120
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "swap",
+          "type": "MAGI2_SWAP",
+          "link": 1,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "slot_index": 0,
+          "links": [
+            2
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Load transformer",
+      "properties": {
+        "Node name for S&R": "MAGI2ModelLoader"
+      },
+      "widgets_values": [
+        "MAGI-2-INT8-ConvRot",
+        false
+      ],
+      "widgets_values_named": {
+        "model": "MAGI-2-INT8-ConvRot",
+        "keep_cache": false
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 3,
+      "type": "MAGI2TextEncode",
+      "pos": [
+        799,
+        390
+      ],
+      "size": [
+        410,
+        364
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "references",
+          "type": "MAGI2_REFERENCES",
+          "link": 13,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "slot_index": 0,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Describe motion and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2TextEncode"
+      },
+      "widgets_values": [
+        "auto",
+        "Open close on the pilot from ref_1 fastening her leather helmet beside a red biplane. The fox from ref_2 scrambles up onto the wing. As a wind gust blows loose snow across both faces, she shields it with one hand. The camera moves sideways under the wing into shelter with them. A sudden rush of wind drops to a low whistle."
+      ],
+      "widgets_values_named": {
+        "text_encoder": "auto",
+        "prompt": "Open close on the pilot from ref_1 fastening her leather helmet beside a red biplane. The fox from ref_2 scrambles up onto the wing. As a wind gust blows loose snow across both faces, she shields it with one hand. The camera moves sideways under the wing into shelter with them. A sudden rush of wind drops to a low whistle."
+      },
+      "color": "#253c51",
+      "bgcolor": "#1e2d3b"
+    },
+    {
+      "id": 4,
+      "type": "MAGI2Sampler",
+      "pos": [
+        1300,
+        390
+      ],
+      "size": [
+        328,
+        357
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MAGI2_MODEL",
+          "link": 2
+        },
+        {
+          "name": "text",
+          "type": "MAGI2_TEXT",
+          "link": 3
+        },
+        {
+          "name": "first_frame",
+          "type": "MAGI2_FRAME",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "ref_latents",
+          "type": "MAGI2_REF_LATENTS",
+          "link": 15,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "slot_index": 0,
+          "links": [
+            6
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Sample video and audio",
+      "properties": {
+        "Node name for S&R": "MAGI2Sampler"
+      },
+      "widgets_values": [
+        848,
+        480,
+        5.0,
+        12.5,
+        16,
+        80749,
+        "fixed"
+      ],
+      "widgets_values_named": {
+        "width": 848,
+        "height": 480,
+        "seconds": 5.0,
+        "fps": 12.5,
+        "steps": 16,
+        "seed": 80749,
+        "control_after_generate": "fixed"
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 5,
+      "type": "MAGI2Decode",
+      "pos": [
+        1745,
+        96
+      ],
+      "size": [
+        315,
+        198
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "samples",
+          "type": "MAGI2_SAMPLES",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            7
+          ]
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "slot_index": 1,
+          "links": [
+            8
+          ]
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "slot_index": 2,
+          "links": [
+            9
+          ]
+        }
+      ],
+      "title": "MAGI-2  ·  Decode picture and sound",
+      "properties": {
+        "Node name for S&R": "MAGI2Decode"
+      },
+      "widgets_values": [
+        "turbo_vae",
+        "ear_vae.pyt",
+        256
+      ],
+      "widgets_values_named": {
+        "video_decoder": "turbo_vae",
+        "audio_decoder": "ear_vae.pyt",
+        "tile_size": 256
+      },
+      "color": "#28443e",
+      "bgcolor": "#1a302c"
+    },
+    {
+      "id": 6,
+      "type": "CreateVideo",
+      "pos": [
+        1745,
+        382
+      ],
+      "size": [
+        315,
+        220
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 7
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 8,
+          "shape": 7
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "link": 9,
+          "widget": {
+            "name": "fps"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": [
+            10
+          ]
+        }
+      ],
+      "title": "Combine frames and audio",
+      "properties": {
+        "Node name for S&R": "CreateVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        12.5,
+        "auto",
+        "sRGB",
+        "auto",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 12.5,
+        "bit_depth": "auto",
+        "color_space": "sRGB",
+        "chroma_subsampling": "auto",
+        "codec": "none"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 7,
+      "type": "SaveVideo",
+      "pos": [
+        2130,
+        96
+      ],
+      "size": [
+        425,
+        509
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 10
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "slot_index": 0,
+          "links": null
+        }
+      ],
+      "title": "Preview and save MP4",
+      "properties": {
+        "Node name for S&R": "SaveVideo",
+        "cnr_id": "comfy-core"
+      },
+      "widgets_values": [
+        "video/MAGI-2/int8_480p_r2v",
+        "mp4",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "video/MAGI-2/int8_480p_r2v",
+        "format": "mp4",
+        "format.codec": "auto",
+        "codec": "auto"
+      },
+      "color": "#483654",
+      "bgcolor": "#30263c"
+    },
+    {
+      "id": 12,
+      "type": "MarkdownNote",
+      "pos": [
+        1745,
+        679
+      ],
+      "size": [
+        810,
+        225
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Snow squall  ·  480p R2V",
+      "properties": {},
+      "widgets_values": [
+        "**INT8-ConvRot · 480p · 12.5 fps · 16 steps**\n\nCopy `aviator.jpg` and `fox.jpg` from `examples/media/` into `ComfyUI/input/`, or upload two images of your own.\n\nThe first image is `ref_1`, the second is `ref_2`. Name them in the prompt. Neither image locks the opening frame.\n\nIf you already use T2V, add the encoders with `download.py --r2v-only`."
+      ],
+      "color": "#263747",
+      "bgcolor": "#1c2936"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "MAGI2_SWAP"
+    ],
+    [
+      2,
+      2,
+      0,
+      4,
+      0,
+      "MAGI2_MODEL"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      1,
+      "MAGI2_TEXT"
+    ],
+    [
+      6,
+      4,
+      0,
+      5,
+      0,
+      "MAGI2_SAMPLES"
+    ],
+    [
+      7,
+      5,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      8,
+      5,
+      1,
+      6,
+      1,
+      "AUDIO"
+    ],
+    [
+      9,
+      5,
+      2,
+      6,
+      2,
+      "FLOAT"
+    ],
+    [
+      10,
+      6,
+      0,
+      7,
+      0,
+      "VIDEO"
+    ],
+    [
+      11,
+      8,
+      0,
+      10,
+      0,
+      "IMAGE"
+    ],
+    [
+      12,
+      9,
+      0,
+      10,
+      2,
+      "IMAGE"
+    ],
+    [
+      13,
+      10,
+      0,
+      3,
+      0,
+      "MAGI2_REFERENCES"
+    ],
+    [
+      14,
+      10,
+      0,
+      11,
+      0,
+      "MAGI2_REFERENCES"
+    ],
+    [
+      15,
+      11,
+      0,
+      4,
+      3,
+      "MAGI2_REF_LATENTS"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "01   Reference images",
+      "bounding": [
+        0,
+        0,
+        729,
+        934
+      ],
+      "color": "#446a88",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "02   Prompt and sampling",
+      "bounding": [
+        773,
+        0,
+        884,
+        934
+      ],
+      "color": "#407e70",
+      "font_size": 23,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "03   Decode and save",
+      "bounding": [
+        1717,
+        0,
+        870,
+        934
+      ],
+      "color": "#826292",
+      "font_size": 23,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.48,
+      "offset": [
+        90,
+        135
+      ]
+    }
+  },
+  "version": 0.4
+}

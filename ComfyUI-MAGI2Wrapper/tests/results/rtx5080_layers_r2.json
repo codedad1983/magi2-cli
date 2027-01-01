@@ -1,0 +1,81 @@
+{
+  "host": {
+    "gpu": "NVIDIA GeForce RTX 5080",
+    "vram_gib": 15.47,
+    "torch": "2.8.0.dev20250319+cu128",
+    "ram_total_gib": 251.53,
+    "ram_avail_gib": 27.97,
+    "cpu_count": 64,
+    "cpu_affinity": 64
+  },
+  "args": {
+    "mode": "layers",
+    "baseline": "/workspace/base_4ce06d8",
+    "ckpt": "/workspace/MAGI-2-NVFP4",
+    "layers": "4,5,6,7,8,9",
+    "fmt": "nvfp4",
+    "synth_experts": 64,
+    "tokens": 27391,
+    "experts": 16,
+    "chunk": 512,
+    "ram_gb": 24.0,
+    "vram_gb": 8.0,
+    "auto": false,
+    "steps": 2,
+    "workers": null,
+    "cold": true,
+    "deterministic": false,
+    "out": "/workspace/rtx5080_layers_r2.json"
+  },
+  "source": "real_shards",
+  "runs": [
+    {
+      "name": "baseline",
+      "workers": 4,
+      "elapsed_s": 16.221,
+      "layer_s": [
+        3.874,
+        2.227,
+        2.739,
+        2.445,
+        2.48,
+        1.886
+      ],
+      "steady_median_s": 2.445,
+      "nominal_gb": 44.807,
+      "read_gb": 44.807,
+      "effective_gb_s": 2.762,
+      "nominal_gb_s": 2.762,
+      "peak_alloc_gib": 4.013,
+      "peak_reserved_gib": 4.359
+    },
+    {
+      "name": "candidate",
+      "workers": 3,
+      "elapsed_s": 14.019,
+      "layer_s": [
+        3.854,
+        2.396,
+        2.03,
+        2.024,
+        2.169,
+        1.528
+      ],
+      "steady_median_s": 2.03,
+      "nominal_gb": 44.807,
+      "read_gb": 44.809,
+      "effective_gb_s": 3.196,
+      "nominal_gb_s": 3.196,
+      "peak_alloc_gib": 5.267,
+      "peak_reserved_gib": 5.602,
+      "parity": {
+        "finite": true,
+        "bitwise_equal": false,
+        "rel_l2": 0.1186853,
+        "cos": 0.9929576,
+        "max_abs": 10.59375
+      },
+      "speedup_x": 1.157
+    }
+  ]
+}
