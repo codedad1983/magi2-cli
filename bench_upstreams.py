@@ -34,6 +34,10 @@ PROJECTS = {
         "script": "cli_atomic.py",
         "label": "ComfyUI-MAGI2-Atomic",
     },
+    "feihou": {
+        "script": "cli_feihou.py",
+        "label": "ComfyUI-FeiHou-Easy-MAGI2",
+    },
 }
 
 # Projects whose CLIs cannot run with the local checkpoints / runtime (reported, not run).
@@ -41,20 +45,21 @@ BLOCKED = {
     "wrapper": "ComfyUI-MAGI2Wrapper: 本地 qtip_tcq_2bit / int8_convrot 主权重格式不支持（需 INT4/NVFP4/W4A8/INT8/SN-QTIP-LDLQ 权重）",
     "wf": "WF-MAGI2: 仅支持 BF16 / INT4 ConvRot / NVFP4 / W4A8 / INT8 Tensorwise，本地主权重为 QTIP TCQ 2-bit",
     "hmai": "Magi2-ComfyUI-HmAI: 仅支持 INT4-ConvRot（cat 说明为唯一格式），本地主权重为 QTIP TCQ 2-bit",
-    "mamad": "ComfyUI-MAGI2-Mamad: 文本编码依赖 ComfyUI 运行时（comfy.text_encoders / comfy.ops），本机未安装 ComfyUI",
-    "feihou": "ComfyUI-FeiHou-Easy-MAGI2: 文本编码与采样依赖 ComfyUI 运行时（comfy.sd / comfy.model_patcher），本机未安装 ComfyUI",
+    "mamad": "ComfyUI-MAGI2-Mamad: CLI 尚未接入（ComfyUI 核心已在本仓库 ComfyUI/ 子树，可在进程内导入）",
 }
 
 
-def _common_args(a) -> list[str]:
-    return [
+def _common_args(a, name: str = "") -> list[str]:
+    args = [
         "--prompt", a.prompt,
         "--width", str(a.width), "--height", str(a.height),
         "--fps", str(a.fps), "--seconds", str(a.seconds),
         "--steps", str(a.steps), "--seed", str(a.seed),
         "--sampler", "euler",
-        "--vram-gb", str(a.vram_gb), "--ram-gb", str(a.ram_gb),
     ]
+    if name != "feihou":  # FeiHou has no explicit cache caps; 0/0 keeps its own auto tiering defaults
+        args += ["--vram-gb", str(a.vram_gb), "--ram-gb", str(a.ram_gb)]
+    return args
 
 
 def run_one(name: str, a, out_dir: Path) -> dict:
@@ -66,7 +71,7 @@ def run_one(name: str, a, out_dir: Path) -> dict:
     cmd = [PY, str(ROOT / spec["script"])]
     if name == "alisson":
         cmd += ["generate"]
-    args = _common_args(a)
+    args = _common_args(a, name)
     if a.image:
         args += ["--image", a.image]
     cmd += args + ["--output", str(mp4), "--report-json", str(rep)]
@@ -95,7 +100,7 @@ def _extract(report_path: Path) -> dict:
         timings = {
             "text": t.get("text_sec", 0.0), "first_frame": t.get("first_frame_sec", 0.0),
             "denoise": t.get("denoise_sec", 0.0), "decode": t.get("decode_sec", 0.0),
-            "mux": 0.0, "total": t.get("total_sec", 0.0),
+            "mux": t.get("mux_sec", 0.0), "total": t.get("total_sec", 0.0),
         }
         attn = d.get("attention_backend")
     return {

@@ -18,6 +18,8 @@ if str(ROOT) not in sys.path:
 
 import bench_upstreams  # noqa: E402
 import cli_atomic  # noqa: E402
+import cli_feihou  # noqa: E402
+import cli_feihou  # noqa: E402
 
 
 def _markers(path: Path) -> dict[str, str]:
@@ -145,7 +147,7 @@ class BenchScriptTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         data = json.loads(summary.read_text(encoding="utf-8"))
         self.assertEqual([r["project"] for r in data["results"]], ["MAGI-2-ComfyUI", "ComfyUI-MAGI2-Atomic"])
-        self.assertEqual(set(data["blocked"]), {"wrapper", "wf", "hmai", "mamad", "feihou"})
+        self.assertEqual(set(data["blocked"]), {"wrapper", "wf", "hmai", "mamad"})
         self.assertIn("MAGI-2-ComfyUI", buf.getvalue())
         self.assertIn("174.1", buf.getvalue())
 
@@ -159,6 +161,52 @@ class BenchScriptTests(unittest.TestCase):
         self.assertIn("[skip] ComfyUI-MAGI2Wrapper", buf.getvalue())
         data = json.loads(summary.read_text(encoding="utf-8"))
         self.assertEqual(data["results"], [])
+
+
+class FeiHouCliSurfaceTests(unittest.TestCase):
+    def test_help_lists_core_options(self):
+        r = subprocess.run(
+            [sys.executable, str(ROOT / "cli_feihou.py"), "--help"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for opt in ("--prompt", "--image", "--width", "--height", "--seconds", "--steps",
+                    "--seed", "--sampler", "--scheduler", "--tier-mode", "--output", "--report-json"):
+            self.assertIn(opt, r.stdout)
+
+    def test_parser_defaults_and_paths(self):
+        a = cli_feihou.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
+        self.assertEqual((a.width, a.height, a.fps, a.seconds, a.steps, a.seed), (640, 352, 12.5, 1.0, 2, 42))
+        self.assertEqual((a.sampler, a.scheduler), ("euler", "simple"))
+        self.assertTrue(cli_feihou.FEIHOU_ROOT.is_dir())
+        self.assertTrue((cli_feihou.COMFY_ROOT / "comfy").is_dir())
+        for key, path in cli_feihou.DEFAULTS.items():
+            self.assertTrue(Path(path).exists(), f"{key} default path missing: {path}")
+        self.assertEqual(bench_upstreams.PROJECTS["feihou"]["script"], "cli_feihou.py")
+        self.assertNotIn("feihou", bench_upstreams.BLOCKED)
+
+
+class FeiHouCliSurfaceTests(unittest.TestCase):
+    def test_help_lists_core_options(self):
+        r = subprocess.run(
+            [sys.executable, str(ROOT / "cli_feihou.py"), "--help"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for opt in ("--prompt", "--image", "--width", "--height", "--seconds", "--steps",
+                    "--seed", "--sampler", "--scheduler", "--tier-mode", "--output", "--report-json"):
+            self.assertIn(opt, r.stdout)
+
+    def test_parser_defaults_and_paths(self):
+        a = cli_feihou.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
+        self.assertEqual((a.width, a.height, a.fps, a.seconds, a.steps, a.seed), (640, 352, 12.5, 1.0, 2, 42))
+        self.assertEqual((a.sampler, a.scheduler), ("euler", "simple"))
+        self.assertTrue(cli_feihou.FEIHOU_ROOT.is_dir())
+        self.assertTrue((cli_feihou.COMFY_ROOT / "comfy").is_dir())
+        for key, path in cli_feihou.DEFAULTS.items():
+            self.assertTrue(Path(path).exists(), f"{key} default path missing: {path}")
+        self.assertEqual(bench_upstreams.PROJECTS["feihou"]["script"], "cli_feihou.py")
+        self.assertNotIn("feihou", bench_upstreams.BLOCKED)
 
 
 if __name__ == "__main__":

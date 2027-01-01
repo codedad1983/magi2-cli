@@ -4,7 +4,7 @@
 
 目录布局：
 
-- **本项目源码全部平铺在项目根目录**：`cli.py`、`cli_atomic.py`、`bench_upstreams.py`、`runner.py`、`tiering.py`、`assets.py`、`media.py`、`compat.py`、`upstream.py`；
+- **本项目源码全部平铺在项目根目录**：`cli.py`、`cli_atomic.py`、`cli_feihou.py`、`bench_upstreams.py`、`runner.py`、`tiering.py`、`assets.py`、`media.py`、`compat.py`、`upstream.py`；
 - **上游项目源码完整放在 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`ComfyUI/custom_nodes/WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）、`ComfyUI/custom_nodes/ComfyUI-FeiHou-Easy-MAGI2/` 以 `git subtree` 引入 [`FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2`](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)（提交 `a7ca4f5b`）、`ComfyUI/custom_nodes/Magi2-ComfyUI-HmAI/` 以 `git subtree` 引入 [`Hearmeman24/Magi2-ComfyUI-HmAI`](https://github.com/Hearmeman24/Magi2-ComfyUI-HmAI)（提交 `09e91e2a`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2Wrapper/` 以 `git subtree` 引入 [`mesmerlord/ComfyUI-MAGI2Wrapper`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)（提交 `5021c24d`）作为参考源码（`ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 供 `cli.py` 直接 import，`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 供 `cli_atomic.py` 直接 import，其余仅作参考）；`ComfyUI/` 以 `git subtree` 引入 [`Comfy-Org/ComfyUI`](https://github.com/Comfy-Org/ComfyUI)（提交 `507b5830`）作为本地 ComfyUI 核心运行时（不使用其服务 API）；
 - 模型文件位于 `models/magi-2/` 下的实际子目录，`check` 返回 **0 / 全部就绪**。
 
@@ -17,7 +17,7 @@
 ```text
 magi-2/
 ├── cli.py / runner.py / tiering.py / assets.py / media.py / compat.py / upstream.py   # 主 CLI（MAGI-2-ComfyUI）
-├── cli_atomic.py / bench_upstreams.py   # Atomic 独立 CLI / 多上游同一参数基准脚本
+├── cli_atomic.py / cli_feihou.py / bench_upstreams.py   # Atomic 与 FeiHou 独立 CLI / 多上游基准脚本
 ├── upstream_baseline.json          # 上游 200 个文件的 SHA-256 基线
 ├── ComfyUI/                        # ComfyUI 核心运行时（Comfy-Org/ComfyUI，subtree 引入；不使用服务 API）
 │   └── custom_nodes/
@@ -25,7 +25,7 @@ magi-2/
 │       ├── WF-MAGI2/               # 参考上游项目（Work-Fisher/WF-MAGI2，subtree 引入，CLI 不依赖）
 │       ├── ComfyUI-MAGI2-Mamad/    # 参考上游项目（mamad8c/ComfyUI-MAGI2-Mamad，subtree 引入，CLI 不依赖）
 │       ├── ComfyUI-MAGI2-Atomic/   # 上游项目（AtomicBot-ai/ComfyUI-MAGI2-Atomic，subtree 引入，cli_atomic.py 直接调用）
-│       ├── ComfyUI-FeiHou-Easy-MAGI2/  # 参考上游项目（FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2，subtree 引入，CLI 不依赖）
+│       ├── ComfyUI-FeiHou-Easy-MAGI2/  # 上游项目（FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2，subtree 引入，cli_feihou.py 经 ComfyUI 核心调用）
 │       ├── Magi2-ComfyUI-HmAI/     # 参考上游项目（Hearmeman24/Magi2-ComfyUI-HmAI，subtree 引入，CLI 不依赖）
 │       └── ComfyUI-MAGI2Wrapper/   # 参考上游项目（mesmerlord/ComfyUI-MAGI2Wrapper，subtree 引入，CLI 不依赖）
 ├── models/magi-2/
@@ -38,7 +38,7 @@ magi-2/
 │   ├── audio_latent_stats.safetensors             672 B   音频 latent 均值/方差
 │   └── magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 113 MB 可选 LoRA（DMD2 v3，6 步版）
 ├── outputs/                        # 生成产物（不纳入版本控制）
-├── tests/                          # 37 个 unittest
+├── tests/                          # 39 个 unittest
 ├── requirements.txt / pyproject.toml
 ├── magi2-video.cmd / .sh           # 包装脚本：调用 ./python 与根目录 cli.py
 ├── python -> …                     # 项目 Python 3.12 环境
@@ -237,7 +237,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 ./python/python.exe -m unittest discover -s tests -v
 ```
 
-37 项测试全部通过：上游完整源码树 200 文件 SHA-256 零改动校验；上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；三级规划器；R2V 参数顺序/配对解析；LoRA 文件名解析与校验；guide audio 重采样；兼容层 wrapper 回填；资产兼容布局与缺失清单；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过。
+39 项测试全部通过：上游完整源码树 200 文件 SHA-256 零改动校验；上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；三级规划器；R2V 参数顺序/配对解析；LoRA 文件名解析与校验；guide audio 重采样；兼容层 wrapper 回填；资产兼容布局与缺失清单；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过；`cli_feihou.py` 选项/默认路径与基准注册。
 
 ---
 
@@ -263,10 +263,10 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 | `ComfyUI-MAGI2Wrapper` | — | 不支持本地主权重格式：仅支持 INT4/NVFP4/W4A8/INT8/SN-QTIP-LDLQ，本地为 QTIP TCQ 2-bit |
 | `WF-MAGI2` | — | 不支持本地主权重格式：仅支持 BF16/INT4 ConvRot/NVFP4/W4A8/INT8 Tensorwise |
 | `Magi2-ComfyUI-HmAI` | — | 仅支持 INT4-ConvRot 权重 |
-| `ComfyUI-MAGI2-Mamad` | — | 文本编码依赖 ComfyUI 核心（`comfy.text_encoders.qwen35` / `comfy.ops`），需 `ComfyUI/` 子树作本地运行时；CLI 待接入 |
-| `ComfyUI-FeiHou-Easy-MAGI2` | — | 文本编码与采样依赖 ComfyUI 核心（`comfy.sd` / `comfy.model_sampling.ModelSamplingAV` / `comfy.model_patcher`），需 `ComfyUI/` 子树作本地运行时；CLI 待接入 |
+| `ComfyUI-MAGI2-Mamad` | — | CLI 尚未接入（`ComfyUI/` 子树已提供核心依赖，可进程内导入；其 Session/文本编码路径未封装） |
+| `ComfyUI-FeiHou-Easy-MAGI2` | `cli_feihou.py`（I2V、tiering=自动、euler/simple；在进程内导入 `ComfyUI/` 核心，不使用服务进程/API） | 可运行 |
 
-> ComfyUI 核心源码已作为 `ComfyUI/` 子树放入本仓库（不使用服务 API），可作为 Mamad/FeiHou 无服务 CLI 的本地运行时；这两个项目的 CLI 尚未接入。
+> ComfyUI 核心源码已作为 `ComfyUI/` 子树放入本仓库，`cli_feihou.py` 通过进程内 import 使用它（不启动 ComfyUI 服务、不调用服务 API）；Mamad 的 CLI 尚未接入。
 
 `bench_upstreams.py` 用同一份提示词/首帧/尺寸/步数/缓存预算驱动已实现 CLI，并汇总报告（`--compare-only` 可从已有报告生成摘要）：
 
@@ -283,9 +283,10 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 |---|---|---|---|---|---|---|
 | `MAGI-2-ComfyUI`（`cli.py`，默认 Auto→Mamad Attention） | 26.8s | 2.0s | 107.0s（80.9 / 19.7） | 11.1s | **151.8s** | 29.3 GiB |
 | `MAGI-2-ComfyUI`（`cli.py`，`--attention-backend Default`） | 26.2s | 2.1s | 109.3s（80.6 / 21.7） | 11.1s | 153.1s | 29.3 GiB |
-| `ComfyUI-MAGI2-Atomic`（`cli_atomic.py`，默认 Default） | 25.4s | 2.2s | 133.8s（102.2 / 26.8） | 12.3s | 174.1s | 32.4 GiB |
+| `ComfyUI-MAGI2-Atomic`（`cli_atomic.py`，默认 Default，`--vram-gb 28 --ram-gb 150`） | 25.4s | 2.2s | 133.8s（102.2 / 26.8） | 12.3s | 174.1s | 32.4 GiB |
+| `ComfyUI-FeiHou-Easy-MAGI2`（`cli_feihou.py`，默认自动分层，euler/simple，无显式缓存上限参数） | 35.4s | 5.0s | 116.2s（96.4 / 12.6 估计） | 6.7s | 163.8s | 41.2 GiB |
 
-结论：本机本地权重下 **`MAGI-2-ComfyUI`（Alisson）最快**。相比 Atomic fork：总耗时快约 13%（151.8s vs 174.1s），同为 `Default` 注意力时热步快约 19%（21.7s vs 26.8s）；Atomic 的差异来自其快照较旧（`7ffebb5`）且未包含后者的“公共权重常驻显存”缓存策略，Atomic 的 C++/CUDA 原生采样器只针对其自有的 Q3/Q4 权重量化路径，不适用于本地 QTIP 2-bit 权重。`cli_atomic.py` 对本地权重的适配还包含 Qwen `int8_tensorwise` + ConvRot 的运行时补丁；数值上与 `cli.py` 文本特征余弦 0.9995。产物与原始 JSON 报告在 `outputs/bench/`。
+结论：本机本地权重下 **`MAGI-2-ComfyUI`（Alisson）最快**（151.8s），其次是 `ComfyUI-FeiHou-Easy-MAGI2`（163.8s，去噪首步更慢但热步更快、解码仅 6.7s），`ComfyUI-MAGI2-Atomic` 为 174.1s。相比 Atomic fork：Alisson 总耗时快约 13%，同为 `Default` 注意力时热步快约 19%（21.7s vs 26.8s）；Atomic 的差异来自其快照较旧（`7ffebb5`）且未包含后者的“公共权重常驻显存”缓存策略，Atomic 的 C++/CUDA 原生采样器只针对其自有的 Q3/Q4 权重量化路径，不适用于本地 QTIP 2-bit 权重。`cli_atomic.py` 对本地权重的适配还包含 Qwen `int8_tensorwise` + ConvRot 的运行时补丁；数值上与 `cli.py` 文本特征余弦 0.9995。产物与原始 JSON 报告在 `outputs/bench/`。
 
 ---
 
