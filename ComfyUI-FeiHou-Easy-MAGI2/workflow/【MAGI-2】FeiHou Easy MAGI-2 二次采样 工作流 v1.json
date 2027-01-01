@@ -1,0 +1,1853 @@
+{
+  "id": "b1010391-9dbf-4745-a85b-6a9c4b6073a7",
+  "revision": 0,
+  "last_node_id": 22,
+  "last_link_id": 35,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "FeiHouEasyMAGI2Loader",
+      "pos": [
+        -418.0846408080963,
+        90.32826533230678
+      ],
+      "size": [
+        469.2008050269649,
+        384
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfyui-feihou-easy-magi2",
+        "ver": "unknown",
+        "Node name for S&R": "FeiHouEasyMAGI2Loader",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "label": "模型",
+          "localized_name": "模型",
+          "name": "model",
+          "type": "COMBO",
+          "widget": {
+            "name": "model"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "文字编码器",
+          "name": "text_encoder",
+          "type": "COMBO",
+          "widget": {
+            "name": "text_encoder"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "视频 VAE",
+          "name": "video_vae",
+          "type": "COMBO",
+          "widget": {
+            "name": "video_vae"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "音频 VAE",
+          "name": "audio_vae",
+          "type": "COMBO",
+          "widget": {
+            "name": "audio_vae"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "分层方式",
+          "name": "tier_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "tier_mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "额外预留显存（GB）",
+          "name": "vram_reserve_gb",
+          "type": "FLOAT",
+          "widget": {
+            "name": "vram_reserve_gb"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "额外预留内存（GB）",
+          "name": "ram_reserve_gb",
+          "type": "FLOAT",
+          "widget": {
+            "name": "ram_reserve_gb"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "magi2_engine",
+          "name": "magi2_engine",
+          "type": "FEIHOU_MAGI2_ENGINE",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "widgets_values": [
+        "magi2_qtip_2bit.safetensors",
+        "qwen3.5_27b_w4a8_int.safetensors",
+        "wan2.2_vae.safetensors",
+        "ear_vae_44k.pyt",
+        "自动分层（推荐）",
+        0,
+        0
+      ],
+      "widgets_values_named": {
+        "model": "magi2_qtip_2bit.safetensors",
+        "text_encoder": "qwen3.5_27b_w4a8_int.safetensors",
+        "video_vae": "wan2.2_vae.safetensors",
+        "audio_vae": "ear_vae_44k.pyt",
+        "tier_mode": "自动分层（推荐）",
+        "vram_reserve_gb": 0,
+        "ram_reserve_gb": 0
+      },
+      "color": "#233",
+      "bgcolor": "#355"
+    },
+    {
+      "id": 19,
+      "type": "FeiHouEasyMAGI2Lora",
+      "pos": [
+        -418.0846408080963,
+        551.8282653323067
+      ],
+      "size": [
+        469.2008050269649,
+        106
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfyui-feihou-easy-magi2",
+        "ver": "unknown",
+        "Node name for S&R": "FeiHouEasyMAGI2Lora",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "magi2_engine",
+          "name": "magi2_engine",
+          "type": "FEIHOU_MAGI2_ENGINE",
+          "link": 1
+        },
+        {
+          "localized_name": "LoRA",
+          "name": "lora",
+          "type": "COMBO",
+          "widget": {
+            "name": "lora"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "强度",
+          "name": "strength",
+          "type": "FLOAT",
+          "widget": {
+            "name": "strength"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "magi2_engine",
+          "name": "magi2_engine",
+          "type": "FEIHOU_MAGI2_ENGINE",
+          "links": [
+            25
+          ]
+        }
+      ],
+      "widgets_values": [
+        "Magi2/magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
+        1
+      ],
+      "widgets_values_named": {
+        "lora": "Magi2/magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
+        "strength": 1
+      },
+      "color": "#233",
+      "bgcolor": "#355"
+    },
+    {
+      "id": 2,
+      "type": "FeiHouEasyMAGI2Media",
+      "pos": [
+        151.827939078144,
+        77.07826533230677
+      ],
+      "size": [
+        469.2008050269649,
+        958.1565306646137
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfyui-feihou-easy-magi2",
+        "ver": "unknown",
+        "Node name for S&R": "FeiHouEasyMAGI2Media",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "media_json",
+          "name": "media_json",
+          "type": "STRING",
+          "widget": {
+            "name": "media_json"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "参考视频的声音",
+          "name": "video_audio",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "video_audio"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "h3_media",
+          "name": "h3_media",
+          "shape": 7,
+          "type": "FEIHOU_H3_MEDIA",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "media",
+          "name": "media",
+          "type": "FEIHOU_MAGI2_MEDIA",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "widgets_values": [
+        "",
+        true
+      ],
+      "widgets_values_named": {
+        "media_json": "",
+        "video_audio": true
+      },
+      "color": "#2a363b",
+      "bgcolor": "#3f5159"
+    },
+    {
+      "id": 3,
+      "type": "FeiHouEasyMAGI2",
+      "pos": [
+        721.7405189643844,
+        77.07826533230663
+      ],
+      "size": [
+        469.2008050269649,
+        958.1565306646137
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfyui-feihou-easy-magi2",
+        "ver": "unknown",
+        "Node name for S&R": "FeiHouEasyMAGI2",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "magi2_engine",
+          "name": "magi2_engine",
+          "type": "FEIHOU_MAGI2_ENGINE",
+          "link": 25
+        },
+        {
+          "localized_name": "提示词",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "生成方式",
+          "name": "mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "画面比例",
+          "name": "aspect",
+          "type": "COMBO",
+          "widget": {
+            "name": "aspect"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "分辨率",
+          "name": "resolution",
+          "type": "COMBO",
+          "widget": {
+            "name": "resolution"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "时长（秒）",
+          "name": "seconds",
+          "type": "FLOAT",
+          "widget": {
+            "name": "seconds"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "帧率",
+          "name": "fps",
+          "type": "COMBO",
+          "widget": {
+            "name": "fps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "种子",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "media",
+          "name": "media",
+          "shape": 7,
+          "type": "FEIHOU_MAGI2_MEDIA",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "links": [
+            7
+          ]
+        },
+        {
+          "localized_name": "magi2_context",
+          "name": "magi2_context",
+          "type": "FEIHOU_MAGI2_CONTEXT",
+          "links": [
+            8,
+            28
+          ]
+        }
+      ],
+      "widgets_values": [
+        "清晨的海边，一只金毛犬迎着镜头跑来，浪花拍岸，能听到海浪声和狗叫声。",
+        "自动",
+        "16:9",
+        "352P（最快）",
+        5,
+        "12.5",
+        42,
+        "fixed"
+      ],
+      "widgets_values_named": {
+        "prompt": "清晨的海边，一只金毛犬迎着镜头跑来，浪花拍岸，能听到海浪声和狗叫声。",
+        "mode": "自动",
+        "aspect": "16:9",
+        "resolution": "352P（最快）",
+        "seconds": 5,
+        "fps": "12.5",
+        "seed": 42,
+        "control_after_generate": "fixed"
+      },
+      "color": "#223",
+      "bgcolor": "#335"
+    },
+    {
+      "id": 4,
+      "type": "VideoCombineV2",
+      "pos": [
+        2159.5242270586305,
+        317
+      ],
+      "size": [
+        469.2008050269649,
+        622.2646066190367
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "feihou-toolbox",
+        "ver": "8ba47000b9aeaf6cae6a5ddfab981e668726fd8c",
+        "Node name for S&R": "VideoCombineV2",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "frame_rate": true
+          },
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "图像",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 22
+        },
+        {
+          "localized_name": "音频",
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 23
+        },
+        {
+          "localized_name": "批次管理",
+          "name": "meta_batch",
+          "shape": 7,
+          "type": "VHS_BatchManager",
+          "link": null
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": null
+        },
+        {
+          "localized_name": "帧率",
+          "name": "frame_rate",
+          "shape": 7,
+          "type": "FLOAT,INT",
+          "widget": {
+            "name": "frame_rate"
+          },
+          "link": 24
+        },
+        {
+          "localized_name": "文件名前缀",
+          "name": "filename_prefix",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "格式",
+          "name": "format",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "format"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "Ping-Pong",
+          "name": "pingpong",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "pingpong"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "保存到输出文件夹",
+          "name": "save_output",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "save_output"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "latent",
+          "name": "latent",
+          "shape": 7,
+          "type": "LATENT",
+          "link": null
+        },
+        {
+          "name": "pix_fmt",
+          "type": [
+            "yuv420p",
+            "yuv420p10le"
+          ],
+          "widget": {
+            "name": "pix_fmt"
+          },
+          "link": null
+        },
+        {
+          "name": "crf",
+          "type": "INT",
+          "widget": {
+            "name": "crf"
+          },
+          "link": null
+        },
+        {
+          "name": "save_metadata",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "save_metadata"
+          },
+          "link": null
+        },
+        {
+          "name": "trim_to_audio",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "trim_to_audio"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "视频",
+          "name": "Filenames",
+          "type": "VHS_FILENAMES",
+          "links": null
+        }
+      ],
+      "widgets_values": {
+        "frame_rate": 12.5,
+        "loop_count": 0,
+        "filename_prefix": "%date:yyyy-MM-dd%/%date:yyyyMMdd_hhmmss%_MAGI2",
+        "format": "video/h264-mp4",
+        "pix_fmt": "yuv420p",
+        "crf": 19,
+        "save_metadata": true,
+        "trim_to_audio": false,
+        "pingpong": false,
+        "save_output": true,
+        "videopreview": {
+          "hidden": false,
+          "paused": false,
+          "params": {}
+        }
+      },
+      "widgets_values_named": {
+        "frame_rate": 12.5,
+        "loop_count": 0,
+        "filename_prefix": "%date:yyyy-MM-dd%/%date:yyyyMMdd_hhmmss%_MAGI2",
+        "format": "video/h264-mp4",
+        "pix_fmt": "yuv420p",
+        "crf": 19,
+        "save_metadata": true,
+        "trim_to_audio": false,
+        "pingpong": false,
+        "save_output": true,
+        "videopreview": {
+          "hidden": false,
+          "paused": false,
+          "params": {}
+        }
+      },
+      "color": "#332922",
+      "bgcolor": "#593930"
+    },
+    {
+      "id": 6,
+      "type": "MarkdownNote",
+      "pos": [
+        -952.124852055377,
+        53.46428488114395
+      ],
+      "size": [
+        469.2008050269649,
+        981.7705111157765
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [],
+      "outputs": [],
+      "title": "使用说明",
+      "widgets_values": [
+        "## 先安装这两个节点\n\n- **Easy MAGI-2**（加载器、媒体、生成）：[ComfyUI-FeiHou-Easy-MAGI2](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)\n- **Toolbox**（视频合并保存）：[ComfyUI-FeiHou-Toolbox](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Toolbox)\n\n放进 ComfyUI/custom_nodes，重启 ComfyUI。\n\n## 先下载这些文件\n\n| 文件 | 放到 |\n| --- | --- |\n| [magi2_qtip_2bit.safetensors]（约 137 GB，放 NVMe） | models/diffusion_models |\n| audio_latent_stats.safetensors | 主模型旁边 |\n| qwen3.5_27b_w4a8_int.safetensors | models/text_encoders |\n| [ear_vae_44k.pyt]（pretrained_weight 里） | models/vae |\n| wan2.2_vae.safetensors | models/vae |\n| [magi2_dmd2_v3_4-6step_WIP_g0042.safetensors](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/main/loras/magi2_dmd2_v3_4-6step_WIP_g0042.safetensors)（6 步加速 LoRA，108 MB） | models/loras/Magi2 |\n\n## 二次采样\n\n- **第一遍**：按「分辨率」出小视频，动作、构图、声音在这里定下来。\n- **二采放大**：352P 放大 1.5 倍是 960x528，480P 放大 1.5 倍是 1280x720。声音不再改动。\n- **第二遍**：补细节，用加速 LoRA 时 3 步，不用时 5 步。「降噪」0.3 会保持第一遍的样子；想要更多新细节调到 0.4，想更接近第一遍调到 0.2。\n\n## 参数怎么选\n\n- **第一次测试**：保持现在的参数，能最快确认整套流程正常。\n- **正式出片**：分辨率换成 480P；想更流畅再把帧率改成 25，计算量约翻倍。\n- **步数、采样器**：用的是 ComfyUI 原版节点。用加速 LoRA 时 6 步，想要更多细节用 8 步；不用 LoRA 时 16 步，采样器都用 euler。shift 自带官方数值（画面 7 / 声音 3），不用另加节点。\n- **6 步加速 LoRA**：默认启用，强度 1，Basic Scheduler 是 6 步。想要最好画质：选中 LoRA 节点按 Ctrl+B 略过，并把步数改成 16；两处要一起改。不要用 4 步，快动作会有重影。\n- **注意力加速**：Model Attention Backend 保持 comfy kitchen attention，时间越长、画面越大，快得越多。选 pytorch attention 会慢很多，只在排查问题时用。\n- **种子**：固定时改参数前后好对比；想换一个结果就改种子。\n- **额外预留显存 / 内存**：节点会自动留够，一般用 0；爆显存时把显存那项填 2 左右再试。\n- 不清楚哪个参数是什么意思，把鼠标停在上面就有解释。\n\n## 素材\n\n不上传素材就是文生视频。上传后在提示词里输入 @ 选择。"
+      ],
+      "widgets_values_named": {
+        "text": "## 先安装这两个节点\n\n- **Easy MAGI-2**（加载器、媒体、生成）：[ComfyUI-FeiHou-Easy-MAGI2](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)\n- **Toolbox**（视频合并保存）：[ComfyUI-FeiHou-Toolbox](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Toolbox)\n\n放进 ComfyUI/custom_nodes，重启 ComfyUI。\n\n## 先下载这些文件\n\n| 文件 | 放到 |\n| --- | --- |\n| [magi2_qtip_2bit.safetensors]（约 137 GB，放 NVMe） | models/diffusion_models |\n| audio_latent_stats.safetensors | 主模型旁边 |\n| qwen3.5_27b_w4a8_int.safetensors | models/text_encoders |\n| [ear_vae_44k.pyt]（pretrained_weight 里） | models/vae |\n| wan2.2_vae.safetensors | models/vae |\n| [magi2_dmd2_v3_4-6step_WIP_g0042.safetensors](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/main/loras/magi2_dmd2_v3_4-6step_WIP_g0042.safetensors)（6 步加速 LoRA，108 MB） | models/loras/Magi2 |\n\n## 二次采样\n\n- **第一遍**：按「分辨率」出小视频，动作、构图、声音在这里定下来。\n- **二采放大**：352P 放大 1.5 倍是 960x528，480P 放大 1.5 倍是 1280x720。声音不再改动。\n- **第二遍**：补细节，用加速 LoRA 时 3 步，不用时 5 步。「降噪」0.3 会保持第一遍的样子；想要更多新细节调到 0.4，想更接近第一遍调到 0.2。\n\n## 参数怎么选\n\n- **第一次测试**：保持现在的参数，能最快确认整套流程正常。\n- **正式出片**：分辨率换成 480P；想更流畅再把帧率改成 25，计算量约翻倍。\n- **步数、采样器**：用的是 ComfyUI 原版节点。用加速 LoRA 时 6 步，想要更多细节用 8 步；不用 LoRA 时 16 步，采样器都用 euler。shift 自带官方数值（画面 7 / 声音 3），不用另加节点。\n- **6 步加速 LoRA**：默认启用，强度 1，Basic Scheduler 是 6 步。想要最好画质：选中 LoRA 节点按 Ctrl+B 略过，并把步数改成 16；两处要一起改。不要用 4 步，快动作会有重影。\n- **注意力加速**：Model Attention Backend 保持 comfy kitchen attention，时间越长、画面越大，快得越多。选 pytorch attention 会慢很多，只在排查问题时用。\n- **种子**：固定时改参数前后好对比；想换一个结果就改种子。\n- **额外预留显存 / 内存**：节点会自动留够，一般用 0；爆显存时把显存那项填 2 左右再试。\n- 不清楚哪个参数是什么意思，把鼠标停在上面就有解释。\n\n## 素材\n\n不上传素材就是文生视频。上传后在提示词里输入 @ 选择。"
+      },
+      "color": "#9c9dc9",
+      "bgcolor": "#2d2e53"
+    },
+    {
+      "id": 7,
+      "type": "Note",
+      "pos": [
+        115.95557043918436,
+        -293.644403213483
+      ],
+      "size": [
+        1836,
+        104
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "nb_title_board": {
+          "fontSize": 64,
+          "fontColor": "#ffffff",
+          "background": "",
+          "align": "left",
+          "bold": true,
+          "font": "yahei",
+          "italic": false,
+          "outline": false,
+          "shadow": false,
+          "effect": "aurora"
+        },
+        "text": "【MAGI-2】FeiHou Easy MAGI-2 音视频一体生成 工作流 v1",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [],
+      "outputs": [],
+      "title": "标题牌",
+      "widgets_values": [
+        "【MAGI-2】FeiHou Easy MAGI-2 二次采样 工作流 v1"
+      ],
+      "widgets_values_named": {
+        "text": "【MAGI-2】FeiHou Easy MAGI-2 二次采样 工作流 v1"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 8,
+      "type": "Note",
+      "pos": [
+        449.9555704391844,
+        -178.64440321348297
+      ],
+      "size": [
+        1168,
+        56
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "nb_title_board": {
+          "fontSize": 32,
+          "fontColor": "#ffffff",
+          "background": "",
+          "align": "left",
+          "bold": true,
+          "font": "yahei",
+          "italic": false,
+          "outline": false,
+          "shadow": false,
+          "effect": "jade"
+        },
+        "text": "【图生视频】【文生视频】【多图参考】【兼容多种量化格式】【任意显存可跑】",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [],
+      "outputs": [],
+      "title": "标题牌",
+      "widgets_values": [
+        "【图生视频】【文生视频】【多图参考】【兼容多种量化格式】【任意显存可跑】"
+      ],
+      "widgets_values_named": {
+        "text": "【图生视频】【文生视频】【多图参考】【兼容多种量化格式】【任意显存可跑】"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 9,
+      "type": "Note",
+      "pos": [
+        349.9555704391844,
+        -111.64440321348297
+      ],
+      "size": [
+        1368,
+        42
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "nb_title_board": {
+          "fontSize": 24,
+          "fontColor": "#ffffff",
+          "background": "",
+          "align": "left",
+          "bold": true,
+          "font": "yahei",
+          "italic": false,
+          "outline": false,
+          "shadow": false,
+          "effect": "champagne"
+        },
+        "text": "By:三层楼的小肥猴  B站:https://space.bilibili.com/389291683    交流分享入群加微信: fx-feihou (请备注来意:加群、商务)",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [],
+      "outputs": [],
+      "title": "标题牌",
+      "widgets_values": [
+        "By:三层楼的小肥猴  B站:https://space.bilibili.com/389291683    交流分享入群加微信: fx-feihou (请备注来意:加群、商务)"
+      ],
+      "widgets_values_named": {
+        "text": "By:三层楼的小肥猴  B站:https://space.bilibili.com/389291683    交流分享入群加微信: fx-feihou (请备注来意:加群、商务)"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 11,
+      "type": "ModelAttentionBackend",
+      "pos": [
+        1291.6530988506247,
+        77.07826533230663
+      ],
+      "size": [
+        330,
+        60
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "ModelAttentionBackend",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 7
+        },
+        {
+          "localized_name": "attention",
+          "name": "attention",
+          "type": "COMBO",
+          "widget": {
+            "name": "attention"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "模型",
+          "name": "model",
+          "type": "MODEL",
+          "links": [
+            10,
+            11,
+            31
+          ]
+        }
+      ],
+      "widgets_values": [
+        "comfy kitchen attention"
+      ],
+      "widgets_values_named": {
+        "attention": "comfy kitchen attention"
+      },
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 12,
+      "type": "BasicScheduler",
+      "pos": [
+        1291.6530988506247,
+        781.8722093918396
+      ],
+      "size": [
+        330,
+        108
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "BasicScheduler",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "模型",
+          "name": "model",
+          "type": "MODEL",
+          "link": 10
+        },
+        {
+          "localized_name": "调度器",
+          "name": "scheduler",
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "步数",
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "降噪",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "Sigmas",
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [
+            16
+          ]
+        }
+      ],
+      "widgets_values": [
+        "simple",
+        6,
+        1
+      ],
+      "widgets_values_named": {
+        "scheduler": "simple",
+        "steps": 6,
+        "denoise": 1
+      },
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 13,
+      "type": "KSamplerSelect",
+      "pos": [
+        1291.6530988506247,
+        629
+      ],
+      "size": [
+        330,
+        60
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "KSamplerSelect",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "采样器名称",
+          "name": "sampler_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "采样器",
+          "name": "SAMPLER",
+          "type": "SAMPLER",
+          "links": [
+            15,
+            35
+          ]
+        }
+      ],
+      "widgets_values": [
+        "euler"
+      ],
+      "widgets_values_named": {
+        "sampler_name": "euler"
+      },
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 14,
+      "type": "BasicGuider",
+      "pos": [
+        1291.6530988506247,
+        476
+      ],
+      "size": [
+        330,
+        60
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "BasicGuider",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "模型",
+          "name": "model",
+          "type": "MODEL",
+          "link": 11
+        },
+        {
+          "localized_name": "条件",
+          "name": "conditioning",
+          "type": "CONDITIONING",
+          "link": 12
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "引导器",
+          "name": "GUIDER",
+          "type": "GUIDER",
+          "links": [
+            14,
+            34
+          ]
+        }
+      ],
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 15,
+      "type": "FeiHouEasyMAGI2Output",
+      "pos": [
+        1291.6530988506247,
+        230
+      ],
+      "size": [
+        329.99130440883994,
+        153.9965688750961
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfyui-feihou-easy-magi2",
+        "ver": "unknown",
+        "Node name for S&R": "FeiHouEasyMAGI2Output",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "magi2_context",
+          "name": "magi2_context",
+          "type": "FEIHOU_MAGI2_CONTEXT",
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "links": [
+            12
+          ]
+        },
+        {
+          "localized_name": "latent",
+          "name": "latent",
+          "type": "LATENT",
+          "links": [
+            17
+          ]
+        },
+        {
+          "localized_name": "noise",
+          "name": "noise",
+          "type": "NOISE",
+          "links": [
+            13,
+            33
+          ]
+        },
+        {
+          "localized_name": "video_vae",
+          "name": "video_vae",
+          "type": "VAE",
+          "links": [
+            19
+          ]
+        },
+        {
+          "localized_name": "audio_vae",
+          "name": "audio_vae",
+          "type": "VAE",
+          "links": [
+            21
+          ]
+        },
+        {
+          "localized_name": "fps",
+          "name": "fps",
+          "type": "FLOAT",
+          "links": [
+            24
+          ]
+        },
+        {
+          "localized_name": "report",
+          "name": "report",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 16,
+      "type": "SamplerCustomAdvanced",
+      "pos": [
+        1736.0052243080506,
+        71
+      ],
+      "size": [
+        330,
+        303
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "SamplerCustomAdvanced",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "噪波",
+          "name": "noise",
+          "type": "NOISE",
+          "link": 13
+        },
+        {
+          "localized_name": "引导器",
+          "name": "guider",
+          "type": "GUIDER",
+          "link": 14
+        },
+        {
+          "localized_name": "采样器",
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 15
+        },
+        {
+          "localized_name": "西格玛",
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": 16
+        },
+        {
+          "localized_name": "Latent图像",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 17
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "Latent",
+          "name": "output",
+          "type": "LATENT",
+          "links": [
+            29
+          ]
+        },
+        {
+          "localized_name": "降噪Latent",
+          "name": "denoised_output",
+          "type": "LATENT",
+          "links": []
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {},
+      "color": "#322",
+      "bgcolor": "#533",
+      "title": "第一遍采样"
+    },
+    {
+      "id": 17,
+      "type": "VAEDecode",
+      "pos": [
+        2159.5242270586305,
+        71
+      ],
+      "size": [
+        469.2008050269649,
+        60
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "VAEDecode",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "Latent",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 26
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 19
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "图像",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            22
+          ]
+        }
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 18,
+      "type": "VAEDecodeAudio",
+      "pos": [
+        2159.5242270586305,
+        194
+      ],
+      "size": [
+        469.2008050269649,
+        60
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "VAEDecodeAudio",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "Latent",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 27
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 21
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "音频",
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            23
+          ]
+        }
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 20,
+      "type": "FeiHouEasyMAGI2Second",
+      "pos": [
+        1736.0052243080506,
+        437
+      ],
+      "size": [
+        330,
+        84
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfyui-feihou-easy-magi2",
+        "ver": "unknown",
+        "Node name for S&R": "FeiHouEasyMAGI2Second",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "magi2_context",
+          "name": "magi2_context",
+          "type": "FEIHOU_MAGI2_CONTEXT",
+          "link": 28
+        },
+        {
+          "localized_name": "latent",
+          "name": "latent",
+          "type": "LATENT",
+          "link": 29
+        },
+        {
+          "localized_name": "放大倍数",
+          "name": "scale",
+          "type": "FLOAT",
+          "widget": {
+            "name": "scale"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "latent",
+          "name": "latent",
+          "type": "LATENT",
+          "links": [
+            30
+          ]
+        }
+      ],
+      "color": "#323",
+      "bgcolor": "#535",
+      "widgets_values": [
+        1.5
+      ],
+      "widgets_values_named": {
+        "scale": 1.5
+      }
+    },
+    {
+      "id": 21,
+      "type": "BasicScheduler",
+      "pos": [
+        1736.0052243080506,
+        584
+      ],
+      "size": [
+        330,
+        108
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "BasicScheduler",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "模型",
+          "name": "model",
+          "type": "MODEL",
+          "link": 31
+        },
+        {
+          "localized_name": "调度器",
+          "name": "scheduler",
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "步数",
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "降噪",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "Sigmas",
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [
+            32
+          ]
+        }
+      ],
+      "widgets_values": [
+        "simple",
+        3,
+        0.3
+      ],
+      "widgets_values_named": {
+        "scheduler": "simple",
+        "steps": 3,
+        "denoise": 0.3
+      },
+      "color": "#323",
+      "bgcolor": "#535",
+      "title": "第二遍步数"
+    },
+    {
+      "id": 22,
+      "type": "SamplerCustomAdvanced",
+      "pos": [
+        1736.0052243080506,
+        752
+      ],
+      "size": [
+        330,
+        290
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "SamplerCustomAdvanced",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "噪波",
+          "name": "noise",
+          "type": "NOISE",
+          "link": 33
+        },
+        {
+          "localized_name": "引导器",
+          "name": "guider",
+          "type": "GUIDER",
+          "link": 34
+        },
+        {
+          "localized_name": "采样器",
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 35
+        },
+        {
+          "localized_name": "西格玛",
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": 32
+        },
+        {
+          "localized_name": "Latent图像",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 30
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "Latent",
+          "name": "output",
+          "type": "LATENT",
+          "links": [
+            26,
+            27
+          ]
+        },
+        {
+          "localized_name": "降噪Latent",
+          "name": "denoised_output",
+          "type": "LATENT",
+          "links": []
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {},
+      "color": "#322",
+      "bgcolor": "#533",
+      "title": "第二遍采样"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      19,
+      0,
+      "FEIHOU_MAGI2_ENGINE"
+    ],
+    [
+      7,
+      3,
+      0,
+      11,
+      0,
+      "MODEL"
+    ],
+    [
+      8,
+      3,
+      1,
+      15,
+      0,
+      "FEIHOU_MAGI2_CONTEXT"
+    ],
+    [
+      10,
+      11,
+      0,
+      12,
+      0,
+      "MODEL"
+    ],
+    [
+      11,
+      11,
+      0,
+      14,
+      0,
+      "MODEL"
+    ],
+    [
+      12,
+      15,
+      0,
+      14,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      13,
+      15,
+      2,
+      16,
+      0,
+      "NOISE"
+    ],
+    [
+      14,
+      14,
+      0,
+      16,
+      1,
+      "GUIDER"
+    ],
+    [
+      15,
+      13,
+      0,
+      16,
+      2,
+      "SAMPLER"
+    ],
+    [
+      16,
+      12,
+      0,
+      16,
+      3,
+      "SIGMAS"
+    ],
+    [
+      17,
+      15,
+      1,
+      16,
+      4,
+      "LATENT"
+    ],
+    [
+      19,
+      15,
+      3,
+      17,
+      1,
+      "VAE"
+    ],
+    [
+      21,
+      15,
+      4,
+      18,
+      1,
+      "VAE"
+    ],
+    [
+      22,
+      17,
+      0,
+      4,
+      0,
+      "IMAGE"
+    ],
+    [
+      23,
+      18,
+      0,
+      4,
+      1,
+      "AUDIO"
+    ],
+    [
+      24,
+      15,
+      5,
+      4,
+      4,
+      "FLOAT"
+    ],
+    [
+      25,
+      19,
+      0,
+      3,
+      0,
+      "FEIHOU_MAGI2_ENGINE"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      8,
+      "FEIHOU_MAGI2_MEDIA"
+    ],
+    [
+      26,
+      22,
+      0,
+      17,
+      0,
+      "LATENT"
+    ],
+    [
+      27,
+      22,
+      0,
+      18,
+      0,
+      "LATENT"
+    ],
+    [
+      28,
+      3,
+      1,
+      20,
+      0,
+      "FEIHOU_MAGI2_CONTEXT"
+    ],
+    [
+      29,
+      16,
+      0,
+      20,
+      1,
+      "LATENT"
+    ],
+    [
+      30,
+      20,
+      0,
+      22,
+      4,
+      "LATENT"
+    ],
+    [
+      31,
+      11,
+      0,
+      21,
+      0,
+      "MODEL"
+    ],
+    [
+      32,
+      21,
+      0,
+      22,
+      3,
+      "SIGMAS"
+    ],
+    [
+      33,
+      15,
+      2,
+      22,
+      0,
+      "NOISE"
+    ],
+    [
+      34,
+      14,
+      0,
+      22,
+      1,
+      "GUIDER"
+    ],
+    [
+      35,
+      13,
+      0,
+      22,
+      2,
+      "SAMPLER"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "Group",
+      "bounding": [
+        -453.95700944705595,
+        -10,
+        540.9455423048842,
+        1073.6180745095294
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "Group",
+      "bounding": [
+        115.95557043918436,
+        -10,
+        540.9455423048842,
+        1073.6180745095294
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "Group",
+      "bounding": [
+        685.8681503254247,
+        -12.542068083896169,
+        540.9455423048842,
+        1073.6180745095294
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 4,
+      "title": "Group",
+      "bounding": [
+        1255.780730211665,
+        -12.542068083896169,
+        415.38508787606975,
+        1073.6180745095294
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 5,
+      "title": "Group",
+      "bounding": [
+        1700.132855669091,
+        -12.542068083896169,
+        394.5519651692232,
+        1073.6180745095294
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 7,
+      "title": "Group",
+      "bounding": [
+        2123.6518584196706,
+        -12.542068083896169,
+        540.9455423048844,
+        1073.6180745095294
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ue_links": [],
+    "ds": {
+      "scale": 1.3526201443965558,
+      "offset": [
+        -181.28253938464354,
+        -129.43957115400588
+      ]
+    },
+    "frontendVersion": "1.62.3",
+    "VHS_latentpreview": true,
+    "VHS_latentpreviewrate": 0,
+    "VHS_MetadataImage": false,
+    "VHS_KeepIntermediate": true,
+    "links_added_by_ue": []
+  },
+  "extensions": {
+    "seed_widgets": {
+      "3": 6
+    }
+  },
+  "version": 0.4
+}

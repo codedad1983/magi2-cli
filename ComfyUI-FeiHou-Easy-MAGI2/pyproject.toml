@@ -1,0 +1,13 @@
+[project]
+name = "comfyui-feihou-easy-magi2"
+description = "MAGI-2 audio-video generation for ComfyUI: an Easy H3 style 9-image / 3-video / 3-audio gallery with VRAM, RAM and NVMe tiering."
+version = "1.1"
+license = { file = "LICENSE" }
+dependencies = ["imageio-ffmpeg"]
+
+[project.urls]
+Repository = "https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2"
+
+[tool.comfy]
+PublisherId = "fx-feihou"
+DisplayName = "ComfyUI-FeiHou-Easy-MAGI2"

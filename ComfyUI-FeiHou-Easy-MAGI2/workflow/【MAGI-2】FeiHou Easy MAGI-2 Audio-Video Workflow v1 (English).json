@@ -1,0 +1,1530 @@
+{
+  "id": "b7c1f0d2-3e64-4a51-9d0b-6a2f5c8e1d47",
+  "revision": 0,
+  "last_node_id": 19,
+  "last_link_id": 25,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "FeiHouEasyMAGI2Loader",
+      "pos": [
+        -418.0846408080963,
+        90.32826533230678
+      ],
+      "size": [
+        469.2008050269649,
+        384
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfyui-feihou-easy-magi2",
+        "ver": "unknown",
+        "Node name for S&R": "FeiHouEasyMAGI2Loader",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "COMBO",
+          "widget": {
+            "name": "model"
+          },
+          "link": null
+        },
+        {
+          "name": "text_encoder",
+          "type": "COMBO",
+          "widget": {
+            "name": "text_encoder"
+          },
+          "link": null
+        },
+        {
+          "name": "video_vae",
+          "type": "COMBO",
+          "widget": {
+            "name": "video_vae"
+          },
+          "link": null
+        },
+        {
+          "name": "audio_vae",
+          "type": "COMBO",
+          "widget": {
+            "name": "audio_vae"
+          },
+          "link": null
+        },
+        {
+          "name": "tier_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "tier_mode"
+          },
+          "link": null
+        },
+        {
+          "name": "vram_reserve_gb",
+          "type": "FLOAT",
+          "widget": {
+            "name": "vram_reserve_gb"
+          },
+          "link": null
+        },
+        {
+          "name": "ram_reserve_gb",
+          "type": "FLOAT",
+          "widget": {
+            "name": "ram_reserve_gb"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "magi2_engine",
+          "name": "magi2_engine",
+          "type": "FEIHOU_MAGI2_ENGINE",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "widgets_values": [
+        "magi2_qtip_2bit.safetensors",
+        "qwen3.5_27b_w4a8_int.safetensors",
+        "wan2.2_vae.safetensors",
+        "ear_vae_44k.pyt",
+        "自动分层（推荐）",
+        0,
+        0
+      ],
+      "widgets_values_named": {
+        "model": "magi2_qtip_2bit.safetensors",
+        "text_encoder": "qwen3.5_27b_w4a8_int.safetensors",
+        "video_vae": "wan2.2_vae.safetensors",
+        "audio_vae": "ear_vae_44k.pyt",
+        "tier_mode": "自动分层（推荐）",
+        "vram_reserve_gb": 0,
+        "ram_reserve_gb": 0
+      },
+      "color": "#233",
+      "bgcolor": "#355",
+      "title": "FeiHou Easy MAGI-2 Loader (VRAM / RAM / NVMe)"
+    },
+    {
+      "id": 19,
+      "type": "FeiHouEasyMAGI2Lora",
+      "pos": [
+        -418.0846408080963,
+        551.8282653323067
+      ],
+      "size": [
+        469.2008050269649,
+        106
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfyui-feihou-easy-magi2",
+        "ver": "unknown",
+        "Node name for S&R": "FeiHouEasyMAGI2Lora",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "magi2_engine",
+          "name": "magi2_engine",
+          "type": "FEIHOU_MAGI2_ENGINE",
+          "link": 1
+        },
+        {
+          "localized_name": "LoRA",
+          "name": "lora",
+          "type": "COMBO",
+          "widget": {
+            "name": "lora"
+          },
+          "link": null
+        },
+        {
+          "name": "strength",
+          "type": "FLOAT",
+          "widget": {
+            "name": "strength"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "magi2_engine",
+          "name": "magi2_engine",
+          "type": "FEIHOU_MAGI2_ENGINE",
+          "links": [
+            25
+          ]
+        }
+      ],
+      "widgets_values": [
+        "Magi2/magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
+        1
+      ],
+      "widgets_values_named": {
+        "lora": "Magi2/magi2_dmd2_v3_4-6step_WIP_g0042.safetensors",
+        "strength": 1
+      },
+      "color": "#233",
+      "bgcolor": "#355",
+      "title": "FeiHou Easy MAGI-2 LoRA"
+    },
+    {
+      "id": 2,
+      "type": "FeiHouEasyMAGI2Media",
+      "pos": [
+        151.827939078144,
+        77.07826533230677
+      ],
+      "size": [
+        469.2008050269649,
+        958.1565306646137
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfyui-feihou-easy-magi2",
+        "ver": "unknown",
+        "Node name for S&R": "FeiHouEasyMAGI2Media",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "media_json",
+          "name": "media_json",
+          "type": "STRING",
+          "widget": {
+            "name": "media_json"
+          },
+          "link": null
+        },
+        {
+          "name": "video_audio",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "video_audio"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "h3_media",
+          "name": "h3_media",
+          "shape": 7,
+          "type": "FEIHOU_H3_MEDIA",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "media",
+          "name": "media",
+          "type": "FEIHOU_MAGI2_MEDIA",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "widgets_values": [
+        "",
+        true
+      ],
+      "widgets_values_named": {
+        "media_json": "",
+        "video_audio": true
+      },
+      "color": "#2a363b",
+      "bgcolor": "#3f5159",
+      "title": "FeiHou Easy MAGI-2 Media"
+    },
+    {
+      "id": 3,
+      "type": "FeiHouEasyMAGI2",
+      "pos": [
+        721.7405189643844,
+        77.07826533230663
+      ],
+      "size": [
+        469.2008050269649,
+        958.1565306646137
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfyui-feihou-easy-magi2",
+        "ver": "unknown",
+        "Node name for S&R": "FeiHouEasyMAGI2",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "magi2_engine",
+          "name": "magi2_engine",
+          "type": "FEIHOU_MAGI2_ENGINE",
+          "link": 25
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        },
+        {
+          "name": "mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "mode"
+          },
+          "link": null
+        },
+        {
+          "name": "aspect",
+          "type": "COMBO",
+          "widget": {
+            "name": "aspect"
+          },
+          "link": null
+        },
+        {
+          "name": "resolution",
+          "type": "COMBO",
+          "widget": {
+            "name": "resolution"
+          },
+          "link": null
+        },
+        {
+          "name": "seconds",
+          "type": "FLOAT",
+          "widget": {
+            "name": "seconds"
+          },
+          "link": null
+        },
+        {
+          "name": "fps",
+          "type": "COMBO",
+          "widget": {
+            "name": "fps"
+          },
+          "link": null
+        },
+        {
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "media",
+          "name": "media",
+          "shape": 7,
+          "type": "FEIHOU_MAGI2_MEDIA",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "links": [
+            7
+          ]
+        },
+        {
+          "localized_name": "magi2_context",
+          "name": "magi2_context",
+          "type": "FEIHOU_MAGI2_CONTEXT",
+          "links": [
+            8
+          ]
+        }
+      ],
+      "widgets_values": [
+        "A golden retriever runs toward the camera on a beach at dawn, waves breaking on the shore, with the sound of the sea and barking.",
+        "自动",
+        "16:9",
+        "480P",
+        5,
+        "12.5",
+        42,
+        "fixed"
+      ],
+      "widgets_values_named": {
+        "prompt": "A golden retriever runs toward the camera on a beach at dawn, waves breaking on the shore, with the sound of the sea and barking.",
+        "mode": "自动",
+        "aspect": "16:9",
+        "resolution": "480P",
+        "seconds": 5,
+        "fps": "12.5",
+        "seed": 42,
+        "control_after_generate": "fixed"
+      },
+      "color": "#223",
+      "bgcolor": "#335",
+      "title": "FeiHou Easy MAGI-2 Generate"
+    },
+    {
+      "id": 4,
+      "type": "VideoCombineV2",
+      "pos": [
+        2159.5242270586305,
+        70.99584762171354
+      ],
+      "size": [
+        469.2008050269649,
+        622.2646066190367
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "feihou-toolbox",
+        "ver": "8ba47000b9aeaf6cae6a5ddfab981e668726fd8c",
+        "Node name for S&R": "VideoCombineV2",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "frame_rate": true
+          },
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 22
+        },
+        {
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 23
+        },
+        {
+          "name": "meta_batch",
+          "shape": 7,
+          "type": "VHS_BatchManager",
+          "link": null
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": null
+        },
+        {
+          "name": "frame_rate",
+          "shape": 7,
+          "type": "FLOAT,INT",
+          "widget": {
+            "name": "frame_rate"
+          },
+          "link": 24
+        },
+        {
+          "name": "filename_prefix",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        },
+        {
+          "name": "format",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "format"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "Ping-Pong",
+          "name": "pingpong",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "pingpong"
+          },
+          "link": null
+        },
+        {
+          "name": "save_output",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "save_output"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "latent",
+          "name": "latent",
+          "shape": 7,
+          "type": "LATENT",
+          "link": null
+        },
+        {
+          "name": "pix_fmt",
+          "type": [
+            "yuv420p",
+            "yuv420p10le"
+          ],
+          "widget": {
+            "name": "pix_fmt"
+          },
+          "link": null
+        },
+        {
+          "name": "crf",
+          "type": "INT",
+          "widget": {
+            "name": "crf"
+          },
+          "link": null
+        },
+        {
+          "name": "save_metadata",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "save_metadata"
+          },
+          "link": null
+        },
+        {
+          "name": "trim_to_audio",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "trim_to_audio"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Filenames",
+          "type": "VHS_FILENAMES",
+          "links": null
+        }
+      ],
+      "widgets_values": {
+        "frame_rate": 12.5,
+        "loop_count": 0,
+        "filename_prefix": "%date:yyyy-MM-dd%/%date:yyyyMMdd_hhmmss%_MAGI2",
+        "format": "video/h264-mp4",
+        "pix_fmt": "yuv420p",
+        "crf": 19,
+        "save_metadata": true,
+        "trim_to_audio": false,
+        "pingpong": false,
+        "save_output": true,
+        "videopreview": {
+          "hidden": false,
+          "paused": false,
+          "params": {}
+        }
+      },
+      "widgets_values_named": {
+        "frame_rate": 12.5,
+        "loop_count": 0,
+        "filename_prefix": "%date:yyyy-MM-dd%/%date:yyyyMMdd_hhmmss%_MAGI2",
+        "format": "video/h264-mp4",
+        "pix_fmt": "yuv420p",
+        "crf": 19,
+        "save_metadata": true,
+        "trim_to_audio": false,
+        "pingpong": false,
+        "save_output": true,
+        "videopreview": {
+          "hidden": false,
+          "paused": false,
+          "params": {}
+        }
+      },
+      "color": "#332922",
+      "bgcolor": "#593930"
+    },
+    {
+      "id": 6,
+      "type": "MarkdownNote",
+      "pos": [
+        -952.124852055377,
+        53.46428488114395
+      ],
+      "size": [
+        469.2008050269649,
+        981.7705111157765
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "properties": {
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [],
+      "outputs": [],
+      "title": "How to Use",
+      "widgets_values": [
+        "## Install these two node packs first\n\n- **Easy MAGI-2** (loader, media, generate): [ComfyUI-FeiHou-Easy-MAGI2](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)\n- **Toolbox** (Video Combine, saves the video): [ComfyUI-FeiHou-Toolbox](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Toolbox)\n\nPut them in ComfyUI/custom_nodes and restart ComfyUI.\n\n## Then download these files\n\n| File | Folder |\n| --- | --- |\n| [magi2_qtip_2bit.safetensors] (about 137 GB, keep it on NVMe) | models/diffusion_models |\n| audio_latent_stats.safetensors | next to the main model |\n| qwen3.5_27b_w4a8_int.safetensors | models/text_encoders |\n| [ear_vae_44k.pyt] (in pretrained_weight) | models/vae |\n| wan2.2_vae.safetensors | models/vae |\n| [magi2_dmd2_v3_4-6step_WIP_g0042.safetensors](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/main/loras/magi2_dmd2_v3_4-6step_WIP_g0042.safetensors) (6-step LoRA, 108 MB) | models/loras/Magi2 |\n\n## Settings\n\n- **First test**: keep the current settings (480P, 5 s, 12.5 fps, 6 steps) to confirm that everything works.\n- **Final video**: switch the resolution to 720P (slowest). For smoother motion set 25 fps, which about doubles the work.\n- **Steps, sampler**: these are stock ComfyUI nodes. 6 steps with the LoRA, 8 for more detail; 16 without it. Keep euler. The official shift (7 for video / 3 for audio) is built in, so no shift node is needed.\n- **6-step LoRA**: on by default at strength 1, with Basic Scheduler set to 6 steps. For the best quality, select the LoRA node, press Ctrl+B to bypass it, and set the steps to 16. Always change both together. Do not use 4 steps: fast motion leaves ghosts.\n- **Attention speed-up**: keep Model Attention Backend on comfy kitchen attention. The longer or larger the video, the more it saves. pytorch attention is much slower; use it only for troubleshooting.\n- **Seed**: keep it fixed to compare settings; change it to get a different result.\n- **vram_reserve_gb / ram_reserve_gb**: enough is reserved automatically, so 0 is normally fine. If you run out of VRAM, try 2 for VRAM.\n\n## Options shown in Chinese\n\n| Option | Meaning |\n| --- | --- |\n| 自动分层（推荐） | automatic tiering (recommended) |\n| 省内存 / 最省 | use less RAM / use the least |\n| 自动 | auto: text-to-video without media, reference-to-video with media |\n| 文生视频 | text to video |\n| 首帧图生视频 | first frame to video |\n| 参考生视频 | reference to video |\n| 跟随第一张图 | match the first image |\n| 352P（最快） / 720P（最慢） | fastest / slowest |\n\n## Media\n\nWith no media it is text-to-video. After uploading, type @ in the prompt to pick a file."
+      ],
+      "widgets_values_named": {
+        "text": "## Install these two node packs first\n\n- **Easy MAGI-2** (loader, media, generate): [ComfyUI-FeiHou-Easy-MAGI2](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)\n- **Toolbox** (Video Combine, saves the video): [ComfyUI-FeiHou-Toolbox](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Toolbox)\n\nPut them in ComfyUI/custom_nodes and restart ComfyUI.\n\n## Then download these files\n\n| File | Folder |\n| --- | --- |\n| [magi2_qtip_2bit.safetensors] (about 137 GB, keep it on NVMe) | models/diffusion_models |\n| audio_latent_stats.safetensors | next to the main model |\n| qwen3.5_27b_w4a8_int.safetensors | models/text_encoders |\n| [ear_vae_44k.pyt] (in pretrained_weight) | models/vae |\n| wan2.2_vae.safetensors | models/vae |\n| [magi2_dmd2_v3_4-6step_WIP_g0042.safetensors](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/resolve/main/loras/magi2_dmd2_v3_4-6step_WIP_g0042.safetensors) (6-step LoRA, 108 MB) | models/loras/Magi2 |\n\n## Settings\n\n- **First test**: keep the current settings (480P, 5 s, 12.5 fps, 6 steps) to confirm that everything works.\n- **Final video**: switch the resolution to 720P (slowest). For smoother motion set 25 fps, which about doubles the work.\n- **Steps, sampler**: these are stock ComfyUI nodes. 6 steps with the LoRA, 8 for more detail; 16 without it. Keep euler. The official shift (7 for video / 3 for audio) is built in, so no shift node is needed.\n- **6-step LoRA**: on by default at strength 1, with Basic Scheduler set to 6 steps. For the best quality, select the LoRA node, press Ctrl+B to bypass it, and set the steps to 16. Always change both together. Do not use 4 steps: fast motion leaves ghosts.\n- **Attention speed-up**: keep Model Attention Backend on comfy kitchen attention. The longer or larger the video, the more it saves. pytorch attention is much slower; use it only for troubleshooting.\n- **Seed**: keep it fixed to compare settings; change it to get a different result.\n- **vram_reserve_gb / ram_reserve_gb**: enough is reserved automatically, so 0 is normally fine. If you run out of VRAM, try 2 for VRAM.\n\n## Options shown in Chinese\n\n| Option | Meaning |\n| --- | --- |\n| 自动分层（推荐） | automatic tiering (recommended) |\n| 省内存 / 最省 | use less RAM / use the least |\n| 自动 | auto: text-to-video without media, reference-to-video with media |\n| 文生视频 | text to video |\n| 首帧图生视频 | first frame to video |\n| 参考生视频 | reference to video |\n| 跟随第一张图 | match the first image |\n| 352P（最快） / 720P（最慢） | fastest / slowest |\n\n## Media\n\nWith no media it is text-to-video. After uploading, type @ in the prompt to pick a file."
+      },
+      "color": "#9c9dc9",
+      "bgcolor": "#2d2e53"
+    },
+    {
+      "id": 7,
+      "type": "Note",
+      "pos": [
+        115.95557043918436,
+        -293.644403213483
+      ],
+      "size": [
+        1836,
+        104
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "properties": {
+        "nb_title_board": {
+          "fontSize": 64,
+          "fontColor": "#ffffff",
+          "background": "",
+          "align": "left",
+          "bold": true,
+          "font": "yahei",
+          "italic": false,
+          "outline": false,
+          "shadow": false,
+          "effect": "aurora"
+        },
+        "text": "[MAGI-2] FeiHou Easy MAGI-2 Audio-Video Workflow v1",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [],
+      "outputs": [],
+      "title": "Title",
+      "widgets_values": [
+        "[MAGI-2] FeiHou Easy MAGI-2 Audio-Video Workflow v1"
+      ],
+      "widgets_values_named": {
+        "text": "[MAGI-2] FeiHou Easy MAGI-2 Audio-Video Workflow v1"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 8,
+      "type": "Note",
+      "pos": [
+        449.9555704391844,
+        -178.64440321348297
+      ],
+      "size": [
+        1168,
+        56
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "properties": {
+        "nb_title_board": {
+          "fontSize": 32,
+          "fontColor": "#ffffff",
+          "background": "",
+          "align": "left",
+          "bold": true,
+          "font": "yahei",
+          "italic": false,
+          "outline": false,
+          "shadow": false,
+          "effect": "jade"
+        },
+        "text": "[Image-to-Video] [Text-to-Video] [Multi-Image Ref] [Many Quantized Formats] [Any VRAM Size]",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [],
+      "outputs": [],
+      "title": "Title",
+      "widgets_values": [
+        "[Image-to-Video] [Text-to-Video] [Multi-Image Ref] [Many Quantized Formats] [Any VRAM Size]"
+      ],
+      "widgets_values_named": {
+        "text": "[Image-to-Video] [Text-to-Video] [Multi-Image Ref] [Many Quantized Formats] [Any VRAM Size]"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 9,
+      "type": "Note",
+      "pos": [
+        349.9555704391844,
+        -111.64440321348297
+      ],
+      "size": [
+        1368,
+        42
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "properties": {
+        "nb_title_board": {
+          "fontSize": 24,
+          "fontColor": "#ffffff",
+          "background": "",
+          "align": "left",
+          "bold": true,
+          "font": "yahei",
+          "italic": false,
+          "outline": false,
+          "shadow": false,
+          "effect": "champagne"
+        },
+        "text": "By: Xiao Fei Hou (三层楼的小肥猴)   Bilibili: https://space.bilibili.com/389291683   WeChat: fx-feihou (group / business)",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [],
+      "outputs": [],
+      "title": "Title",
+      "widgets_values": [
+        "By: Xiao Fei Hou (三层楼的小肥猴)   Bilibili: https://space.bilibili.com/389291683   WeChat: fx-feihou (group / business)"
+      ],
+      "widgets_values_named": {
+        "text": "By: Xiao Fei Hou (三层楼的小肥猴)   Bilibili: https://space.bilibili.com/389291683   WeChat: fx-feihou (group / business)"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 11,
+      "type": "ModelAttentionBackend",
+      "pos": [
+        1291.6530988506247,
+        77.07826533230663
+      ],
+      "size": [
+        330,
+        60
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "ModelAttentionBackend",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 7
+        },
+        {
+          "localized_name": "attention",
+          "name": "attention",
+          "type": "COMBO",
+          "widget": {
+            "name": "attention"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "links": [
+            10,
+            11
+          ]
+        }
+      ],
+      "widgets_values": [
+        "comfy kitchen attention"
+      ],
+      "widgets_values_named": {
+        "attention": "comfy kitchen attention"
+      },
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 12,
+      "type": "BasicScheduler",
+      "pos": [
+        1291.6530988506247,
+        781.8722093918396
+      ],
+      "size": [
+        330,
+        108
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "BasicScheduler",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 10
+        },
+        {
+          "name": "scheduler",
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "Sigmas",
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [
+            16
+          ]
+        }
+      ],
+      "widgets_values": [
+        "simple",
+        6,
+        1
+      ],
+      "widgets_values_named": {
+        "scheduler": "simple",
+        "steps": 6,
+        "denoise": 1
+      },
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 13,
+      "type": "KSamplerSelect",
+      "pos": [
+        1291.6530988506247,
+        629
+      ],
+      "size": [
+        330,
+        60
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "KSamplerSelect",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "name": "sampler_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SAMPLER",
+          "type": "SAMPLER",
+          "links": [
+            15
+          ]
+        }
+      ],
+      "widgets_values": [
+        "euler"
+      ],
+      "widgets_values_named": {
+        "sampler_name": "euler"
+      },
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 14,
+      "type": "BasicGuider",
+      "pos": [
+        1291.6530988506247,
+        476
+      ],
+      "size": [
+        330,
+        60
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "BasicGuider",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 11
+        },
+        {
+          "name": "conditioning",
+          "type": "CONDITIONING",
+          "link": 12
+        }
+      ],
+      "outputs": [
+        {
+          "name": "GUIDER",
+          "type": "GUIDER",
+          "links": [
+            14
+          ]
+        }
+      ],
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 15,
+      "type": "FeiHouEasyMAGI2Output",
+      "pos": [
+        1291.6530988506247,
+        230
+      ],
+      "size": [
+        329.99130440883994,
+        153.9965688750961
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfyui-feihou-easy-magi2",
+        "ver": "unknown",
+        "Node name for S&R": "FeiHouEasyMAGI2Output",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "magi2_context",
+          "name": "magi2_context",
+          "type": "FEIHOU_MAGI2_CONTEXT",
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "links": [
+            12
+          ]
+        },
+        {
+          "localized_name": "latent",
+          "name": "latent",
+          "type": "LATENT",
+          "links": [
+            17
+          ]
+        },
+        {
+          "localized_name": "noise",
+          "name": "noise",
+          "type": "NOISE",
+          "links": [
+            13
+          ]
+        },
+        {
+          "localized_name": "video_vae",
+          "name": "video_vae",
+          "type": "VAE",
+          "links": [
+            19
+          ]
+        },
+        {
+          "localized_name": "audio_vae",
+          "name": "audio_vae",
+          "type": "VAE",
+          "links": [
+            21
+          ]
+        },
+        {
+          "localized_name": "fps",
+          "name": "fps",
+          "type": "FLOAT",
+          "links": [
+            24
+          ]
+        },
+        {
+          "localized_name": "report",
+          "name": "report",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "color": "#323",
+      "bgcolor": "#535",
+      "title": "FeiHou Easy MAGI-2 Output"
+    },
+    {
+      "id": 16,
+      "type": "SamplerCustomAdvanced",
+      "pos": [
+        1736.0052243080506,
+        404.4206816080096
+      ],
+      "size": [
+        330,
+        303.4716981132076
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "SamplerCustomAdvanced",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "name": "noise",
+          "type": "NOISE",
+          "link": 13
+        },
+        {
+          "name": "guider",
+          "type": "GUIDER",
+          "link": 14
+        },
+        {
+          "name": "sampler",
+          "type": "SAMPLER",
+          "link": 15
+        },
+        {
+          "name": "sigmas",
+          "type": "SIGMAS",
+          "link": 16
+        },
+        {
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 17
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "Latent",
+          "name": "output",
+          "type": "LATENT",
+          "links": [
+            18,
+            20
+          ]
+        },
+        {
+          "name": "denoised_output",
+          "type": "LATENT",
+          "links": []
+        }
+      ],
+      "widgets_values": [],
+      "widgets_values_named": {},
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 17,
+      "type": "VAEDecode",
+      "pos": [
+        1736.0052243080506,
+        70.99584762171354
+      ],
+      "size": [
+        330,
+        60
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "VAEDecode",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "Latent",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 18
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 19
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            22
+          ]
+        }
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 18,
+      "type": "VAEDecodeAudio",
+      "pos": [
+        1736.0052243080506,
+        194.0425502134508
+      ],
+      "size": [
+        330,
+        60
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.50.0",
+        "Node name for S&R": "VAEDecodeAudio",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "8.0.2",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "inputs": [
+        {
+          "localized_name": "Latent",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 20
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 21
+        }
+      ],
+      "outputs": [
+        {
+          "name": "AUDIO",
+          "type": "AUDIO",
+          "links": [
+            23
+          ]
+        }
+      ],
+      "color": "#322",
+      "bgcolor": "#533"
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      19,
+      0,
+      "FEIHOU_MAGI2_ENGINE"
+    ],
+    [
+      7,
+      3,
+      0,
+      11,
+      0,
+      "MODEL"
+    ],
+    [
+      8,
+      3,
+      1,
+      15,
+      0,
+      "FEIHOU_MAGI2_CONTEXT"
+    ],
+    [
+      10,
+      11,
+      0,
+      12,
+      0,
+      "MODEL"
+    ],
+    [
+      11,
+      11,
+      0,
+      14,
+      0,
+      "MODEL"
+    ],
+    [
+      12,
+      15,
+      0,
+      14,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      13,
+      15,
+      2,
+      16,
+      0,
+      "NOISE"
+    ],
+    [
+      14,
+      14,
+      0,
+      16,
+      1,
+      "GUIDER"
+    ],
+    [
+      15,
+      13,
+      0,
+      16,
+      2,
+      "SAMPLER"
+    ],
+    [
+      16,
+      12,
+      0,
+      16,
+      3,
+      "SIGMAS"
+    ],
+    [
+      17,
+      15,
+      1,
+      16,
+      4,
+      "LATENT"
+    ],
+    [
+      18,
+      16,
+      0,
+      17,
+      0,
+      "LATENT"
+    ],
+    [
+      19,
+      15,
+      3,
+      17,
+      1,
+      "VAE"
+    ],
+    [
+      20,
+      16,
+      0,
+      18,
+      0,
+      "LATENT"
+    ],
+    [
+      21,
+      15,
+      4,
+      18,
+      1,
+      "VAE"
+    ],
+    [
+      22,
+      17,
+      0,
+      4,
+      0,
+      "IMAGE"
+    ],
+    [
+      23,
+      18,
+      0,
+      4,
+      1,
+      "AUDIO"
+    ],
+    [
+      24,
+      15,
+      5,
+      4,
+      4,
+      "FLOAT"
+    ],
+    [
+      25,
+      19,
+      0,
+      3,
+      0,
+      "FEIHOU_MAGI2_ENGINE"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      8,
+      "FEIHOU_MAGI2_MEDIA"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "Group",
+      "bounding": [
+        -453.95700944705595,
+        -10,
+        540.9455423048842,
+        1073.6180745095294
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "Group",
+      "bounding": [
+        115.95557043918436,
+        -10,
+        540.9455423048842,
+        1073.6180745095294
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "Group",
+      "bounding": [
+        685.8681503254247,
+        -12.542068083896169,
+        540.9455423048842,
+        1073.6180745095294
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 4,
+      "title": "Group",
+      "bounding": [
+        1255.780730211665,
+        -12.542068083896169,
+        415.38508787606975,
+        1073.6180745095294
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 5,
+      "title": "Group",
+      "bounding": [
+        1700.132855669091,
+        -12.542068083896169,
+        394.5519651692232,
+        289.66703600794006
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 6,
+      "title": "Group",
+      "bounding": [
+        1702.1954877926282,
+        310.0877708846604,
+        394.55196516922274,
+        750.9882355409728
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 7,
+      "title": "Group",
+      "bounding": [
+        2123.6518584196706,
+        -12.542068083896169,
+        540.9455423048844,
+        1073.6180745095294
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ue_links": [],
+    "ds": {
+      "scale": 1.3526201443965558,
+      "offset": [
+        -181.28253938464354,
+        -129.43957115400588
+      ]
+    },
+    "frontendVersion": "1.62.3",
+    "VHS_latentpreview": true,
+    "VHS_latentpreviewrate": 0,
+    "VHS_MetadataImage": false,
+    "VHS_KeepIntermediate": true,
+    "links_added_by_ue": []
+  },
+  "extensions": {
+    "seed_widgets": {
+      "3": 6
+    }
+  },
+  "version": 0.4
+}

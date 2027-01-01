@@ -1,0 +1,85 @@
+{
+  "FeiHouEasyMAGI2Loader": {
+    "display_name": "FeiHou Easy MAGI-2 加载器（三级内存）",
+    "inputs": {
+      "model": {
+        "name": "模型"
+      },
+      "text_encoder": {
+        "name": "文字编码器"
+      },
+      "video_vae": {
+        "name": "视频 VAE"
+      },
+      "audio_vae": {
+        "name": "音频 VAE"
+      },
+      "tier_mode": {
+        "name": "分层方式"
+      },
+      "vram_reserve_gb": {
+        "name": "额外预留显存（GB）"
+      },
+      "ram_reserve_gb": {
+        "name": "额外预留内存（GB）"
+      }
+    }
+  },
+  "FeiHouEasyMAGI2Lora": {
+    "display_name": "FeiHou Easy MAGI-2 LoRA",
+    "inputs": {
+      "lora": {
+        "name": "LoRA"
+      },
+      "strength": {
+        "name": "强度"
+      }
+    }
+  },
+  "FeiHouEasyMAGI2Media": {
+    "display_name": "FeiHou Easy MAGI-2 媒体",
+    "inputs": {
+      "video_audio": {
+        "name": "参考视频的声音"
+      }
+    }
+  },
+  "FeiHouEasyMAGI2": {
+    "display_name": "FeiHou Easy MAGI-2 生成",
+    "inputs": {
+      "prompt": {
+        "name": "提示词"
+      },
+      "mode": {
+        "name": "生成方式"
+      },
+      "aspect": {
+        "name": "画面比例"
+      },
+      "resolution": {
+        "name": "分辨率"
+      },
+      "seconds": {
+        "name": "时长（秒）"
+      },
+      "fps": {
+        "name": "帧率"
+      },
+      "seed": {
+        "name": "种子"
+      }
+    }
+  },
+  "FeiHouEasyMAGI2Output": {
+    "display_name": "FeiHou Easy MAGI-2 输出",
+    "inputs": {}
+  },
+  "FeiHouEasyMAGI2Second": {
+    "display_name": "FeiHou Easy MAGI-2 二采放大",
+    "inputs": {
+      "scale": {
+        "name": "放大倍数"
+      }
+    }
+  }
+}
