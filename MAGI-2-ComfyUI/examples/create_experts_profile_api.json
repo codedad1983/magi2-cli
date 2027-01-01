@@ -1,0 +1,80 @@
+{
+  "1": {
+    "class_type": "MAGI2LoadModel",
+    "inputs": {
+      "model": "entropack_2b_unified.safetensors",
+      "ram_gb": 0.0,
+      "vram_preset": "Auto (Detect GPU)",
+      "vram_cache_gb": 0.0,
+      "experts_per_batch": 64,
+      "token_chunk": 1024,
+      "prefetch": true,
+      "fast_grouped_mm": true,
+      "direct_io": true,
+      "model_path_override": "",
+      "progressive_experts_dir": "Auto",
+      "progressive_bpw": "Auto",
+      "keep_in_ram": false,
+      "entropack_compute": "BF16 (Exact)"
+    }
+  },
+  "4": {
+    "class_type": "MAGI2CreateExpertsProfile",
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "text_encoder": "auto",
+      "file_name": "my_style",
+      "style": "2D anime, clean line art, cel shading, painted background",
+      "compare_with": "realistic live-action film, real people, real places, natural light",
+      "scenes": "A young woman with long hair walks through a busy market street and looks at the camera. Medium shot.\n---\nA knight in armor runs across a stone bridge and swings a sword. Wide shot, fast movement.\n---\nA small dog plays with a ball in a green garden with trees and a wooden house. Low camera.\n---\nA city street at night in the rain, cars pass, lights shine on the wet road. The camera moves slowly forward.",
+      "steps": 8,
+      "seed": 42,
+      "scenes_file": ""
+    }
+  },
+  "5": {
+    "class_type": "MAGI2W4A8DecodeBatch",
+    "inputs": {
+      "samples": [
+        "4",
+        0
+      ],
+      "video_decoder": "turbo_vae",
+      "audio_decoder": "ear_vae",
+      "tile_size": -1,
+      "audio_stats_override": ""
+    }
+  },
+  "6": {
+    "class_type": "CreateVideo",
+    "inputs": {
+      "images": [
+        "5",
+        0
+      ],
+      "audio": [
+        "5",
+        1
+      ],
+      "fps": [
+        "5",
+        2
+      ]
+    }
+  },
+  "7": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "video": [
+        "6",
+        0
+      ],
+      "filename_prefix": "video/MAGI-2/profile_clips",
+      "format": "mp4",
+      "codec": "auto"
+    }
+  }
+}
