@@ -40,7 +40,6 @@ magi-2/
 ├── outputs/                        # 生成产物（不纳入版本控制）
 ├── tests/                          # 41 个 unittest
 ├── requirements.txt / pyproject.toml
-├── magi2-video.cmd / .sh           # 包装脚本：调用 ./python 与根目录 cli_alisson.py
 ├── python -> …                     # 项目 Python 3.12 环境
 └── README.md
 ```
@@ -71,7 +70,7 @@ magi-2/
 
 ## 2. 快速开始
 
-在项目根执行；Git Bash 用 `./python/python.exe cli_alisson.py`，cmd/PowerShell 可用 `python\python.exe cli_alisson.py` 或包装脚本 `magi2-video.cmd`（Git Bash 也可 `./magi2-video.sh`）。
+在项目根执行；Git Bash 用 `./python/python.exe cli_alisson.py`，cmd 用 `python\python.exe cli_alisson.py`。
 
 ```bash
 # 环境与权重自检（应全部 OK）
