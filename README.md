@@ -6,7 +6,7 @@
 
 - **本项目源码全部平铺在项目根目录**：四个各自单文件自包含的 CLI（`cli_alisson.py`、`cli_atomic.py`、`cli_feihou.py`、`cli_mamad.py`）、四者共用的 `media.py`、基准脚本 `bench_upstreams.py`；
 - **上游项目源码完整放在 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`ComfyUI/custom_nodes/WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）、`ComfyUI/custom_nodes/ComfyUI-FeiHou-Easy-MAGI2/` 以 `git subtree` 引入 [`FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2`](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)（提交 `a7ca4f5b`）、`ComfyUI/custom_nodes/Magi2-ComfyUI-HmAI/` 以 `git subtree` 引入 [`Hearmeman24/Magi2-ComfyUI-HmAI`](https://github.com/Hearmeman24/Magi2-ComfyUI-HmAI)（提交 `09e91e2a`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2Wrapper/` 以 `git subtree` 引入 [`mesmerlord/ComfyUI-MAGI2Wrapper`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)（提交 `5021c24d`）作为参考源码（`ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 供 `cli_alisson.py` 直接 import，`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 供 `cli_atomic.py` 直接 import，其余仅作参考）；`ComfyUI/` 以 `git subtree` 引入 [`Comfy-Org/ComfyUI`](https://github.com/Comfy-Org/ComfyUI)（提交 `507b5830`）作为本地 ComfyUI 核心运行时（不使用其服务 API）；
-- 模型文件位于 `models/magi-2/` 下的实际子目录，`check` 返回 **0 / 全部就绪**。
+- 模型文件位于 `models/magi-2/` 下的实际子目录；`generate` 启动时自动定位，缺失时列出目标路径与下载地址。
 
 > 仅限非商业用途，遵循 MAGI Model Community License。详见 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/LICENSE`、`ComfyUI/custom_nodes/MAGI-2-ComfyUI/NOTICE` 与文末“许可与来源”。
 
@@ -16,7 +16,7 @@
 
 ```text
 magi-2/
-├── cli_alisson.py                  # 主 CLI（MAGI-2-ComfyUI；单文件：上游定位 / 三级规划 / 资产检查 / 运行期补丁 / 生成编排）
+├── cli_alisson.py                  # 主 CLI（MAGI-2-ComfyUI；单文件：上游定位 / 三级内存预算 / 资产发现 / 运行期补丁 / 生成）
 ├── cli_atomic.py / cli_feihou.py / cli_mamad.py   # 其他上游独立 CLI（均单文件自包含）
 ├── media.py                        # 四个 CLI 共用的 MP4 封装（ffmpeg 管道）
 ├── bench_upstreams.py              # 多上游同参数基准脚本（直接运行，不被 CLI 导入）
@@ -53,14 +53,7 @@ magi-2/
 - 分词器：`qwen_tokenizer/` → `qwen3.5-27b-tokenizer/` → `Qwen3.5-27B/` 等；
 - 音频解码器：`ear_vae/ear_vae_44k.pyt` → `ear_vae/pretrained_weight/ear_vae_44k.pyt` → 根目录 `ear_vae_44k.pyt` 等；
 - TurboVAED：`turbo_vae/` → `turbo_vaed/` → `vae/turbo_vae/`；
-- LoRA：`--lora` 可写全路径，也可只写文件名，自动在 `models/magi-2/` 与其 `loras/` 下查找；`check` 会列出识别到的可选 LoRA。
-
-自检命令：
-
-```bash
-./python/python.exe cli_alisson.py check
-# 状态: 全部就绪，可以运行 generate。  （退出码 0）
-```
+- LoRA：`--lora` 可写全路径，也可只写文件名，自动在 `models/magi-2/` 与其 `loras/` 下查找。
 
 环境若需重建，只安装非 torch 依赖（**不要把 PyPI 的 CPU 版 torch 装进项目环境**）：
 
@@ -75,12 +68,6 @@ magi-2/
 在项目根执行；Git Bash 用 `./python/python.exe cli_alisson.py`，cmd 用 `python\python.exe cli_alisson.py`。
 
 ```bash
-# 环境与权重自检（应全部 OK）
-./python/python.exe cli_alisson.py check
-
-# 只做三级内存规划，不加载权重
-./python/python.exe cli_alisson.py plan --preset 352p --seconds 5 --steps 8
-
 # 1) I2V：首帧图生成带声音视频（默认 540p、5s、8 步）
 ./python/python.exe cli_alisson.py generate \
   --image D:/pics/ref.png \
@@ -140,7 +127,7 @@ magi-2/
 | `--vram-gb` | 自动 | 显存权重缓存预算；上限 = 可用显存 − 激活工作集估算 − 1.5 GiB，超出自动收敛 |
 | `--ram-gb` | 自动 | 内存权重缓存预算；上限 = 可用内存 − max(20 GiB, 22% 总内存) |
 | `--experts-per-batch` / `--token-chunk` | 自动 | 每次计算的专家数 / token 分块（≥28 GiB 空闲显存默认 128 / 1024） |
-| `--nvme-gbps` | `6.0` | 仅用于 `plan` 的 I/O 时间下界估算，不是实测值 |
+| `--nvme-gbps` | `6.0` | 仅用于内存规划的 I/O 时间下界估算，不是实测值 |
 | `--no-prefetch` / `--no-triton` / `--no-direct-io` | 关闭 | 调试用，会明显变慢 |
 
 ---
@@ -214,7 +201,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 - 文本编码首次约 27–30s（逐层解量化 27.9 GB Qwen 权重）。
 - R2V 参考视频的两种音频配对方式均受支持（`--ref-video` 自带音轨 / `--ref-video-audio` 显式配对），上表为显式配对。
 
-**未验证范围**：12/16/24 GB 显存、32/48/64/128 GB 内存、Linux、AMD ROCm、25 fps、`Fast/Turbo` 缓存模式、`720p` 完整 8 步、R2V/LoRA 的 6–8 步成片质量、接近 30s 的长参考视频未在本机完整跑过。建议先 `plan`，再用 `--preset 352p --seconds 1 --steps 2` 烟测。
+**未验证范围**：12/16/24 GB 显存、32/48/64/128 GB 内存、Linux、AMD ROCm、25 fps、`Fast/Turbo` 缓存模式、`720p` 完整 8 步、R2V/LoRA 的 6–8 步成片质量、接近 30s 的长参考视频未在本机完整跑过。建议先用 `--preset 352p --seconds 1 --steps 2` 小烟测。
 
 ---
 
@@ -238,7 +225,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 ./python/python.exe -m unittest discover -s tests -v
 ```
 
-41 项测试全部通过：上游完整源码树 200 文件 SHA-256 零改动校验；上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；三级规划器；R2V 参数顺序/配对解析；LoRA 文件名解析与校验；guide audio 重采样；兼容层 wrapper 回填；资产兼容布局与缺失清单；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过；`cli_feihou.py` 选项/默认路径与基准注册；`cli_mamad.py` 选项/默认路径与基准注册。
+41 项测试全部通过：上游完整源码树 200 文件 SHA-256 零改动校验；上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；三级规划器；R2V 参数顺序/配对解析；LoRA 文件名解析与校验；guide audio 重采样；兼容层 wrapper 回填；资产兼容布局与缺失提示；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过；`cli_feihou.py` 选项/默认路径与基准注册；`cli_mamad.py` 选项/默认路径与基准注册。
 
 ---
 
@@ -248,7 +235,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 - 参考素材限制由上游决定：图片 ≤50 张；参考视频/独立参考音频单段 2–30 秒、各 ≤10 段、各自总时长 ≤60 秒。
 - `--guide-audio` 直接支持 `soundfile` 可解码格式；mp3/m4a 等请先转 wav。
 - 三次烟测为 2 步/1 秒/352p 的链路验证（输入为合成素材），不代表 8 步/5 秒成片质量；8 步 R2V/LoRA/guide 成片尚未在本机运行。
-- 仅在本机 Windows + RTX 4090 48 GB + 256 GB RAM + 项目 Python 3.12 环境实测；其他硬件请先 `plan` 再小烟测。
+- 仅在本机 Windows + RTX 4090 48 GB + 256 GB RAM + 项目 Python 3.12 环境实测；其他硬件请先用 `--preset 352p --seconds 1 --steps 2` 小烟测。
 - 文本编码器支持 `qwen3.5_27b_int8_convrot.safetensors` 与上游 W4A8 权重；BF16 原版 Qwen 目录未接入。
 
 ---
@@ -259,7 +246,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 
 | 上游项目 | CLI | 本地状态 |
 |---|---|---|
-| `MAGI-2-ComfyUI`（Alisson） | `cli_alisson.py`（完整功能：I2V/R2V/LoRA/guide/三级内存） | 可运行 |
+| `MAGI-2-ComfyUI`（Alisson） | `cli_alisson.py`（`generate` 子命令：I2V/R2V/LoRA/guide/三级内存） | 可运行 |
 | `ComfyUI-MAGI2-Atomic` | `cli_atomic.py`（I2V、640×352 等任意尺寸、2 步/多步；自带 ConvRot/Wan VAE/单文件 ear_vae 运行期适配） | 可运行 |
 | `ComfyUI-MAGI2Wrapper` | — | 不支持本地主权重格式：仅支持 INT4/NVFP4/W4A8/INT8/SN-QTIP-LDLQ，本地为 QTIP TCQ 2-bit |
 | `WF-MAGI2` | — | 不支持本地主权重格式：仅支持 BF16/INT4 ConvRot/NVFP4/W4A8/INT8 Tensorwise |

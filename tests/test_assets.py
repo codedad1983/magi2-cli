@@ -1,4 +1,4 @@
-"""Asset discovery, actual directory layout and the missing-file manifest."""
+"""Asset discovery and actual directory layout used by the generate command."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from cli_alisson import (  # noqa: E402
-    QWEN_TOKENIZER_FILES, TURBO_VAED_FILES, check_assets, discover_loras, manifest_dict,
+    QWEN_TOKENIZER_FILES, TURBO_VAED_FILES, check_assets, discover_loras,
 )
 
 
@@ -38,7 +38,7 @@ class AssetTests(unittest.TestCase):
         _touch(self.root / "audio_latent_stats.safetensors")
         _touch(self.root / "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors")
 
-    def test_missing_manifest_lists_tokenizer_and_turbo_vaed_in_new_targets(self):
+    def test_missing_reports_tokenizer_and_turbo_vaed(self):
         self._add_core()
         chk = check_assets(self.root)
         self.assertFalse(chk.ok)
@@ -46,20 +46,12 @@ class AssetTests(unittest.TestCase):
         self.assertEqual(ids, {"qwen3.5-27b-tokenizer", "turbo-vaed"})
         tokenizer = next(m for m in chk.missing if m.id == "qwen3.5-27b-tokenizer")
         self.assertEqual(set(tokenizer.files), set(QWEN_TOKENIZER_FILES))
-        self.assertEqual(tokenizer.approx_bytes, sum(QWEN_TOKENIZER_FILES.values()))
+        self.assertEqual(tokenizer.repo, "Qwen/Qwen3.5-27B")
         self.assertTrue(tokenizer.target_dir.endswith("qwen_tokenizer"))
         turbo = next(m for m in chk.missing if m.id == "turbo-vaed")
         self.assertEqual(set(turbo.files), set(TURBO_VAED_FILES))
-        self.assertEqual(turbo.approx_bytes, 428501876)
+        self.assertEqual(turbo.repo, "sand-ai/MAGI-2-TurboVAED")
         self.assertTrue(turbo.target_dir.endswith("turbo_vae"))
-
-        manifest = manifest_dict(chk)
-        self.assertFalse(manifest["ready_to_generate"])
-        self.assertEqual(len(manifest["missing"]), 2)
-        first = manifest["missing"][0]
-        self.assertTrue(first["files"][0]["url_hf_mirror"].startswith("https://hf-mirror.com/Qwen/Qwen3.5-27B/resolve/main/"))
-        self.assertEqual(first["one_click"], "./python/python.exe tools/download_missing.py --only qwen3.5-27b-tokenizer")
-        self.assertEqual([Path(x).name for x in manifest["optional_loras"]], ["magi2_dmd2_v3_4-6step_WIP_g0042.safetensors"])
 
     def test_partial_tokenizer_reports_only_absent_files(self):
         self._add_core()
@@ -70,7 +62,6 @@ class AssetTests(unittest.TestCase):
         chk = check_assets(self.root)
         tokenizer = next(m for m in chk.missing if m.id == "qwen3.5-27b-tokenizer")
         self.assertEqual(tokenizer.files, ("vocab.json",))
-        self.assertEqual(tokenizer.approx_bytes, QWEN_TOKENIZER_FILES["vocab.json"])
 
     def test_ready_when_all_files_exist(self):
         self._add_core()
@@ -84,9 +75,6 @@ class AssetTests(unittest.TestCase):
         self.assertEqual(chk.paths.turbo_vae, (self.root / "turbo_vae").resolve())
         self.assertEqual(chk.paths.ear_vae, (self.root / "ear_vae" / "ear_vae_44k.pyt").resolve())
         self.assertEqual(chk.loras, [(self.root / "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors").resolve()])
-        manifest = manifest_dict(chk)
-        self.assertTrue(manifest["ready_to_generate"])
-        self.assertEqual(manifest["missing"], [])
 
     def test_alternate_legacy_layouts_are_still_found(self):
         self._add_core()

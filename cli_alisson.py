@@ -6,14 +6,14 @@ This file is self-contained so that the repository root only keeps Python module
 1. **Upstream location** - puts ``ComfyUI/custom_nodes/MAGI-2-ComfyUI`` on ``sys.path`` (never
    edits it; bytecode writing is disabled so the pristine checkout stays clean).
 2. **Three-tier memory planner** - safetensors-header inventory, hardware probe and the
-   VRAM / RAM / NVMe placement preview used by ``plan``.
-3. **Model asset discovery** - finds weights/tokenizer/decoders under ``models/magi-2`` and builds
-   the missing-file manifest used by ``check``.
+   VRAM / RAM / NVMe placement used to budget a generation run.
+3. **Model asset discovery** - finds weights/tokenizer/decoders under ``models/magi-2`` and reports
+   anything missing before generation starts.
 4. **Runtime-only shims** - monkey-patches the untouched upstream backend for Qwen INT8 ConvRot,
    single-file ``ear_vae_44k.pyt``, Wan2.2 ``.safetensors`` and tier telemetry.
 5. **Generation orchestration** - I2V / R2V multi-reference / LoRA / guide audio, OOM retry and
    the JSON report.
-6. **Command line interface** - ``check`` / ``plan`` / ``generate`` argument parsing.
+6. **Command line interface** - ``generate`` (alias ``i2v``) argument parsing.
 """
 
 from __future__ import annotations
@@ -247,9 +247,6 @@ class Hardware:
     ram_available_gb: float = 0.0
     disk_free_gb: float = 0.0
     model_root: str = ""
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
 
 
 def _ram_info() -> tuple[float, float]:
@@ -635,18 +632,13 @@ def plan_memory(inventory: ModelInventory, hw: Hardware, req: PlanRequest) -> Me
     return plan
 
 
-def plan_from_model_path(model_path: str | Path, hw: Hardware, req: PlanRequest) -> MemoryPlan:
-    inv = load_inventory(model_path)
-    return plan_memory(inv, hw, req)
-
-
 ######################################################################################
-# Model asset discovery and the missing-file manifest
+# Model asset discovery (weights, tokenizer, decoders)
 ######################################################################################
 
 @dataclass(frozen=True)
 class MissingItem:
-    """One downloadable unit (a group of repo files that belong into one target folder)."""
+    """One missing asset group (a set of repo files that belong into one target folder)."""
 
     id: str
     title: str
@@ -654,71 +646,15 @@ class MissingItem:
     repo: str
     files: tuple[str, ...]
     target_dir: str
-    sizes: dict[str, int] = field(default_factory=dict)
-    required_for: str = "generate"
-    endpoint_example: str = "https://hf-mirror.com"
-
-    @property
-    def approx_bytes(self) -> int:
-        return int(sum(self.sizes.values()))
-
-    def with_root(self, model_root: Path) -> "MissingItem":
-        target = str((model_root / self.target_dir).as_posix())
-        return MissingItem(
-            id=self.id, title=self.title, reason=self.reason, repo=self.repo,
-            files=self.files, target_dir=target, sizes=dict(self.sizes),
-            required_for=self.required_for, endpoint_example=self.endpoint_example,
-        )
 
 
-# The two things a fresh models/magi-2 folder needs (all present in the current layout).
-# Kept as data so ``check --json`` and tools/download_missing.py share one source of truth.
-QWEN_TOKENIZER_FILES: dict[str, int] = {
-    "chat_template.jinja": 7756,
-    "config.json": 4134,
-    "generation_config.json": 244,
-    "merges.txt": 3353259,
-    "preprocessor_config.json": 390,
-    "tokenizer.json": 12807982,
-    "tokenizer_config.json": 16710,
-    "video_preprocessor_config.json": 385,
-    "vocab.json": 6722759,
-}
-TURBO_VAED_FILES: dict[str, int] = {
-    "config.json": 700,
-    "model.safetensors": 428501176,
-}
-
-
-def _missing_catalog() -> list[MissingItem]:
-    return [
-        MissingItem(
-            id="qwen3.5-27b-tokenizer",
-            title="Qwen3.5-27B 分词器与 config（9 个小文件，约 21 MB）",
-            reason=(
-                "qwen3.5_27b_int8_convrot.safetensors 只含权重；文本编码器还需要 "
-                "config.json / tokenizer.json / tokenizer_config.json / chat_template.jinja 等文件。"
-            ),
-            repo="Qwen/Qwen3.5-27B",
-            files=tuple(QWEN_TOKENIZER_FILES),
-            target_dir="qwen_tokenizer",
-            sizes=dict(QWEN_TOKENIZER_FILES),
-            required_for="文本编码 encode_text",
-        ),
-        MissingItem(
-            id="turbo-vaed",
-            title="MAGI-2 TurboVAED 视频解码器（config.json + model.safetensors，约 429 MB）",
-            reason=(
-                "扩散采样只输出视频 latent，需要 TurboVAED 才能解码为 RGB 帧；"
-                "Wan2.2 VAE 仅用于首帧编码，不能替代它做快速解码。"
-            ),
-            repo="sand-ai/MAGI-2-TurboVAED",
-            files=tuple(TURBO_VAED_FILES),
-            target_dir="turbo_vae",
-            sizes=dict(TURBO_VAED_FILES),
-            required_for="视频解码 decode_samples",
-        ),
-    ]
+HF_MIRROR = "https://hf-mirror.com"
+QWEN_TOKENIZER_FILES: tuple[str, ...] = (
+    "chat_template.jinja", "config.json", "generation_config.json", "merges.txt",
+    "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json",
+    "video_preprocessor_config.json", "vocab.json",
+)
+TURBO_VAED_FILES: tuple[str, ...] = ("config.json", "model.safetensors")
 
 
 @dataclass
@@ -733,10 +669,6 @@ class AssetPaths:
 
     def as_dict(self) -> dict[str, str | None]:
         return {k: (str(v) if v is not None else None) for k, v in asdict(self).items()}
-
-    def missing_fields(self) -> list[str]:
-        need = ("model", "qwen", "qwen_tokenizer", "turbo_vae", "wan_vae", "ear_vae", "audio_stats")
-        return [k for k in need if getattr(self, k) is None]
 
 
 def _first_file(root: Path, *names: str) -> Path | None:
@@ -818,7 +750,7 @@ def _resolve_turbo(root: Path, override: str | None) -> Path | None:
         candidates.append(Path(override).expanduser())
     candidates += [root / "turbo_vae", root / "turbo_vaed", root / "vae" / "turbo_vae", root / "video_decoder"]
     for c in candidates:
-        if _is_dir_with(c, ("config.json", "model.safetensors")):
+        if _is_dir_with(c, TURBO_VAED_FILES):
             return c.resolve()
     return None
 
@@ -926,99 +858,68 @@ def check_assets(model_root: Path | str | None = None, **overrides: str | None) 
                        wan_vae=wan, ear_vae=ear, audio_stats=stats)
 
     missing: list[MissingItem] = []
-    catalog = {m.id: m for m in _missing_catalog()}
     if tokenizer is None:
-        # Keep the missing manifest accurate: list only tokenizer files that are actually absent.
-        item = catalog["qwen3.5-27b-tokenizer"].with_root(root)
         present_dir = root / "qwen_tokenizer"
-        absent = tuple(f for f in item.files if not (present_dir / f).is_file())
+        absent = tuple(f for f in QWEN_TOKENIZER_FILES if not (present_dir / f).is_file())
         if absent:
-            item = MissingItem(**{**asdict(item), "files": absent,
-                                  "sizes": {f: item.sizes[f] for f in absent}})
-            missing.append(item)
+            missing.append(MissingItem(
+                id="qwen3.5-27b-tokenizer",
+                title="Qwen3.5-27B 分词器与 config（9 个小文件，约 21 MB）",
+                reason=(
+                    "qwen3.5_27b_int8_convrot.safetensors 只含权重；文本编码器还需要 "
+                    "config.json / tokenizer.json / tokenizer_config.json / chat_template.jinja 等文件。"
+                ),
+                repo="Qwen/Qwen3.5-27B", files=absent,
+                target_dir=str((root / "qwen_tokenizer").as_posix()),
+            ))
     if turbo is None:
-        item = catalog["turbo-vaed"].with_root(root)
         present_dir = root / "turbo_vae"
-        absent = tuple(f for f in item.files if not (present_dir / f).is_file())
+        absent = tuple(f for f in TURBO_VAED_FILES if not (present_dir / f).is_file())
         if absent:
-            item = MissingItem(**{**asdict(item), "files": absent,
-                                  "sizes": {f: item.sizes[f] for f in absent}})
-            missing.append(item)
+            missing.append(MissingItem(
+                id="turbo-vaed",
+                title="MAGI-2 TurboVAED 视频解码器（config.json + model.safetensors，约 429 MB）",
+                reason=(
+                    "扩散采样只输出视频 latent，需要 TurboVAED 才能解码为 RGB 帧；"
+                    "Wan2.2 VAE 仅用于首帧编码，不能替代它做快速解码。"
+                ),
+                repo="sand-ai/MAGI-2-TurboVAED", files=absent,
+                target_dir=str((root / "turbo_vae").as_posix()),
+            ))
 
     # Core weights that were not found at all also belong on the list.
     if model is None:
         missing.append(MissingItem(
             id="main-model", title="MAGI-2 主模型量化权重（magi2_qtip_2bit.safetensors 或分片目录）",
             reason="在模型目录中找不到 magi2*.safetensors 主权重。", repo="Alissonerdx/MAGI-2-ComfyUI",
-            files=("magi2_qtip_2bit.safetensors",), target_dir=".", sizes={}, required_for="扩散采样",
-        ).with_root(root))
+            files=("magi2_qtip_2bit.safetensors",), target_dir=str(root.as_posix()),
+        ))
     if qwen is None:
         missing.append(MissingItem(
             id="qwen-weights", title="Qwen3.5-27B 量化文本编码器权重",
             reason="在模型目录中找不到 qwen3.5_27b_int8_convrot.safetensors 或 qwen3.5_27b_w4a8_int.safetensors。",
             repo="Alissonerdx/MAGI-2-ComfyUI", files=("qwen3.5_27b_w4a8_int.safetensors",),
-            target_dir=".", sizes={}, required_for="文本编码", endpoint_example="https://hf-mirror.com",
-        ).with_root(root))
+            target_dir=str(root.as_posix()),
+        ))
     if wan is None:
         missing.append(MissingItem(
             id="wan2.2-vae", title="Wan2.2 VAE（首帧图像编码）",
             reason="找不到 wan2.2_vae.safetensors 或 Wan2.2_VAE.pth。", repo="Wan-AI/Wan2.2-TI2V-5B",
-            files=("Wan2.2_VAE.pth",), target_dir=".", sizes={}, required_for="首帧编码",
-        ).with_root(root))
+            files=("Wan2.2_VAE.pth",), target_dir=str(root.as_posix()),
+        ))
     if ear is None:
         missing.append(MissingItem(
             id="ear-vae", title="εar-VAE 44.1 kHz 音频解码器权重（ear_vae_44k.pyt）",
             reason="找不到 ear_vae_44k.pyt。", repo="earlab/EAR_VAE",
-            files=("ear_vae_44k.pyt",), target_dir="ear_vae",
-            sizes={"ear_vae_44k.pyt": 591453838}, required_for="音频解码",
-        ).with_root(root))
+            files=("ear_vae_44k.pyt",), target_dir=str((root / "ear_vae").as_posix()),
+        ))
     if stats is None:
         missing.append(MissingItem(
             id="audio-latent-stats", title="音频 latent 统计量（audio_latent_stats.safetensors）",
             reason="找不到 audio_latent_stats.safetensors。", repo="Alissonerdx/MAGI-2-ComfyUI",
-            files=("audio_latent_stats.safetensors",), target_dir=".", sizes={}, required_for="音频解码",
-        ).with_root(root))
+            files=("audio_latent_stats.safetensors",), target_dir=str(root.as_posix()),
+        ))
     return AssetCheck(model_root=root, paths=paths, missing=missing, loras=discover_loras(root))
-
-
-def manifest_dict(check: AssetCheck) -> dict:
-    """JSON-serialisable missing-file manifest (written to missing_assets.json)."""
-    instructions = []
-    for item in check.missing:
-        instructions.append({
-            "id": item.id,
-            "title": item.title,
-            "why": item.reason,
-            "repo": item.repo,
-            "target_dir": item.target_dir,
-            "files": [
-                {
-                    "path": f,
-                    "size_bytes": item.sizes.get(f),
-                    "url_hf_mirror": f"{item.endpoint_example}/{item.repo}/resolve/main/{f}",
-                    "url_huggingface": f"https://huggingface.co/{item.repo}/resolve/main/{f}",
-                }
-                for f in item.files
-            ],
-            "approx_total_bytes": item.approx_bytes,
-            "required_for": item.required_for,
-            "one_click": (
-                "./python/python.exe tools/download_missing.py --only " + item.id
-                if item.id in {m.id for m in _missing_catalog()} else None
-            ),
-        })
-    return {
-        "model_root": str(check.model_root),
-        "ready_to_generate": check.ok,
-        "missing": instructions,
-        "present": check.paths.as_dict(),
-        "optional_loras": [str(p) for p in check.loras],
-        "manual_download_hint": (
-            "把每个文件放到 target_dir 下并保留文件名/相对路径；例如 "
-            "hf download Qwen/Qwen3.5-27B --include \"*.json\" \"*.jinja\" \"*.txt\" "
-            "--exclude \"*.safetensors.index.json\" --local-dir <model_root>/qwen_tokenizer"
-        ),
-    }
 
 
 ######################################################################################
@@ -1895,33 +1796,9 @@ def _triton_available() -> bool:
         return False
 
 
-def check_environment() -> dict[str, Any]:
-    """Dependency versions relevant to the standalone runtime."""
-
-    info: dict[str, Any] = {}
-    for mod in ("torch", "triton", "comfy_kitchen", "transformers", "safetensors", "diffusers",
-                "einops", "soundfile", "imageio_ffmpeg", "numpy", "PIL", "psutil"):
-        try:
-            m = __import__(mod)
-            info[mod] = str(getattr(m, "__version__", "ok"))
-        except Exception as exc:
-            info[mod] = f"MISSING ({type(exc).__name__}: {exc})"
-    try:
-        import torch
-
-        info["cuda_available"] = bool(torch.cuda.is_available())
-        info["torch_cuda"] = torch.version.cuda
-        if info["cuda_available"]:
-            info["gpu"] = torch.cuda.get_device_name(0)
-            info["cudnn"] = torch.backends.cudnn.version()
-    except Exception as exc:
-        info["cuda_available"] = False
-        info["torch_error"] = str(exc)
-    return info
-
 
 ######################################################################################
-# Command line interface (check / plan / generate)
+# Command line interface (generate)
 ######################################################################################
 
 ASPECT_RATIOS = ("16:9", "9:16", "4:3", "3:4", "1:1", "21:9")
@@ -2089,8 +1966,6 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "示例:\n"
-            "  python cli_alisson.py check\n"
-            "  python cli_alisson.py plan --preset 540p --seconds 5 --steps 8\n"
             "  python cli_alisson.py generate --image ref.png --prompt \"...\" --output out.mp4\n"
             "  python cli_alisson.py generate --ref-image a.png --ref-image b.png --prompt \"ref_1 meets ref_2 ...\" --preset 352p --output r2v.mp4\n"
             "  python cli_alisson.py generate --image ref.png --prompt \"...\" --lora magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 1.0 auto 1 0 --output out.mp4\n"
@@ -2112,17 +1987,6 @@ def build_parser() -> argparse.ArgumentParser:
     gi.add_argument("--audio-bitrate", default="192k", help="AAC 音频码率（默认 192k）")
     gi.add_argument("--report-json", default=None, help="把内存规划/耗时/三级缓存统计写成 JSON")
     _add_interactive_args(gen)
-
-    plan = sub.add_parser("plan", help="只做三级内存规划和缺失文件检查，不加载权重")
-    _add_asset_args(plan)
-    _add_spec_args(plan)
-    _add_memory_args(plan)
-    plan.add_argument("--json", action="store_true", help="输出 JSON")
-
-    chk = sub.add_parser("check", help="检查运行环境、权重完整性和缺失文件清单")
-    _add_asset_args(chk)
-    chk.add_argument("--json", action="store_true", help="输出 JSON")
-    chk.add_argument("--write-manifest", default=None, help="把缺失文件清单写入指定 JSON 路径（如 missing_assets.json）")
     return p
 
 
@@ -2144,100 +2008,10 @@ def _print_missing(check, stream=sys.stderr) -> None:
     print("缺少以下模型文件（不会自动下载）：", file=stream)
     for item in check.missing:
         print(f"  - [{item.id}] {item.title}", file=stream)
+        print(f"      说明: {item.reason}", file=stream)
         for f in item.files:
-            url = f"{item.endpoint_example}/{item.repo}/resolve/main/{f}"
             print(f"      目标: {Path(item.target_dir) / f}", file=stream)
-            print(f"      下载: {url}", file=stream)
-    print("完成后重新运行；或运行 ./python/python.exe tools/download_missing.py（从国内镜像 hf-mirror.com 下载）。", file=stream)
-
-
-def cmd_check(args: argparse.Namespace) -> int:
-    chk = check_assets(args.model_root, **_asset_overrides(args))
-    env = check_environment()
-    hw = detect_hardware(chk.model_root)
-    manifest = manifest_dict(chk)
-    if args.write_manifest:
-        p = Path(args.write_manifest).expanduser().resolve()
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    payload = {"assets": manifest, "environment": env, "hardware": hw.to_dict()}
-    if args.json:
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
-    else:
-        print("运行环境")
-        for k in ("torch", "torch_cuda", "cuda_available", "gpu", "cudnn", "triton", "comfy_kitchen",
-                  "transformers", "safetensors", "diffusers", "einops", "soundfile", "imageio_ffmpeg"):
-            if k in env:
-                print(f"  {k:16s} {env[k]}")
-        print("硬件")
-        print(f"  GPU: {hw.gpu_name or '未检测到 CUDA GPU'} | 显存 {hw.vram_free_gb:.1f}/{hw.vram_total_gb:.1f} GiB 可用")
-        print(f"  内存: {hw.ram_available_gb:.1f}/{hw.ram_total_gb:.1f} GiB 可用 | 模型盘剩余 {hw.disk_free_gb:.1f} GiB")
-        print(f"模型目录: {chk.model_root}")
-        labels = {
-            "model": "主模型 magi2_qtip_2bit", "qwen": "Qwen3.5-27B 文本编码器",
-            "qwen_tokenizer": "Qwen3.5-27B 分词器/config", "turbo_vae": "TurboVAED 视频解码器",
-            "wan_vae": "Wan2.2 VAE（首帧编码）", "ear_vae": "εar-VAE 44.1k 音频解码器",
-            "audio_stats": "音频 latent 统计量",
-        }
-        for k, v in chk.paths.as_dict().items():
-            print(f"  [{'OK' if v else 'MISSING':>7}] {labels.get(k, k)}: {v or '-'}")
-        if getattr(chk, "loras", None):
-            print(f"  [ {'可选':>5}] LoRA（--lora 可直接写文件名）: " + ", ".join(p.name for p in chk.loras))
-        if chk.missing:
-            print()
-            _print_missing(chk, sys.stdout)
-            total = sum(m.approx_bytes for m in chk.missing)
-            print(f"\n共缺 {len(chk.missing)} 项，约 {total / 1e6:.1f} MB（{total / GIB:.2f} GiB）。")
-            print("状态: 尚不能生成；补齐后重新运行 check。")
-        else:
-            print("\n状态: 全部就绪，可以运行 generate。")
-        if args.write_manifest:
-            print(f"缺失清单已写入: {Path(args.write_manifest).resolve()}")
-    return 0 if chk.ok else 1
-
-
-def cmd_plan(args: argparse.Namespace) -> int:
-    try:
-        width, height = resolve_dimensions(args.preset, args.aspect_ratio, args.width, args.height)
-    except ValueError as exc:
-        print(f"参数错误: {exc}", file=sys.stderr)
-        return 2
-    s = GenerateSettings(
-        image="", prompt="", output="", width=width, height=height, fps=args.fps, seconds=args.seconds,
-        steps=args.steps, top_k=args.top_k, sampler=args.sampler, attention_backend=args.attention_backend,
-        cache_mode=args.cache_mode, video_shift=args.video_shift, audio_shift=args.audio_shift,
-        tile_size=args.tile_size, use_triton=not args.no_triton, prefetch=not args.no_prefetch,
-        direct_io=not args.no_direct_io, vram_cache_gb=args.vram_gb, ram_cache_gb=args.ram_gb,
-        experts_per_batch=args.experts_per_batch, token_chunk=args.token_chunk,
-        prompt_tokens=args.prompt_tokens, nvme_gbps=args.nvme_gbps, model_root=args.model_root,
-        assets=_asset_overrides(args),
-    )
-    try:
-        plan, chk, hw = build_plan(s, check_assets_first=False)
-    except AssetsMissingError as exc:
-        print("无法规划：找不到主模型文件。", file=sys.stderr)
-        _print_missing(exc.check)
-        return 2
-    if args.json:
-        payload = {
-            "plan": plan.to_dict(),
-            "assets": manifest_dict(chk),
-            "runtime_hint": {
-                "vram_preset": "Manual", "vram_cache_gb": plan.vram_cache_gb,
-                "ram_cache_gb": plan.ram_cache_gb, "experts_per_batch": plan.experts_per_batch,
-                "token_chunk": plan.token_chunk, "tile_size": plan.tile_size,
-            },
-        }
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
-    else:
-        for line in plan.summary_lines():
-            print(line)
-        if chk.missing:
-            print("\n注意：以上规划只依赖主模型；实际 generate 前还需要补齐:")
-            for item in chk.missing:
-                print(f"  - [{item.id}] {item.title} -> {Path(item.target_dir)}")
-            print("  运行 python cli_alisson.py check 查看完整下载清单。")
-    return 0
+            print(f"      下载: {HF_MIRROR}/{item.repo}/resolve/main/{f}", file=stream)
 
 
 def cmd_generate(args: argparse.Namespace) -> int:
@@ -2330,10 +2104,6 @@ def cmd_generate(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command == "check":
-        return cmd_check(args)
-    if args.command == "plan":
-        return cmd_plan(args)
     if args.command in ("generate", "i2v"):
         return cmd_generate(args)
     parser.print_help()
