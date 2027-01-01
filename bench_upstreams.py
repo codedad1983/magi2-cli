@@ -60,7 +60,7 @@ def _common_args(a, name: str = "") -> list[str]:
         "--steps", str(a.steps), "--seed", str(a.seed),
         "--sampler", "euler",
     ]
-    if name in ("alisson", "atomic"):  # FeiHou/Mamad keep their own auto tiering defaults
+    if name == "atomic":  # only the Atomic CLI takes explicit cache caps; others use their own auto tiering
         args += ["--vram-gb", str(a.vram_gb), "--ram-gb", str(a.ram_gb)]
     return args
 

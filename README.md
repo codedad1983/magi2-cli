@@ -1,6 +1,6 @@
 # MAGI-2 图生视频 / 多参考素材（R2V）CLI（平铺源码 · 上游独立目录 · 三级内存）
 
-独立 Python 命令行程序：读取 `models/magi-2` 中的 MAGI-2 开源权重，支持 I2V、R2V 多参考素材、LoRA、自定义参考音频，以及显存 / 内存 / NVMe 三级权重分层；**不启动、不调用 ComfyUI 服务或节点 API**。
+独立 Python 命令行程序：读取 `models/magi-2` 中的 MAGI-2 开源权重，支持 I2V、R2V 多参考素材、LoRA、自定义参考音频，以及上游自动的显存 / 内存 / NVMe 三级权重分层；**不启动、不调用 ComfyUI 服务或节点 API**。
 
 目录布局：
 
@@ -16,7 +16,7 @@
 
 ```text
 magi-2/
-├── cli_alisson.py                  # 主 CLI（MAGI-2-ComfyUI；单文件：上游定位 / 三级内存预算 / 资产发现 / 运行期补丁 / 生成）
+├── cli_alisson.py                  # 主 CLI（MAGI-2-ComfyUI；单文件：上游定位 / 资产发现 / 运行期补丁 / 生成，三级分层走上游自动）
 ├── cli_atomic.py / cli_feihou.py / cli_mamad.py   # 其他上游独立 CLI（均单文件自包含）
 ├── media.py                        # 四个 CLI 共用的 MP4 封装（ffmpeg 管道）
 ├── bench_upstreams.py              # 多上游同参数基准脚本（直接运行，不被 CLI 导入）
@@ -40,7 +40,7 @@ magi-2/
 │   ├── audio_latent_stats.safetensors             672 B   音频 latent 均值/方差
 │   └── magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 113 MB 可选 LoRA（DMD2 v3，6 步版）
 ├── outputs/                        # 生成产物（不纳入版本控制）
-├── tests/                          # 41 个 unittest
+├── tests/                          # 33 个 unittest
 ├── requirements.txt / pyproject.toml
 ├── python -> …                     # 项目 Python 3.12 环境
 └── README.md
@@ -117,18 +117,12 @@ magi-2/
 | `--sampler` | `unipc2_bh2_logsnr` | 可选 `unipc2_bh2_shifted`、`euler`；scheduler 固定 `magi2_shifted`，shift=7/3 |
 | `--attention-backend` | `Auto` | RTX 30/40/50、A100/H100 等用 `Mamad Attention`，否则 `Default`；也可指定 `Kitchen Attention` / `Spark` / `Similar` |
 | `--cache-mode` | `Off (Exact)` | `Fast (1.5x)` / `Turbo (1.9x)` 更快但可能损失快速运动细节 |
-| `--seed` / `--tile-size` | `42` / `-1`（自动） | 随机种子 / TurboVAED 解码分块（显存紧时可设 256/512） |
-| `--report-json` | 无 | 写出模式、参考摘要、LoRA、规划、耗时、峰值显存、三级缓存命中、OOM 重试次数等 |
+| `--seed` / `--tile-size` | `42` / `0`（不分块） | 随机种子 / TurboVAED 解码分块（显存紧时可设 256/512） |
+| `--report-json` | 无 | 写出模式、参考摘要、LoRA、运行时内存参数、耗时、峰值显存、三级缓存命中、OOM 重试次数等 |
 
-### 三级内存参数
+### 三级权重分层（上游自动）
 
-| 参数 | 默认 | 说明 |
-|---|---|---|
-| `--vram-gb` | 自动 | 显存权重缓存预算；上限 = 可用显存 − 激活工作集估算 − 1.5 GiB，超出自动收敛 |
-| `--ram-gb` | 自动 | 内存权重缓存预算；上限 = 可用内存 − max(20 GiB, 22% 总内存) |
-| `--experts-per-batch` / `--token-chunk` | 自动 | 每次计算的专家数 / token 分块（≥28 GiB 空闲显存默认 128 / 1024） |
-| `--nvme-gbps` | `6.0` | 仅用于内存规划的 I/O 时间下界估算，不是实测值 |
-| `--no-prefetch` / `--no-triton` / `--no-direct-io` | 关闭 | 调试用，会明显变慢 |
+显存 / 内存 / NVMe 分层由上游自动决定，CLI 不计算也不暴露手动预算参数：生成时传入 `SwapConfig(vram_preset="Auto (Detect GPU)", ram_cache_gb=automatic_ram_gb())`，实际参数由上游经 `plan_cb` 回显在日志与报告 `runtime_plan` 中。`--no-prefetch` / `--no-triton` / `--no-direct-io` 保留为调试开关（会明显变慢）。
 
 ---
 
@@ -169,37 +163,38 @@ magi-2/
 
 ---
 
-## 4. 三级内存设计与本机实测
+## 4. 三级内存（上游自动分层）与本机实测
 
-模型 127.84 GiB 权重中，36 个 MoE 层各含 **3.258 GiB 专家包**（共 117.28 GiB），稠密/适配器/嵌入仅 10.56 GiB。每个扩散步都按 layer 0→39 访问全部层：
+模型 127.84 GiB 权重中，36 个 MoE 层各含 **3.258 GiB 专家包**（共 117.28 GiB），稠密/适配器/嵌入仅 10.56 GiB。每个扩散步都按 layer 0–39 访问全部层：
 
 ```text
 显存 VRAM（热）   适配器 + 尽量多的稠密层；剩余放完整 MoE 专家层（GPU 直接算）
 内存 RAM（温）    放不显存的专家层，整层常驻，每步经 PCIe 预取到显存
 NVMe（冷）        两级都放不下的专家层：每步直接从 safetensors 流式读
-                  12 线程无缓冲直读（O_DIRECT / FILE_FLAG_NO_BUFFERING）+ pinned 缓冲 + 预取
+                  无缓冲直读（O_DIRECT / FILE_FLAG_NO_BUFFERING）+ pinned 缓冲 + 预取
 ```
 
-与 LLM 的 Strata/Basalt 同理：容量交给 RAM/NVMe、显存只放最热权重与工作集、冷层异步流式读；差异在于视频扩散没有“每 token 只激活少数层”的稀疏性——**每步都访问全部 36 个 MoE 层**，所以分层粒度是“完整 MoE 层”，热层在首次遍历时按预算静态确定，不做逐 token 动态 LRU。`cli_alisson.py` 的三级规划段按以下公式推导并模拟运行时的分层顺序：
+分层完全交给上游 `MAGI-2-ComfyUI` 后端自动决策，CLI 只传 `SwapConfig(vram_preset="Auto (Detect GPU)", ram_cache_gb=automatic_ram_gb())`：
 
-- 激活工作集：`3.5 + tokens/1000 × 0.21` GiB；`tokens ≈ 视频 latent 数 × (H/16) × (W/16) + 音频 latent 数 + 提示词 token 数`；
-- 显存缓存 ≤ 可用显存 − 激活工作集 − 1.5 GiB；
-- 内存缓存 ≤ 可用内存 − `max(20 GiB, 22% 总内存)`（运行时再用“可用内存 − 8 GiB”兜底）；
-- 显式 `--vram-gb` / `--ram-gb` 超限自动收敛并提示；生成时若仍 OOM，`cli_alisson.py` 的生成编排会把 `vram_cache` 与 `experts_per_batch` 减半重试（最多 2 次）。
+- `resolve_swap()` 按当前空闲显存取显存缓存、`experts_per_batch`、`token_chunk`；采样器随后用 `cache_that_fits()` 按实际 token 数收紧显存缓存；
+- `automatic_ram_gb()` 取当前空闲内存 − `max(20 GiB, 22% 总内存)` 作为内存缓存上限（运行时上游再按“可用内存 − 8 GiB”兜底）；
+- 冷层由上游流式封装从 safetensors 直读；本 CLI 的兼容补丁只增加只读的命中/装入计数（`tier_stats`）；
+- 若显存仍不足（CUDA OOM），CLI 会把失败前捕获到的运行时参数减半，并用 `Manual` 重试（最多 2 次）。
 
 ### 默认路径实测（RTX 4090 48 GB / 256 GB RAM / CUDA 13.0 / Windows）
 
-以下三次烟测均使用 `models/magi-2/` 目录与默认资产解析（未传任何 `--qwen-tokenizer`/`--turbo-vae`/`--vae`/`--ear-vae` 覆盖），规格 352p、1 秒、2 步，输入为合成素材；用于覆盖各能力链路，**不是质量样例，也不是 8 步/5 秒基准**。产物与报告在 `outputs/`。
+默认资产解析（不传 `--qwen-tokenizer`/`--turbo-vae`/`--vae`/`--ear-vae`），规格 352p、1 秒、2 步、seed 42、默认 `unipc2_bh2_logsnr`，输入为合成首帧（已清理）；**不是质量样例，也不是 8 步/5 秒基准**。
 
-| 烟测 | 规划分层（显存/内存/NVMe 专家层） | 运行时三级统计 | 耗时（报告数据） |
-|---|---|---|---|
-| **I2V + DMD2 v3 LoRA + 自定义参考音频**（LoRA 直接写模型目录文件名，euler，144 模块；2.4s guide） | 8 / 28 / 0 | 命中：显存 8、内存 28、NVMe 0；峰值显存 42.31 GiB | 文本 30.2s；首帧 2.0s；guide 2.9s；去噪 106.2s（首步 81.0 / 热步 19.2）；解码 11.4s；总 157.2s |
-| **R2V 多参考素材**（2 图 + 1 视频显式配对音频 + 1 独立音频） | 8 / 28 / 0 | 命中：显存 8、内存 28、NVMe 0；峰值显存 43.76 GiB | 文本 30.0s（含视觉塔）；参考编码 6.1s；去噪 115.4s（首步 83.2 / 热步 26.3）；解码 11.6s；总 167.6s |
-| **I2V + `--ram-gb 24`**（强制走 NVMe 冷层） | 8 / 7 / 21（冷层 68.41 GiB/步） | 显存命中 8、内存命中 7、NVMe 流式 42 次（21 层×2 步），累计 136.83 GiB；峰值显存 42.30 GiB | 文本 26.9s；首帧 2.1s；去噪 108.2s（首步 68.9 / 热步 36.0）；解码 10.6s；总 152.6s |
+| 指标 | 实测值 |
+|---|---|
+| 上游自动指派的 `runtime_plan` | `vram_cache=32.0 GiB`、`ram_cache=175.0 GiB`、`experts_per_batch=128`、`token_chunk=1024`、`auto=true` |
+| 驻留与命中（`tier_stats`） | 显存专家 5 层（16.29 GiB）+ 稠密 40 层（10.07 GiB）；内存专家 31 层（100.99 GiB）；NVMe 流式 0 次 |
+| 峰值显存 | 去噪 32.51 GiB；解码 2.47 GiB |
+| 耗时 | 文本 27.8s；首帧 2.0s；去噪 113.8s（首步 83.4 / 热步 22.3）；解码 12.0s；封装 0.4s；**总 160.2s** |
 
-- 该机器 256 GB 内存下自动规划会把全部权重放进显存+内存（0 个 NVMe 冷层）；720p/5s 自动规划约 4 个专家层在显存、32 个在内存、0 个在 NVMe。
+- 该机器 256 GB 内存下自动分层把全部权重放进显存 + 内存（0 个 NVMe 冷层）；显存/内存更小的机器由上游自动把更多层下放到 NVMe。
 - 文本编码首次约 27–30s（逐层解量化 27.9 GB Qwen 权重）。
-- R2V 参考视频的两种音频配对方式均受支持（`--ref-video` 自带音轨 / `--ref-video-audio` 显式配对），上表为显式配对。
+- R2V 参考视频的两种音频配对方式均受支持（`--ref-video` 自带音轨 / `--ref-video-audio` 显式配对）。
 
 **未验证范围**：12/16/24 GB 显存、32/48/64/128 GB 内存、Linux、AMD ROCm、25 fps、`Fast/Turbo` 缓存模式、`720p` 完整 8 步、R2V/LoRA 的 6–8 步成片质量、接近 30s 的长参考视频未在本机完整跑过。建议先用 `--preset 352p --seconds 1 --steps 2` 小烟测。
 
@@ -214,7 +209,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
   2. **单文件 `ear_vae/ear_vae_44k.pyt`**：`AudioFileAdapter` 让上游 `audio_dir` 推导把 `.pyt` 路径原样传递，`AudioVAE.__init__` 运行时补丁只在参数为文件时直读；
   3. **Wan2.2 VAE `.safetensors`**：运行时替换 `native.vae2_2._video_vae`，仅对 `.safetensors` 用 `safetensors.torch.load_file`；
   4. **三级缓存观测**：`TieredStreamingMagi2Wrapper` 继承上游 wrapper，只读统计命中/装入/流式次数与字节，并回填 `w4a8_ops` 与 `pipeline` 中的类引用；
-  5. **OOM 重试**：在 `cli_alisson.py` 的生成编排里捕获 CUDA OOM 后减半缓存与批大小重试。
+  5. **OOM 重试**：在 `cli_alisson.py` 的生成编排里捕获 CUDA OOM 后，把自动分层报告的运行时参数减半并以 `Manual` 重试（最多 2 次）。
 - **直接使用的上游能力**：`build_reference_spec` / `encode_references` / `encode_text(reference_groups=...)` / `encode_guide_audio` / `encode_first_frame` / `sample_latents(ref_latents=, guide_audio=, loras=)` / `decode_samples`、`lora.py`、`native/references.py`、Mamad/Kitchen 注意力、TurboVAED 等。
 
 ---
@@ -225,13 +220,13 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 ./python/python.exe -m unittest discover -s tests -v
 ```
 
-41 项测试全部通过：上游完整源码树 200 文件 SHA-256 零改动校验；上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；三级规划器；R2V 参数顺序/配对解析；LoRA 文件名解析与校验；guide audio 重采样；兼容层 wrapper 回填；资产兼容布局与缺失提示；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过；`cli_feihou.py` 选项/默认路径与基准注册；`cli_mamad.py` 选项/默认路径与基准注册。
+33 项测试全部通过：上游完整源码树 200 文件 SHA-256 零改动校验；上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；R2V 参数顺序/配对解析；LoRA 文件名解析与校验；guide audio 重采样；兼容层 wrapper 回填；资产兼容布局与缺失提示；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过；`cli_feihou.py` 选项/默认路径与基准注册；`cli_mamad.py` 选项/默认路径与基准注册。
 
 ---
 
 ## 7. 已知限制
 
-- CLI 支持 I2V、R2V（图/视频/音频）、`--guide-audio`、LoRA、三级内存与采样/注意力/缓存参数；未接入的高级节点能力：多提示词批量、Refiner 超分、Experts Profile、EntroPack/渐进专家、Grow/步间重用、mHC Cache、自动 prompt enhancement。
+- CLI 支持 I2V、R2V（图/视频/音频）、`--guide-audio`、LoRA，以及采样/注意力/缓存/解码分块参数；显存 / 内存 / NVMe 分层由上游自动决定，不提供手动预算参数；未接入的高级节点能力：多提示词批量、Refiner 超分、Experts Profile、EntroPack/渐进专家、Grow/步间重用、mHC Cache、自动 prompt enhancement。
 - 参考素材限制由上游决定：图片 ≤50 张；参考视频/独立参考音频单段 2–30 秒、各 ≤10 段、各自总时长 ≤60 秒。
 - `--guide-audio` 直接支持 `soundfile` 可解码格式；mp3/m4a 等请先转 wav。
 - 三次烟测为 2 步/1 秒/352p 的链路验证（输入为合成素材），不代表 8 步/5 秒成片质量；8 步 R2V/LoRA/guide 成片尚未在本机运行。
@@ -246,7 +241,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 
 | 上游项目 | CLI | 本地状态 |
 |---|---|---|
-| `MAGI-2-ComfyUI`（Alisson） | `cli_alisson.py`（`generate` 子命令：I2V/R2V/LoRA/guide/三级内存） | 可运行 |
+| `MAGI-2-ComfyUI`（Alisson） | `cli_alisson.py`（`generate` 子命令：I2V/R2V/LoRA/guide，三级分层走上游自动） | 可运行 |
 | `ComfyUI-MAGI2-Atomic` | `cli_atomic.py`（I2V、640×352 等任意尺寸、2 步/多步；自带 ConvRot/Wan VAE/单文件 ear_vae 运行期适配） | 可运行 |
 | `ComfyUI-MAGI2Wrapper` | — | 不支持本地主权重格式：仅支持 INT4/NVFP4/W4A8/INT8/SN-QTIP-LDLQ，本地为 QTIP TCQ 2-bit |
 | `WF-MAGI2` | — | 不支持本地主权重格式：仅支持 BF16/INT4 ConvRot/NVFP4/W4A8/INT8 Tensorwise |
@@ -256,26 +251,25 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 
 > ComfyUI 核心源码已作为 `ComfyUI/` 子树放入本仓库；`cli_feihou.py` 与 `cli_mamad.py` 均在当前进程内 import 使用它（不启动 ComfyUI 服务、不调用服务 API）。
 
-`bench_upstreams.py` 用同一份提示词/首帧/尺寸/步数/缓存预算驱动已实现 CLI，并汇总报告（`--compare-only` 可从已有报告生成摘要）：
+`bench_upstreams.py` 用同一份提示词/首帧/尺寸/步数驱动已实现 CLI，并汇总报告（`--compare-only` 可从已有报告生成摘要；`--vram-gb`/`--ram-gb` 仅作用于 `cli_atomic.py`，其余走上游/自带自动分层）：
 
 ```bash
 ./python/python.exe bench_upstreams.py --projects alisson,atomic --image ref.png \
-  --width 640 --height 352 --seconds 1 --steps 2 --seed 42 --vram-gb 28 --ram-gb 150
+  --width 640 --height 352 --seconds 1 --steps 2 --seed 42
 ```
 
 ### 8.2 本机实测（RTX 4090 48 GB / 256 GB RAM / Windows / 项目 Python 3.12）
 
-统一设置：640×352、12.5 fps、1 秒、2 步、seed 42、euler + magi2_shifted、同一首帧图与提示词、`vram_cache=28 GiB`、`ram_cache=150 GiB`、`cache_mode=Off (Exact)`。
+统一设置：640×352、12.5 fps、1 秒、2 步、seed 42、euler + magi2_shifted、同一首帧图与提示词、`cache_mode=Off (Exact)`；`cli_atomic.py` 显式用 `--vram-gb 28 --ram-gb 150`，其余走上游/自带自动分层。
 
 | 项目 | 文本 | 首帧 | 去噪（首步 / 热步） | 解码 | 总耗时 | 峰值显存 |
 |---|---|---|---|---|---|---|
 | **ComfyUI-MAGI2-Mamad**（`cli_mamad.py`，自动分层，输出 15 帧/1.20s） | 15.1s | 0.0s | 94.5s | 4.7s | **117.6s** | 41.5 GiB |
-| `MAGI-2-ComfyUI`（`cli_alisson.py`，默认 Auto→Mamad Attention） | 26.8s | 2.0s | 107.0s（80.9 / 19.7） | 11.1s | **151.8s** | 29.3 GiB |
-| `MAGI-2-ComfyUI`（`cli_alisson.py`，`--attention-backend Default`） | 26.2s | 2.1s | 109.3s（80.6 / 21.7） | 11.1s | 153.1s | 29.3 GiB |
+| `MAGI-2-ComfyUI`（`cli_alisson.py`，上游自动分层，Auto→Mamad Attention） | 27.2s | 2.0s | 112.2s（83.3 / 21.5） | 11.9s | 157.9s | 32.5 GiB |
 | `ComfyUI-MAGI2-Atomic`（`cli_atomic.py`，默认 Default，`--vram-gb 28 --ram-gb 150`） | 25.4s | 2.2s | 133.8s（102.2 / 26.8） | 12.3s | 174.1s | 32.4 GiB |
 | `ComfyUI-FeiHou-Easy-MAGI2`（`cli_feihou.py`，默认自动分层，euler/simple，无显式缓存上限参数） | 35.4s | 5.0s | 116.2s（96.4 / 12.6 估计） | 6.7s | 163.8s | 41.2 GiB |
 
-结论：本机本地权重下 **`ComfyUI-MAGI2-Mamad` 总耗时最短（117.6s）**——其文本编码 15.1s、去噪 94.5s、解码 4.7s 均快，但输出为 15 帧/1.20s（其余为 13 帧/1.04s），且走 Mamad 自动分层；`MAGI-2-ComfyUI`（Alisson）151.8s，`ComfyUI-FeiHou-Easy-MAGI2` 163.8s，`ComfyUI-MAGI2-Atomic` 174.1s。相比 Atomic fork：Alisson 总耗时快约 13%，同为 `Default` 注意力时热步快约 19%（21.7s vs 26.8s）；Atomic 的差异来自其快照较旧（`7ffebb5`）且未包含后者的“公共权重常驻显存”缓存策略，Atomic 的 C++/CUDA 原生采样器只针对其自有的 Q3/Q4 权重量化路径，不适用于本地 QTIP 2-bit 权重。`cli_atomic.py` 对本地权重的适配还包含 Qwen `int8_tensorwise` + ConvRot 的运行时补丁；数值上与 `cli_alisson.py` 文本特征余弦 0.9995。产物与原始 JSON 报告在 `outputs/bench/`。
+结论：本机本地权重下 **`ComfyUI-MAGI2-Mamad` 总耗时最短（117.6s）**——其文本编码 15.1s、去噪 94.5s、解码 4.7s 均快，但输出为 15 帧/1.20s（其余为 13 帧/1.04s），且走 Mamad 自动分层；`MAGI-2-ComfyUI`（Alisson）157.9s，`ComfyUI-FeiHou-Easy-MAGI2` 163.8s，`ComfyUI-MAGI2-Atomic` 174.1s。相比 Atomic fork：Alisson 总耗时快约 9%（157.9s vs 174.1s）；Atomic 的差异来自其快照较旧（`7ffebb5`）且未包含后者的“公共权重常驻显存”缓存策略，Atomic 的 C++/CUDA 原生采样器只针对其自有的 Q3/Q4 权重量化路径，不适用于本地 QTIP 2-bit 权重。`cli_atomic.py` 对本地权重的适配还包含 Qwen `int8_tensorwise` + ConvRot 的运行时补丁；数值上与 `cli_alisson.py` 文本特征余弦 0.9995。产物与原始 JSON 报告在 `outputs/bench/`。
 
 ---
 
@@ -284,4 +278,4 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 - 模型权重与 MAGI-2 推理代码：**MAGI Model Community License Agreement v1.0**（仅限个人学习、非营利教学、学术研究与非营利开源项目；商业使用需另行授权）。见 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/LICENSE` 与 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/NOTICE`。
 - 上游推理后端与节点代码来自 [`alisson-anjos/MAGI-2-ComfyUI`](https://github.com/alisson-anjos/MAGI-2-ComfyUI)（提交 `ff1651b`），完整保存在 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 并保留原版权声明；量化格式与 ConvRot 定义参考 [`alisson-anjos/LatentFlow`](https://github.com/alisson-anjos/LatentFlow)。上游 `backend/native/licenses/` 内保留了 Apache-2.0 等第三方声明。
 - Qwen3.5-27B 分词器/config 来自 `Qwen/Qwen3.5-27B`（Apache-2.0）；TurboVAED 来自 `sand-ai/MAGI-2-TurboVAED`；εar-VAE 来自 `earlab/EAR_VAE`；DMD2 LoRA 来自 `Alissonerdx/MAGI-2-ComfyUI`（位于 `models/magi-2/`，可选）。
-- 本项目是独立命令行封装、兼容层与三级内存规划层，与 Sand.ai、ComfyUI 官方无隶属关系。
+- 本项目是独立命令行封装、运行时兼容层与生成编排，与 Sand.ai、ComfyUI 官方无隶属关系；显存 / 内存 / NVMe 三级分层由上游 `MAGI-2-ComfyUI` 后端自动决策。
