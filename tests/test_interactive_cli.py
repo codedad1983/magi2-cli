@@ -103,7 +103,7 @@ class InteractiveCliTests(unittest.TestCase):
         import numpy as np
         import soundfile as sf
 
-        from runner import load_guide_audio_file
+        from cli_alisson import load_guide_audio_file
 
         path = self.tmp / "guide48k.wav"
         sr = 48000
@@ -119,27 +119,27 @@ class InteractiveCliTests(unittest.TestCase):
         self.assertTrue(bool(np.isfinite(guide["waveform"].numpy()).all()))
 
     def test_compat_installs_telemetry_wrapper_in_pipeline(self):
-        import compat
+        import cli_alisson as cli
         from backend import pipeline, w4a8_ops
 
-        compat.install()
+        cli.install_compat()
         cls = w4a8_ops.StreamingMagi2Wrapper
         self.assertTrue(getattr(cls, "_magi2_cli_tier_patched", False))
         self.assertIs(pipeline.StreamingMagi2Wrapper, cls)
         self.assertTrue(callable(getattr(cls, "last_tier_stats", None)) or hasattr(cls, "last_tier_stats"))
 
     def test_audio_path_adapter_only_wraps_pyt_file(self):
-        import compat
+        import cli_alisson as cli
 
         ear = self.tmp / "ear_vae_44k.pyt"
         ear.write_bytes(b"x")
-        ad = compat.as_audio_path(ear)
-        self.assertIsInstance(ad, compat.AudioFileAdapter)
+        ad = cli.as_audio_path(ear)
+        self.assertIsInstance(ad, cli.AudioFileAdapter)
         self.assertFalse(ad.is_file())  # upstream keeps the adapter as audio_dir
         self.assertEqual(str(ad), str(ear.resolve()))
-        self.assertIsInstance(compat.as_audio_path(self.tmp), Path)
-        self.assertIsInstance(compat.as_audio_path(self.tmp / "missing.pyt"), Path)
-        self.assertIsNone(compat.as_audio_path(None))
+        self.assertIsInstance(cli.as_audio_path(self.tmp), Path)
+        self.assertIsInstance(cli.as_audio_path(self.tmp / "missing.pyt"), Path)
+        self.assertIsNone(cli.as_audio_path(None))
 
 
 if __name__ == "__main__":

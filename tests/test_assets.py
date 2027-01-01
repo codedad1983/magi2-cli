@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from assets import (  # noqa: E402
+from cli_alisson import (  # noqa: E402
     QWEN_TOKENIZER_FILES, TURBO_VAED_FILES, check_assets, discover_loras, manifest_dict,
 )
 

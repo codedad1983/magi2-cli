@@ -4,7 +4,7 @@
 
 目录布局：
 
-- **本项目源码全部平铺在项目根目录**：`cli_alisson.py`、`cli_atomic.py`、`cli_feihou.py`、`cli_mamad.py`、`bench_upstreams.py`、`runner.py`、`tiering.py`、`assets.py`、`media.py`、`compat.py`、`upstream.py`；
+- **本项目源码全部平铺在项目根目录**：四个各自单文件自包含的 CLI（`cli_alisson.py`、`cli_atomic.py`、`cli_feihou.py`、`cli_mamad.py`）、四者共用的 `media.py`、基准脚本 `bench_upstreams.py`；
 - **上游项目源码完整放在 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`ComfyUI/custom_nodes/WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）、`ComfyUI/custom_nodes/ComfyUI-FeiHou-Easy-MAGI2/` 以 `git subtree` 引入 [`FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2`](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)（提交 `a7ca4f5b`）、`ComfyUI/custom_nodes/Magi2-ComfyUI-HmAI/` 以 `git subtree` 引入 [`Hearmeman24/Magi2-ComfyUI-HmAI`](https://github.com/Hearmeman24/Magi2-ComfyUI-HmAI)（提交 `09e91e2a`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2Wrapper/` 以 `git subtree` 引入 [`mesmerlord/ComfyUI-MAGI2Wrapper`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)（提交 `5021c24d`）作为参考源码（`ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 供 `cli_alisson.py` 直接 import，`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 供 `cli_atomic.py` 直接 import，其余仅作参考）；`ComfyUI/` 以 `git subtree` 引入 [`Comfy-Org/ComfyUI`](https://github.com/Comfy-Org/ComfyUI)（提交 `507b5830`）作为本地 ComfyUI 核心运行时（不使用其服务 API）；
 - 模型文件位于 `models/magi-2/` 下的实际子目录，`check` 返回 **0 / 全部就绪**。
 
@@ -16,8 +16,10 @@
 
 ```text
 magi-2/
-├── cli_alisson.py / runner.py / tiering.py / assets.py / media.py / compat.py / upstream.py   # 主 CLI（MAGI-2-ComfyUI）
-├── cli_atomic.py / cli_feihou.py / cli_mamad.py / bench_upstreams.py   # Atomic、FeiHou、Mamad 独立 CLI / 多上游基准脚本
+├── cli_alisson.py                  # 主 CLI（MAGI-2-ComfyUI；单文件：上游定位 / 三级规划 / 资产检查 / 运行期补丁 / 生成编排）
+├── cli_atomic.py / cli_feihou.py / cli_mamad.py   # 其他上游独立 CLI（均单文件自包含）
+├── media.py                        # 四个 CLI 共用的 MP4 封装（ffmpeg 管道）
+├── bench_upstreams.py              # 多上游同参数基准脚本（直接运行，不被 CLI 导入）
 ├── upstream_baseline.json          # 上游 200 个文件的 SHA-256 基线
 ├── ComfyUI/                        # ComfyUI 核心运行时（Comfy-Org/ComfyUI，subtree 引入；不使用服务 API）
 │   └── custom_nodes/
@@ -46,7 +48,7 @@ magi-2/
 
 版本控制：`ComfyUI/` 与 `ComfyUI/custom_nodes/` 下的 7 个上游项目均以上游 `git subtree` 引入（保留完整上游提交历史）；`models/`、`outputs/`、`python`、`tools/` 不纳入仓库（见 `.gitignore`）。
 
-资产扫描顺序（`assets.py`）优先匹配实际目录，同时保留兼容回退：
+资产扫描顺序（`cli_alisson.py` 的资产发现段）优先匹配实际目录，同时保留兼容回退：
 
 - 分词器：`qwen_tokenizer/` → `qwen3.5-27b-tokenizer/` → `Qwen3.5-27B/` 等；
 - 音频解码器：`ear_vae/ear_vae_44k.pyt` → `ear_vae/pretrained_weight/ear_vae_44k.pyt` → 根目录 `ear_vae_44k.pyt` 等；
@@ -191,12 +193,12 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
                   12 线程无缓冲直读（O_DIRECT / FILE_FLAG_NO_BUFFERING）+ pinned 缓冲 + 预取
 ```
 
-与 LLM 的 Strata/Basalt 同理：容量交给 RAM/NVMe、显存只放最热权重与工作集、冷层异步流式读；差异在于视频扩散没有“每 token 只激活少数层”的稀疏性——**每步都访问全部 36 个 MoE 层**，所以分层粒度是“完整 MoE 层”，热层在首次遍历时按预算静态确定，不做逐 token 动态 LRU。`tiering.py` 按以下公式推导并模拟运行时的分层顺序：
+与 LLM 的 Strata/Basalt 同理：容量交给 RAM/NVMe、显存只放最热权重与工作集、冷层异步流式读；差异在于视频扩散没有“每 token 只激活少数层”的稀疏性——**每步都访问全部 36 个 MoE 层**，所以分层粒度是“完整 MoE 层”，热层在首次遍历时按预算静态确定，不做逐 token 动态 LRU。`cli_alisson.py` 的三级规划段按以下公式推导并模拟运行时的分层顺序：
 
 - 激活工作集：`3.5 + tokens/1000 × 0.21` GiB；`tokens ≈ 视频 latent 数 × (H/16) × (W/16) + 音频 latent 数 + 提示词 token 数`；
 - 显存缓存 ≤ 可用显存 − 激活工作集 − 1.5 GiB；
 - 内存缓存 ≤ 可用内存 − `max(20 GiB, 22% 总内存)`（运行时再用“可用内存 − 8 GiB”兜底）；
-- 显式 `--vram-gb` / `--ram-gb` 超限自动收敛并提示；生成时若仍 OOM，`runner.py` 会把 `vram_cache` 与 `experts_per_batch` 减半重试（最多 2 次）。
+- 显式 `--vram-gb` / `--ram-gb` 超限自动收敛并提示；生成时若仍 OOM，`cli_alisson.py` 的生成编排会把 `vram_cache` 与 `experts_per_batch` 减半重试（最多 2 次）。
 
 ### 默认路径实测（RTX 4090 48 GB / 256 GB RAM / CUDA 13.0 / Windows）
 
@@ -219,13 +221,13 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 ## 5. 上游源码零改动与兼容层
 
 - **上游基线**：`ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 是上游提交 `ff1651ba0ff699a66b2719bc91eee39fe4ee9bf3`（2027-01-01）的**完整源码树**，共 200 个文件（`backend/`、`nodes.py`、`docs/`、`examples/`、`web/`、许可文件等）；逐文件 SHA-256 记录在根目录 `upstream_baseline.json`，`tests/test_upstream_pristine.py` 强制校验（200/200 一致）。
-- `upstream.py` 在运行时把 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 加入 `sys.path`，CLI 通过 `from backend import ...` 直接 import 上游代码；同时关闭字节码写入（`sys.dont_write_bytecode = True`），避免往上游目录写 `__pycache__`。可用环境变量 `MAGI2_UPSTREAM_ROOT` 指定其他上游位置。
-- **所有适配都在根目录 `compat.py` 运行时完成**（不写回上游文件）：
+- `cli_alisson.py` 开头的上游定位段在运行时把 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 加入 `sys.path`，CLI 通过 `from backend import ...` 直接 import 上游代码；同时关闭字节码写入（`sys.dont_write_bytecode = True`），避免往上游目录写 `__pycache__`。可用环境变量 `MAGI2_UPSTREAM_ROOT` 指定其他上游位置。
+- **所有适配都在 `cli_alisson.py` 的运行时补丁段完成**（不写回上游文件）：
   1. **Qwen INT8 ConvRot**：替换 `W4A8JointTextEncoder._load_submodule_keys`（仅 INT8 分支读 `convrot_groupsize`，其他格式走原逻辑）并绑定 `(x @ H) @ W_rot.T`；
   2. **单文件 `ear_vae/ear_vae_44k.pyt`**：`AudioFileAdapter` 让上游 `audio_dir` 推导把 `.pyt` 路径原样传递，`AudioVAE.__init__` 运行时补丁只在参数为文件时直读；
   3. **Wan2.2 VAE `.safetensors`**：运行时替换 `native.vae2_2._video_vae`，仅对 `.safetensors` 用 `safetensors.torch.load_file`；
   4. **三级缓存观测**：`TieredStreamingMagi2Wrapper` 继承上游 wrapper，只读统计命中/装入/流式次数与字节，并回填 `w4a8_ops` 与 `pipeline` 中的类引用；
-  5. **OOM 重试**：在 `runner.py` 捕获 CUDA OOM 后减半缓存与批大小重试。
+  5. **OOM 重试**：在 `cli_alisson.py` 的生成编排里捕获 CUDA OOM 后减半缓存与批大小重试。
 - **直接使用的上游能力**：`build_reference_spec` / `encode_references` / `encode_text(reference_groups=...)` / `encode_guide_audio` / `encode_first_frame` / `sample_latents(ref_latents=, guide_audio=, loras=)` / `decode_samples`、`lora.py`、`native/references.py`、Mamad/Kitchen 注意力、TurboVAED 等。
 
 ---

@@ -17,10 +17,10 @@ class ConvRotInt8Tests(unittest.TestCase):
         from torch import nn
         import torch.nn.functional as F
 
-        import compat
+        import cli_alisson as cli
         from backend.w4a8_ops import rotate_groups
 
-        compat.install()
+        cli.install_compat()
         torch.manual_seed(0)
         for group in (16, 64, 256):
             out_f, in_f = 12, 2 * group
@@ -30,7 +30,7 @@ class ConvRotInt8Tests(unittest.TestCase):
             q = torch.round(w_rot / scale).clamp(-127, 127).to(torch.int8)
 
             mod = nn.Linear(in_f, out_f, bias=False)
-            compat.bind_int8_tensorwise(mod, q, scale, None, convrot_groupsize=group)
+            cli.bind_int8_tensorwise(mod, q, scale, None, convrot_groupsize=group)
             x = torch.randn(5, in_f) * 0.2
             got = mod(x)
 
@@ -46,16 +46,16 @@ class ConvRotInt8Tests(unittest.TestCase):
         from torch import nn
         import torch.nn.functional as F
 
-        import compat
+        import cli_alisson as cli
 
-        compat.install()
+        cli.install_compat()
         torch.manual_seed(1)
         w = torch.randn(8, 32)
         scale = w.abs().amax(dim=1, keepdim=True) / 127.0
         q = torch.round(w / scale).clamp(-127, 127).to(torch.int8)
         bias = (torch.randn(8) * 0.1).to(torch.bfloat16)
         mod = nn.Linear(32, 8, bias=True)
-        compat.bind_int8_tensorwise(mod, q, scale, bias, convrot_groupsize=0)
+        cli.bind_int8_tensorwise(mod, q, scale, bias, convrot_groupsize=0)
         x = torch.randn(3, 32, dtype=torch.bfloat16)
         got = mod(x)
         ref = F.linear(x, (q.float() * scale.float()).to(torch.bfloat16), bias)
@@ -65,21 +65,21 @@ class ConvRotInt8Tests(unittest.TestCase):
         import torch
         from torch import nn
 
-        import compat
+        import cli_alisson as cli
 
         q = torch.zeros(4, 30, dtype=torch.int8)
         scale = torch.ones(4, 1)
         with self.assertRaises(ValueError):
-            compat.bind_int8_tensorwise(nn.Linear(30, 4, bias=False), q, scale, None, convrot_groupsize=16)
+            cli.bind_int8_tensorwise(nn.Linear(30, 4, bias=False), q, scale, None, convrot_groupsize=16)
 
     def test_upstream_qwen_binding_is_replaced_by_compat_only(self):
-        import compat
+        import cli_alisson as cli
         from backend import qwen_w4a8
 
-        compat.install()
+        cli.install_compat()
         bound = qwen_w4a8._MetaLinearW4A8.bind_int8_tensorwise
-        # Staticmethod on the class: it resolves to the compat function, not upstream's.
-        self.assertEqual(getattr(bound, "__module__", ""), "compat")
+        # Staticmethod on the class: it resolves to the shim installed by cli_alisson, not upstream's.
+        self.assertEqual(getattr(bound, "__module__", ""), "cli_alisson")
         self.assertTrue(getattr(qwen_w4a8._MetaLinearW4A8, "_magi2_cli_convrot_patched", False))
         loader = qwen_w4a8.W4A8JointTextEncoder._load_submodule_keys
         self.assertEqual(loader.__name__, "_load_submodule_keys")

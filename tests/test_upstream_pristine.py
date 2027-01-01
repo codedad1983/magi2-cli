@@ -40,9 +40,9 @@ class UpstreamPristineTests(unittest.TestCase):
         self.assertGreater(len(self.expected), 150)
 
     def test_upstream_backend_imports_from_flat_layout(self):
-        import upstream
+        import cli_alisson as cli
 
-        self.assertEqual(upstream.UPSTREAM_ROOT, UPSTREAM.resolve())
+        self.assertEqual(cli.UPSTREAM_ROOT, UPSTREAM.resolve())
         from backend import pipeline, w4a8_ops
         from backend.native import ear_vae, vae2_2
 

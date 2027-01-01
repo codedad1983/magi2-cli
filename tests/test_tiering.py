@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tiering import (  # noqa: E402
+from cli_alisson import (  # noqa: E402
     GIB, Hardware, LayerInfo, MemoryPlan, ModelInventory, PlanRequest, estimate_tokens,
     latent_lengths, load_inventory, plan_memory, working_vram_gb,
 )
