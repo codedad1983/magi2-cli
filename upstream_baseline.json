@@ -2,8 +2,8 @@
   "upstream_repo": "alisson-anjos/MAGI-2-ComfyUI",
   "upstream_commit": "ff1651ba0ff699a66b2719bc91eee39fe4ee9bf3",
   "upstream_commit_date": "2027-01-01T03:28:43Z",
-  "root": "MAGI-2-ComfyUI",
-  "note": "SHA-256 of every file under MAGI-2-ComfyUI/ exactly as shipped upstream. tests/test_upstream_pristine.py enforces this; the CLI never edits this directory.",
+  "root": "ComfyUI/custom_nodes/MAGI-2-ComfyUI",
+  "note": "SHA-256 of every file under ComfyUI/custom_nodes/MAGI-2-ComfyUI/ exactly as shipped upstream. tests/test_upstream_pristine.py enforces this; the CLI never edits this directory.",
   "files": {
     ".github/workflows/publish.yml": "b382e9093c9eb7363d99fc2b9ae1d7e3aa3c5e6d648d714f18948fc1a0b7fa4b",
     ".gitignore": "b0f967492ec1fa1b7c9abc025fa875697858f787526e0d95828d906c54573011",

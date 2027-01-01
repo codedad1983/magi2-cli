@@ -8,7 +8,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-UPSTREAM = ROOT / "MAGI-2-ComfyUI"
+UPSTREAM = ROOT / "ComfyUI" / "custom_nodes" / "MAGI-2-ComfyUI"
+UPSTREAM_REL = "ComfyUI/custom_nodes/MAGI-2-ComfyUI"
 BASELINE = ROOT / "upstream_baseline.json"
 
 
@@ -19,12 +20,12 @@ class UpstreamPristineTests(unittest.TestCase):
         cls.expected = cls.base["files"]
 
     def test_every_upstream_file_matches_sha256(self):
-        self.assertTrue(UPSTREAM.is_dir(), "MAGI-2-ComfyUI/ upstream project directory is missing")
+        self.assertTrue(UPSTREAM.is_dir(), f"{UPSTREAM_REL}/ upstream project directory is missing")
         actual = sorted(
             p.relative_to(UPSTREAM).as_posix() for p in UPSTREAM.rglob("*")
             if p.is_file() and "__pycache__" not in p.parts and p.suffix not in (".pyc", ".pyo")
         )
-        self.assertEqual(actual, sorted(self.expected), "MAGI-2-ComfyUI/ file set differs from upstream")
+        self.assertEqual(actual, sorted(self.expected), f"{UPSTREAM_REL}/ file set differs from upstream")
         for rel, want in self.expected.items():
             got = hashlib.sha256((UPSTREAM / rel).read_bytes()).hexdigest()
             self.assertEqual(got, want, f"upstream file was modified: {rel}")
@@ -32,7 +33,7 @@ class UpstreamPristineTests(unittest.TestCase):
     def test_baseline_metadata(self):
         self.assertEqual(self.base["upstream_repo"], "alisson-anjos/MAGI-2-ComfyUI")
         self.assertEqual(self.base["upstream_commit"], "ff1651ba0ff699a66b2719bc91eee39fe4ee9bf3")
-        self.assertEqual(self.base["root"], "MAGI-2-ComfyUI")
+        self.assertEqual(self.base["root"], UPSTREAM_REL)
         self.assertIn("backend/pipeline.py", self.expected)
         self.assertIn("nodes.py", self.expected)
         self.assertIn("LICENSE", self.expected)

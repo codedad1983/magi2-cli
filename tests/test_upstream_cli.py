@@ -79,7 +79,7 @@ class AtomicCliSurfaceTests(unittest.TestCase):
         self.assertIn("int8_tensorwise", (cli_atomic.ATOMIC_ROOT / "backend" / "qwen_w4a8.py").read_text(encoding="utf-8"))
         self.assertIn("qtip_tcq_2bit", (cli_atomic.ATOMIC_ROOT / "backend" / "w4a8_ops.py").read_text(encoding="utf-8"))
         # Wrapper's format list has no QTIP-TCQ reader, which is why it is reported as blocked.
-        wrapper_weights = (ROOT / "ComfyUI-MAGI2Wrapper" / "backend" / "weights.py").read_text(encoding="utf-8")
+        wrapper_weights = (ROOT / "ComfyUI" / "custom_nodes" / "ComfyUI-MAGI2Wrapper" / "backend" / "weights.py").read_text(encoding="utf-8")
         self.assertNotIn("qtip_tcq_2bit", wrapper_weights)
         self.assertIn("qtip_tcq_2bit", bench_upstreams.BLOCKED["wrapper"])
 

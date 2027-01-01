@@ -1,6 +1,6 @@
 """Runtime-only integration shims for the pristine upstream MAGI-2-ComfyUI backend.
 
-Nothing under ``MAGI-2-ComfyUI/backend`` is edited: every adaptation needed by this CLI lives here and
+Nothing under ``ComfyUI/custom_nodes/MAGI-2-ComfyUI/backend`` is edited: every adaptation needed by this CLI lives here and
 is applied with monkey-patching after the upstream modules are imported.
 
 Shims

@@ -5,10 +5,10 @@
 目录布局：
 
 - **本项目源码全部平铺在项目根目录**：`cli.py`、`cli_atomic.py`、`bench_upstreams.py`、`runner.py`、`tiering.py`、`assets.py`、`media.py`、`compat.py`、`upstream.py`；
-- **上游项目源码完整放在 `MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）、`ComfyUI-FeiHou-Easy-MAGI2/` 以 `git subtree` 引入 [`FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2`](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)（提交 `a7ca4f5b`）、`Magi2-ComfyUI-HmAI/` 以 `git subtree` 引入 [`Hearmeman24/Magi2-ComfyUI-HmAI`](https://github.com/Hearmeman24/Magi2-ComfyUI-HmAI)（提交 `09e91e2a`）、`ComfyUI-MAGI2Wrapper/` 以 `git subtree` 引入 [`mesmerlord/ComfyUI-MAGI2Wrapper`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)（提交 `5021c24d`）作为参考源码（`MAGI-2-ComfyUI/` 供 `cli.py` 直接 import，`ComfyUI-MAGI2-Atomic/` 供 `cli_atomic.py` 直接 import，其余仅作参考）；`ComfyUI/` 以 `git subtree` 引入 [`Comfy-Org/ComfyUI`](https://github.com/Comfy-Org/ComfyUI)（提交 `507b5830`）作为本地 ComfyUI 核心运行时（不使用其服务 API）；
+- **上游项目源码完整放在 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`ComfyUI/custom_nodes/WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）、`ComfyUI/custom_nodes/ComfyUI-FeiHou-Easy-MAGI2/` 以 `git subtree` 引入 [`FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2`](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)（提交 `a7ca4f5b`）、`ComfyUI/custom_nodes/Magi2-ComfyUI-HmAI/` 以 `git subtree` 引入 [`Hearmeman24/Magi2-ComfyUI-HmAI`](https://github.com/Hearmeman24/Magi2-ComfyUI-HmAI)（提交 `09e91e2a`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2Wrapper/` 以 `git subtree` 引入 [`mesmerlord/ComfyUI-MAGI2Wrapper`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)（提交 `5021c24d`）作为参考源码（`ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 供 `cli.py` 直接 import，`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 供 `cli_atomic.py` 直接 import，其余仅作参考）；`ComfyUI/` 以 `git subtree` 引入 [`Comfy-Org/ComfyUI`](https://github.com/Comfy-Org/ComfyUI)（提交 `507b5830`）作为本地 ComfyUI 核心运行时（不使用其服务 API）；
 - 模型文件位于 `models/magi-2/` 下的实际子目录，`check` 返回 **0 / 全部就绪**。
 
-> 仅限非商业用途，遵循 MAGI Model Community License。详见 `MAGI-2-ComfyUI/LICENSE`、`MAGI-2-ComfyUI/NOTICE` 与文末“许可与来源”。
+> 仅限非商业用途，遵循 MAGI Model Community License。详见 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/LICENSE`、`ComfyUI/custom_nodes/MAGI-2-ComfyUI/NOTICE` 与文末“许可与来源”。
 
 ---
 
@@ -19,14 +19,15 @@ magi-2/
 ├── cli.py / runner.py / tiering.py / assets.py / media.py / compat.py / upstream.py   # 主 CLI（MAGI-2-ComfyUI）
 ├── cli_atomic.py / bench_upstreams.py   # Atomic 独立 CLI / 多上游同一参数基准脚本
 ├── upstream_baseline.json          # 上游 200 个文件的 SHA-256 基线
-├── MAGI-2-ComfyUI/                 # 上游项目完整源码（未改动；backend/ 供 CLI 直接 import）
-├── WF-MAGI2/                       # 参考上游项目（Work-Fisher/WF-MAGI2，subtree 引入，CLI 不依赖）
-├── ComfyUI-MAGI2-Mamad/            # 参考上游项目（mamad8c/ComfyUI-MAGI2-Mamad，subtree 引入，CLI 不依赖）
-├── ComfyUI-MAGI2-Atomic/           # 参考上游项目（AtomicBot-ai/ComfyUI-MAGI2-Atomic，subtree 引入，CLI 不依赖）
-├── ComfyUI-FeiHou-Easy-MAGI2/      # 参考上游项目（FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2，subtree 引入，CLI 不依赖）
-├── Magi2-ComfyUI-HmAI/             # 参考上游项目（Hearmeman24/Magi2-ComfyUI-HmAI，subtree 引入，CLI 不依赖）
-├── ComfyUI-MAGI2Wrapper/           # 参考上游项目（mesmerlord/ComfyUI-MAGI2Wrapper，subtree 引入，CLI 不依赖）
 ├── ComfyUI/                        # ComfyUI 核心运行时（Comfy-Org/ComfyUI，subtree 引入；不使用服务 API）
+│   └── custom_nodes/
+│       ├── MAGI-2-ComfyUI/         # 上游项目完整源码（未改动；backend/ 供 CLI 直接 import）
+│       ├── WF-MAGI2/               # 参考上游项目（Work-Fisher/WF-MAGI2，subtree 引入，CLI 不依赖）
+│       ├── ComfyUI-MAGI2-Mamad/    # 参考上游项目（mamad8c/ComfyUI-MAGI2-Mamad，subtree 引入，CLI 不依赖）
+│       ├── ComfyUI-MAGI2-Atomic/   # 上游项目（AtomicBot-ai/ComfyUI-MAGI2-Atomic，subtree 引入，cli_atomic.py 直接调用）
+│       ├── ComfyUI-FeiHou-Easy-MAGI2/  # 参考上游项目（FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2，subtree 引入，CLI 不依赖）
+│       ├── Magi2-ComfyUI-HmAI/     # 参考上游项目（Hearmeman24/Magi2-ComfyUI-HmAI，subtree 引入，CLI 不依赖）
+│       └── ComfyUI-MAGI2Wrapper/   # 参考上游项目（mesmerlord/ComfyUI-MAGI2Wrapper，subtree 引入，CLI 不依赖）
 ├── models/magi-2/
 │   ├── magi2_qtip_2bit.safetensors              137.3 GB  主扩散模型（QTIP 2-bit 专家 + W4A8 稠密层）
 │   ├── qwen3.5_27b_int8_convrot.safetensors      27.9 GB  Qwen3.5-27B INT8 ConvRot 文本编码器
@@ -44,7 +45,7 @@ magi-2/
 └── README.md
 ```
 
-版本控制：`MAGI-2-ComfyUI/`、`WF-MAGI2/`、`ComfyUI-MAGI2-Mamad/`、`ComfyUI-MAGI2-Atomic/`、`ComfyUI-FeiHou-Easy-MAGI2/`、`Magi2-ComfyUI-HmAI/`、`ComfyUI-MAGI2Wrapper/`、`ComfyUI/` 均以上游 `git subtree` 引入（保留完整上游提交历史）；`models/`、`outputs/`、`python`、`tools/` 不纳入仓库（见 `.gitignore`）。
+版本控制：`ComfyUI/` 与 `ComfyUI/custom_nodes/` 下的 7 个上游项目均以上游 `git subtree` 引入（保留完整上游提交历史）；`models/`、`outputs/`、`python`、`tools/` 不纳入仓库（见 `.gitignore`）。
 
 资产扫描顺序（`assets.py`）优先匹配实际目录，同时保留兼容回退：
 
@@ -218,8 +219,8 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 
 ## 5. 上游源码零改动与兼容层
 
-- **上游基线**：`MAGI-2-ComfyUI/` 是上游提交 `ff1651ba0ff699a66b2719bc91eee39fe4ee9bf3`（2027-01-01）的**完整源码树**，共 200 个文件（`backend/`、`nodes.py`、`docs/`、`examples/`、`web/`、许可文件等）；逐文件 SHA-256 记录在根目录 `upstream_baseline.json`，`tests/test_upstream_pristine.py` 强制校验（200/200 一致）。
-- `upstream.py` 在运行时把 `MAGI-2-ComfyUI/` 加入 `sys.path`，CLI 通过 `from backend import ...` 直接 import 上游代码；同时关闭字节码写入（`sys.dont_write_bytecode = True`），避免往上游目录写 `__pycache__`。可用环境变量 `MAGI2_UPSTREAM_ROOT` 指定其他上游位置。
+- **上游基线**：`ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 是上游提交 `ff1651ba0ff699a66b2719bc91eee39fe4ee9bf3`（2027-01-01）的**完整源码树**，共 200 个文件（`backend/`、`nodes.py`、`docs/`、`examples/`、`web/`、许可文件等）；逐文件 SHA-256 记录在根目录 `upstream_baseline.json`，`tests/test_upstream_pristine.py` 强制校验（200/200 一致）。
+- `upstream.py` 在运行时把 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 加入 `sys.path`，CLI 通过 `from backend import ...` 直接 import 上游代码；同时关闭字节码写入（`sys.dont_write_bytecode = True`），避免往上游目录写 `__pycache__`。可用环境变量 `MAGI2_UPSTREAM_ROOT` 指定其他上游位置。
 - **所有适配都在根目录 `compat.py` 运行时完成**（不写回上游文件）：
   1. **Qwen INT8 ConvRot**：替换 `W4A8JointTextEncoder._load_submodule_keys`（仅 INT8 分支读 `convrot_groupsize`，其他格式走原逻辑）并绑定 `(x @ H) @ W_rot.T`；
   2. **单文件 `ear_vae/ear_vae_44k.pyt`**：`AudioFileAdapter` 让上游 `audio_dir` 推导把 `.pyt` 路径原样传递，`AudioVAE.__init__` 运行时补丁只在参数为文件时直读；
@@ -290,7 +291,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 
 ## 9. 许可与来源
 
-- 模型权重与 MAGI-2 推理代码：**MAGI Model Community License Agreement v1.0**（仅限个人学习、非营利教学、学术研究与非营利开源项目；商业使用需另行授权）。见 `MAGI-2-ComfyUI/LICENSE` 与 `MAGI-2-ComfyUI/NOTICE`。
-- 上游推理后端与节点代码来自 [`alisson-anjos/MAGI-2-ComfyUI`](https://github.com/alisson-anjos/MAGI-2-ComfyUI)（提交 `ff1651b`），完整保存在 `MAGI-2-ComfyUI/` 并保留原版权声明；量化格式与 ConvRot 定义参考 [`alisson-anjos/LatentFlow`](https://github.com/alisson-anjos/LatentFlow)。上游 `backend/native/licenses/` 内保留了 Apache-2.0 等第三方声明。
+- 模型权重与 MAGI-2 推理代码：**MAGI Model Community License Agreement v1.0**（仅限个人学习、非营利教学、学术研究与非营利开源项目；商业使用需另行授权）。见 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/LICENSE` 与 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/NOTICE`。
+- 上游推理后端与节点代码来自 [`alisson-anjos/MAGI-2-ComfyUI`](https://github.com/alisson-anjos/MAGI-2-ComfyUI)（提交 `ff1651b`），完整保存在 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 并保留原版权声明；量化格式与 ConvRot 定义参考 [`alisson-anjos/LatentFlow`](https://github.com/alisson-anjos/LatentFlow)。上游 `backend/native/licenses/` 内保留了 Apache-2.0 等第三方声明。
 - Qwen3.5-27B 分词器/config 来自 `Qwen/Qwen3.5-27B`（Apache-2.0）；TurboVAED 来自 `sand-ai/MAGI-2-TurboVAED`；εar-VAE 来自 `earlab/EAR_VAE`；DMD2 LoRA 来自 `Alissonerdx/MAGI-2-ComfyUI`（位于 `models/magi-2/`，可选）。
 - 本项目是独立命令行封装、兼容层与三级内存规划层，与 Sand.ai、ComfyUI 官方无隶属关系。

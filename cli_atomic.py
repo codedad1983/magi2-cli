@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-ATOMIC_ROOT = ROOT / "ComfyUI-MAGI2-Atomic"
+ATOMIC_ROOT = ROOT / "ComfyUI" / "custom_nodes" / "ComfyUI-MAGI2-Atomic"
 MODELS = ROOT / "models" / "magi-2"
 
 DEFAULTS = {
