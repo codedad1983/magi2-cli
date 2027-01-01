@@ -1,0 +1,81 @@
+<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>山院 · 4070 Ti 同片对照</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#faf7f2;--sub:#a8b6b9;--a:#99b4d9;--b:#65d8b3;--line:#303739}
+body{margin:0;background:#101516;color:var(--ink);font:15px/1.6 "Microsoft YaHei",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1360px,94%);margin:auto;padding:32px 0 50px}
+header,.title,.cap,.ctrl,.r,.headrow{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header{color:var(--sub);font-size:13px;letter-spacing:.05em;border-bottom:1px solid var(--line);padding-bottom:14px}
+header b{color:var(--ink)}.title{margin:23px 0;align-items:end;flex-wrap:wrap}h1,h2,p{margin:0}h1{font:600 clamp(22px,2.5vw,34px)/1.3 "Microsoft YaHei"}h2{font-size:17px}p,.dim{color:var(--sub)}.title p{margin-top:7px}
+.metrics{display:flex;gap:26px}.metrics strong{display:block;color:var(--b);font-size:24px;line-height:1.45}small{font-size:13px;color:var(--sub)}
+.pair,.lower{display:grid;grid-template-columns:1fr 1fr;gap:18px}.lower{gap:36px}
+figure{margin:0;min-width:0}.cap{padding:9px 1px 12px;gap:8px}.cap span{color:var(--a);font-weight:600}.cap strong{font-size:20px}.cap.new span,.green,strong.green{color:var(--b)}
+video{display:block;background:black;aspect-ratio:848/480;width:100%;border-radius:9px;object-fit:contain}
+.ctrl{padding:16px 0 23px;border-bottom:1px solid var(--line);margin-bottom:24px;gap:10px;flex-wrap:wrap}
+input{flex:1;min-width:100px;accent-color:var(--b);cursor:pointer}button,select{background:#20292b;color:#e7e9eb;border:1px solid #455156;border-radius:7px;font:inherit;font-size:14px;padding:6px 14px;cursor:pointer}button:hover{border-color:#9fb7b7}#play{background:var(--b);color:#0c2b22;font-weight:bold;border-color:var(--b);min-width:94px}output{font-size:14px;min-width:100px;text-align:center}
+.headrow{margin-bottom:12px}.r{display:grid;grid-template-columns:27px 52px 1fr 51px 51px;gap:10px;height:29px;font-size:14px}
+.r span,.r b{color:var(--sub);font-weight:400}.r strong,.r span:last-of-type{text-align:right}.r strong{color:var(--b)}.r span:last-of-type{color:var(--a)}
+.track{display:grid;gap:3px}.track i{display:block;height:5px;border-radius:9px;background:var(--a)}.track i+i{background:var(--b)}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:right;padding:8px 2px;border-bottom:1px solid var(--line)}th{font-weight:400;color:var(--sub)}th:first-child{text-align:left}tr:last-child td{font-weight:bold}td:nth-child(3){color:var(--b)}
+.note{font-size:13px;margin-top:12px;line-height:1.8}footer{margin-top:26px;border-top:1px solid var(--line);padding-top:16px;font-size:13px;color:var(--sub)}a{color:var(--b)}
+@media(max-width:830px){.pair,.lower{grid-template-columns:1fr}main{width:92%;padding-top:14px}.pair{gap:8px}.lower{gap:22px}.ctrl{gap:6px}.ctrl input{order:5;flex-basis:100%}button,select{padding:5px 8px}.title{gap:8px;margin:16px 0 10px}.metrics strong{font-size:20px}header{letter-spacing:0}.r{gap:7px}}
+</style></head>
+<body><main>
+<header><b>WF-MAGI2　/　山院</b><span>RTX 4070 Ti　·　12 GB　·　SM89</span></header>
+<div class="title"><div><h1>同一场茶局，换一套算法</h1><p>848 × 480　·　10 秒　·　原生 20 fps　·　8 步　·　种子 42</p></div>
+<div class="metrics"><div><small>采样省下 04′04″</small><strong>缩短 18.3%</strong></div>
+<div><small>整单省下 04′42″</small><strong>缩短 19.0%</strong></div></div></div>
+<div class="pair">
+<figure><figcaption class="cap"><span>A　原版</span><strong><small>整单 </small>24′47″</strong></figcaption>
+<video id="a" playsinline preload="auto" muted src="examples/courtyard-original.mp4" aria-label="原版视频"></video></figure>
+<figure><figcaption class="cap new"><span>B　FP8 融合版</span><strong><small>整单 </small>20′05″</strong></figcaption>
+<video id="b" playsinline preload="auto" src="examples/courtyard-sm89.mp4" aria-label="新版视频"></video></figure>
+</div>
+<div class="ctrl">
+<button type="button" id="play">同步播放</button>
+<button type="button" id="prev" aria-label="上一帧">−1 帧</button><button type="button" id="next" aria-label="下一帧">+1 帧</button>
+<input type="range" id="seek" min="0" max="199" value="0" aria-label="同步跳到指定帧"><output id="time">0.00 秒 · 1/200</output>
+<select id="sound" aria-label="选择音轨"><option value="b">听新版</option><option value="a">听原版</option><option value="none">静音</option></select>
+</div>
+<div class="lower">
+<section><div class="headrow"><h2>每一步用了多久</h2><small>单位为秒　<span style="color:var(--a)">原版</span>　<span class="green">新版</span></small></div>
+<div class="r"><span>01</span><b>SAGE</b><div class="track"><i style="width:100.00%"></i><i style="width:89.12%"></i></div><span>212.4</span><strong>189.3</strong></div><div class="r"><span>02</span><b>SOL</b><div class="track"><i style="width:75.56%"></i><i style="width:63.42%"></i></div><span>160.5</span><strong>134.7</strong></div><div class="r"><span>03</span><b>SOL</b><div class="track"><i style="width:77.07%"></i><i style="width:61.25%"></i></div><span>163.7</span><strong>130.1</strong></div><div class="r"><span>04</span><b>SOL</b><div class="track"><i style="width:71.14%"></i><i style="width:57.20%"></i></div><span>151.1</span><strong>121.5</strong></div><div class="r"><span>05</span><b>SOL</b><div class="track"><i style="width:69.40%"></i><i style="width:56.73%"></i></div><span>147.4</span><strong>120.5</strong></div><div class="r"><span>06</span><b>SOL</b><div class="track"><i style="width:73.92%"></i><i style="width:56.21%"></i></div><span>157.0</span><strong>119.4</strong></div><div class="r"><span>07</span><b>SOL</b><div class="track"><i style="width:74.39%"></i><i style="width:56.69%"></i></div><span>158.0</span><strong>120.4</strong></div><div class="r"><span>08</span><b>SAGE</b><div class="track"><i style="width:83.10%"></i><i style="width:70.86%"></i></div><span>176.5</span><strong>150.5</strong></div>
+<p class="note">两次都用 SAGE 处理首尾两步，共 80 次。SOL 处理中间六步，共 240 次。两版均无注意力回退。</p></section>
+<section><div class="headrow"><h2>时间省在哪儿</h2><small>单位为秒</small></div>
+<table><thead><tr><th>阶段</th><th>原版</th><th>新版</th><th>节省</th></tr></thead><tbody><tr><th>准备素材及编码</th><td>115.8</td><td>78.1</td><td>+37.6</td></tr><tr><th>采样节点</th><td>1334.6</td><td>1090.2</td><td>+244.4</td></tr><tr><th>解码及保存</th><td>36.9</td><td>36.6</td><td>+0.3</td></tr><tr><th>从执行到保存</th><td>1487.3</td><td>1204.9</td><td>+282.3</td></tr></tbody></table>
+<p class="note">比较算法时重点看采样。这个数包括采样准备和收尾，所以会比八步相加略长。整单还包括编码、解码及写入视频。</p>
+<p class="note">两次使用同一张图和同一段提示词。公共矩阵内存缓存上限分别为 2.75 和 4.25 GiB。运行时的内存与磁盘状态会影响计时。</p>
+</section></div>
+<footer>模型为 MAGI-2-INT4-ConvRot。首帧图生视频，未开 720p 分块、跨片缓存、LoRA 或插帧。两条原片均逐帧解码校验，各 200 帧，含双声道 AAC 音轨。FP8 有舍入误差，同一个种子的表情和动作可能变化。<br><a href="examples/courtyard-original.mp4">打开原片 A</a>　<a href="examples/courtyard-sm89.mp4">打开原片 B</a><br>更多原生样片　<a href="examples/market.mp4">街市 · 10 秒</a>　<a href="examples/ambush.mp4">门外有埋伏 · 10 秒</a>　<a href="examples/farewell-720p.mp4">辞行 · 3 秒</a>　<a href="examples/unbound.mp4">断锁 · 15 秒</a></footer></main>
+<script>
+const $=s=>document.getElementById(s),a=$('a'),b=$('b'),btn=$('play'),slider=$('seek');
+const stop=()=>{a.pause();b.pause();btn.textContent='同步播放'};
+function readout(index){slider.value=index;$('time').textContent=(index/20).toFixed(2)+' 秒 · '+(index+1)+'/200'}
+function seek(n){stop();let i=Math.min(199,Math.max(0,n));a.currentTime=b.currentTime=(i+.03)/20;readout(i)}
+function sound(){a.muted=$('sound').value!=='a';b.muted=$('sound').value!=='b'}
+async function toggle(){
+ if(!b.paused){stop();return}
+ if(b.ended||b.currentTime>=9.96)seek(0);
+ a.currentTime=b.currentTime;sound();
+ try{await Promise.all([a.play(),b.play()]);btn.textContent='暂停';requestAnimationFrame(tick)}
+ catch(e){stop();a.controls=b.controls=true}
+}
+function tick(){
+ if(b.paused)return;
+ const pos=b.currentTime;
+ if(!a.seeking&&!b.seeking&&Math.abs(a.currentTime-pos)>.075)a.currentTime=pos;
+ readout(Math.min(199,Math.floor(pos*20)));requestAnimationFrame(tick)
+}
+b.addEventListener('ended',()=>{stop();readout(199)});
+btn.onclick=toggle;a.onclick=b.onclick=toggle;
+slider.oninput=()=>seek(Number(slider.value));$('sound').onchange=sound;
+$('prev').onclick=()=>seek(Number(slider.value)-1);
+$('next').onclick=()=>seek(Number(slider.value)+1);
+document.addEventListener('keydown',e=>{
+ if(['BUTTON','INPUT','SELECT'].includes(e.target.tagName))return;
+ if(e.code==='Space'){e.preventDefault();toggle()}
+ if(e.code==='ArrowRight'||e.code==='ArrowLeft'){e.preventDefault();seek(Number(slider.value)+(e.code==='ArrowRight'?1:-1))}
+});
+</script></body></html>

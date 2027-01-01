@@ -1,0 +1,3 @@
+8f03e6e46527b34a32807c272eacd85183fe9c0a294a04a876ad20402b5237b3  comfy_kitchen-0.2.41-cp310-cp310-win_amd64.whl
+ada56f512fbc6c08b4f496a1fc4e1a6d842797e0ee6d3af4d90424a5162a0a63  comfy_kitchen-0.2.41-cp311-cp311-win_amd64.whl
+cbe8f7fd9aa42e2af01a31d235fd4de59eb429ecc5a58287eed0975195b68707  comfy_kitchen-0.2.41-cp312-abi3-win_amd64.whl

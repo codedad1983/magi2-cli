@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*.log
+.env*
+.venv/
+models/
+input/
+output/
+temp/
+*.whl
+*.safetensors
+*.gguf
+*.pt
+*.pth
+*.pyt
+*.pyd
+*.bin
+*.zip
+*.mp4
+*.wav
+.DS_Store
+Thumbs.db
+
+# Only reviewed, metadata-stripped MP4 demos belong in source control.
+!docs/examples/*.mp4

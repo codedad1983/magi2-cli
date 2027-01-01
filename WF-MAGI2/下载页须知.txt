@@ -1,0 +1,10 @@
+WF-MAGI2 是基于 MAGI-2 的非官方代码修改版，免费提供用于非商业用途，不含模型权重。
+Copyright © 2026 SANDAI PTE. LIMITED. All rights reserved.
+
+使用及分发须遵守 MAGI Model Community License Agreement v1.0 全文，包括附录 1 可接受使用政策。
+依据第 III 节，商业使用许可材料、衍生模型或输出前，必须与授权方签署单独的书面商业许可并取得明确授权。
+第 V.2 节限制将许可材料、衍生模型及其输出用于开发或改进其他 AI 模型，包括为此批量调用或制作训练集。例外仅限许可中明确规定的非商业 MAGI-2 权重衍生情形。
+向他人提供时，须遵守第 IV 节，保留许可、版权、NOTICE 和改动说明，在下载页或仓库首页醒目提示上述限制并提供完整协议或链接。第三方组件按各自许可执行。
+
+随包附 LICENSE、NOTICE、CHANGES.md 和 THIRD_PARTY_LICENSES.md。非商业使用也须遵守完整协议。
+https://huggingface.co/sand-ai/MAGI-2/blob/main/LICENSE

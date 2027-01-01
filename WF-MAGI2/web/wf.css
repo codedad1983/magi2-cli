@@ -1,0 +1,91 @@
+/* All rules live inside the individual WF node's shadow root. */
+:host {
+    --ink:#edf4fa; --soft:#b7c9d9; --cyan:#83d9eb; --amber:#f4be73;
+    --line:#466175; --paper:#10202e;
+    display:block; box-sizing:border-box; color:var(--ink); color-scheme:dark;
+    font:13px/1.4 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+    font-variant-numeric:tabular-nums; user-select:none; container-type:inline-size;
+    -webkit-font-smoothing:antialiased;
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+section {width:100%;padding:3px 3px 0}
+header,.sub,.options,.cells {display:flex;align-items:center}
+header,.sub {justify-content:space-between;gap:6px}
+b {font-size:15px;font-weight:650}
+strong {font-weight:600}
+header span,.sub span,small,.feedback,p,.actual {color:var(--soft);font-size:12px}
+p {margin:0}
+svg {fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;width:21px;height:21px;flex:none}
+button {
+    border:0;background:none;color:inherit;padding:0;margin:0;font:inherit;
+    min-width:0;cursor:pointer;line-height:inherit;touch-action:manipulation;
+    transition:color .12s ease,background .12s ease,border-color .12s ease
+}
+button:focus-visible {outline:2px solid #fff;outline-offset:-3px;z-index:4}
+button:active {filter:brightness(.89)}
+:host([aria-busy=true]) button {cursor:progress}
+:host([aria-busy=true]) .grid {opacity:.65}
+.materials header,.timing header {border-top:1px solid var(--line);padding:10px 0 9px}
+.materials .mode,.frames {color:var(--cyan)}
+header b {margin-right:auto}
+button.focus {display:grid;place-items:center;flex:none;width:24px;height:23px;border:1px solid var(--line);border-radius:4px;color:var(--soft)}
+.focus svg {width:15px;height:15px}
+button.focus:hover,button.focus[aria-pressed=true] {background:#37566d;color:white}
+.count {background:#233f50;padding:2px 8px;border-radius:4px;color:#daebf5}
+.slot {position:relative;min-width:0}
+.choose {display:block;position:relative;overflow:hidden;width:100%;height:100%;border:1px solid #385567;
+    background:var(--paper);border-radius:6px;color:#c0d4e3}
+.choose:hover,.slot.over .choose,.slot:focus-within .choose {border-color:var(--cyan);color:#fff;background:#213e50}
+.slot.over .choose {outline:2px solid var(--cyan)}
+.slot.linked .choose {border-color:#598e9f}
+.choose img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--paper)}
+.materials header {border-top:0;padding:1px 0 8px;border-bottom:1px solid var(--line)}
+.materials .sub {justify-content:flex-start;height:22px;margin:7px 0 6px;gap:8px}
+.materials strong {font-size:13px;letter-spacing:.02em}
+.materials .count {padding:0;background:none;color:var(--soft);font-size:12px}
+.grid {display:grid;gap:6px;position:relative}
+.sheet {grid-auto-rows:76px}
+.tracks {grid-auto-rows:61px}
+.grid .slot {min-height:0}
+.index {position:absolute;top:5px;left:7px;font-size:11px;color:#90aebf}
+.plus {font-size:24px;line-height:1;display:inline-block;color:#a8c3cf;font-weight:300}
+.choose:hover .plus,.slot.over .plus {color:var(--cyan)}
+.track.linked .choose {display:block;text-align:left;padding:6px 25px 31px 7px}
+.track.linked .choose span {display:block;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.unlink,.ref,.firstTag {position:absolute;background:rgb(10 24 36 / 90%);color:var(--ink)}
+.unlink {right:3px;top:3px;border-radius:50%;width:21px;height:21px;font-size:17px;line-height:19px}
+.unlink:hover {background:#99533f;color:#fff}
+.ref,.firstTag {left:4px;bottom:4px;border-radius:4px;font-size:11px;font-weight:600;line-height:20px;padding:0 6px;color:#b9f3ff}
+.firstTag {background:#204f51;color:#9ffce5;pointer-events:none}
+.ref:hover {background:var(--cyan);color:#0f2530}
+.audio .ref {color:#ffda9f}
+.audio .ref:hover {background:var(--amber);color:#14212a}
+.sound {margin-left:auto;white-space:nowrap;color:var(--cyan);font-size:11px;background:#243f51;padding:2px 7px;border-radius:4px}
+.sound:hover {background:#24576a;color:white}
+.sound[aria-pressed=false] {color:var(--soft)}
+.feedback {margin-top:10px;line-height:17px;overflow-wrap:anywhere;max-height:35px;overflow:hidden}
+.warn {color:#ffcb88}
+.plan {padding:6px 2px}
+.cells {height:7px;gap:3px;overflow:hidden}
+.cells:has(i:nth-child(17)) {gap:1px}
+.cells i {height:100%;flex:1;min-width:0;background:#ffffff24;border-radius:2px}
+.mint .active {background:#72dbc8}
+.lilac .active {background:#c3b1ff}
+.plan p {margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.timing header {padding-bottom:10px}
+.options {gap:5px;margin-bottom:6px}
+.options button {background:#142234;border:1px solid #415977;border-radius:5px;
+    height:30px;flex:1;display:flex;align-items:center;justify-content:center;gap:4px;color:#d0deed;font-weight:600}
+.options button:hover {background:#304965;border-color:#7b9eba;color:#fff}
+.options button[aria-pressed=true] {background:#284e64;border-color:#7bd3eb;color:#c0f3ff}
+.options button svg {width:16px;height:16px}
+.timing p,.timing .actual {margin-top:8px;line-height:18px;overflow-wrap:anywhere}
+.actual {color:#9fb9cf;border-top:1px solid #42546a;padding-top:7px}
+.actual[data-ready="1"] {color:#8ce2cd;white-space:pre-line;font-size:11px;line-height:15px;padding-top:5px;margin-top:5px}
+@container (max-width:300px) {
+    .sub span,.feedback,small,p,.actual,.clock,.count {font-size:11px}
+    .ref {font-size:10px;padding:0 3px}
+    .options button {font-size:11px}
+}
+@media (prefers-reduced-motion:reduce){button {transition:none}}

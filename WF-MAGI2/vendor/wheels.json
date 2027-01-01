@@ -1,0 +1,38 @@
+{
+  "text": {
+    "gguf-0.19.0-py3-none-any.whl": "70bcd10edfe697fb2dad6e40af2234b9d8ece9a41a99761405121ebda1c3c1cd",
+    "hf_xet-1.8.2-cp38-abi3-win_amd64.whl": "314b8ad7f03acfa754cbe42f4e3776da9b5f5e53ee833a5de529ed098cceaaa2",
+    "huggingface_hub-1.15.0-py3-none-any.whl": "a4a59af04cbc41a3fe3fec429b171ef994ef8c971eda10136746f408dd4e3744",
+    "tokenizers-0.23.1-cp310-abi3-win_amd64.whl": "e7bfaf995c1bdbbd21d13539decb6650967013759318627d85daeb7881af16b7",
+    "transformers-5.17.0-py3-none-any.whl": "78ec1ce21579b38dfb83950a0658cd119f87212a2fcfdff478096ce9d6c03801",
+    "typer-0.20.0-py3-none-any.whl": "5b463df6793ec1dca6213a3cf4c0f03bc6e322ac5e16e13ddd622a889489784a",
+    "safetensors-0.8.0-cp310-abi3-win_amd64.whl": "096ec1a98435df7beb08853bb5aa9081a84f23d0adc67ed1a0a10550f608373f"
+  },
+  "sage": {
+    "sageattention-2.2.0+cu130torch2.10.0andhigher.post6-cp310-abi3-win_amd64.whl": "1635283f5c01ec3cda58a784d0d7eabbcaffaf9511d1b263db4750e1ed7958bb"
+  },
+  "sol310": {
+    "comfy_kitchen-0.2.41-cp310-cp310-win_amd64.whl": "8f03e6e46527b34a32807c272eacd85183fe9c0a294a04a876ad20402b5237b3"
+  },
+  "sol311": {
+    "comfy_kitchen-0.2.41-cp311-cp311-win_amd64.whl": "ada56f512fbc6c08b4f496a1fc4e1a6d842797e0ee6d3af4d90424a5162a0a63"
+  },
+  "sol312": {
+    "comfy_kitchen-0.2.41-cp312-abi3-win_amd64.whl": "cbe8f7fd9aa42e2af01a31d235fd4de59eb429ecc5a58287eed0975195b68707"
+  },
+  "text310": {
+    "regex-2025.11.3-cp310-cp310-win_amd64.whl": "ee3a83ce492074c35a74cc76cf8235d49e77b757193a5365ff86e3f2f93db9fd"
+  },
+  "text311": {
+    "regex-2025.11.3-cp311-cp311-win_amd64.whl": "087511f5c8b7dfbe3a03f5d5ad0c2a33861b1fc387f21f6f60825a44865a385a"
+  },
+  "text312": {
+    "regex-2025.11.3-cp312-cp312-win_amd64.whl": "e721d1b46e25c481dc5ded6f4b3f66c897c58d2e8cfdf77bbced84339108b0b9"
+  },
+  "text313": {
+    "regex-2025.11.3-cp313-cp313-win_amd64.whl": "bac4200befe50c670c405dc33af26dad5a3b6b255dd6c000d92fe4629f9ed6a5"
+  },
+  "text314": {
+    "regex-2025.11.3-cp314-cp314-win_amd64.whl": "9f95fbaa0ee1610ec0fc6b26668e9917a582ba80c52cc6d9ada15e30aa9ab9ad"
+  }
+}
