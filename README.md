@@ -28,13 +28,15 @@ magi-2/
 │   ├── ear_vae/ear_vae_44k.pyt                    0.6 GB  εar-VAE 44.1 kHz 音频编解码器
 │   ├── audio_latent_stats.safetensors             672 B   音频 latent 均值/方差
 │   └── magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 113 MB 可选 LoRA（DMD2 v3，6 步版）
-├── outputs/                        # 默认路径烟测的 3 个 MP4 与报告
+├── outputs/                        # 生成产物（不纳入版本控制）
 ├── tests/                          # 30 个 unittest
 ├── requirements.txt / pyproject.toml
 ├── magi2-video.cmd / .sh           # 包装脚本：调用 ./python 与根目录 cli.py
 ├── python -> …                     # 项目 Python 3.12 环境
 └── README.md
 ```
+
+版本控制：`MAGI-2-ComfyUI/` 以上游 `git subtree` 引入（保留完整上游提交历史）；`models/`、`outputs/`、`python`、`tools/` 不纳入仓库（见 `.gitignore`）。
 
 资产扫描顺序（`assets.py`）优先匹配实际目录，同时保留兼容回退：
 
