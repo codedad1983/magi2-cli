@@ -38,6 +38,10 @@ PROJECTS = {
         "script": "cli_feihou.py",
         "label": "ComfyUI-FeiHou-Easy-MAGI2",
     },
+    "mamad": {
+        "script": "cli_mamad.py",
+        "label": "ComfyUI-MAGI2-Mamad",
+    },
 }
 
 # Projects whose CLIs cannot run with the local checkpoints / runtime (reported, not run).
@@ -45,7 +49,6 @@ BLOCKED = {
     "wrapper": "ComfyUI-MAGI2Wrapper: 本地 qtip_tcq_2bit / int8_convrot 主权重格式不支持（需 INT4/NVFP4/W4A8/INT8/SN-QTIP-LDLQ 权重）",
     "wf": "WF-MAGI2: 仅支持 BF16 / INT4 ConvRot / NVFP4 / W4A8 / INT8 Tensorwise，本地主权重为 QTIP TCQ 2-bit",
     "hmai": "Magi2-ComfyUI-HmAI: 仅支持 INT4-ConvRot（cat 说明为唯一格式），本地主权重为 QTIP TCQ 2-bit",
-    "mamad": "ComfyUI-MAGI2-Mamad: CLI 尚未接入（ComfyUI 核心已在本仓库 ComfyUI/ 子树，可在进程内导入）",
 }
 
 
@@ -57,7 +60,7 @@ def _common_args(a, name: str = "") -> list[str]:
         "--steps", str(a.steps), "--seed", str(a.seed),
         "--sampler", "euler",
     ]
-    if name != "feihou":  # FeiHou has no explicit cache caps; 0/0 keeps its own auto tiering defaults
+    if name in ("alisson", "atomic"):  # FeiHou/Mamad keep their own auto tiering defaults
         args += ["--vram-gb", str(a.vram_gb), "--ram-gb", str(a.ram_gb)]
     return args
 
