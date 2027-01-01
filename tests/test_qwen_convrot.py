@@ -78,8 +78,8 @@ class ConvRotInt8Tests(unittest.TestCase):
 
         cli.install_compat()
         bound = qwen_w4a8._MetaLinearW4A8.bind_int8_tensorwise
-        # Staticmethod on the class: it resolves to the shim installed by cli_alisson, not upstream's.
-        self.assertEqual(getattr(bound, "__module__", ""), "cli_alisson")
+        # Staticmethod on the class: it resolves to the shim installed by shared compat.py, not upstream's.
+        self.assertEqual(getattr(bound, "__module__", ""), "compat")
         self.assertTrue(getattr(qwen_w4a8._MetaLinearW4A8, "_magi2_cli_convrot_patched", False))
         loader = qwen_w4a8.W4A8JointTextEncoder._load_submodule_keys
         self.assertEqual(loader.__name__, "_load_submodule_keys")

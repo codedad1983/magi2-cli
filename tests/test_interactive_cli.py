@@ -25,7 +25,7 @@ class InteractiveCliTests(unittest.TestCase):
     def test_reference_flags_keep_command_line_order(self):
         p = build_parser()
         args = p.parse_args([
-            "generate", "--prompt", "p", "--output", "o.mp4",
+            "--prompt", "p", "--output", "o.mp4",
             "--ref-image", "first.png",
             "--ref-video", "clip.mp4",
             "--ref-video-audio", "clip2.mp4", "voice.wav",
@@ -42,10 +42,10 @@ class InteractiveCliTests(unittest.TestCase):
 
     def test_image_is_optional_when_r2v_refs_exist(self):
         p = build_parser()
-        args = p.parse_args(["generate", "--prompt", "p", "--output", "o.mp4", "--ref-image", "a.png"])
+        args = p.parse_args(["--prompt", "p", "--output", "o.mp4", "--ref-image", "a.png"])
         self.assertIsNone(args.image)
         self.assertEqual(len(args.references), 1)
-        args2 = p.parse_args(["generate", "--prompt", "p", "--output", "o.mp4", "--image", "f.png", "--ref-image", "a.png"])
+        args2 = p.parse_args(["--prompt", "p", "--output", "o.mp4", "--image", "f.png", "--ref-image", "a.png"])
         self.assertEqual(args2.image, "f.png")
         self.assertEqual(len(args2.references), 1)
 
@@ -56,7 +56,7 @@ class InteractiveCliTests(unittest.TestCase):
         lora1.write_bytes(b"x")
         lora2.write_bytes(b"x")
         args = p.parse_args([
-            "generate", "--prompt", "p", "--output", "o.mp4", "--ref-image", "a.png",
+            "--prompt", "p", "--output", "o.mp4", "--ref-image", "a.png",
             "--lora", str(lora1), "0.8", "auto", "1", "0",
             "--lora", str(lora2),
         ])
@@ -118,15 +118,14 @@ class InteractiveCliTests(unittest.TestCase):
         self.assertAlmostEqual(shape[2], int(0.25 * 44100), delta=4)
         self.assertTrue(bool(np.isfinite(guide["waveform"].numpy()).all()))
 
-    def test_compat_installs_telemetry_wrapper_in_pipeline(self):
+    def test_compat_leaves_streaming_wrapper_untouched(self):
         import cli_alisson as cli
         from backend import pipeline, w4a8_ops
 
         cli.install_compat()
         cls = w4a8_ops.StreamingMagi2Wrapper
-        self.assertTrue(getattr(cls, "_magi2_cli_tier_patched", False))
+        self.assertFalse(getattr(cls, "_magi2_cli_tier_patched", False))
         self.assertIs(pipeline.StreamingMagi2Wrapper, cls)
-        self.assertTrue(callable(getattr(cls, "last_tier_stats", None)) or hasattr(cls, "last_tier_stats"))
 
     def test_audio_path_adapter_only_wraps_pyt_file(self):
         import cli_alisson as cli
@@ -140,6 +139,119 @@ class InteractiveCliTests(unittest.TestCase):
         self.assertIsInstance(cli.as_audio_path(self.tmp), Path)
         self.assertIsInstance(cli.as_audio_path(self.tmp / "missing.pyt"), Path)
         self.assertIsNone(cli.as_audio_path(None))
+
+    def test_all_clis_accept_prompt_file_lora_and_guide_audio(self):
+        import cli_alisson
+        import cli_atomic
+        import cli_feihou
+        import cli_mamad
+
+        lora = self.tmp / "l.safetensors"
+        lora.write_bytes(b"x")
+        prompt_file = self.tmp / "prompt.txt"
+        prompt_file.write_text("a fox", encoding="utf-8")
+        common = ["--prompt-file", str(prompt_file), "--output", "o.mp4",
+                  "--lora", str(lora), "0.7", "--guide-audio", str(self.tmp / "g.wav")]
+        a = cli_alisson.build_parser().parse_args(common)
+        self.assertEqual(a.prompt_file, str(prompt_file))
+        self.assertEqual(a.guide_audio, str(self.tmp / "g.wav"))
+        self.assertEqual(parse_lora_specs(a.loras_raw)[0]["strength"], 0.7)
+        for mod in (cli_atomic, cli_feihou, cli_mamad):
+            args = mod.build_parser().parse_args(common)
+            self.assertEqual(args.prompt_file, str(prompt_file))
+            self.assertEqual(args.guide_audio, str(self.tmp / "g.wav"))
+            self.assertEqual(args.loras_raw, [[str(lora), "0.7"]])
+            self.assertIsNone(args.prompt)
+            specs = parse_lora_specs(args.loras_raw)
+            self.assertEqual(specs[0]["strength"], 0.7)
+
+    def test_unsupported_guide_audio_is_rejected_before_loading(self):
+        import contextlib
+        import io
+
+        import cli_atomic
+        import cli_feihou
+
+        for mod in (cli_atomic, cli_feihou):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = mod.main(["--prompt", "p", "--output", "o.mp4", "--guide-audio", "g.wav"])
+            self.assertEqual(rc, 2)
+            self.assertIn("guide-audio", err.getvalue())
+
+    def test_read_prompt_accepts_prompt_or_prompt_file(self):
+        import cli_atomic
+        import cli_feihou
+        import cli_mamad
+
+        prompt_file = self.tmp / "p.txt"
+        prompt_file.write_text("  from file\n", encoding="utf-8")
+        for mod in (cli_atomic, cli_feihou, cli_mamad):
+            self.assertEqual(mod._read_prompt(argparse_ns(prompt="hi")), "hi")
+            self.assertEqual(mod._read_prompt(argparse_ns(prompt_file=str(prompt_file))), "from file")
+            with self.assertRaises(ValueError):
+                mod._read_prompt(argparse_ns(prompt="x", prompt_file=str(prompt_file)))
+            with self.assertRaises(ValueError):
+                mod._read_prompt(argparse_ns(prompt="   "))
+
+    def test_all_clis_accept_prompt_file_lora_and_guide_audio(self):
+        import cli_alisson
+        import cli_atomic
+        import cli_feihou
+        import cli_mamad
+
+        lora = self.tmp / "l.safetensors"
+        lora.write_bytes(b"x")
+        prompt_file = self.tmp / "prompt.txt"
+        prompt_file.write_text("a fox", encoding="utf-8")
+        common = ["--prompt-file", str(prompt_file), "--output", "o.mp4",
+                  "--lora", str(lora), "0.7", "--guide-audio", str(self.tmp / "g.wav")]
+        a = cli_alisson.build_parser().parse_args(common)
+        self.assertEqual(a.prompt_file, str(prompt_file))
+        self.assertEqual(a.guide_audio, str(self.tmp / "g.wav"))
+        self.assertEqual(parse_lora_specs(a.loras_raw)[0]["strength"], 0.7)
+        for mod in (cli_atomic, cli_feihou, cli_mamad):
+            args = mod.build_parser().parse_args(common)
+            self.assertEqual(args.prompt_file, str(prompt_file))
+            self.assertEqual(args.guide_audio, str(self.tmp / "g.wav"))
+            self.assertEqual(args.loras_raw, [[str(lora), "0.7"]])
+            self.assertIsNone(args.prompt)
+            specs = parse_lora_specs(args.loras_raw)
+            self.assertEqual(specs[0]["strength"], 0.7)
+
+    def test_unsupported_guide_audio_is_rejected_before_loading(self):
+        import contextlib
+        import io
+
+        import cli_atomic
+        import cli_feihou
+
+        for mod in (cli_atomic, cli_feihou):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = mod.main(["--prompt", "p", "--output", "o.mp4", "--guide-audio", "g.wav"])
+            self.assertEqual(rc, 2)
+            self.assertIn("guide-audio", err.getvalue())
+
+    def test_read_prompt_accepts_prompt_or_prompt_file(self):
+        import cli_atomic
+        import cli_feihou
+        import cli_mamad
+
+        prompt_file = self.tmp / "p.txt"
+        prompt_file.write_text("  from file\n", encoding="utf-8")
+        for mod in (cli_atomic, cli_feihou, cli_mamad):
+            self.assertEqual(mod._read_prompt(argparse_ns(prompt="hi")), "hi")
+            self.assertEqual(mod._read_prompt(argparse_ns(prompt_file=str(prompt_file))), "from file")
+            with self.assertRaises(ValueError):
+                mod._read_prompt(argparse_ns(prompt="x", prompt_file=str(prompt_file)))
+            with self.assertRaises(ValueError):
+                mod._read_prompt(argparse_ns(prompt="   "))
+
+
+class argparse_ns:
+    def __init__(self, **kw):
+        self.__dict__.update({"prompt": None, "prompt_file": None, **kw})
 
 
 if __name__ == "__main__":

@@ -30,4 +30,4 @@ magi2-video = "cli_alisson:main"
 # Project source is flat at the repository root; the upstream MAGI-2-ComfyUI tree stays untouched
 # in its own directory and is located at runtime by cli_alisson.py (not packaged here).
 [tool.setuptools]
-py-modules = ["cli_alisson", "media", "r2v"]
+py-modules = ["cli_alisson", "assets", "compat", "media", "r2v", "resolution"]

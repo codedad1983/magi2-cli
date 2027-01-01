@@ -1,17 +1,17 @@
 """Standalone command line interface for MAGI-2 (upstream MAGI-2-ComfyUI backend).
 
 This file is self-contained so that the repository root only keeps Python modules that every
-``cli_*.py`` shares (``media.py``).  Sections, in order:
+``cli_*.py`` shares (``assets.py``, ``compat.py``, ``media.py``, ``r2v.py``, ``resolution.py``).  Sections, in order:
 
 1. **Upstream location** - puts ``ComfyUI/custom_nodes/MAGI-2-ComfyUI`` on ``sys.path`` (never
    edits it; bytecode writing is disabled so the pristine checkout stays clean).
-2. **Model asset discovery** - finds weights/tokenizer/decoders under ``models/magi-2`` and reports
-   anything missing before generation starts.
-3. **Runtime-only shims** - monkey-patches the untouched upstream backend for Qwen INT8 ConvRot,
-   single-file ``ear_vae_44k.pyt``, Wan2.2 ``.safetensors`` and tier telemetry.
+2. **Model asset discovery** - shared ``assets.py`` locates weights/tokenizer/decoders/LoRAs under
+   ``models/magi-2`` with multi-layout fallback.
+3. **Runtime-only shims** - shared ``compat.py`` monkey-patches the untouched upstream backend for
+   Qwen INT8 ConvRot, single-file ``ear_vae_44k.pyt`` and Wan2.2 ``.safetensors``.
 4. **Generation orchestration** - I2V / R2V multi-reference / LoRA / guide audio, upstream automatic
    VRAM/RAM/NVMe tiering and the JSON report.
-5. **Command line interface** - ``generate`` (alias ``i2v``) argument parsing.
+5. **Command line interface** - flat argument parsing.
 """
 
 from __future__ import annotations
@@ -23,11 +23,15 @@ import os
 import re
 import sys
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any
 
-from media import save_mp4
+from assets import (
+    QWEN_TOKENIZER_FILES, TURBO_VAED_FILES, AssetCheck, AssetPaths,
+    check_assets, default_model_root, discover_loras, parse_lora_specs, resolve_lora_path,
+)
+from media import load_guide_audio_file, save_mp4
 import r2v
 
 # Project sources are flat: this file's directory is the project root.
@@ -66,688 +70,27 @@ UPSTREAM_ROOT = ensure_upstream_path()
 
 
 ######################################################################################
-# Model asset discovery (weights, tokenizer, decoders)
-######################################################################################
-
-@dataclass(frozen=True)
-class MissingItem:
-    """One missing asset group (a set of repo files that belong into one target folder)."""
-
-    id: str
-    title: str
-    reason: str
-    repo: str
-    files: tuple[str, ...]
-    target_dir: str
-
-
-HF_MIRROR = "https://hf-mirror.com"
-QWEN_TOKENIZER_FILES: tuple[str, ...] = (
-    "chat_template.jinja", "config.json", "generation_config.json", "merges.txt",
-    "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json",
-    "video_preprocessor_config.json", "vocab.json",
-)
-TURBO_VAED_FILES: tuple[str, ...] = ("config.json", "model.safetensors")
-
-
-@dataclass
-class AssetPaths:
-    model: Path | None = None
-    qwen: Path | None = None
-    qwen_tokenizer: Path | None = None
-    turbo_vae: Path | None = None
-    wan_vae: Path | None = None
-    ear_vae: Path | None = None
-    audio_stats: Path | None = None
-
-    def as_dict(self) -> dict[str, str | None]:
-        return {k: (str(v) if v is not None else None) for k, v in asdict(self).items()}
-
-
-def _first_file(root: Path, *names: str) -> Path | None:
-    for name in names:
-        p = root / name
-        if p.is_file():
-            return p.resolve()
-    return None
-
-
-def _is_dir_with(path: Path | None, required: Iterable[str]) -> bool:
-    return path is not None and path.is_dir() and all((path / f).is_file() for f in required)
-
-
-def _resolve_model(root: Path, override: str | None) -> Path | None:
-    if override:
-        p = Path(override).expanduser().resolve()
-        if p.is_file() and p.suffix.lower() == ".safetensors":
-            return p
-        if p.is_dir() and any(p.glob("*.safetensors")):
-            return p
-        raise FileNotFoundError(f"--model 不是有效的 safetensors 文件或分片目录: {p}")
-    file = _first_file(
-        root, "magi2_qtip_2bit.safetensors", "magi2_qtip2_2bit.safetensors",
-        "magi2_qtip_15_mix.safetensors", "magi2_qtip15.safetensors",
-    )
-    if file is not None:
-        return file
-    for name in ("qtip_2bit_sharded", "qtip_2bit", "qtip_15_mix_sharded", "w4a8_sharded", "magi2"):
-        p = root / name
-        if p.is_dir() and (any(p.glob("*.safetensors")) or (p / "model.safetensors.index.json").is_file()):
-            return p.resolve()
-    # Last resort: any single magi2*.safetensors (never qwen*.safetensors).
-    cands = sorted(root.glob("magi2*.safetensors"), key=lambda q: q.stat().st_size, reverse=True)
-    for p in cands:
-        if "qwen" not in p.name.lower() and "wan" not in p.name.lower():
-            return p.resolve()
-    return None
-
-
-def _resolve_qwen(root: Path, override: str | None) -> Path | None:
-    if override:
-        p = Path(override).expanduser().resolve()
-        if not p.is_file():
-            raise FileNotFoundError(f"--qwen 权重不存在: {p}")
-        return p
-    file = _first_file(
-        root, "qwen3.5_27b_int8_convrot.safetensors", "qwen3_5_27b_text_int8_convrot.safetensors",
-        "qwen3.5_27b_w4a8_int.safetensors", "qwen3.5_27b_w4a8_int8.safetensors",
-    )
-    if file is not None:
-        return file
-    for pat in ("qwen*.safetensors", "Qwen*.safetensors"):
-        for p in sorted(root.glob(pat)):
-            if p.is_file():
-                return p.resolve()
-    return None
-
-
-def _resolve_qwen_tokenizer(root: Path, qwen: Path | None, override: str | None) -> Path | None:
-    candidates: list[Path] = []
-    if override:
-        candidates.append(Path(override).expanduser())
-    candidates += [
-        root / "qwen_tokenizer", root / "qwen3.5-27b-tokenizer", root / "Qwen3.5-27B",
-        root / "qwen3.5_27b_tokenizer", root / "text_encoder",
-    ]
-    if qwen is not None:
-        candidates += [qwen.parent, qwen.parent / "Qwen3.5-27B"]
-    for c in candidates:
-        if c.is_dir() and all((c / name).is_file() for name in QWEN_TOKENIZER_FILES):
-            return c.resolve()
-    return None
-
-
-def _resolve_turbo(root: Path, override: str | None) -> Path | None:
-    candidates: list[Path] = []
-    if override:
-        candidates.append(Path(override).expanduser())
-    candidates += [root / "turbo_vae", root / "turbo_vaed", root / "vae" / "turbo_vae", root / "video_decoder"]
-    for c in candidates:
-        if _is_dir_with(c, TURBO_VAED_FILES):
-            return c.resolve()
-    return None
-
-
-def _resolve_wan_vae(root: Path, override: str | None) -> Path | None:
-    if override:
-        p = Path(override).expanduser().resolve()
-        if not p.is_file():
-            raise FileNotFoundError(f"--vae 权重不存在: {p}")
-        return p
-    return _first_file(
-        root, "wan2.2_vae.safetensors", "Wan2.2_VAE.safetensors", "wan2.2_vae.pth", "Wan2.2_VAE.pth",
-        "vae/Wan2.2_VAE.pth", "vae/wan2.2_vae.safetensors",
-    )
-
-
-def _resolve_ear(root: Path, override: str | None) -> Path | None:
-    if override:
-        p = Path(override).expanduser().resolve()
-        if p.is_dir():
-            p = next((c for c in (
-                p / "ear_vae_44k.pyt", p / "pretrained_weight" / "ear_vae_44k.pyt",
-            ) if c.is_file()), p / "ear_vae_44k.pyt")
-        if not p.is_file():
-            raise FileNotFoundError(f"--audio-decoder 权重不存在: {p}")
-        return p.resolve()
-    return _first_file(
-        root, "ear_vae/ear_vae_44k.pyt", "ear_vae/pretrained_weight/ear_vae_44k.pyt",
-        "ear_vae_44k.pyt", "pretrained_weight/ear_vae_44k.pyt",
-        "vae/ear_vae/pretrained_weight/ear_vae_44k.pyt", "audio_vae/pretrained_weight/ear_vae_44k.pyt",
-    )
-
-
-def discover_loras(root: Path) -> list[Path]:
-    """Optional LoRA files placed next to the weights (or under loras/), excluding model weights."""
-    root = Path(root)
-    found: list[Path] = []
-    candidates = sorted(root.glob("*.safetensors"))
-    lora_dir = root / "loras"
-    if lora_dir.is_dir():
-        candidates += sorted(lora_dir.glob("*.safetensors"))
-    auxiliary = {"audio_latent_stats.safetensors", "expert_ids.safetensors"}
-    for p in candidates:
-        if not p.is_file() or p.name.lower() in auxiliary:
-            continue
-        n = p.name.lower()
-        if n.startswith(("qwen", "wan", "magi2_qtip", "magi2_ltx", "magi2_w4a8")) and not any(
-            k in n for k in ("lora", "dmd")
-        ):
-            continue
-        if p.stat().st_size > 4 * 1024**3:  # never mistake base weights for LoRA
-            continue
-        if p not in found:
-            found.append(p.resolve())
-    return found
-
-
-def _resolve_stats(root: Path, override: str | None) -> Path | None:
-    if override:
-        p = Path(override).expanduser().resolve()
-        if not p.is_file():
-            raise FileNotFoundError(f"--audio-stats 文件不存在: {p}")
-        return p
-    return _first_file(root, "audio_latent_stats.safetensors", "text_encoder/audio_latent_stats.safetensors")
-
-
-def default_model_root() -> Path:
-    env = os.environ.get("MAGI2_MODEL_ROOT")
-    if env:
-        return Path(env).expanduser().resolve()
-    local = PROJECT_ROOT / "models" / "magi-2"
-    if local.is_dir():
-        return local
-    return (Path.cwd() / "models" / "magi-2").resolve()
-
-
-@dataclass
-class AssetCheck:
-    model_root: Path
-    paths: AssetPaths
-    missing: list[MissingItem]
-    loras: list[Path] = field(default_factory=list)
-
-    @property
-    def ok(self) -> bool:
-        return not self.missing
-
-
-def check_assets(model_root: Path | str | None = None, **overrides: str | None) -> AssetCheck:
-    """Resolve every required asset under ``model_root`` and report what is missing.
-
-    Explicit path overrides accept the CLI flag names without leading dashes:
-    ``model, qwen, qwen_tokenizer, turbo_vae, wan_vae, ear_vae, audio_stats``.
-    """
-
-    root = Path(model_root).expanduser().resolve() if model_root else default_model_root()
-    model = _resolve_model(root, overrides.get("model"))
-    qwen = _resolve_qwen(root, overrides.get("qwen"))
-    tokenizer = _resolve_qwen_tokenizer(root, qwen, overrides.get("qwen_tokenizer"))
-    turbo = _resolve_turbo(root, overrides.get("turbo_vae"))
-    wan = _resolve_wan_vae(root, overrides.get("wan_vae"))
-    ear = _resolve_ear(root, overrides.get("ear_vae"))
-    stats = _resolve_stats(root, overrides.get("audio_stats"))
-    paths = AssetPaths(model=model, qwen=qwen, qwen_tokenizer=tokenizer, turbo_vae=turbo,
-                       wan_vae=wan, ear_vae=ear, audio_stats=stats)
-
-    missing: list[MissingItem] = []
-    if tokenizer is None:
-        present_dir = root / "qwen_tokenizer"
-        absent = tuple(f for f in QWEN_TOKENIZER_FILES if not (present_dir / f).is_file())
-        if absent:
-            missing.append(MissingItem(
-                id="qwen3.5-27b-tokenizer",
-                title="Qwen3.5-27B 分词器与 config（9 个小文件，约 21 MB）",
-                reason=(
-                    "qwen3.5_27b_int8_convrot.safetensors 只含权重；文本编码器还需要 "
-                    "config.json / tokenizer.json / tokenizer_config.json / chat_template.jinja 等文件。"
-                ),
-                repo="Qwen/Qwen3.5-27B", files=absent,
-                target_dir=str((root / "qwen_tokenizer").as_posix()),
-            ))
-    if turbo is None:
-        present_dir = root / "turbo_vae"
-        absent = tuple(f for f in TURBO_VAED_FILES if not (present_dir / f).is_file())
-        if absent:
-            missing.append(MissingItem(
-                id="turbo-vaed",
-                title="MAGI-2 TurboVAED 视频解码器（config.json + model.safetensors，约 429 MB）",
-                reason=(
-                    "扩散采样只输出视频 latent，需要 TurboVAED 才能解码为 RGB 帧；"
-                    "Wan2.2 VAE 仅用于首帧编码，不能替代它做快速解码。"
-                ),
-                repo="sand-ai/MAGI-2-TurboVAED", files=absent,
-                target_dir=str((root / "turbo_vae").as_posix()),
-            ))
-
-    # Core weights that were not found at all also belong on the list.
-    if model is None:
-        missing.append(MissingItem(
-            id="main-model", title="MAGI-2 主模型量化权重（magi2_qtip_2bit.safetensors 或分片目录）",
-            reason="在模型目录中找不到 magi2*.safetensors 主权重。", repo="Alissonerdx/MAGI-2-ComfyUI",
-            files=("magi2_qtip_2bit.safetensors",), target_dir=str(root.as_posix()),
-        ))
-    if qwen is None:
-        missing.append(MissingItem(
-            id="qwen-weights", title="Qwen3.5-27B 量化文本编码器权重",
-            reason="在模型目录中找不到 qwen3.5_27b_int8_convrot.safetensors 或 qwen3.5_27b_w4a8_int.safetensors。",
-            repo="Alissonerdx/MAGI-2-ComfyUI", files=("qwen3.5_27b_w4a8_int.safetensors",),
-            target_dir=str(root.as_posix()),
-        ))
-    if wan is None:
-        missing.append(MissingItem(
-            id="wan2.2-vae", title="Wan2.2 VAE（首帧图像编码）",
-            reason="找不到 wan2.2_vae.safetensors 或 Wan2.2_VAE.pth。", repo="Wan-AI/Wan2.2-TI2V-5B",
-            files=("Wan2.2_VAE.pth",), target_dir=str(root.as_posix()),
-        ))
-    if ear is None:
-        missing.append(MissingItem(
-            id="ear-vae", title="εar-VAE 44.1 kHz 音频解码器权重（ear_vae_44k.pyt）",
-            reason="找不到 ear_vae_44k.pyt。", repo="earlab/EAR_VAE",
-            files=("ear_vae_44k.pyt",), target_dir=str((root / "ear_vae").as_posix()),
-        ))
-    if stats is None:
-        missing.append(MissingItem(
-            id="audio-latent-stats", title="音频 latent 统计量（audio_latent_stats.safetensors）",
-            reason="找不到 audio_latent_stats.safetensors。", repo="Alissonerdx/MAGI-2-ComfyUI",
-            files=("audio_latent_stats.safetensors",), target_dir=str(root.as_posix()),
-        ))
-    return AssetCheck(model_root=root, paths=paths, missing=missing, loras=discover_loras(root))
-
-
-######################################################################################
 # Runtime-only shims for the pristine upstream backend (no upstream file is edited)
 ######################################################################################
 
-_INSTALLED = False
-
-
-# --------------------------------------------------------------------------------------
-# 1. Qwen INT8 ConvRot
-# --------------------------------------------------------------------------------------
-
-def bind_int8_tensorwise(
-    mod: Any, q: Any, scale: Any, bias: Any, convrot_groupsize: int = 0
-) -> Callable:
-    """Bind an INT8 tensorwise linear, rotating activation groups when ConvRot was used.
-
-    LatentFlow stores ConvRot weights as ``W_rot = W @ H`` with a symmetric orthogonal block-Hadamard
-    ``H``, and ``x @ W.T == (x @ H) @ W_rot.T``.  The unrotated weight is never materialised.
-    """
-    import torch
-    from backend.w4a8_ops import _set_module_param, rotate_groups
-
-    orig_fwd = mod.forward
-    group = int(convrot_groupsize or 0)
-    in_features = int(q.shape[-1])
-    w_rot = (q.float() * scale.float()).to(torch.bfloat16)
-    bias_bf = bias.to(torch.bfloat16) if bias is not None else None
-
-    if group:
-        if in_features % group:
-            raise ValueError(
-                f"ConvRot group {group} does not divide in_features={in_features} for {type(mod).__name__}"
-            )
-
-        def _fwd_convrot(x: Any) -> Any:
-            orig_shape = x.shape
-            x2 = x.reshape(-1, orig_shape[-1])
-            if x2.dtype != torch.bfloat16:
-                x2 = x2.to(torch.bfloat16)
-            x2 = rotate_groups(x2, group)
-            out = torch.nn.functional.linear(x2, w_rot, bias_bf)
-            return out.reshape(*orig_shape[:-1], out.shape[-1]).to(x.dtype)
-
-        mod.forward = _fwd_convrot
-    else:
-        # Mirror upstream: put the dequantised weight in the module for the original forward.
-        _set_module_param(mod, "weight", w_rot)
-        if bias_bf is not None:
-            _set_module_param(mod, "bias", bias_bf)
-    return orig_fwd
-
-
-def _patch_qwen_convrot() -> None:
-    from backend import qwen_w4a8 as qmod
-
-    base = qmod._MetaLinearW4A8
-    if getattr(base, "_magi2_cli_convrot_patched", False):
-        return
-
-    def _bind(mod, q, scale, bias, convrot_groupsize: int = 0):
-        return bind_int8_tensorwise(mod, q, scale, bias, convrot_groupsize)
-
-    # Copy of upstream W4A8JointTextEncoder._load_submodule_keys with ONE change: the INT8 branch reads
-    # the marker's convrot flag/group and forwards it to our binder.  All other formats go through the
-    # same upstream code path.
-    def _load_submodule_keys(
-        self, module, prefix_strip: str, keys: list[str], bucket_id: int | str
-    ) -> dict[str, Callable]:
-        key_set = set(keys)
-        consumed: set[str] = set()
-        saved: dict[str, Callable] = {}
-        use_cuda_ck = self.device.type == "cuda"
-
-        for key in keys:
-            if not key.endswith(".comfy_quant"):
-                continue
-            prefix = key.removesuffix(".comfy_quant")
-            marker = self._markers.get(prefix, {})
-            fmt = marker.get("format", "")
-            local = prefix.removeprefix(prefix_strip)
-            mod = module.get_submodule(local) if local else module
-            consumed.add(key)
-            bias_key = f"{prefix}.bias"
-            bias = self.reader.read_tensor(bias_key, self.device) if bias_key in key_set else None
-            if bias is not None:
-                consumed.add(bias_key)
-
-            if fmt == "int8_tensorwise":
-                wk, sk = f"{prefix}.weight", f"{prefix}.weight_scale"
-                consumed.update((wk, sk))
-                q = self.reader.read_tensor(wk, self.device)
-                sc = self.reader.read_tensor(sk, self.device)
-                rot = int(marker.get("convrot_groupsize", 256)) if marker.get("convrot") else 0
-                saved[local] = _bind(mod, q, sc, bias, rot)
-                del q, sc
-            else:
-                bits = qmod.W4A8JointTextEncoder._BITS_BY_FORMAT.get(fmt)
-                if bits is None:
-                    raise RuntimeError(f"Unsupported Qwen3.5 quant format '{fmt}' at {prefix}")
-                wk, srk, sck, cbk = (
-                    f"{prefix}.weight",
-                    f"{prefix}.weight_s_rel",
-                    f"{prefix}.weight_s_channel",
-                    f"{prefix}.weight_codebook",
-                )
-                consumed.update((wk, srk, sck))
-                q = self.reader.read_tensor(wk, self.device)
-                sr = self.reader.read_tensor(srk, self.device)
-                sc = self.reader.read_tensor(sck, self.device)
-                cb = None
-                if cbk in key_set:
-                    consumed.add(cbk)
-                    cb = self.reader.read_tensor(cbk, self.device)
-                gs = int(marker.get("group_size", 16))
-                rot = int(marker.get("convrot_groupsize", 256))
-                saved[local] = base.bind_w4a8(mod, q, sr, sc, cb, bias, gs, rot, bits, use_cuda_ck)
-
-        for key in keys:
-            if key in consumed:
-                continue
-            local = key.removeprefix(prefix_strip)
-            t = self.reader.read_tensor(key, self.device)
-            qmod._set_module_param(module, local, t)
-
-        return saved
-
-    base.bind_int8_tensorwise = staticmethod(_bind)
-    qmod.W4A8JointTextEncoder._load_submodule_keys = _load_submodule_keys
-    base._magi2_cli_convrot_patched = True
-
-
-# --------------------------------------------------------------------------------------
-# 2. Single-file ear_vae_44k.pyt
-# --------------------------------------------------------------------------------------
-
-class AudioFileAdapter:
-    """Makes upstream's ``audio_dir = p.parent.parent if p.is_file() else p`` keep the file path.
-
-    ``p.is_file()`` returns False so upstream forwards the adapter itself; ``str(adapter)`` and
-    ``os.fspath(adapter)`` yield the actual ``.pyt`` path.  The patched ``AudioVAE.__init__`` accepts it.
-    """
-
-    def __init__(self, path: str | Path):
-        self._path = Path(path).expanduser().resolve()
-
-    def is_file(self) -> bool:
-        return False
-
-    def is_dir(self) -> bool:
-        return self._path.is_dir()
-
-    @property
-    def parent(self) -> Path:
-        return self._path.parent
-
-    @property
-    def name(self) -> str:
-        return self._path.name
-
-    def __str__(self) -> str:
-        return str(self._path)
-
-    def __fspath__(self) -> str:
-        return str(self._path)
-
-    def expanduser(self) -> "AudioFileAdapter":
-        return self
-
-    def resolve(self) -> Path:
-        return self._path.resolve()
-
-
-def as_audio_path(path: str | Path | None):
-    """Return an upstream-safe audio decoder argument (adapter for a `.pyt` file, else unchanged)."""
-    if path is None:
-        return None
-    p = Path(path).expanduser()
-    if p.suffix.lower() == ".pyt" and p.is_file():
-        return AudioFileAdapter(p)
-    return Path(path).expanduser()
-
-
-def _patch_audio_vae_direct_file() -> None:
-    import torch
-    from backend.native import ear_vae as emod
-
-    cls = emod.AudioVAE
-    if getattr(cls, "_magi2_cli_direct_file_patched", False):
-        return
-    orig_init = cls.__init__
-
-    def __init__(self, model_dir: str, stats_path: str, device):
-        # Only the direct-file case differs from upstream: load that file instead of
-        # <model_dir>/pretrained_weight/ear_vae_44k.pyt.
-        if os.path.isfile(str(model_dir)):
-            self.device = device
-            self.vae = emod.EAR_VAE()
-            self.vae.load_state_dict(torch.load(str(model_dir), map_location="cpu", weights_only=False))
-            self.vae.to(device).eval().requires_grad_(False)
-            stats = emod.load_file(stats_path)
-            self.mean = stats["mean"].float().to(device).view(1, -1, 1)
-            self.std = stats["std"].float().to(device).view(1, -1, 1)
-            return
-        orig_init(self, model_dir, stats_path, device)
-
-    cls.__init__ = __init__
-    cls._magi2_cli_direct_file_patched = True
-
-
-# --------------------------------------------------------------------------------------
-# 3. Wan2.2 VAE .safetensors
-# --------------------------------------------------------------------------------------
-
-def _patch_wan_vae_safetensors() -> None:
-    import torch
-    from backend.native import vae2_2 as vmod
-
-    if getattr(vmod, "_magi2_cli_safetensors_patched", False):
-        return
-    orig_video_vae = vmod._video_vae
-
-    def _video_vae(pretrained_path=None, z_dim=16, dim=160, device="cpu", **kwargs):
-        if not (pretrained_path and str(pretrained_path).lower().endswith(".safetensors")):
-            return orig_video_vae(pretrained_path=pretrained_path, z_dim=z_dim, dim=dim, device=device, **kwargs)
-        from safetensors.torch import load_file
-
-        cfg = dict(
-            dim=dim,
-            z_dim=z_dim,
-            dim_mult=[1, 2, 4, 4],
-            num_res_blocks=2,
-            attn_scales=[],
-            temporal_downsample=[True, True, True],
-            dropout=0.0,
-        )
-        cfg.update(**kwargs)
-        with torch.device("meta"):
-            model = vmod.WanVAE_(**cfg)
-        state = load_file(str(pretrained_path), device="cpu")
-        model.load_state_dict(state, assign=True)
-        return model
-
-    vmod._video_vae = _video_vae
-    vmod._magi2_cli_safetensors_patched = True
-
-
-# --------------------------------------------------------------------------------------
-# 4. Three-tier telemetry subclass
-# --------------------------------------------------------------------------------------
-
-def _patch_streaming_wrapper_telemetry() -> None:
-    from backend import w4a8_ops as wmod
-
-    base = wmod.StreamingMagi2Wrapper
-    if getattr(base, "_magi2_cli_tier_patched", False):
-        return
-
-    class TieredStreamingMagi2Wrapper(base):
-        """Upstream wrapper plus read-only counters for VRAM / RAM / NVMe layer service."""
-
-        last_tier_stats: dict[str, Any] | None = None
-
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            self._tier_calls: dict[str, int] = {
-                "vram_hit": 0, "ram_hit": 0, "nvme_stream": 0, "vram_fill": 0, "ram_fill": 0,
-            }
-            self._tier_bytes: dict[str, int] = {
-                "vram_fill": 0, "ram_fill": 0, "nvme_stream": 0,
-            }
-            self._tier_pack_sizes: dict[int, int] | None = None
-
-        def _tier_sizes(self) -> dict[int, int]:
-            if self._tier_pack_sizes is None:
-                sizes: dict[int, int] = {}
-                try:
-                    keys = self.reader.keys()
-                except Exception:
-                    keys = []
-                for key in keys:
-                    if ".mlp.moe_mlp.W_gate_up." not in key and ".mlp.moe_mlp.W_down." not in key:
-                        continue
-                    if key.endswith(".comfy_quant"):
-                        continue
-                    try:
-                        li = int(key.split(".")[2])
-                        b0, b1 = self.reader.tensor_info(key)["data_offsets"]
-                    except Exception:
-                        continue
-                    sizes[li] = sizes.get(li, 0) + max(0, int(b1) - int(b0))
-                self._tier_pack_sizes = sizes
-            return self._tier_pack_sizes
-
-        def _pack_bytes(self, layer_idx: int) -> int:
-            pack = self._layer_moe_vram.get(layer_idx) or self._layer_moe_ram.get(layer_idx)
-            if pack:
-                return int(sum(v.numel() * v.element_size() for v in pack.values() if v is not None))
-            return int(self._tier_sizes().get(layer_idx, 0))
-
-        def _get_layer_moe_source(self, layer_idx: int, gu_prefix: str, dn_prefix: str):
-            was_vram = layer_idx in self._layer_moe_vram
-            was_ram = layer_idx in self._layer_moe_ram
-            result = super()._get_layer_moe_source(layer_idx, gu_prefix, dn_prefix)
-            if was_vram:
-                self._tier_calls["vram_hit"] += 1
-            elif was_ram:
-                self._tier_calls["ram_hit"] += 1
-            elif layer_idx in self._layer_moe_vram:
-                n = self._pack_bytes(layer_idx)
-                self._tier_calls["vram_fill"] += 1
-                self._tier_bytes["vram_fill"] += n
-            elif layer_idx in self._layer_moe_ram:
-                n = self._pack_bytes(layer_idx)
-                self._tier_calls["ram_fill"] += 1
-                self._tier_bytes["ram_fill"] += n
-            else:
-                self._tier_calls["nvme_stream"] += 1
-                self._tier_bytes["nvme_stream"] += int(self._tier_sizes().get(layer_idx, 0))
-            return result
-
-        def tier_stats(self) -> dict[str, Any]:
-            return {
-                "calls": dict(self._tier_calls),
-                "bytes": dict(self._tier_bytes),
-                "expert_layers_on_vram": len(self._layer_moe_vram),
-                "expert_layers_in_ram": len(self._layer_moe_ram),
-                "expert_vram_bytes": int(self._layer_moe_vram_bytes),
-                "expert_ram_bytes": int(self._layer_moe_ram_bytes),
-                "dense_layers_on_vram": len(self._dense_on_card),
-                "dense_vram_bytes": int(self._dense_on_card_bytes),
-                "dense_ram_bytes": int(self._layer_non_moe_cache_bytes),
-            }
-
-        def close(self) -> None:
-            try:
-                type(self).last_tier_stats = self.tier_stats()
-            except Exception:
-                type(self).last_tier_stats = None
-            super().close()
-
-    TieredStreamingMagi2Wrapper.__name__ = "StreamingMagi2Wrapper"
-    TieredStreamingMagi2Wrapper.__qualname__ = "StreamingMagi2Wrapper"
-    TieredStreamingMagi2Wrapper._magi2_cli_tier_patched = True
-    wmod.StreamingMagi2Wrapper = TieredStreamingMagi2Wrapper
-    # pipeline.py imports the class by value at module import time, so rebind that name as well.
-    try:
-        from backend import pipeline as pmod
-
-        if getattr(pmod, "StreamingMagi2Wrapper", None) is base:
-            pmod.StreamingMagi2Wrapper = TieredStreamingMagi2Wrapper
-    except Exception:
-        pass
+from compat import AudioFileAdapter, as_audio_path, bind_int8_tensorwise
+from resolution import resolve_dimensions
+import compat
+import resolution
 
 
 def install_compat() -> None:
-    """Apply all runtime shims once.  Upstream source files stay byte-identical."""
-    global _INSTALLED
-    if _INSTALLED:
-        return
-    _patch_qwen_convrot()
-    _patch_audio_vae_direct_file()
-    _patch_wan_vae_safetensors()
-    _patch_streaming_wrapper_telemetry()
-    _INSTALLED = True
-
-
-def last_tier_stats() -> dict[str, Any] | None:
-    """Snapshot captured by the wrapper when the last ``sample_latents`` call closed it."""
-    from backend import w4a8_ops as wmod
-
-    cls = wmod.StreamingMagi2Wrapper
-    return getattr(cls, "last_tier_stats", None)
+    """Apply all runtime shims once (shared ``compat.py``).  Upstream source files stay byte-identical."""
+    compat.install_compat()
 
 
 ######################################################################################
 # Generation orchestration (I2V / R2V / LoRA / guide audio / report)
 ######################################################################################
 
-# Same presets as the upstream reference CLI; width/height may be overridden explicitly.
-PRESETS: dict[str, dict[str, tuple[int, int]]] = {
-    "352p": {"16:9": (640, 352), "9:16": (352, 640), "4:3": (512, 384), "3:4": (384, 512), "1:1": (448, 448), "21:9": (768, 320)},
-    "540p": {"16:9": (896, 512), "9:16": (512, 896), "4:3": (768, 576), "3:4": (576, 768), "1:1": (672, 672), "21:9": (1024, 432)},
-    "720p": {"16:9": (1280, 720), "9:16": (720, 1280), "4:3": (1104, 832), "3:4": (832, 1104), "1:1": (960, 960), "21:9": (1472, 624)},
-}
 CACHE_MODES = ("Off (Exact)", "Fast (1.5x)", "Turbo (1.9x)")
 SAMPLERS = ("unipc2_bh2_logsnr", "unipc2_bh2_shifted", "euler")
 ATTENTION_BACKENDS = ("Auto", "Default", "Mamad Attention", "Kitchen Attention", "Spark", "Similar")
-
-
-class AssetsMissingError(RuntimeError):
-    def __init__(self, check: AssetCheck):
-        self.check = check
-        super().__init__("缺少模型文件: " + ", ".join(m.id for m in check.missing))
 
 
 @dataclass
@@ -768,9 +111,6 @@ class GenerateSettings:
     video_shift: float = 7.0
     audio_shift: float = 3.0
     tile_size: int = 0
-    use_triton: bool = True
-    prefetch: bool = True
-    direct_io: bool = True
     crf: int = 18
     audio_bitrate: str = "192k"
     model_root: str | None = None
@@ -786,22 +126,6 @@ class GenerateSettings:
     loras: list[dict[str, Any]] = field(default_factory=list)
     # Optional custom soundtrack guide (the generated video follows this audio).
     guide_audio: str | None = None
-
-
-def resolve_dimensions(preset: str, aspect: str, width: int, height: int) -> tuple[int, int]:
-    if width > 0 and height > 0:
-        w, h = int(width), int(height)
-    elif width > 0 or height > 0:
-        raise ValueError("--width 与 --height 必须同时提供，或同时留空使用 --preset/--aspect-ratio")
-    else:
-        if preset not in PRESETS:
-            raise ValueError(f"未知 --preset {preset!r}，可选 {list(PRESETS)}")
-        if aspect not in PRESETS[preset]:
-            raise ValueError(f"未知 --aspect-ratio {aspect!r}，可选 {list(PRESETS[preset])}")
-        w, h = PRESETS[preset][aspect]
-    if w <= 0 or h <= 0 or w % 16 or h % 16:
-        raise ValueError(f"width/height 必须是 16 的正整数倍（Wan2.2 VAE 下采样要求），当前 {w}x{h}")
-    return w, h
 
 
 def choose_attention_backend(requested: str = "Auto") -> str:
@@ -827,85 +151,6 @@ def _prep_environment() -> None:
     os.environ.setdefault("PYTORCH_ALLOC_CONF", "expandable_segments:True")
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     os.environ.setdefault("TORCH_COMPILE_DISABLE", "1")
-
-
-def _clean_tier_stats(ts: dict | None) -> dict:
-    ts = ts or {}
-    calls = {str(k): int(v) for k, v in (ts.get("calls") or {}).items()}
-    nbytes = {str(k): int(v) for k, v in (ts.get("bytes") or {}).items()}
-    return {
-        "calls": calls,
-        "bytes": nbytes,
-        "cached_at_end": {
-            "expert_layers_on_vram": int(ts.get("expert_layers_on_vram", 0)),
-            "expert_layers_in_ram": int(ts.get("expert_layers_in_ram", 0)),
-            "expert_vram_gib": round(int(ts.get("expert_vram_bytes", 0)) / GIB, 2),
-            "expert_ram_gib": round(int(ts.get("expert_ram_bytes", 0)) / GIB, 2),
-            "dense_layers_on_vram": int(ts.get("dense_layers_on_vram", 0)),
-            "dense_vram_gib": round(int(ts.get("dense_vram_bytes", 0)) / GIB, 2),
-            "dense_ram_gib": round(int(ts.get("dense_ram_bytes", 0)) / GIB, 2),
-        },
-    }
-
-
-def tier_stats_lines(ts: dict, steps: int) -> list[str]:
-    if not ts or not ts.get("calls"):
-        return []
-    calls, b = ts["calls"], ts["bytes"]
-    c = ts.get("cached_at_end", {})
-    lines = ["三级缓存运行统计（MoE 专家层访问）"]
-    lines.append(
-        f"  命中: 显存 {calls.get('vram_hit', 0)} 次 | 内存 {calls.get('ram_hit', 0)} 次"
-        f" | NVMe 流式 {calls.get('nvme_stream', 0)} 次"
-    )
-    lines.append(
-        f"  首次装入: 显存 {calls.get('vram_fill', 0)} 层 / {b.get('vram_fill', 0)/GIB:.2f} GiB"
-        f" | 内存 {calls.get('ram_fill', 0)} 层 / {b.get('ram_fill', 0)/GIB:.2f} GiB"
-    )
-    if b.get("nvme_stream", 0):
-        lines.append(
-            f"  NVMe 冷层流式读取累计 {b.get('nvme_stream', 0)/GIB:.2f} GiB（{steps} 步，"
-            f"约 {b.get('nvme_stream', 0)/GIB/max(1, steps):.2f} GiB/步）"
-        )
-    if c:
-        lines.append(
-            f"  稳定驻留: 显存专家 {c.get('expert_layers_on_vram', 0)} 层 ({c.get('expert_vram_gib', 0):.2f} GiB)"
-            f" + 稠密 {c.get('dense_layers_on_vram', 0)} 层 ({c.get('dense_vram_gib', 0):.2f} GiB)"
-            f" | 内存专家 {c.get('expert_layers_in_ram', 0)} 层 ({c.get('expert_ram_gib', 0):.2f} GiB)"
-        )
-    return lines
-
-
-def load_guide_audio_file(path: str | Path) -> dict[str, Any]:
-    """Read a custom soundtrack guide as 44.1 kHz stereo float32 ``[1, 2, S]`` for upstream encode."""
-    import numpy as np
-    import soundfile as sf
-    import torch
-
-    p = Path(path).expanduser().resolve()
-    if not p.is_file():
-        raise FileNotFoundError(f"参考音频不存在: {p}")
-    try:
-        data, sr = sf.read(str(p), always_2d=True, dtype="float32")
-    except Exception as exc:
-        raise RuntimeError(
-            f"无法读取参考音频 {p.name}（soundfile 支持 wav/flac/ogg 等；"
-            f"如是 mp3/m4a 请先转成 wav）: {exc}"
-        ) from exc
-    wav = np.ascontiguousarray(data.T)  # [C, S]
-    if wav.shape[0] == 1:
-        wav = np.repeat(wav, 2, axis=0)
-    elif wav.shape[0] > 2:
-        wav = wav[:2]
-    if int(sr) != 44100:
-        from scipy.signal import resample_poly
-
-        g = math.gcd(44100, int(sr))
-        wav = resample_poly(wav, 44100 // g, int(sr) // g, axis=-1).astype(np.float32)
-        sr = 44100
-    # Upstream trims to 31 s as well; keep the same bound here so the tensor is small before encoding.
-    wav = np.ascontiguousarray(wav[:, : 44100 * 31]).astype(np.float32)
-    return {"waveform": torch.from_numpy(wav).unsqueeze(0), "sample_rate": 44100}
 
 
 def _reference_summary(ref_spec: dict | None, ref_latents: dict | None) -> dict[str, Any]:
@@ -942,8 +187,16 @@ def generate(settings: GenerateSettings, *, print_fn=print) -> dict[str, Any]:
 
     overrides = {k: v for k, v in settings.assets.items() if v}
     chk = check_assets(settings.model_root, **overrides)
-    if chk.missing or chk.paths.model is None:
-        raise AssetsMissingError(chk)
+    if not chk.ok:
+        missing = [
+            name for name, value in (
+                ("model", chk.paths.model), ("qwen", chk.paths.qwen),
+                ("qwen_tokenizer", chk.paths.qwen_tokenizer), ("turbo_vae", chk.paths.turbo_vae),
+                ("wan_vae", chk.paths.wan_vae), ("ear_vae", chk.paths.ear_vae),
+                ("audio_stats", chk.paths.audio_stats),
+            ) if value is None
+        ]
+        raise FileNotFoundError(f"模型目录 {chk.model_root} 缺少: {', '.join(missing)}")
     paths = chk.paths
     out_path = Path(settings.output).expanduser().resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1061,9 +314,8 @@ def generate(settings: GenerateSettings, *, print_fn=print) -> dict[str, Any]:
     )
     swap = pipe.SwapConfig(
         vram_preset="Auto (Detect GPU)",
-        prefetch=bool(settings.prefetch), fast_grouped_mm=bool(settings.use_triton),
         ram_cache_gb=ram_cache_gb,
-        direct_io=bool(settings.direct_io), keep_in_ram=False,
+        keep_in_ram=False,
     )
     bundle = {
         "model_path": paths.model, "code_dir": code_dir, "swap": swap,
@@ -1079,7 +331,6 @@ def generate(settings: GenerateSettings, *, print_fn=print) -> dict[str, Any]:
         attention_backend=attention, plan_cb=_plan_cb,
     )
     t_denoise = time.time() - t0
-    tier_stats = _clean_tier_stats(last_tier_stats() or samples.get("tier_stats"))
     # Grab the denoising peak now: decode_samples resets CUDA peak stats for its own stage.
     peak_vram = torch.cuda.max_memory_allocated() / GIB if torch.cuda.is_available() else 0.0
 
@@ -1136,12 +387,9 @@ def generate(settings: GenerateSettings, *, print_fn=print) -> dict[str, Any]:
         "peak_decode_vram_gib": round(peak_decode, 2),
         "assets": paths.as_dict(),
         "runtime_plan": runtime_plan,
-        "tier_stats": tier_stats,
         "triton_available": _triton_available(),
         "upstream_backend_modified": False,
     }
-    for line in tier_stats_lines(tier_stats, settings.steps):
-        print_fn(line, flush=True)
     print_fn(
         f"[magi2] 完成: {out_path} | {images.shape[0]} 帧 | {wave.shape[-1] / audio['sample_rate']:.2f}s 音频"
         f" | 去噪 {t_denoise:.1f}s | 解码 {t_decode:.1f}s | 总耗时 {report['timings_sec']['total']:.1f}s",
@@ -1169,78 +417,6 @@ def _triton_available() -> bool:
 # Command line interface (generate)
 ######################################################################################
 
-ASPECT_RATIOS = ("16:9", "9:16", "4:3", "3:4", "1:1", "21:9")
-PRESET_NAMES = ("352p", "540p", "720p")
-
-
-def _valid_skip_layers(text: str) -> bool:
-    t = str(text).strip().lower()
-    if t in ("", "auto", "none"):
-        return True
-    for part in t.replace(";", ",").split(","):
-        part = part.strip()
-        if not part:
-            continue
-        m = re.fullmatch(r"(\d+)(?:-(\d+))?", part)
-        if not m:
-            return False
-        lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
-        if not (0 <= lo <= hi <= 39):
-            return False
-    return True
-
-
-def _resolve_lora_path(value: str, model_root: str | Path | None = None) -> Path | None:
-    """An existing path, or a file name looked up under the model root (and its loras/ folder)."""
-    p = Path(value).expanduser()
-    if p.is_file():
-        return p.resolve()
-    if not p.is_absolute() and model_root:
-        root = Path(model_root).expanduser()
-        for cand in (root / value, root / "loras" / value, root.parent / value):
-            if cand.is_file():
-                return cand.resolve()
-    return None
-
-
-def parse_lora_specs(raw: list[list[str]] | None, model_root: str | Path | None = None) -> list[dict]:
-    """``--lora PATH [STRENGTH [SKIP_LAYERS [FIRST_STEP [LAST_STEP]]]]`` -> upstream LoRA specs.
-
-    ``PATH`` may be a full path or a file name inside the model directory (e.g. a LoRA placed
-    next to the base weights, or under ``loras/``).
-    """
-    out: list[dict] = []
-    for i, vals in enumerate(raw or [], 1):
-        if not 1 <= len(vals) <= 5:
-            raise ValueError(
-                f"第 {i} 个 --lora 需要 1..5 个值：PATH [STRENGTH [SKIP_LAYERS [FIRST_STEP [LAST_STEP]]]]"
-            )
-        path = _resolve_lora_path(vals[0], model_root)
-        if path is None:
-            extra = f"（也不在模型目录 {model_root} 或其 loras/ 下）" if model_root else ""
-            raise ValueError(f"第 {i} 个 LoRA 文件不存在: {vals[0]}{extra}")
-        try:
-            strength = float(vals[1]) if len(vals) > 1 else 1.0
-            skip_layers = str(vals[2]) if len(vals) > 2 else "auto"
-            first_step = int(vals[3]) if len(vals) > 3 else 1
-            last_step = int(vals[4]) if len(vals) > 4 else 0
-        except ValueError as exc:
-            raise ValueError(f"第 {i} 个 --lora 参数无法解析: {exc}") from None
-        if not math.isfinite(strength):
-            raise ValueError(f"第 {i} 个 --lora 的 STRENGTH 必须是有限数值")
-        if not _valid_skip_layers(skip_layers):
-            raise ValueError(
-                f"第 {i} 个 --lora 的 SKIP_LAYERS 非法: {skip_layers!r}（用 auto / none / 0,1,38-39）"
-            )
-        if not (1 <= first_step <= 64) or not (0 <= last_step <= 64):
-            raise ValueError(f"第 {i} 个 --lora 的步数超出范围（FIRST_STEP 1..64，LAST_STEP 0..64）")
-        if last_step and last_step < first_step:
-            raise ValueError(f"第 {i} 个 --lora 的 LAST_STEP 不能小于 FIRST_STEP")
-        out.append({
-            "path": str(path), "strength": strength, "skip_layers": skip_layers,
-            "first_step": first_step, "last_step": last_step,
-        })
-    return out
 
 
 def _add_asset_args(p: argparse.ArgumentParser) -> None:
@@ -1257,10 +433,7 @@ def _add_asset_args(p: argparse.ArgumentParser) -> None:
 
 def _add_spec_args(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("生成规格")
-    g.add_argument("--preset", default="540p", choices=PRESET_NAMES, help="分辨率档位（默认 540p）")
-    g.add_argument("--aspect-ratio", default="16:9", choices=ASPECT_RATIOS, help="画幅（默认 16:9）")
-    g.add_argument("--width", type=int, default=0, help="自定义宽度（16 的倍数；与 --height 同时给出时覆盖 preset）")
-    g.add_argument("--height", type=int, default=0, help="自定义高度（16 的倍数）")
+    resolution.add_preset_args(g, default_preset="352p")
     g.add_argument("--fps", type=float, default=12.5, choices=(12.5, 25.0), help="帧率（12.5 或 25，默认 12.5）")
     g.add_argument("--seconds", type=float, default=5.0, help="时长秒数（默认 5.0）")
     g.add_argument("--steps", type=int, default=8, help="去噪步数（默认 8；4 步容易重影，不推荐）")
@@ -1284,11 +457,8 @@ def _add_interactive_args(p: argparse.ArgumentParser) -> None:
 
 
 def _add_memory_args(p: argparse.ArgumentParser) -> None:
-    g = p.add_argument_group("解码 / 调试")
+    g = p.add_argument_group("解码")
     g.add_argument("--tile-size", type=int, default=0, help="TurboVAED 解码空间分块像素（默认 0 不分块；显存紧时可设 256/512）")
-    g.add_argument("--no-prefetch", action="store_true", help="关闭 NVMe/内存预取（调试用，更慢）")
-    g.add_argument("--no-triton", action="store_true", help="关闭 Triton 分组 GEMM（调试用，更慢）")
-    g.add_argument("--no-direct-io", action="store_true", help="关闭 O_DIRECT/无缓冲直读（调试用）")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1298,18 +468,15 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "示例:\n"
-            "  python cli_alisson.py generate --image ref.png --prompt \"...\" --output out.mp4\n"
-            "  python cli_alisson.py generate --ref-image a.png --ref-image b.png --prompt \"ref_1 meets ref_2 ...\" --preset 352p --output r2v.mp4\n"
-            "  python cli_alisson.py generate --image ref.png --prompt \"...\" --lora magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 1.0 auto 1 0 --output out.mp4\n"
+            "  python cli_alisson.py --image ref.png --prompt \"...\" --output out.mp4\n"
+            "  python cli_alisson.py --ref-image a.png --ref-image b.png --prompt \"ref_1 meets ref_2 ...\" --preset 352p --output r2v.mp4\n"
+            "  python cli_alisson.py --image ref.png --prompt \"...\" --lora magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 1.0 auto 1 0 --output out.mp4\n"
         ),
     )
-    sub = p.add_subparsers(dest="command", required=True)
-
-    gen = sub.add_parser("generate", aliases=["i2v"], help="生成带立体声的视频：I2V 首帧 / R2V 多参考素材 / LoRA / 自定义参考音频")
-    _add_asset_args(gen)
-    _add_spec_args(gen)
-    _add_memory_args(gen)
-    gi = gen.add_argument_group("输入输出")
+    _add_asset_args(p)
+    _add_spec_args(p)
+    _add_memory_args(p)
+    gi = p.add_argument_group("输入输出")
     gi.add_argument("--image", default=None, help="首帧参考图路径（I2V，可选；与 R2V 参考素材可同时使用）")
     gi.add_argument("--prompt", default=None, help="提示词；也可用 --prompt-file")
     gi.add_argument("--prompt-file", default=None, help="提示词文本文件（UTF-8）")
@@ -1317,8 +484,8 @@ def build_parser() -> argparse.ArgumentParser:
     gi.add_argument("--seed", type=int, default=42, help="随机种子（默认 42）")
     gi.add_argument("--crf", type=int, default=18, help="H.264 CRF（默认 18）")
     gi.add_argument("--audio-bitrate", default="192k", help="AAC 音频码率（默认 192k）")
-    gi.add_argument("--report-json", default=None, help="把内存规划/耗时/三级缓存统计写成 JSON")
-    _add_interactive_args(gen)
+    gi.add_argument("--report-json", default=None, help="把运行参数/耗时/显存峰值写成 JSON")
+    _add_interactive_args(p)
     return p
 
 
@@ -1332,18 +499,6 @@ def _asset_overrides(args: argparse.Namespace) -> dict[str, str | None]:
         "ear_vae": getattr(args, "audio_decoder", None),
         "audio_stats": getattr(args, "audio_stats", None),
     }
-
-
-def _print_missing(check, stream=sys.stderr) -> None:
-    if not check.missing:
-        return
-    print("缺少以下模型文件（不会自动下载）：", file=stream)
-    for item in check.missing:
-        print(f"  - [{item.id}] {item.title}", file=stream)
-        print(f"      说明: {item.reason}", file=stream)
-        for f in item.files:
-            print(f"      目标: {Path(item.target_dir) / f}", file=stream)
-            print(f"      下载: {HF_MIRROR}/{item.repo}/resolve/main/{f}", file=stream)
 
 
 def cmd_generate(args: argparse.Namespace) -> int:
@@ -1401,17 +556,12 @@ def cmd_generate(args: argparse.Namespace) -> int:
         fps=args.fps, seconds=args.seconds, steps=args.steps, top_k=args.top_k, seed=args.seed,
         sampler=args.sampler, attention_backend=args.attention_backend, cache_mode=args.cache_mode,
         video_shift=args.video_shift, audio_shift=args.audio_shift, tile_size=args.tile_size,
-        use_triton=not args.no_triton, prefetch=not args.no_prefetch, direct_io=not args.no_direct_io,
         crf=args.crf, audio_bitrate=args.audio_bitrate, model_root=args.model_root,
         assets=_asset_overrides(args), report_json=args.report_json,
         references=references, loras=loras, guide_audio=args.guide_audio,
     )
     try:
         generate(s)
-    except AssetsMissingError as exc:
-        print("缺少模型文件，无法生成：", file=sys.stderr)
-        _print_missing(exc.check)
-        return 2
     except FileNotFoundError as exc:
         print(f"文件错误: {exc}", file=sys.stderr)
         return 2
@@ -1428,12 +578,8 @@ def cmd_generate(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    if args.command in ("generate", "i2v"):
-        return cmd_generate(args)
-    parser.print_help()
-    return 2
+    args = build_parser().parse_args(argv)
+    return cmd_generate(args)
 
 
 if __name__ == "__main__":

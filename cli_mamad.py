@@ -15,19 +15,16 @@ import sys
 import time
 from pathlib import Path
 
+from assets import asset_defaults, default_model_root, parse_lora_specs
+import resolution
 import r2v
 
 ROOT = Path(__file__).resolve().parent
 COMFY_ROOT = ROOT / "ComfyUI"
 MAMAD_ROOT = COMFY_ROOT / "custom_nodes" / "ComfyUI-MAGI2-Mamad"
-MODELS = ROOT / "models" / "magi-2"
-
-DEFAULTS = {
-    "main_model": MODELS / "magi2_qtip_2bit.safetensors",
-    "qwen": MODELS / "qwen3.5_27b_int8_convrot.safetensors",
-    "wan_vae": MODELS / "wan2.2_vae.safetensors",
-    "ear_vae": MODELS / "ear_vae" / "ear_vae_44k.pyt",
-}
+MODELS = default_model_root()
+_DEFAULTS = asset_defaults(MODELS)
+DEFAULTS = {k: _DEFAULTS[k] for k in ("main_model", "qwen", "wan_vae", "ear_vae")}
 
 
 def setup_environment():
@@ -63,12 +60,19 @@ def setup_environment():
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="cli_mamad.py",
                                 description="ComfyUI-MAGI2-Mamad 独立命令行（进程内调用 ComfyUI 核心与 Mamad 节点，不启动服务）")
-    p.add_argument("--prompt", required=True)
+    p.add_argument("--prompt", default=None, help="提示词；也可用 --prompt-file")
+    p.add_argument("--prompt-file", default=None, help="提示词文本文件（UTF-8）")
     p.add_argument("--image", default=None, help="可选首帧图（I2V）")
     _g = p.add_argument_group("R2V 多参考素材（可选，按命令行顺序分配 ref_N 槽位）")
     r2v.add_ref_args(_g)
-    p.add_argument("--width", type=int, default=640)
-    p.add_argument("--height", type=int, default=352)
+    _l = p.add_argument_group("LoRA / 自定义参考音频（可选）")
+    _l.add_argument("--lora", dest="loras_raw", nargs="+", action="append", metavar="ARG", default=None,
+                    help="加载并叠加 LoRA：PATH [STRENGTH=1.0 [SKIP_LAYERS=auto [FIRST_STEP=1 [LAST_STEP=0]]]]；"
+                         "PATH 可写全路径或模型目录内文件名；可重复多次")
+    _l.add_argument("--guide-audio", metavar="PATH", default=None,
+                    help="自定义参考音频/配乐：前缀保持原声、生成画面跟随该声音（wav/flac/ogg，自动重采样 44.1k 立体声，≤31s）")
+    _res = p.add_argument_group("分辨率")
+    resolution.add_preset_args(_res, default_preset="352p")
     p.add_argument("--fps", type=float, default=12.5)
     p.add_argument("--seconds", type=float, default=1.0)
     p.add_argument("--steps", type=int, default=2)
@@ -89,8 +93,33 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _read_prompt(args: argparse.Namespace) -> str:
+    if args.prompt and args.prompt_file:
+        raise ValueError("--prompt 与 --prompt-file 只能给一个")
+    if args.prompt_file:
+        try:
+            prompt = Path(args.prompt_file).expanduser().read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise ValueError(f"读取提示词文件失败: {exc}") from None
+    else:
+        prompt = (args.prompt or "").strip()
+    if not prompt:
+        raise ValueError("需要非空 --prompt 或 --prompt-file")
+    return prompt
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    try:
+        width, height = resolution.resolve_dimensions(args.preset, args.aspect_ratio, args.width, args.height)
+        prompt = _read_prompt(args)
+        lora_specs = parse_lora_specs(args.loras_raw, model_root=default_model_root())
+    except ValueError as exc:
+        print(f"参数错误: {exc}", file=sys.stderr)
+        return 2
+    if args.guide_audio and not Path(args.guide_audio).expanduser().is_file():
+        print(f"文件错误: 参考音频不存在: {args.guide_audio}", file=sys.stderr)
+        return 2
     setup_environment()
     import numpy as np
     import torch
@@ -102,6 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     sys.path.insert(0, str(ROOT))
     import media
 
+    guide = media.load_guide_audio_file(args.guide_audio) if args.guide_audio else None
     torch.cuda.reset_peak_memory_stats() if torch.cuda.is_available() else None
     nodes = sys.modules["mamad_pkg"].NODE_CLASS_MAPPINGS
     timings = {}
@@ -123,9 +153,24 @@ def main(argv: list[str] | None = None) -> int:
         experts=Path(args.main_model).name, trunk="auto", ram_gb=args.ram_gb, trunk_layers=args.trunk_layers
     )
     model = model[0] if isinstance(model, tuple) else model
+    if lora_specs:
+        from mamad_pkg.engine import lora as mamad_lora
+
+        added_specs = []
+        for spec in lora_specs:
+            path = Path(spec["path"])
+            mamad_lora.check(path)
+            layers = "" if str(spec["skip_layers"]).strip().lower() == "none" else str(spec["skip_layers"])
+            steps = {}
+            if spec["first_step"] > 1:
+                steps["first"] = spec["first_step"]
+            if spec["last_step"]:
+                steps["last"] = spec["last_step"]
+            added_specs += mamad_lora.specs_of(path, float(spec["strength"]), "same", layers, 0.0, 1.0, **steps)
+        model = dict(model, loras=[*model.get("loras", ()), *added_specs])
 
     text, = nodes["MAGI2HomeTextEncode"]().encode(
-        text_encoder=Path(args.qwen).name, prompt=args.prompt, references=ref_spec,
+        text_encoder=Path(args.qwen).name, prompt=prompt, references=ref_spec,
         node_id="1", keep=False, convert="off",
     )
     timings["text_sec"] = round(time.time() - t0, 2)
@@ -146,12 +191,13 @@ def main(argv: list[str] | None = None) -> int:
     timings["first_frame_sec"] = round(time.time() - t0, 2)
 
     t0 = time.time()
-    if ref_latents is not None:
-        # R2V: the deprecated MAGI2HomeSampler has no ref_latents input, so use the upstream R2V-capable
-        # pipeline: MAGI-2 Home Empty Latent -> MAGI-2 Home Sampler (Advanced) with ref_latents.
+    if ref_latents is not None or guide is not None:
+        # R2V / guide audio: the deprecated MAGI2HomeSampler has neither ref_latents nor guide_audio, so use
+        # the upstream pipeline: MAGI-2 Home Empty Latent (guide_audio) -> MAGI-2 Home Sampler (Advanced).
         latent, = nodes["MAGI2HomeEmptyLatent"]().make(
-            width=args.width, height=args.height, seconds=args.seconds, fps=args.fps, node_id="1",
+            width=width, height=height, seconds=args.seconds, fps=args.fps, node_id="1",
             first_frame=first_frame, vae=vae if first_frame is not None else None,
+            guide_audio=guide,
         )
         ret = nodes["MAGI2HomeKSamplerAdvanced"]().sample(
             model=model, add_noise="enable", noise_seed=args.seed, steps=args.steps, cfg=1.0,
@@ -163,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
         samples_input = ret[1]
     else:
         ret = nodes["MAGI2HomeSampler"]().sample(
-            text=text, model=model, width=args.width, height=args.height, seconds=args.seconds,
+            text=text, model=model, width=width, height=height, seconds=args.seconds,
             fps=args.fps, steps=args.steps, seed=args.seed, quality=args.quality, bits=args.bits,
             video_shift=args.video_shift, audio_shift=args.audio_shift, node_id="1", graph=None,
             first_frame=first_frame, vae=vae, sigmas=None,
@@ -199,11 +245,13 @@ def main(argv: list[str] | None = None) -> int:
 
     report = {
         "project": "ComfyUI-MAGI2-Mamad", "upstream_commit": "3d935c91",
-        "prompt": args.prompt, "image": args.image,
+        "prompt": prompt, "image": args.image,
         "references": r2v.counts(references),
-        "width": args.width, "height": args.height, "fps": args.fps, "seconds": args.seconds,
+        "width": width, "height": height, "fps": args.fps, "seconds": args.seconds,
         "steps": args.steps, "seed": args.seed, "quality": args.quality, "bits": args.bits,
         "ram_gb": args.ram_gb, "trunk_layers": args.trunk_layers,
+        "guide_audio": str(Path(args.guide_audio).expanduser().resolve()) if args.guide_audio else None,
+        "loras": [{"path": s["path"], "strength": s["strength"]} for s in lora_specs] or None,
         "attention_backend": "Mamad built-in",
         "timings_sec": timings, "peak_vram_gib": round(peak_vram, 2), "output": str(out_path.resolve()),
     }

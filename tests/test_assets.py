@@ -11,6 +11,16 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import assets  # noqa: E402
+import cli_alisson  # noqa: E402
+import cli_atomic  # noqa: E402
+import cli_feihou  # noqa: E402
+import cli_mamad  # noqa: E402
+import assets  # noqa: E402
+import cli_alisson  # noqa: E402
+import cli_atomic  # noqa: E402
+import cli_feihou  # noqa: E402
+import cli_mamad  # noqa: E402
 from cli_alisson import (  # noqa: E402
     QWEN_TOKENIZER_FILES, TURBO_VAED_FILES, check_assets, discover_loras,
 )
@@ -38,30 +48,22 @@ class AssetTests(unittest.TestCase):
         _touch(self.root / "audio_latent_stats.safetensors")
         _touch(self.root / "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors")
 
-    def test_missing_reports_tokenizer_and_turbo_vaed(self):
+    def test_incomplete_when_tokenizer_and_turbo_vaed_absent(self):
         self._add_core()
         chk = check_assets(self.root)
         self.assertFalse(chk.ok)
-        ids = {m.id for m in chk.missing}
-        self.assertEqual(ids, {"qwen3.5-27b-tokenizer", "turbo-vaed"})
-        tokenizer = next(m for m in chk.missing if m.id == "qwen3.5-27b-tokenizer")
-        self.assertEqual(set(tokenizer.files), set(QWEN_TOKENIZER_FILES))
-        self.assertEqual(tokenizer.repo, "Qwen/Qwen3.5-27B")
-        self.assertTrue(tokenizer.target_dir.endswith("qwen_tokenizer"))
-        turbo = next(m for m in chk.missing if m.id == "turbo-vaed")
-        self.assertEqual(set(turbo.files), set(TURBO_VAED_FILES))
-        self.assertEqual(turbo.repo, "sand-ai/MAGI-2-TurboVAED")
-        self.assertTrue(turbo.target_dir.endswith("turbo_vae"))
+        self.assertIsNone(chk.paths.qwen_tokenizer)
+        self.assertIsNone(chk.paths.turbo_vae)
 
-    def test_partial_tokenizer_reports_only_absent_files(self):
+    def test_partial_tokenizer_is_not_resolved(self):
         self._add_core()
         tok = self.root / "qwen_tokenizer"
         for name in QWEN_TOKENIZER_FILES:
             _touch(tok / name)
         (tok / "vocab.json").unlink()
         chk = check_assets(self.root)
-        tokenizer = next(m for m in chk.missing if m.id == "qwen3.5-27b-tokenizer")
-        self.assertEqual(tokenizer.files, ("vocab.json",))
+        self.assertFalse(chk.ok)
+        self.assertIsNone(chk.paths.qwen_tokenizer)
 
     def test_ready_when_all_files_exist(self):
         self._add_core()
@@ -70,7 +72,7 @@ class AssetTests(unittest.TestCase):
         for name in TURBO_VAED_FILES:
             _touch(self.root / "turbo_vae" / name)
         chk = check_assets(self.root)
-        self.assertTrue(chk.ok, chk.missing)
+        self.assertTrue(chk.ok)
         self.assertEqual(chk.paths.qwen_tokenizer, (self.root / "qwen_tokenizer").resolve())
         self.assertEqual(chk.paths.turbo_vae, (self.root / "turbo_vae").resolve())
         self.assertEqual(chk.paths.ear_vae, (self.root / "ear_vae" / "ear_vae_44k.pyt").resolve())
@@ -88,7 +90,7 @@ class AssetTests(unittest.TestCase):
         (self.root / "turbo_vae").mkdir(exist_ok=True)
         (self.root / "turbo_vae" / "config.json").write_text("stale", encoding="utf-8")  # incomplete -> fallback
         chk = check_assets(self.root)
-        self.assertTrue(chk.ok, chk.missing)
+        self.assertTrue(chk.ok)
         self.assertEqual(chk.paths.qwen_tokenizer, (self.root / "Qwen3.5-27B").resolve())
         self.assertEqual(chk.paths.ear_vae, (self.root / "pretrained_weight" / "ear_vae_44k.pyt").resolve())
         self.assertEqual(chk.paths.turbo_vae, (self.root / "vae" / "turbo_vae").resolve())
@@ -111,11 +113,29 @@ class AssetTests(unittest.TestCase):
         if not (real / "magi2_qtip_2bit.safetensors").is_file():
             self.skipTest("real model directory not present")
         chk = check_assets(real)
-        self.assertTrue(chk.ok, [m.id for m in chk.missing])
+        self.assertTrue(chk.ok)
         self.assertTrue(chk.paths.qwen_tokenizer.name == "qwen_tokenizer" or chk.paths.qwen_tokenizer.is_dir())
         self.assertTrue(chk.paths.turbo_vae.is_dir())
         self.assertTrue(chk.paths.ear_vae.is_file())
         self.assertTrue(any("dmd2" in p.name.lower() for p in chk.loras), chk.loras)
+
+    def test_shared_assets_module_feeds_every_cli(self):
+        ad = assets.asset_defaults()
+        self.assertEqual(cli_atomic.DEFAULTS["main_model"], ad["main_model"])
+        self.assertEqual(cli_atomic.DEFAULTS["tokenizer"], ad["tokenizer"])
+        self.assertEqual(cli_feihou.DEFAULTS["wan_vae"], ad["wan_vae"])
+        self.assertEqual(cli_mamad.DEFAULTS["ear_vae"], ad["ear_vae"])
+        self.assertIs(cli_alisson.check_assets, assets.check_assets)
+        self.assertIs(cli_alisson.discover_loras, assets.discover_loras)
+
+    def test_shared_assets_module_feeds_every_cli(self):
+        ad = assets.asset_defaults()
+        self.assertEqual(cli_atomic.DEFAULTS["main_model"], ad["main_model"])
+        self.assertEqual(cli_atomic.DEFAULTS["tokenizer"], ad["tokenizer"])
+        self.assertEqual(cli_feihou.DEFAULTS["wan_vae"], ad["wan_vae"])
+        self.assertEqual(cli_mamad.DEFAULTS["ear_vae"], ad["ear_vae"])
+        self.assertIs(cli_alisson.check_assets, assets.check_assets)
+        self.assertIs(cli_alisson.discover_loras, assets.discover_loras)
 
 
 if __name__ == "__main__":

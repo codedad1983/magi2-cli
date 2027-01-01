@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -136,3 +137,39 @@ def write_silent_or_frames(images, fps: float, out_path: Path) -> Path:
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.decode("utf-8", "replace")[-1500:])
     return out_path
+
+
+def load_guide_audio_file(path: str | Path) -> dict[str, Any]:
+    """Read a custom soundtrack guide as 44.1 kHz stereo float32 ``[1, 2, S]`` for upstream encode."""
+    import math
+
+    import numpy as np
+    import soundfile as sf
+    import torch
+
+    p = Path(path).expanduser().resolve()
+    if not p.is_file():
+        raise FileNotFoundError(f"参考音频不存在: {p}")
+    try:
+        data, sr = sf.read(str(p), always_2d=True, dtype="float32")
+    except Exception as exc:
+        raise RuntimeError(
+            f"无法读取参考音频 {p.name}（soundfile 支持 wav/flac/ogg 等；"
+            f"如是 mp3/m4a 请先转成 wav）: {exc}"
+        ) from exc
+    wav = np.ascontiguousarray(data.T)  # [C, S]
+    if wav.shape[0] == 1:
+        wav = np.repeat(wav, 2, axis=0)
+    elif wav.shape[0] > 2:
+        wav = wav[:2]
+    if int(sr) != 44100:
+        from scipy.signal import resample_poly
+
+        g = math.gcd(44100, int(sr))
+        wav = resample_poly(wav, 44100 // g, int(sr) // g, axis=-1).astype(np.float32)
+        sr = 44100
+    # Upstream trims to 31 s as well; keep the same bound here so the tensor is small before encoding.
+    wav = np.ascontiguousarray(wav[:, : 44100 * 31]).astype(np.float32)
+    return {"waveform": torch.from_numpy(wav).unsqueeze(0), "sample_rate": 44100}
+
+

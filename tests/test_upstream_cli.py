@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import bench_upstreams  # noqa: E402
+import resolution  # noqa: E402
 import cli_atomic  # noqa: E402
 import cli_feihou  # noqa: E402
 import cli_mamad  # noqa: E402
@@ -48,16 +49,21 @@ class AtomicCliSurfaceTests(unittest.TestCase):
             capture_output=True, text=True,
         )
         self.assertEqual(r.returncode, 0, r.stderr)
-        for opt in ("--prompt", "--image", "--width", "--height", "--seconds", "--steps",
-                    "--seed", "--sampler", "--attention-backend", "--vram-gb", "--ram-gb",
-                    "--output", "--report-json"):
+        for opt in ("--prompt", "--prompt-file", "--image", "--preset", "--aspect-ratio",
+                    "--width", "--height", "--seconds", "--steps", "--seed", "--sampler",
+                    "--attention-backend", "--lora", "--guide-audio", "--output", "--report-json"):
             self.assertIn(opt, r.stdout)
 
     def test_parser_defaults_match_benchmark_settings(self):
         a = cli_atomic.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
-        self.assertEqual((a.width, a.height, a.fps, a.seconds, a.steps, a.seed), (640, 352, 12.5, 1.0, 2, 42))
+        self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
+        self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, 42))
         self.assertEqual((a.sampler, a.scheduler, a.attention_backend), ("euler", "magi2_shifted", "Default"))
-        self.assertEqual((a.vram_gb, a.ram_gb, a.experts_per_batch, a.token_chunk), (28.0, 150.0, 128, 1024))
+        self.assertFalse(hasattr(a, "vram_gb"))
+        self.assertFalse(hasattr(a, "ram_gb"))
+        self.assertIsNone(a.prompt_file)
+        self.assertIsNone(a.loras_raw)
+        self.assertIsNone(a.guide_audio)
         self.assertIsNone(a.image)
         self.assertIsNone(a.report_json)
 
@@ -174,13 +180,15 @@ class FeiHouCliSurfaceTests(unittest.TestCase):
             capture_output=True, text=True,
         )
         self.assertEqual(r.returncode, 0, r.stderr)
-        for opt in ("--prompt", "--image", "--width", "--height", "--seconds", "--steps",
-                    "--seed", "--sampler", "--scheduler", "--tier-mode", "--output", "--report-json"):
+        for opt in ("--prompt", "--prompt-file", "--image", "--preset", "--aspect-ratio",
+                    "--width", "--height", "--seconds", "--steps", "--seed", "--sampler",
+                    "--scheduler", "--tier-mode", "--lora", "--guide-audio", "--output", "--report-json"):
             self.assertIn(opt, r.stdout)
 
     def test_parser_defaults_and_paths(self):
         a = cli_feihou.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
-        self.assertEqual((a.width, a.height, a.fps, a.seconds, a.steps, a.seed), (640, 352, 12.5, 1.0, 2, 42))
+        self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
+        self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, 42))
         self.assertEqual((a.sampler, a.scheduler), ("euler", "simple"))
         self.assertTrue(cli_feihou.FEIHOU_ROOT.is_dir())
         self.assertTrue((cli_feihou.COMFY_ROOT / "comfy").is_dir())
@@ -197,13 +205,15 @@ class FeiHouCliSurfaceTests(unittest.TestCase):
             capture_output=True, text=True,
         )
         self.assertEqual(r.returncode, 0, r.stderr)
-        for opt in ("--prompt", "--image", "--width", "--height", "--seconds", "--steps",
-                    "--seed", "--sampler", "--scheduler", "--tier-mode", "--output", "--report-json"):
+        for opt in ("--prompt", "--prompt-file", "--image", "--preset", "--aspect-ratio",
+                    "--width", "--height", "--seconds", "--steps", "--seed", "--sampler",
+                    "--scheduler", "--tier-mode", "--lora", "--guide-audio", "--output", "--report-json"):
             self.assertIn(opt, r.stdout)
 
     def test_parser_defaults_and_paths(self):
         a = cli_feihou.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
-        self.assertEqual((a.width, a.height, a.fps, a.seconds, a.steps, a.seed), (640, 352, 12.5, 1.0, 2, 42))
+        self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
+        self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, 42))
         self.assertEqual((a.sampler, a.scheduler), ("euler", "simple"))
         self.assertTrue(cli_feihou.FEIHOU_ROOT.is_dir())
         self.assertTrue((cli_feihou.COMFY_ROOT / "comfy").is_dir())
@@ -220,13 +230,15 @@ class MamadCliSurfaceTests(unittest.TestCase):
             capture_output=True, text=True,
         )
         self.assertEqual(r.returncode, 0, r.stderr)
-        for opt in ("--prompt", "--image", "--width", "--height", "--seconds", "--steps",
-                    "--seed", "--quality", "--bits", "--ram-gb", "--output", "--report-json"):
+        for opt in ("--prompt", "--prompt-file", "--image", "--preset", "--aspect-ratio",
+                    "--width", "--height", "--seconds", "--steps", "--seed", "--quality",
+                    "--bits", "--ram-gb", "--lora", "--guide-audio", "--output", "--report-json"):
             self.assertIn(opt, r.stdout)
 
     def test_parser_defaults_paths_and_bench_registration(self):
         a = cli_mamad.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
-        self.assertEqual((a.width, a.height, a.fps, a.seconds, a.steps, a.seed), (640, 352, 12.5, 1.0, 2, 42))
+        self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
+        self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, 42))
         self.assertEqual((a.quality, a.bits, a.ram_gb, a.trunk_layers), ("balanced", "auto", 0, -1))
         self.assertTrue(cli_mamad.MAMAD_ROOT.is_dir())
         self.assertTrue((cli_mamad.COMFY_ROOT / "comfy").is_dir())
@@ -243,13 +255,15 @@ class MamadCliSurfaceTests(unittest.TestCase):
             capture_output=True, text=True,
         )
         self.assertEqual(r.returncode, 0, r.stderr)
-        for opt in ("--prompt", "--image", "--width", "--height", "--seconds", "--steps",
-                    "--seed", "--quality", "--bits", "--ram-gb", "--output", "--report-json"):
+        for opt in ("--prompt", "--prompt-file", "--image", "--preset", "--aspect-ratio",
+                    "--width", "--height", "--seconds", "--steps", "--seed", "--quality",
+                    "--bits", "--ram-gb", "--lora", "--guide-audio", "--output", "--report-json"):
             self.assertIn(opt, r.stdout)
 
     def test_parser_defaults_paths_and_bench_registration(self):
         a = cli_mamad.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
-        self.assertEqual((a.width, a.height, a.fps, a.seconds, a.steps, a.seed), (640, 352, 12.5, 1.0, 2, 42))
+        self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
+        self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, 42))
         self.assertEqual((a.quality, a.bits, a.ram_gb, a.trunk_layers), ("balanced", "auto", 0, -1))
         self.assertTrue(cli_mamad.MAMAD_ROOT.is_dir())
         self.assertTrue((cli_mamad.COMFY_ROOT / "comfy").is_dir())
@@ -257,6 +271,40 @@ class MamadCliSurfaceTests(unittest.TestCase):
             self.assertTrue(Path(path).exists(), f"{key} default path missing: {path}")
         self.assertEqual(bench_upstreams.PROJECTS["mamad"]["script"], "cli_mamad.py")
         self.assertNotIn("mamad", bench_upstreams.BLOCKED)
+
+
+class ResolutionPresetTests(unittest.TestCase):
+    def test_all_four_clis_share_presets_and_aspect_ratios(self):
+        import cli_alisson
+        import cli_atomic
+        import cli_feihou
+        import cli_mamad
+
+        self.assertEqual(set(resolution.PRESETS), {"352p", "540p", "720p"})
+        self.assertEqual(resolution.resolve_dimensions("352p", "16:9", 0, 0), (640, 352))
+        self.assertEqual(resolution.resolve_dimensions("540p", "9:16", 0, 0), (512, 896))
+        self.assertEqual(resolution.resolve_dimensions("720p", "21:9", 0, 0), (1472, 624))
+        self.assertEqual(resolution.resolve_dimensions("720p", "16:9", 704, 480), (704, 480))
+        with self.assertRaises(ValueError):
+            resolution.resolve_dimensions("540p", "16:9", 704, 0)
+        with self.assertRaises(ValueError):
+            resolution.resolve_dimensions("540p", "16:9", 650, 352)
+
+        p = cli_alisson.build_parser()
+        a = p.parse_args(["--prompt", "p", "--output", "o.mp4"])
+        self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
+        self.assertEqual(resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), (640, 352))
+        a = p.parse_args(["--prompt", "p", "--output", "o.mp4",
+                          "--preset", "540p", "--aspect-ratio", "9:16"])
+        self.assertEqual(resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), (512, 896))
+
+        for mod in (cli_atomic, cli_feihou, cli_mamad):
+            args = mod.build_parser().parse_args(["--prompt", "p", "--output", "o.mp4"])
+            self.assertEqual((args.preset, args.aspect_ratio), ("352p", "16:9"))
+            self.assertEqual(resolution.resolve_dimensions(args.preset, args.aspect_ratio, args.width, args.height), (640, 352))
+            args = mod.build_parser().parse_args(["--prompt", "p", "--output", "o.mp4",
+                                                  "--preset", "540p", "--aspect-ratio", "1:1"])
+            self.assertEqual(resolution.resolve_dimensions(args.preset, args.aspect_ratio, args.width, args.height), (672, 672))
 
 
 if __name__ == "__main__":

@@ -3,6 +3,8 @@
 Implemented and runnable with the checkpoints in ``models/magi-2``:
   - ``alisson``  -> cli_alisson.py (upstream MAGI-2-ComfyUI)
   - ``atomic``   -> cli_atomic.py (upstream ComfyUI-MAGI2-Atomic)
+  - ``feihou``   -> cli_feihou.py (upstream ComfyUI-FeiHou-Easy-MAGI2)
+  - ``mamad``    -> cli_mamad.py (upstream ComfyUI-MAGI2-Mamad)
 
 Use ``--compare-only`` to merge already-written report JSON files without re-running.
 
@@ -58,10 +60,9 @@ def _common_args(a, name: str = "") -> list[str]:
         "--width", str(a.width), "--height", str(a.height),
         "--fps", str(a.fps), "--seconds", str(a.seconds),
         "--steps", str(a.steps), "--seed", str(a.seed),
-        "--sampler", "euler",
     ]
-    if name == "atomic":  # only the Atomic CLI takes explicit cache caps; others use their own auto tiering
-        args += ["--vram-gb", str(a.vram_gb), "--ram-gb", str(a.ram_gb)]
+    if name != "mamad":  # Mamad's CLI has no --sampler (fixed euler / simple)
+        args += ["--sampler", "euler"]
     return args
 
 
@@ -72,8 +73,6 @@ def run_one(name: str, a, out_dir: Path) -> dict:
     rep = out_dir / f"{name}_report.json"
     log = out_dir / f"{name}.log"
     cmd = [PY, str(ROOT / spec["script"])]
-    if name == "alisson":
-        cmd += ["generate"]
     args = _common_args(a, name)
     if a.image:
         args += ["--image", a.image]
@@ -91,7 +90,9 @@ def run_one(name: str, a, out_dir: Path) -> dict:
 def _extract(report_path: Path) -> dict:
     d = json.loads(Path(report_path).read_text(encoding="utf-8"))
     t = d.get("timings_sec") or {}
-    name = d.get("project") or Path(report_path).stem
+    name = d.get("project") or {"alisson": "MAGI-2-ComfyUI"}.get(
+        Path(report_path).stem.removesuffix("_report"), Path(report_path).stem
+    )
     if "text_encode" in t:  # alisson CLI schema
         timings = {
             "text": t.get("text_encode", 0.0), "first_frame": t.get("first_frame", 0.0),
@@ -124,8 +125,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seconds", type=float, default=1.0)
     ap.add_argument("--steps", type=int, default=2)
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--vram-gb", type=float, default=28.0)
-    ap.add_argument("--ram-gb", type=float, default=150.0)
     ap.add_argument("--out-dir", default=str(ROOT / "outputs" / "bench"))
     ap.add_argument("--compare-only", action="store_true")
     ap.add_argument("--reports", nargs="*", default=None)
@@ -162,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     summary_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.write_text(json.dumps({"settings": {
         "width": a.width, "height": a.height, "fps": a.fps, "seconds": a.seconds,
-        "steps": a.steps, "seed": a.seed, "vram_gb": a.vram_gb, "ram_gb": a.ram_gb,
+        "steps": a.steps, "seed": a.seed,
     }, "results": results, "blocked": BLOCKED}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"\nsummary: {summary_path}")
     return 0

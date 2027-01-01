@@ -71,7 +71,7 @@ class R2vSharedTests(unittest.TestCase):
 
         flags = ["--ref-image", "a.png", "--ref-video", "v.mp4", "--ref-audio", "x.wav"]
         p = cli_alisson.build_parser()
-        a = p.parse_args(["generate", "--prompt", "p", "--output", "o.mp4", *flags])
+        a = p.parse_args(["--prompt", "p", "--output", "o.mp4", *flags])
         self.assertEqual([e["kind"] for e in a.references], ["image", "video", "audio"])
         for mod in (cli_atomic, cli_feihou, cli_mamad):
             args = mod.build_parser().parse_args(["--prompt", "p", "--output", "o.mp4", *flags])

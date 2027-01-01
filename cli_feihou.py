@@ -14,20 +14,16 @@ import sys
 import time
 from pathlib import Path
 
+from assets import asset_defaults, default_model_root, parse_lora_specs
+import resolution
 import r2v
 
 ROOT = Path(__file__).resolve().parent
 COMFY_ROOT = ROOT / "ComfyUI"
 FEIHOU_ROOT = COMFY_ROOT / "custom_nodes" / "ComfyUI-FeiHou-Easy-MAGI2"
-MODELS = ROOT / "models" / "magi-2"
-
-DEFAULTS = {
-    "main_model": MODELS / "magi2_qtip_2bit.safetensors",
-    "qwen": MODELS / "qwen3.5_27b_int8_convrot.safetensors",
-    "wan_vae": MODELS / "wan2.2_vae.safetensors",
-    "ear_vae": MODELS / "ear_vae" / "ear_vae_44k.pyt",
-    "audio_stats": MODELS / "audio_latent_stats.safetensors",
-}
+MODELS = default_model_root()
+_DEFAULTS = asset_defaults(MODELS)
+DEFAULTS = {k: _DEFAULTS[k] for k in ("main_model", "qwen", "wan_vae", "ear_vae", "audio_stats")}
 
 
 def load_feihou():
@@ -49,12 +45,19 @@ def load_feihou():
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="cli_feihou.py",
                                 description="FeiHou Easy MAGI-2 独立命令行（进程内使用仓库内 ComfyUI 核心，不启动服务/API）")
-    p.add_argument("--prompt", required=True)
+    p.add_argument("--prompt", default=None, help="提示词；也可用 --prompt-file")
+    p.add_argument("--prompt-file", default=None, help="提示词文本文件（UTF-8）")
     p.add_argument("--image", default=None, help="可选首帧图（I2V）")
     _g = p.add_argument_group("R2V 多参考素材（可选；FeiHou 按 图→视频→音频 排槽位，不支持 --ref-video-audio 显式配对）")
     r2v.add_ref_args(_g)
-    p.add_argument("--width", type=int, default=640)
-    p.add_argument("--height", type=int, default=352)
+    _l = p.add_argument_group("LoRA / 自定义参考音频（可选）")
+    _l.add_argument("--lora", dest="loras_raw", nargs="+", action="append", metavar="ARG", default=None,
+                    help="加载并叠加 LoRA：PATH [STRENGTH=1.0 [SKIP_LAYERS=auto [FIRST_STEP=1 [LAST_STEP=0]]]]；"
+                         "上游 FeiHou LoRA 加载器只使用 PATH 与 STRENGTH；可重复多次")
+    _l.add_argument("--guide-audio", metavar="PATH", default=None,
+                    help="自定义参考音频（本上游不支持，传入会报错）")
+    _res = p.add_argument_group("分辨率")
+    resolution.add_preset_args(_res, default_preset="352p")
     p.add_argument("--fps", type=float, default=12.5)
     p.add_argument("--seconds", type=float, default=1.0)
     p.add_argument("--steps", type=int, default=2)
@@ -76,8 +79,41 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _read_prompt(args: argparse.Namespace) -> str:
+    if args.prompt and args.prompt_file:
+        raise ValueError("--prompt 与 --prompt-file 只能给一个")
+    if args.prompt_file:
+        try:
+            prompt = Path(args.prompt_file).expanduser().read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise ValueError(f"读取提示词文件失败: {exc}") from None
+    else:
+        prompt = (args.prompt or "").strip()
+    if not prompt:
+        raise ValueError("需要非空 --prompt 或 --prompt-file")
+    return prompt
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    try:
+        width, height = resolution.resolve_dimensions(args.preset, args.aspect_ratio, args.width, args.height)
+        prompt = _read_prompt(args)
+    except ValueError as exc:
+        print(f"参数错误: {exc}", file=sys.stderr)
+        return 2
+    if args.guide_audio:
+        print("参数错误: ComfyUI-FeiHou-Easy-MAGI2 上游不支持 --guide-audio（无 guide audio 条件通道）", file=sys.stderr)
+        return 2
+    try:
+        lora_specs = parse_lora_specs(args.loras_raw, model_root=default_model_root())
+    except ValueError as exc:
+        print(f"参数错误: {exc}", file=sys.stderr)
+        return 2
+    for i, spec in enumerate(lora_specs, 1):
+        if str(spec["skip_layers"]).lower() not in ("", "auto", "none") or spec["first_step"] != 1 or spec["last_step"]:
+            print(f"提示: 第 {i} 个 LoRA 的 SKIP_LAYERS/步数范围在 FeiHou 上游不受支持，仅应用 PATH 与 STRENGTH",
+                  file=sys.stderr)
     load_feihou()
     import torch
     import comfy.model_management as mm
@@ -102,6 +138,14 @@ def main(argv: list[str] | None = None) -> int:
         "audio_stats": Path(args.audio_stats),
         "options": {"tier_mode": args.tier_mode, "vram_reserve_gb": float(args.vram_gb), "ram_reserve_gb": float(args.ram_gb)},
     }
+    if lora_specs:
+        from feihou_magi2.engine import checkpoint as fh_checkpoint, lora as fh_lora, model as fh_network
+
+        groups = fh_checkpoint.read(engine["model"], tiering.LAYERS)[0]
+        hidden = fh_network.Shape().hidden
+        for spec in lora_specs:
+            fh_lora.check(Path(spec["path"]), groups, hidden)
+        engine["loras"] = tuple((Path(spec["path"]), float(spec["strength"])) for spec in lora_specs)
 
     references = r2v.collect(args)
     try:
@@ -125,7 +169,8 @@ def main(argv: list[str] | None = None) -> int:
         ref_items.append(item)
     if ref_items:
         ref_items = media_tools.prepare(media_tools.merge(ref_items, []))
-    prompt = media_tools.map_mentions(args.prompt, ref_items, None) if ref_items else args.prompt
+    if ref_items:
+        prompt = media_tools.map_mentions(prompt, ref_items, None)
 
     timings = {}
     t0 = time.time()
@@ -143,12 +188,12 @@ def main(argv: list[str] | None = None) -> int:
     t0 = time.time()
     first = None
     if args.image:
-        first = pipeline.encode_first_frame(Path(args.image), args.width, args.height, engine["video_vae"])
+        first = pipeline.encode_first_frame(Path(args.image), width, height, engine["video_vae"])
     timings["first_frame_sec"] = round(time.time() - t0, 2)
 
     model = nodes.make_model(engine)
     frames, sounds = sequence.latent_lengths(args.seconds, args.fps)
-    latent = native_make_latent(frames, args.height // 16, args.width // 16, sounds, first)
+    latent = native_make_latent(frames, height // 16, width // 16, sounds, first)
     positive = [[cond[None], {"magi2": {"fps": args.fps, "refs": refs}}]]
     sigmas = comfy.samplers.calculate_sigmas(
         model.get_model_object("model_sampling"), args.scheduler, args.steps
@@ -186,9 +231,9 @@ def main(argv: list[str] | None = None) -> int:
 
     report = {
         "project": "ComfyUI-FeiHou-Easy-MAGI2", "upstream_commit": "a7ca4f5b",
-        "prompt": args.prompt, "image": args.image,
+        "prompt": prompt, "image": args.image,
         "references": r2v.counts(references),
-        "width": args.width, "height": args.height, "fps": args.fps, "seconds": args.seconds,
+        "width": width, "height": height, "fps": args.fps, "seconds": args.seconds,
         "steps": args.steps, "seed": args.seed, "sampler": args.sampler, "scheduler": args.scheduler,
         "tier_mode": args.tier_mode, "attention_backend": "ComfyUI default",
         "timings_sec": timings, "peak_vram_gib": round(peak_vram, 2), "output": str(out_path.resolve()),
