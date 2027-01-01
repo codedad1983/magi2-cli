@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from cli import build_parser, parse_lora_specs  # noqa: E402
+from cli_alisson import build_parser, parse_lora_specs  # noqa: E402
 
 
 class InteractiveCliTests(unittest.TestCase):

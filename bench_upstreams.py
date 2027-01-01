@@ -1,7 +1,7 @@
 """Benchmark the per-project MAGI-2 command-line wrappers under identical settings.
 
 Implemented and runnable with the checkpoints in ``models/magi-2``:
-  - ``alisson``  -> cli.py        (upstream MAGI-2-ComfyUI)
+  - ``alisson``  -> cli_alisson.py (upstream MAGI-2-ComfyUI)
   - ``atomic``   -> cli_atomic.py (upstream ComfyUI-MAGI2-Atomic)
 
 Use ``--compare-only`` to merge already-written report JSON files without re-running.
@@ -27,7 +27,7 @@ if not Path(PY).is_file():
 
 PROJECTS = {
     "alisson": {
-        "script": "cli.py",
+        "script": "cli_alisson.py",
         "label": "MAGI-2-ComfyUI (Alisson)",
     },
     "atomic": {

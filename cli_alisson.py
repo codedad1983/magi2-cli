@@ -180,16 +180,16 @@ def _add_memory_args(p: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="python cli.py",
+        prog="python cli_alisson.py",
         description="MAGI-2 独立图生视频 / R2V 多参考素材 CLI（不依赖 ComfyUI；显存 / 内存 / NVMe 三级权重分层）",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "示例:\n"
-            "  python cli.py check\n"
-            "  python cli.py plan --preset 540p --seconds 5 --steps 8\n"
-            "  python cli.py generate --image ref.png --prompt \"...\" --output out.mp4\n"
-            "  python cli.py generate --ref-image a.png --ref-image b.png --prompt \"ref_1 meets ref_2 ...\" --preset 352p --output r2v.mp4\n"
-            "  python cli.py generate --image ref.png --prompt \"...\" --lora magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 1.0 auto 1 0 --output out.mp4\n"
+            "  python cli_alisson.py check\n"
+            "  python cli_alisson.py plan --preset 540p --seconds 5 --steps 8\n"
+            "  python cli_alisson.py generate --image ref.png --prompt \"...\" --output out.mp4\n"
+            "  python cli_alisson.py generate --ref-image a.png --ref-image b.png --prompt \"ref_1 meets ref_2 ...\" --preset 352p --output r2v.mp4\n"
+            "  python cli_alisson.py generate --image ref.png --prompt \"...\" --lora magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 1.0 auto 1 0 --output out.mp4\n"
         ),
     )
     sub = p.add_subparsers(dest="command", required=True)
@@ -332,7 +332,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
             print("\n注意：以上规划只依赖主模型；实际 generate 前还需要补齐:")
             for item in chk.missing:
                 print(f"  - [{item.id}] {item.title} -> {Path(item.target_dir)}")
-            print("  运行 python cli.py check 查看完整下载清单。")
+            print("  运行 python cli_alisson.py check 查看完整下载清单。")
     return 0
 
 

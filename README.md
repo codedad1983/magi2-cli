@@ -4,8 +4,8 @@
 
 目录布局：
 
-- **本项目源码全部平铺在项目根目录**：`cli.py`、`cli_atomic.py`、`cli_feihou.py`、`cli_mamad.py`、`bench_upstreams.py`、`runner.py`、`tiering.py`、`assets.py`、`media.py`、`compat.py`、`upstream.py`；
-- **上游项目源码完整放在 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`ComfyUI/custom_nodes/WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）、`ComfyUI/custom_nodes/ComfyUI-FeiHou-Easy-MAGI2/` 以 `git subtree` 引入 [`FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2`](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)（提交 `a7ca4f5b`）、`ComfyUI/custom_nodes/Magi2-ComfyUI-HmAI/` 以 `git subtree` 引入 [`Hearmeman24/Magi2-ComfyUI-HmAI`](https://github.com/Hearmeman24/Magi2-ComfyUI-HmAI)（提交 `09e91e2a`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2Wrapper/` 以 `git subtree` 引入 [`mesmerlord/ComfyUI-MAGI2Wrapper`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)（提交 `5021c24d`）作为参考源码（`ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 供 `cli.py` 直接 import，`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 供 `cli_atomic.py` 直接 import，其余仅作参考）；`ComfyUI/` 以 `git subtree` 引入 [`Comfy-Org/ComfyUI`](https://github.com/Comfy-Org/ComfyUI)（提交 `507b5830`）作为本地 ComfyUI 核心运行时（不使用其服务 API）；
+- **本项目源码全部平铺在项目根目录**：`cli_alisson.py`、`cli_atomic.py`、`cli_feihou.py`、`cli_mamad.py`、`bench_upstreams.py`、`runner.py`、`tiering.py`、`assets.py`、`media.py`、`compat.py`、`upstream.py`；
+- **上游项目源码完整放在 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`ComfyUI/custom_nodes/WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）、`ComfyUI/custom_nodes/ComfyUI-FeiHou-Easy-MAGI2/` 以 `git subtree` 引入 [`FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2`](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)（提交 `a7ca4f5b`）、`ComfyUI/custom_nodes/Magi2-ComfyUI-HmAI/` 以 `git subtree` 引入 [`Hearmeman24/Magi2-ComfyUI-HmAI`](https://github.com/Hearmeman24/Magi2-ComfyUI-HmAI)（提交 `09e91e2a`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2Wrapper/` 以 `git subtree` 引入 [`mesmerlord/ComfyUI-MAGI2Wrapper`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)（提交 `5021c24d`）作为参考源码（`ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 供 `cli_alisson.py` 直接 import，`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 供 `cli_atomic.py` 直接 import，其余仅作参考）；`ComfyUI/` 以 `git subtree` 引入 [`Comfy-Org/ComfyUI`](https://github.com/Comfy-Org/ComfyUI)（提交 `507b5830`）作为本地 ComfyUI 核心运行时（不使用其服务 API）；
 - 模型文件位于 `models/magi-2/` 下的实际子目录，`check` 返回 **0 / 全部就绪**。
 
 > 仅限非商业用途，遵循 MAGI Model Community License。详见 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/LICENSE`、`ComfyUI/custom_nodes/MAGI-2-ComfyUI/NOTICE` 与文末“许可与来源”。
@@ -16,7 +16,7 @@
 
 ```text
 magi-2/
-├── cli.py / runner.py / tiering.py / assets.py / media.py / compat.py / upstream.py   # 主 CLI（MAGI-2-ComfyUI）
+├── cli_alisson.py / runner.py / tiering.py / assets.py / media.py / compat.py / upstream.py   # 主 CLI（MAGI-2-ComfyUI）
 ├── cli_atomic.py / cli_feihou.py / cli_mamad.py / bench_upstreams.py   # Atomic、FeiHou、Mamad 独立 CLI / 多上游基准脚本
 ├── upstream_baseline.json          # 上游 200 个文件的 SHA-256 基线
 ├── ComfyUI/                        # ComfyUI 核心运行时（Comfy-Org/ComfyUI，subtree 引入；不使用服务 API）
@@ -40,7 +40,7 @@ magi-2/
 ├── outputs/                        # 生成产物（不纳入版本控制）
 ├── tests/                          # 41 个 unittest
 ├── requirements.txt / pyproject.toml
-├── magi2-video.cmd / .sh           # 包装脚本：调用 ./python 与根目录 cli.py
+├── magi2-video.cmd / .sh           # 包装脚本：调用 ./python 与根目录 cli_alisson.py
 ├── python -> …                     # 项目 Python 3.12 环境
 └── README.md
 ```
@@ -57,7 +57,7 @@ magi-2/
 自检命令：
 
 ```bash
-./python/python.exe cli.py check
+./python/python.exe cli_alisson.py check
 # 状态: 全部就绪，可以运行 generate。  （退出码 0）
 ```
 
@@ -71,23 +71,23 @@ magi-2/
 
 ## 2. 快速开始
 
-在项目根执行；Git Bash 用 `./python/python.exe cli.py`，cmd/PowerShell 可用 `python\python.exe cli.py` 或包装脚本 `magi2-video.cmd`（Git Bash 也可 `./magi2-video.sh`）。
+在项目根执行；Git Bash 用 `./python/python.exe cli_alisson.py`，cmd/PowerShell 可用 `python\python.exe cli_alisson.py` 或包装脚本 `magi2-video.cmd`（Git Bash 也可 `./magi2-video.sh`）。
 
 ```bash
 # 环境与权重自检（应全部 OK）
-./python/python.exe cli.py check
+./python/python.exe cli_alisson.py check
 
 # 只做三级内存规划，不加载权重
-./python/python.exe cli.py plan --preset 352p --seconds 5 --steps 8
+./python/python.exe cli_alisson.py plan --preset 352p --seconds 5 --steps 8
 
 # 1) I2V：首帧图生成带声音视频（默认 540p、5s、8 步）
-./python/python.exe cli.py generate \
+./python/python.exe cli_alisson.py generate \
   --image D:/pics/ref.png \
   --prompt "A red fox runs across fresh snow at sunrise, cinematic wide shot, natural light, crisp stereo snow ambience." \
   --output outputs/fox_i2v.mp4 --report-json outputs/fox_i2v_report.json
 
 # 2) R2V：多参考素材（顺序即槽位顺序 ref_1、ref_2、ref_3...）
-./python/python.exe cli.py generate \
+./python/python.exe cli_alisson.py generate \
   --prompt "ref_1 and ref_2 walk through a misty pine forest at sunrise. ref_2 speaks calmly; ref_3 is soft background music. Natural stereo wind and footsteps." \
   --ref-image refs/hero.png --ref-image refs/outfit.png \
   --ref-video refs/scene_clip.mp4 \
@@ -97,18 +97,18 @@ magi-2/
   --output outputs/r2v_demo.mp4 --report-json outputs/r2v_demo_report.json
 
 # 3) 自定义参考音频（前缀保持原声，画面动作跟随该声音；wav/flac/ogg）
-./python/python.exe cli.py generate \
+./python/python.exe cli_alisson.py generate \
   --image refs/ref.png --prompt "A drummer performs on stage, cinematic lighting, tight sync to the hits." \
   --guide-audio refs/drum_hits.wav --output outputs/guide_demo.mp4
 
 # 4) LoRA：直接写模型目录里的文件名即可（也可写全路径；可重复叠加）
-./python/python.exe cli.py generate \
+./python/python.exe cli_alisson.py generate \
   --image refs/ref.png --prompt "A red fox runs across fresh snow at sunrise." \
   --lora magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 1.0 auto 1 0 \
   --sampler euler --steps 8 --output outputs/fox_lora.mp4
 
 # 5) 首帧 + R2V 参考同时使用
-./python/python.exe cli.py generate --image refs/first_frame.png \
+./python/python.exe cli_alisson.py generate --image refs/first_frame.png \
   --ref-image refs/character.png --ref-image refs/prop.png \
   --prompt "The character from ref_1 enters from the first frame holding ref_2; ..." \
   --preset 352p --seconds 5 --output outputs/i2v_plus_r2v.mp4
@@ -258,7 +258,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 
 | 上游项目 | CLI | 本地状态 |
 |---|---|---|
-| `MAGI-2-ComfyUI`（Alisson） | `cli.py`（完整功能：I2V/R2V/LoRA/guide/三级内存） | 可运行 |
+| `MAGI-2-ComfyUI`（Alisson） | `cli_alisson.py`（完整功能：I2V/R2V/LoRA/guide/三级内存） | 可运行 |
 | `ComfyUI-MAGI2-Atomic` | `cli_atomic.py`（I2V、640×352 等任意尺寸、2 步/多步；自带 ConvRot/Wan VAE/单文件 ear_vae 运行期适配） | 可运行 |
 | `ComfyUI-MAGI2Wrapper` | — | 不支持本地主权重格式：仅支持 INT4/NVFP4/W4A8/INT8/SN-QTIP-LDLQ，本地为 QTIP TCQ 2-bit |
 | `WF-MAGI2` | — | 不支持本地主权重格式：仅支持 BF16/INT4 ConvRot/NVFP4/W4A8/INT8 Tensorwise |
@@ -282,12 +282,12 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 | 项目 | 文本 | 首帧 | 去噪（首步 / 热步） | 解码 | 总耗时 | 峰值显存 |
 |---|---|---|---|---|---|---|
 | **ComfyUI-MAGI2-Mamad**（`cli_mamad.py`，自动分层，输出 15 帧/1.20s） | 15.1s | 0.0s | 94.5s | 4.7s | **117.6s** | 41.5 GiB |
-| `MAGI-2-ComfyUI`（`cli.py`，默认 Auto→Mamad Attention） | 26.8s | 2.0s | 107.0s（80.9 / 19.7） | 11.1s | **151.8s** | 29.3 GiB |
-| `MAGI-2-ComfyUI`（`cli.py`，`--attention-backend Default`） | 26.2s | 2.1s | 109.3s（80.6 / 21.7） | 11.1s | 153.1s | 29.3 GiB |
+| `MAGI-2-ComfyUI`（`cli_alisson.py`，默认 Auto→Mamad Attention） | 26.8s | 2.0s | 107.0s（80.9 / 19.7） | 11.1s | **151.8s** | 29.3 GiB |
+| `MAGI-2-ComfyUI`（`cli_alisson.py`，`--attention-backend Default`） | 26.2s | 2.1s | 109.3s（80.6 / 21.7） | 11.1s | 153.1s | 29.3 GiB |
 | `ComfyUI-MAGI2-Atomic`（`cli_atomic.py`，默认 Default，`--vram-gb 28 --ram-gb 150`） | 25.4s | 2.2s | 133.8s（102.2 / 26.8） | 12.3s | 174.1s | 32.4 GiB |
 | `ComfyUI-FeiHou-Easy-MAGI2`（`cli_feihou.py`，默认自动分层，euler/simple，无显式缓存上限参数） | 35.4s | 5.0s | 116.2s（96.4 / 12.6 估计） | 6.7s | 163.8s | 41.2 GiB |
 
-结论：本机本地权重下 **`ComfyUI-MAGI2-Mamad` 总耗时最短（117.6s）**——其文本编码 15.1s、去噪 94.5s、解码 4.7s 均快，但输出为 15 帧/1.20s（其余为 13 帧/1.04s），且走 Mamad 自动分层；`MAGI-2-ComfyUI`（Alisson）151.8s，`ComfyUI-FeiHou-Easy-MAGI2` 163.8s，`ComfyUI-MAGI2-Atomic` 174.1s。相比 Atomic fork：Alisson 总耗时快约 13%，同为 `Default` 注意力时热步快约 19%（21.7s vs 26.8s）；Atomic 的差异来自其快照较旧（`7ffebb5`）且未包含后者的“公共权重常驻显存”缓存策略，Atomic 的 C++/CUDA 原生采样器只针对其自有的 Q3/Q4 权重量化路径，不适用于本地 QTIP 2-bit 权重。`cli_atomic.py` 对本地权重的适配还包含 Qwen `int8_tensorwise` + ConvRot 的运行时补丁；数值上与 `cli.py` 文本特征余弦 0.9995。产物与原始 JSON 报告在 `outputs/bench/`。
+结论：本机本地权重下 **`ComfyUI-MAGI2-Mamad` 总耗时最短（117.6s）**——其文本编码 15.1s、去噪 94.5s、解码 4.7s 均快，但输出为 15 帧/1.20s（其余为 13 帧/1.04s），且走 Mamad 自动分层；`MAGI-2-ComfyUI`（Alisson）151.8s，`ComfyUI-FeiHou-Easy-MAGI2` 163.8s，`ComfyUI-MAGI2-Atomic` 174.1s。相比 Atomic fork：Alisson 总耗时快约 13%，同为 `Default` 注意力时热步快约 19%（21.7s vs 26.8s）；Atomic 的差异来自其快照较旧（`7ffebb5`）且未包含后者的“公共权重常驻显存”缓存策略，Atomic 的 C++/CUDA 原生采样器只针对其自有的 Q3/Q4 权重量化路径，不适用于本地 QTIP 2-bit 权重。`cli_atomic.py` 对本地权重的适配还包含 Qwen `int8_tensorwise` + ConvRot 的运行时补丁；数值上与 `cli_alisson.py` 文本特征余弦 0.9995。产物与原始 JSON 报告在 `outputs/bench/`。
 
 ---
 
