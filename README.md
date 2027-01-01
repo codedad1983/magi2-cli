@@ -5,7 +5,7 @@
 目录布局：
 
 - **本项目源码全部平铺在项目根目录**：`cli.py`、`runner.py`、`tiering.py`、`assets.py`、`media.py`、`compat.py`、`upstream.py`；
-- **上游项目源码完整放在 `MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）作为参考源码，CLI 不依赖二者；
+- **上游项目源码完整放在 `MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）作为参考源码，CLI 不依赖三者；
 - 模型文件位于 `models/magi-2/` 下的实际子目录，`check` 返回 **0 / 全部就绪**。
 
 > 仅限非商业用途，遵循 MAGI Model Community License。详见 `MAGI-2-ComfyUI/LICENSE`、`MAGI-2-ComfyUI/NOTICE` 与文末“许可与来源”。
@@ -21,6 +21,7 @@ magi-2/
 ├── MAGI-2-ComfyUI/                 # 上游项目完整源码（未改动；backend/ 供 CLI 直接 import）
 ├── WF-MAGI2/                       # 参考上游项目（Work-Fisher/WF-MAGI2，subtree 引入，CLI 不依赖）
 ├── ComfyUI-MAGI2-Mamad/            # 参考上游项目（mamad8c/ComfyUI-MAGI2-Mamad，subtree 引入，CLI 不依赖）
+├── ComfyUI-MAGI2-Atomic/           # 参考上游项目（AtomicBot-ai/ComfyUI-MAGI2-Atomic，subtree 引入，CLI 不依赖）
 ├── models/magi-2/
 │   ├── magi2_qtip_2bit.safetensors              137.3 GB  主扩散模型（QTIP 2-bit 专家 + W4A8 稠密层）
 │   ├── qwen3.5_27b_int8_convrot.safetensors      27.9 GB  Qwen3.5-27B INT8 ConvRot 文本编码器
@@ -38,7 +39,7 @@ magi-2/
 └── README.md
 ```
 
-版本控制：`MAGI-2-ComfyUI/`、`WF-MAGI2/`、`ComfyUI-MAGI2-Mamad/` 均以上游 `git subtree` 引入（保留完整上游提交历史）；`models/`、`outputs/`、`python`、`tools/` 不纳入仓库（见 `.gitignore`）。
+版本控制：`MAGI-2-ComfyUI/`、`WF-MAGI2/`、`ComfyUI-MAGI2-Mamad/`、`ComfyUI-MAGI2-Atomic/` 均以上游 `git subtree` 引入（保留完整上游提交历史）；`models/`、`outputs/`、`python`、`tools/` 不纳入仓库（见 `.gitignore`）。
 
 资产扫描顺序（`assets.py`）优先匹配实际目录，同时保留兼容回退：
 
