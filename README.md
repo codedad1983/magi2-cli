@@ -36,7 +36,7 @@ magi-2/
 │   ├── audio_latent_stats.safetensors             672 B   音频 latent 均值/方差
 │   └── magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 113 MB 可选 LoRA（DMD2 v3，6 步版）
 ├── outputs/                        # 生成产物（不纳入版本控制）
-├── tests/                          # 30 个 unittest
+├── tests/                          # 37 个 unittest
 ├── requirements.txt / pyproject.toml
 ├── magi2-video.cmd / .sh           # 包装脚本：调用 ./python 与根目录 cli.py
 ├── python -> …                     # 项目 Python 3.12 环境
@@ -235,7 +235,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 ./python/python.exe -m unittest discover -s tests -v
 ```
 
-30 项测试全部通过：上游完整源码树 200 文件 SHA-256 零改动校验；上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；三级规划器；R2V 参数顺序/配对解析；LoRA 文件名解析与校验；guide audio 重采样；兼容层 wrapper 回填；资产兼容布局与缺失清单。
+37 项测试全部通过：上游完整源码树 200 文件 SHA-256 零改动校验；上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；三级规划器；R2V 参数顺序/配对解析；LoRA 文件名解析与校验；guide audio 重采样；兼容层 wrapper 回填；资产兼容布局与缺失清单；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过。
 
 ---
 
@@ -261,8 +261,10 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 | `ComfyUI-MAGI2Wrapper` | — | 不支持本地主权重格式：仅支持 INT4/NVFP4/W4A8/INT8/SN-QTIP-LDLQ，本地为 QTIP TCQ 2-bit |
 | `WF-MAGI2` | — | 不支持本地主权重格式：仅支持 BF16/INT4 ConvRot/NVFP4/W4A8/INT8 Tensorwise |
 | `Magi2-ComfyUI-HmAI` | — | 仅支持 INT4-ConvRot 权重 |
-| `ComfyUI-MAGI2-Mamad` | — | 文本编码依赖 ComfyUI 运行时（`comfy.text_encoders` / `comfy.ops`） |
-| `ComfyUI-FeiHou-Easy-MAGI2` | — | 文本编码与采样依赖 ComfyUI 运行时（`comfy.sd` / `comfy.model_patcher`） |
+| `ComfyUI-MAGI2-Mamad` | — | 文本编码依赖 ComfyUI 核心源码（`comfy.text_encoders.qwen35` / `comfy.ops`）；PyPI 无该核心包 |
+| `ComfyUI-FeiHou-Easy-MAGI2` | — | 文本编码与采样依赖 ComfyUI 核心源码（`comfy.sd` / `comfy.model_sampling.ModelSamplingAV` / `comfy.model_patcher`）；PyPI 无该核心包 |
+
+> ComfyUI 核心未发布为 pip 包：PyPI 上只有 `comfyui-frontend-package`（前端）与 `comfy-runtime` 0.3.1（MIT 桩实现，缺 `qwen35` 文本编码与 `ModelSamplingAV`，无法驱动这两个项目）。在不下载 ComfyUI 源码包的前提下，Mamad 与 FeiHou 无法做 CLI 调用。
 
 `bench_upstreams.py` 用同一份提示词/首帧/尺寸/步数/缓存预算驱动已实现 CLI，并汇总报告（`--compare-only` 可从已有报告生成摘要）：
 
