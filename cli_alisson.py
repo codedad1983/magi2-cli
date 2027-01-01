@@ -10,14 +10,13 @@ This file is self-contained so that the repository root only keeps Python module
 3. **Runtime-only shims** - monkey-patches the untouched upstream backend for Qwen INT8 ConvRot,
    single-file ``ear_vae_44k.pyt``, Wan2.2 ``.safetensors`` and tier telemetry.
 4. **Generation orchestration** - I2V / R2V multi-reference / LoRA / guide audio, upstream automatic
-   VRAM/RAM/NVMe tiering, OOM retry and the JSON report.
+   VRAM/RAM/NVMe tiering and the JSON report.
 5. **Command line interface** - ``generate`` (alias ``i2v``) argument parsing.
 """
 
 from __future__ import annotations
 
 import argparse
-import gc
 import json
 import math
 import os
@@ -730,7 +729,7 @@ def last_tier_stats() -> dict[str, Any] | None:
 
 
 ######################################################################################
-# Generation orchestration (I2V / R2V / LoRA / guide audio / OOM retry / report)
+# Generation orchestration (I2V / R2V / LoRA / guide audio / report)
 ######################################################################################
 
 # Same presets as the upstream reference CLI; width/height may be overridden explicitly.
@@ -1063,7 +1062,7 @@ def generate(settings: GenerateSettings, *, print_fn=print) -> dict[str, Any]:
                 flush=True,
             )
 
-    # ---- 5. denoising (with project-side OOM retry; upstream code untouched) -----------
+    # ---- 5. denoising (upstream automatic tiering; upstream code untouched) -------------
     t0 = time.time()
     runtime_plan: dict[str, Any] = {}
 
@@ -1088,59 +1087,25 @@ def generate(settings: GenerateSettings, *, print_fn=print) -> dict[str, Any]:
         f"[magi2] 内存分层: 上游自动（vram_preset=Auto (Detect GPU), ram_cache=自动 {ram_cache_gb:.1f} GiB）",
         flush=True,
     )
-    samples = None
-    attempts = 0
-    manual = False
-    vram_try, epb_try, chunk_try = 0.0, 16, 512
-    for attempt in range(3):
-        attempts = attempt + 1
-        if manual:
-            swap = pipe.SwapConfig(
-                vram_preset="Manual", experts_per_batch=epb_try, token_chunk=chunk_try,
-                prefetch=bool(settings.prefetch), fast_grouped_mm=bool(settings.use_triton),
-                ram_cache_gb=ram_cache_gb, vram_cache_gb=vram_try,
-                direct_io=bool(settings.direct_io), keep_in_ram=False,
-            )
-        else:
-            swap = pipe.SwapConfig(
-                vram_preset="Auto (Detect GPU)",
-                prefetch=bool(settings.prefetch), fast_grouped_mm=bool(settings.use_triton),
-                ram_cache_gb=ram_cache_gb,
-                direct_io=bool(settings.direct_io), keep_in_ram=False,
-            )
-        bundle = {
-            "model_path": paths.model, "code_dir": code_dir, "swap": swap,
-            "loras": list(settings.loras) if settings.loras else None,
-        }
-        try:
-            samples = pipe.sample_latents(
-                bundle, {"text": cond["text"]}, settings.width, settings.height, settings.seconds, settings.fps,
-                settings.steps, settings.top_k, settings.seed,
-                first_frame=first_frame, ref_latents=ref_latents, guide_audio=guide,
-                cache_mode=settings.cache_mode, batch_size=1,
-                sampler_name=settings.sampler, scheduler="magi2_shifted",
-                video_shift=settings.video_shift, audio_shift=settings.audio_shift,
-                attention_backend=attention, plan_cb=_plan_cb,
-            )
-            break
-        except torch.cuda.OutOfMemoryError as exc:
-            if attempt >= 2:
-                raise
-            base_vram = float(runtime_plan.get("vram_cache_gb", 0.0)) if runtime_plan else 0.0
-            base_epb = int(runtime_plan.get("experts_per_batch", epb_try)) if runtime_plan else epb_try
-            base_chunk = int(runtime_plan.get("token_chunk", chunk_try)) if runtime_plan else chunk_try
-            vram_try = max(0.0, base_vram * 0.5)
-            epb_try = max(16, base_epb // 2)
-            chunk_try = max(512, base_chunk // 2)
-            manual = True
-            print_fn(
-                f"[magi2] 显存不足（{str(exc).splitlines()[0]}）；释放缓存后以 Manual 降档重试："
-                f"vram_cache={vram_try:.1f} GiB, experts_per_batch={epb_try}, token_chunk={chunk_try}",
-                flush=True,
-            )
-            gc.collect()
-            torch.cuda.empty_cache()
-    assert samples is not None
+    swap = pipe.SwapConfig(
+        vram_preset="Auto (Detect GPU)",
+        prefetch=bool(settings.prefetch), fast_grouped_mm=bool(settings.use_triton),
+        ram_cache_gb=ram_cache_gb,
+        direct_io=bool(settings.direct_io), keep_in_ram=False,
+    )
+    bundle = {
+        "model_path": paths.model, "code_dir": code_dir, "swap": swap,
+        "loras": list(settings.loras) if settings.loras else None,
+    }
+    samples = pipe.sample_latents(
+        bundle, {"text": cond["text"]}, settings.width, settings.height, settings.seconds, settings.fps,
+        settings.steps, settings.top_k, settings.seed,
+        first_frame=first_frame, ref_latents=ref_latents, guide_audio=guide,
+        cache_mode=settings.cache_mode, batch_size=1,
+        sampler_name=settings.sampler, scheduler="magi2_shifted",
+        video_shift=settings.video_shift, audio_shift=settings.audio_shift,
+        attention_backend=attention, plan_cb=_plan_cb,
+    )
     t_denoise = time.time() - t0
     tier_stats = _clean_tier_stats(last_tier_stats() or samples.get("tier_stats"))
     # Grab the denoising peak now: decode_samples resets CUDA peak stats for its own stage.
@@ -1185,7 +1150,6 @@ def generate(settings: GenerateSettings, *, print_fn=print) -> dict[str, Any]:
         "frames": int(images.shape[0]),
         "audio_samples": int(wave.shape[-1]),
         "audio_sample_rate": int(audio["sample_rate"]),
-        "sampling_attempts": attempts,
         "timings_sec": {
             "text_encode": round(t_text, 2),
             "references_encode": round(t_refs, 2),

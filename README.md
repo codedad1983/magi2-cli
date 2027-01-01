@@ -118,7 +118,7 @@ magi-2/
 | `--attention-backend` | `Auto` | RTX 30/40/50、A100/H100 等用 `Mamad Attention`，否则 `Default`；也可指定 `Kitchen Attention` / `Spark` / `Similar` |
 | `--cache-mode` | `Off (Exact)` | `Fast (1.5x)` / `Turbo (1.9x)` 更快但可能损失快速运动细节 |
 | `--seed` / `--tile-size` | `42` / `0`（不分块） | 随机种子 / TurboVAED 解码分块（显存紧时可设 256/512） |
-| `--report-json` | 无 | 写出模式、参考摘要、LoRA、运行时内存参数、耗时、峰值显存、三级缓存命中、OOM 重试次数等 |
+| `--report-json` | 无 | 写出模式、参考摘要、LoRA、运行时内存参数、耗时、峰值显存、三级缓存命中等 |
 
 ### 三级权重分层（上游自动）
 
@@ -179,7 +179,6 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 - `resolve_swap()` 按当前空闲显存取显存缓存、`experts_per_batch`、`token_chunk`；采样器随后用 `cache_that_fits()` 按实际 token 数收紧显存缓存；
 - `automatic_ram_gb()` 取当前空闲内存 − `max(20 GiB, 22% 总内存)` 作为内存缓存上限（运行时上游再按“可用内存 − 8 GiB”兜底）；
 - 冷层由上游流式封装从 safetensors 直读；本 CLI 的兼容补丁只增加只读的命中/装入计数（`tier_stats`）；
-- 若显存仍不足（CUDA OOM），CLI 会把失败前捕获到的运行时参数减半，并用 `Manual` 重试（最多 2 次）。
 
 ### 默认路径实测（RTX 4090 48 GB / 256 GB RAM / CUDA 13.0 / Windows）
 
@@ -209,7 +208,6 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
   2. **单文件 `ear_vae/ear_vae_44k.pyt`**：`AudioFileAdapter` 让上游 `audio_dir` 推导把 `.pyt` 路径原样传递，`AudioVAE.__init__` 运行时补丁只在参数为文件时直读；
   3. **Wan2.2 VAE `.safetensors`**：运行时替换 `native.vae2_2._video_vae`，仅对 `.safetensors` 用 `safetensors.torch.load_file`；
   4. **三级缓存观测**：`TieredStreamingMagi2Wrapper` 继承上游 wrapper，只读统计命中/装入/流式次数与字节，并回填 `w4a8_ops` 与 `pipeline` 中的类引用；
-  5. **OOM 重试**：在 `cli_alisson.py` 的生成编排里捕获 CUDA OOM 后，把自动分层报告的运行时参数减半并以 `Manual` 重试（最多 2 次）。
 - **直接使用的上游能力**：`build_reference_spec` / `encode_references` / `encode_text(reference_groups=...)` / `encode_guide_audio` / `encode_first_frame` / `sample_latents(ref_latents=, guide_audio=, loras=)` / `decode_samples`、`lora.py`、`native/references.py`、Mamad/Kitchen 注意力、TurboVAED 等。
 
 ---
