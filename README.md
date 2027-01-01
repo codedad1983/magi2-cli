@@ -4,7 +4,7 @@
 
 目录布局：
 
-- **本项目源码全部平铺在项目根目录**：四个各自单文件自包含的 CLI（`cli_alisson.py`、`cli_atomic.py`、`cli_feihou.py`、`cli_mamad.py`）、四者共用的 `media.py`、基准脚本 `bench_upstreams.py`；
+- **本项目源码全部平铺在项目根目录**：四个各自单文件自包含的 CLI（`cli_alisson.py`、`cli_atomic.py`、`cli_feihou.py`、`cli_mamad.py`）、四者共用的 `media.py`（MP4 封装）与 `r2v.py`（R2V 参考素材参数）、基准脚本 `bench_upstreams.py`；
 - **上游项目源码完整放在 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`ComfyUI/custom_nodes/WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）、`ComfyUI/custom_nodes/ComfyUI-FeiHou-Easy-MAGI2/` 以 `git subtree` 引入 [`FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2`](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)（提交 `a7ca4f5b`）、`ComfyUI/custom_nodes/Magi2-ComfyUI-HmAI/` 以 `git subtree` 引入 [`Hearmeman24/Magi2-ComfyUI-HmAI`](https://github.com/Hearmeman24/Magi2-ComfyUI-HmAI)（提交 `09e91e2a`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2Wrapper/` 以 `git subtree` 引入 [`mesmerlord/ComfyUI-MAGI2Wrapper`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)（提交 `5021c24d`）作为参考源码（`ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 供 `cli_alisson.py` 直接 import，`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 供 `cli_atomic.py` 直接 import，其余仅作参考）；`ComfyUI/` 以 `git subtree` 引入 [`Comfy-Org/ComfyUI`](https://github.com/Comfy-Org/ComfyUI)（提交 `507b5830`）作为本地 ComfyUI 核心运行时（不使用其服务 API）；
 - 模型文件位于 `models/magi-2/` 下的实际子目录；`generate` 启动时自动定位，缺失时列出目标路径与下载地址。
 
@@ -19,6 +19,7 @@ magi-2/
 ├── cli_alisson.py                  # 主 CLI（MAGI-2-ComfyUI；单文件：上游定位 / 资产发现 / 运行期补丁 / 生成，三级分层走上游自动）
 ├── cli_atomic.py / cli_feihou.py / cli_mamad.py   # 其他上游独立 CLI（均单文件自包含）
 ├── media.py                        # 四个 CLI 共用的 MP4 封装（ffmpeg 管道）
+├── r2v.py                          # 四个 CLI 共用的 R2V 参考素材参数（--ref-* 顺序、校验与规格构造）
 ├── bench_upstreams.py              # 多上游同参数基准脚本（直接运行，不被 CLI 导入）
 ├── upstream_baseline.json          # 上游 200 个文件的 SHA-256 基线
 ├── ComfyUI/                        # ComfyUI 核心运行时（Comfy-Org/ComfyUI，subtree 引入；不使用服务 API）
@@ -40,7 +41,7 @@ magi-2/
 │   ├── audio_latent_stats.safetensors             672 B   音频 latent 均值/方差
 │   └── magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 113 MB 可选 LoRA（DMD2 v3，6 步版）
 ├── outputs/                        # 生成产物（不纳入版本控制）
-├── tests/                          # 33 个 unittest
+├── tests/                          # 38 个 unittest
 ├── requirements.txt / pyproject.toml
 ├── python -> …                     # 项目 Python 3.12 环境
 └── README.md
@@ -130,7 +131,7 @@ magi-2/
 
 ### 3.1 R2V 参考素材参数
 
-所有 `--ref-*` 参数可重复，**按命令行出现顺序**分配全局槽位 `ref_1, ref_2, ...`（各模态内另行编号 `figure_N`、`video_N`、`audio_N`）：
+**四个 CLI 都支持**同一组 `--ref-*` 参数（参数定义、顺序与校验由共用模块 `r2v.py` 提供）：`cli_alisson.py`、`cli_atomic.py`、`cli_mamad.py` 按命令行出现顺序分配全局槽位 `ref_1, ref_2, ...`（各模态内另行编号 `figure_N`、`video_N`、`audio_N`）；`cli_feihou.py` 沿用其上游素材卡片的编号模型，按「图 → 视频 → 音频」排槽位，且不支持 `--ref-video-audio` 显式配对（只支持视频自带音轨或独立音频）。所有 `--ref-*` 参数可重复：
 
 | 参数 | 语义 |
 |---|---|
@@ -218,13 +219,13 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 ./python/python.exe -m unittest discover -s tests -v
 ```
 
-33 项测试全部通过：上游完整源码树 200 文件 SHA-256 零改动校验；上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；R2V 参数顺序/配对解析；LoRA 文件名解析与校验；guide audio 重采样；兼容层 wrapper 回填；资产兼容布局与缺失提示；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过；`cli_feihou.py` 选项/默认路径与基准注册；`cli_mamad.py` 选项/默认路径与基准注册。
+38 项测试全部通过：上游完整源码树 200 文件 SHA-256 零改动校验；上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；R2V 参数顺序/配对解析与四个 CLI 的同名参数一致性；LoRA 文件名解析与校验；guide audio 重采样；兼容层 wrapper 回填；资产兼容布局与缺失提示；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过；`cli_feihou.py` 选项/默认路径与基准注册；`cli_mamad.py` 选项/默认路径与基准注册。
 
 ---
 
 ## 7. 已知限制
 
-- CLI 支持 I2V、R2V（图/视频/音频）、`--guide-audio`、LoRA，以及采样/注意力/缓存/解码分块参数；显存 / 内存 / NVMe 分层由上游自动决定，不提供手动预算参数；未接入的高级节点能力：多提示词批量、Refiner 超分、Experts Profile、EntroPack/渐进专家、Grow/步间重用、mHC Cache、自动 prompt enhancement。
+- 四个 CLI 均支持 I2V 与 R2V（图/视频/音频）；`cli_alisson.py` 额外支持 `--guide-audio`、LoRA、`--prompt-file`，并暴露采样/注意力/缓存/解码分块参数；显存 / 内存 / NVMe 分层由上游自动决定，不提供手动预算参数；未接入的高级节点能力：多提示词批量、Refiner 超分、Experts Profile、EntroPack/渐进专家、Grow/步间重用、mHC Cache、自动 prompt enhancement。
 - 参考素材限制由上游决定：图片 ≤50 张；参考视频/独立参考音频单段 2–30 秒、各 ≤10 段、各自总时长 ≤60 秒。
 - `--guide-audio` 直接支持 `soundfile` 可解码格式；mp3/m4a 等请先转 wav。
 - 三次烟测为 2 步/1 秒/352p 的链路验证（输入为合成素材），不代表 8 步/5 秒成片质量；8 步 R2V/LoRA/guide 成片尚未在本机运行。
@@ -240,12 +241,12 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 | 上游项目 | CLI | 本地状态 |
 |---|---|---|
 | `MAGI-2-ComfyUI`（Alisson） | `cli_alisson.py`（`generate` 子命令：I2V/R2V/LoRA/guide，三级分层走上游自动） | 可运行 |
-| `ComfyUI-MAGI2-Atomic` | `cli_atomic.py`（I2V、640×352 等任意尺寸、2 步/多步；自带 ConvRot/Wan VAE/单文件 ear_vae 运行期适配） | 可运行 |
+| `ComfyUI-MAGI2-Atomic` | `cli_atomic.py`（I2V、R2V、任意尺寸、2 步/多步；自带 ConvRot/Wan VAE/单文件 ear_vae/视觉 rotary 运行期适配） | 可运行 |
 | `ComfyUI-MAGI2Wrapper` | — | 不支持本地主权重格式：仅支持 INT4/NVFP4/W4A8/INT8/SN-QTIP-LDLQ，本地为 QTIP TCQ 2-bit |
 | `WF-MAGI2` | — | 不支持本地主权重格式：仅支持 BF16/INT4 ConvRot/NVFP4/W4A8/INT8 Tensorwise |
 | `Magi2-ComfyUI-HmAI` | — | 仅支持 INT4-ConvRot 权重 |
-| `ComfyUI-MAGI2-Mamad` | `cli_mamad.py`（I2V/T2V；`folder_paths` 映射 `models/magi-2`，按需建 `ear_vae.pyt` 链接，自动分层；进程内调用 Mamad 节点类，不使用服务进程/API） | 可运行 |
-| `ComfyUI-FeiHou-Easy-MAGI2` | `cli_feihou.py`（I2V、tiering=自动、euler/simple；在进程内导入 `ComfyUI/` 核心，不使用服务进程/API） | 可运行 |
+| `ComfyUI-MAGI2-Mamad` | `cli_mamad.py`（I2V/T2V/R2V；`folder_paths` 映射 `models/magi-2`，按需建 `ear_vae.pyt` 链接，自动分层；R2V 走「MAGI-2 Home Empty Latent → Sampler (Advanced)」路径带 `ref_latents`；进程内调用 Mamad 节点类，不使用服务进程/API） | 可运行 |
+| `ComfyUI-FeiHou-Easy-MAGI2` | `cli_feihou.py`（I2V/T2V/R2V（不含 `--ref-video-audio` 显式配对）、tiering=自动、euler/simple；在进程内导入 `ComfyUI/` 核心，不使用服务进程/API） | 可运行 |
 
 > ComfyUI 核心源码已作为 `ComfyUI/` 子树放入本仓库；`cli_feihou.py` 与 `cli_mamad.py` 均在当前进程内 import 使用它（不启动 ComfyUI 服务、不调用服务 API）。
 

@@ -19,6 +19,8 @@ import sys
 import time
 from pathlib import Path
 
+import r2v
+
 ROOT = Path(__file__).resolve().parent
 ATOMIC_ROOT = ROOT / "ComfyUI" / "custom_nodes" / "ComfyUI-MAGI2-Atomic"
 MODELS = ROOT / "models" / "magi-2"
@@ -190,6 +192,22 @@ def _install_shims(paths, pipeline, qwen_w4a8, w4a8_ops, ear_vae, vae2_2):
         cls.__init__ = __init__
         cls._cli_direct_file_patched = True
 
+    # 4. Qwen3.5 vision rotary embedding attr name (newer transformers: visual.rotary_emb, not rotary_pos_emb)
+    from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5VisionRotaryEmbedding
+
+    text_cls = qwen_w4a8.W4A8JointTextEncoder
+    if not getattr(text_cls, "_cli_visual_rotary_patched", False):
+        orig_text_init = text_cls.__init__
+
+        def _text_init(self, *args, **kwargs):
+            orig_text_init(self, *args, **kwargs)
+            visual = getattr(self.model, "visual", None)
+            if visual is not None and hasattr(visual, "rotary_emb"):
+                visual.rotary_emb = Qwen3_5VisionRotaryEmbedding(self.model.config.vision_config).to(self.device)
+
+        text_cls.__init__ = _text_init
+        text_cls._cli_visual_rotary_patched = True
+
 
 # --------------------------------------------------------------------------------------
 # CLI
@@ -202,6 +220,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--prompt", required=True)
     p.add_argument("--image", default=None, help="可选首帧图（I2V）")
+    _g = p.add_argument_group("R2V 多参考素材（可选，按命令行顺序分配 ref_N 槽位）")
+    r2v.add_ref_args(_g)
     p.add_argument("--width", type=int, default=640)
     p.add_argument("--height", type=int, default=352)
     p.add_argument("--fps", type=float, default=12.5)
@@ -247,11 +267,36 @@ def main(argv: list[str] | None = None) -> int:
     timings = {}
     t_all = time.time()
 
+    references = r2v.collect(args)
+    try:
+        r2v.validate_files(references)
+    except FileNotFoundError as exc:
+        print(f"文件错误: {exc}", file=sys.stderr)
+        return 2
+    reference_spec = None
+    ref_latents = None
+    if references:
+        reference_spec = r2v.chain_spec(references, pipeline.build_reference_spec)
+
     t0 = time.time()
-    cond = pipeline.encode_text_batch(
-        Path(args.qwen), [args.prompt], code_dir, tokenizer_override=args.tokenizer
-    )
+    if reference_spec is not None:
+        cond = pipeline.encode_text(
+            Path(args.qwen), args.prompt, code_dir, tokenizer_override=args.tokenizer,
+            reference_groups=reference_spec["groups"],
+        )
+    else:
+        cond = pipeline.encode_text_batch(
+            Path(args.qwen), [args.prompt], code_dir, tokenizer_override=args.tokenizer
+        )
     timings["text_sec"] = round(time.time() - t0, 2)
+
+    if reference_spec is not None:
+        t0 = time.time()
+        ref_latents = pipeline.encode_references(
+            reference_spec, vae_path=Path(args.wan_vae), audio_decoder_path=Path(args.ear_vae),
+            code_dir=code_dir, audio_stats_override=args.audio_stats,
+        )
+        timings["references_sec"] = round(time.time() - t0, 2)
 
     first_frame = None
     t0 = time.time()
@@ -285,6 +330,7 @@ def main(argv: list[str] | None = None) -> int:
         top_k=args.top_k,
         seed=args.seed,
         first_frame=first_frame,
+        ref_latents=ref_latents,
         sampler_name=args.sampler,
         scheduler=args.scheduler,
         video_shift=7.0,
@@ -317,6 +363,7 @@ def main(argv: list[str] | None = None) -> int:
         "upstream_commit": "b0d7d29b",
         "prompt": args.prompt,
         "image": args.image,
+        "references": r2v.counts(references),
         "width": args.width, "height": args.height, "fps": args.fps, "seconds": args.seconds,
         "steps": args.steps, "seed": args.seed, "sampler": args.sampler, "scheduler": args.scheduler,
         "attention_backend": args.attention_backend, "cache_mode": args.cache_mode,

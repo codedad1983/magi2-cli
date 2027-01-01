@@ -15,6 +15,8 @@ import sys
 import time
 from pathlib import Path
 
+import r2v
+
 ROOT = Path(__file__).resolve().parent
 COMFY_ROOT = ROOT / "ComfyUI"
 MAMAD_ROOT = COMFY_ROOT / "custom_nodes" / "ComfyUI-MAGI2-Mamad"
@@ -63,6 +65,8 @@ def build_parser() -> argparse.ArgumentParser:
                                 description="ComfyUI-MAGI2-Mamad 独立命令行（进程内调用 ComfyUI 核心与 Mamad 节点，不启动服务）")
     p.add_argument("--prompt", required=True)
     p.add_argument("--image", default=None, help="可选首帧图（I2V）")
+    _g = p.add_argument_group("R2V 多参考素材（可选，按命令行顺序分配 ref_N 槽位）")
+    r2v.add_ref_args(_g)
     p.add_argument("--width", type=int, default=640)
     p.add_argument("--height", type=int, default=352)
     p.add_argument("--fps", type=float, default=12.5)
@@ -106,6 +110,14 @@ def main(argv: list[str] | None = None) -> int:
     # vae object for first frame / decoding
     vae = comfy.sd.VAE(sd=comfy.utils.load_torch_file(str(args.wan_vae), safe_load=True))
 
+    references = r2v.collect(args)
+    try:
+        r2v.validate_files(references)
+    except FileNotFoundError as exc:
+        print(f"文件错误: {exc}", file=sys.stderr)
+        return 2
+    ref_spec = r2v.groups_from_entries(references) if references else None
+
     t0 = time.time()
     model = nodes["MAGI2HomeLoadModel"]().load(
         experts=Path(args.main_model).name, trunk="auto", ram_gb=args.ram_gb, trunk_layers=args.trunk_layers
@@ -113,9 +125,16 @@ def main(argv: list[str] | None = None) -> int:
     model = model[0] if isinstance(model, tuple) else model
 
     text, = nodes["MAGI2HomeTextEncode"]().encode(
-        text_encoder=Path(args.qwen).name, prompt=args.prompt, node_id="1", keep=False, convert="off"
+        text_encoder=Path(args.qwen).name, prompt=args.prompt, references=ref_spec,
+        node_id="1", keep=False, convert="off",
     )
     timings["text_sec"] = round(time.time() - t0, 2)
+
+    ref_latents = None
+    if ref_spec is not None:
+        t0 = time.time()
+        ref_latents, = nodes["MAGI2HomeEncodeReferences"]().encode(references=ref_spec, vae=vae)
+        timings["references_sec"] = round(time.time() - t0, 2)
 
     first_frame = None
     t0 = time.time()
@@ -127,19 +146,35 @@ def main(argv: list[str] | None = None) -> int:
     timings["first_frame_sec"] = round(time.time() - t0, 2)
 
     t0 = time.time()
-    ret = nodes["MAGI2HomeSampler"]().sample(
-        text=text, model=model, width=args.width, height=args.height, seconds=args.seconds,
-        fps=args.fps, steps=args.steps, seed=args.seed, quality=args.quality, bits=args.bits,
-        video_shift=args.video_shift, audio_shift=args.audio_shift, node_id="1", graph=None,
-        first_frame=first_frame, vae=vae, sigmas=None,
-    )
+    if ref_latents is not None:
+        # R2V: the deprecated MAGI2HomeSampler has no ref_latents input, so use the upstream R2V-capable
+        # pipeline: MAGI-2 Home Empty Latent -> MAGI-2 Home Sampler (Advanced) with ref_latents.
+        latent, = nodes["MAGI2HomeEmptyLatent"]().make(
+            width=args.width, height=args.height, seconds=args.seconds, fps=args.fps, node_id="1",
+            first_frame=first_frame, vae=vae if first_frame is not None else None,
+        )
+        ret = nodes["MAGI2HomeKSamplerAdvanced"]().sample(
+            model=model, add_noise="enable", noise_seed=args.seed, steps=args.steps, cfg=1.0,
+            sampler_name="euler", scheduler="simple", positive=text, latent_image=latent,
+            start_at_step=0, end_at_step=10000, return_with_leftover_noise="disable",
+            quality=args.quality, bits=args.bits, video_shift=args.video_shift, audio_shift=args.audio_shift,
+            negative=None, noise=None, sampler=None, sigmas=None, ref_latents=ref_latents, node_id="1", graph=None,
+        )
+        samples_input = ret[1]
+    else:
+        ret = nodes["MAGI2HomeSampler"]().sample(
+            text=text, model=model, width=args.width, height=args.height, seconds=args.seconds,
+            fps=args.fps, steps=args.steps, seed=args.seed, quality=args.quality, bits=args.bits,
+            video_shift=args.video_shift, audio_shift=args.audio_shift, node_id="1", graph=None,
+            first_frame=first_frame, vae=vae, sigmas=None,
+        )
+        samples_input = [ret[1]]
     timings["denoise_sec"] = round(time.time() - t0, 2)
     peak_vram = torch.cuda.max_memory_allocated() / 2**30 if torch.cuda.is_available() else 0.0
-    samples_obj = ret[1]
 
     t0 = time.time()
     imgs, auds, fps_out = nodes["MAGI2HomeDecode"]().decode(
-        samples=[samples_obj], vae=[vae], video=("all",), drop_last_frames=(True,), treble_db=(0.0,),
+        samples=samples_input, vae=[vae], video=("all",), drop_last_frames=(True,), treble_db=(0.0,),
         even_loudness=(False,), decoding=("same as before",), clean_cuts=(False,), tile_size=(0,),
         graph=(None,), me=("1",),
     )
@@ -165,6 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     report = {
         "project": "ComfyUI-MAGI2-Mamad", "upstream_commit": "3d935c91",
         "prompt": args.prompt, "image": args.image,
+        "references": r2v.counts(references),
         "width": args.width, "height": args.height, "fps": args.fps, "seconds": args.seconds,
         "steps": args.steps, "seed": args.seed, "quality": args.quality, "bits": args.bits,
         "ram_gb": args.ram_gb, "trunk_layers": args.trunk_layers,

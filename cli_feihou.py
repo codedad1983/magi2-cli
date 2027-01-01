@@ -14,6 +14,8 @@ import sys
 import time
 from pathlib import Path
 
+import r2v
+
 ROOT = Path(__file__).resolve().parent
 COMFY_ROOT = ROOT / "ComfyUI"
 FEIHOU_ROOT = COMFY_ROOT / "custom_nodes" / "ComfyUI-FeiHou-Easy-MAGI2"
@@ -49,6 +51,8 @@ def build_parser() -> argparse.ArgumentParser:
                                 description="FeiHou Easy MAGI-2 独立命令行（进程内使用仓库内 ComfyUI 核心，不启动服务/API）")
     p.add_argument("--prompt", required=True)
     p.add_argument("--image", default=None, help="可选首帧图（I2V）")
+    _g = p.add_argument_group("R2V 多参考素材（可选；FeiHou 按 图→视频→音频 排槽位，不支持 --ref-video-audio 显式配对）")
+    r2v.add_ref_args(_g)
     p.add_argument("--width", type=int, default=640)
     p.add_argument("--height", type=int, default=352)
     p.add_argument("--fps", type=float, default=12.5)
@@ -80,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     import comfy.samplers
     import comfy.sample
     from comfy_extras.nodes_custom_sampler import Noise_RandomNoise
-    from feihou_magi2 import assets, nodes
+    from feihou_magi2 import assets, media as media_tools, nodes
     from feihou_magi2.engine import pipeline, sequence, video_vae
 
     sys.path.insert(0, str(ROOT))
@@ -99,10 +103,42 @@ def main(argv: list[str] | None = None) -> int:
         "options": {"tier_mode": args.tier_mode, "vram_reserve_gb": float(args.vram_gb), "ram_reserve_gb": float(args.ram_gb)},
     }
 
+    references = r2v.collect(args)
+    try:
+        r2v.validate_files(references)
+    except FileNotFoundError as exc:
+        print(f"文件错误: {exc}", file=sys.stderr)
+        return 2
+    if any(e.get("kind") == "video_audio" for e in references):
+        print("参数错误: FeiHou 上游只支持视频自带音轨（--ref-video）或独立参考音频（--ref-audio），"
+              "不支持 --ref-video-audio 显式配对", file=sys.stderr)
+        return 2
+    ref_items = []
+    slot = {"image": 0, "video": 0, "audio": 0}
+    for entry in references:
+        kind = entry["kind"]
+        slot[kind] += 1
+        path = str(Path(entry["path"]).expanduser().resolve())
+        item = media_tools.MediaItem(kind, slot[kind], path=path)
+        if kind == "audio":
+            item.has_audio = True
+        ref_items.append(item)
+    if ref_items:
+        ref_items = media_tools.prepare(media_tools.merge(ref_items, []))
+    prompt = media_tools.map_mentions(args.prompt, ref_items, None) if ref_items else args.prompt
+
     timings = {}
     t0 = time.time()
-    cond = pipeline.encode_text(engine["text_encoder"], args.prompt, [])
+    cond = pipeline.encode_text(engine["text_encoder"], prompt, ref_items)
     timings["text_sec"] = round(time.time() - t0, 2)
+
+    refs = None
+    if ref_items:
+        t0 = time.time()
+        refs = pipeline.encode_references(
+            ref_items, not args.no_ref_video_audio, engine["video_vae"], engine["audio_vae"], engine["audio_stats"]
+        )
+        timings["references_sec"] = round(time.time() - t0, 2)
 
     t0 = time.time()
     first = None
@@ -113,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     model = nodes.make_model(engine)
     frames, sounds = sequence.latent_lengths(args.seconds, args.fps)
     latent = native_make_latent(frames, args.height // 16, args.width // 16, sounds, first)
-    positive = [[cond[None], {"magi2": {"fps": args.fps, "refs": None}}]]
+    positive = [[cond[None], {"magi2": {"fps": args.fps, "refs": refs}}]]
     sigmas = comfy.samplers.calculate_sigmas(
         model.get_model_object("model_sampling"), args.scheduler, args.steps
     ).cpu()
@@ -151,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     report = {
         "project": "ComfyUI-FeiHou-Easy-MAGI2", "upstream_commit": "a7ca4f5b",
         "prompt": args.prompt, "image": args.image,
+        "references": r2v.counts(references),
         "width": args.width, "height": args.height, "fps": args.fps, "seconds": args.seconds,
         "steps": args.steps, "seed": args.seed, "sampler": args.sampler, "scheduler": args.scheduler,
         "tier_mode": args.tier_mode, "attention_backend": "ComfyUI default",

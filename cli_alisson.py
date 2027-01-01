@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from media import save_mp4
+import r2v
 
 # Project sources are flat: this file's directory is the project root.
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -875,30 +876,6 @@ def tier_stats_lines(ts: dict, steps: int) -> list[str]:
     return lines
 
 
-def build_reference_spec(pipe, references: list[dict[str, Any]]) -> dict | None:
-    """Chain upstream ``build_reference_spec`` calls in the exact order given on the CLI."""
-    spec: dict | None = None
-    for entry in references:
-        kind = entry.get("kind")
-        if kind == "image":
-            spec = pipe.build_reference_spec(prev_refs=spec, image_path=str(entry["path"]))
-        elif kind == "video":
-            spec = pipe.build_reference_spec(
-                prev_refs=spec, video_path=str(entry["path"]),
-                include_video_audio=bool(entry.get("include_audio", True)),
-            )
-        elif kind == "video_audio":
-            spec = pipe.build_reference_spec(
-                prev_refs=spec, video_path=str(entry["video"]), audio_path=str(entry["audio"]),
-                include_video_audio=False,
-            )
-        elif kind == "audio":
-            spec = pipe.build_reference_spec(prev_refs=spec, audio_path=str(entry["path"]))
-        else:
-            raise ValueError(f"未知参考素材类型: {kind!r}")
-    return spec
-
-
 def load_guide_audio_file(path: str | Path) -> dict[str, Any]:
     """Read a custom soundtrack guide as 44.1 kHz stereo float32 ``[1, 2, S]`` for upstream encode."""
     import numpy as np
@@ -955,12 +932,7 @@ def generate(settings: GenerateSettings, *, print_fn=print) -> dict[str, Any]:
             raise FileNotFoundError(f"参考图不存在: {image_path}")
     else:
         image_path = None
-    for entry in settings.references:
-        for key in ("path", "video", "audio"):
-            if key in entry:
-                p = Path(entry[key]).expanduser()
-                if not p.is_file():
-                    raise FileNotFoundError(f"R2V 参考素材不存在: {p}")
+    r2v.validate_files(settings.references)
     for lora in settings.loras:
         p = Path(lora["path"]).expanduser()
         if not p.is_file():
@@ -996,7 +968,7 @@ def generate(settings: GenerateSettings, *, print_fn=print) -> dict[str, Any]:
 
     # ---- 0. reference groups (needed by the text encoder and by the sampler) -----------
     t_refs = 0.0
-    reference_spec = build_reference_spec(pipe, settings.references) if settings.references else None
+    reference_spec = r2v.chain_spec(settings.references, pipe.build_reference_spec) if settings.references else None
     ref_latents: dict | None = None
 
     # ---- 1. prompt embedding (+ R2V reference images/videos inside the text encoder) ---
@@ -1201,26 +1173,6 @@ ASPECT_RATIOS = ("16:9", "9:16", "4:3", "3:4", "1:1", "21:9")
 PRESET_NAMES = ("352p", "540p", "720p")
 
 
-class _RefAction(argparse.Action):
-    """Append a typed R2V reference entry, preserving command-line order across ref flags."""
-
-    def __init__(self, option_strings, dest, kind="image", **kwargs):
-        self.kind = kind
-        super().__init__(option_strings, dest, **kwargs)
-
-    def __call__(self, parser, namespace, values, option_string=None):
-        entries = getattr(namespace, "references", None)
-        if entries is None:
-            entries = []
-            setattr(namespace, "references", entries)
-        if self.kind == "video_audio":
-            entries.append({"kind": "video_audio", "video": str(values[0]), "audio": str(values[1])})
-        elif self.kind == "video":
-            entries.append({"kind": "video", "path": str(values), "include_audio": True})
-        else:
-            entries.append({"kind": self.kind, "path": str(values)})
-
-
 def _valid_skip_layers(text: str) -> bool:
     t = str(text).strip().lower()
     if t in ("", "auto", "none"):
@@ -1322,17 +1274,7 @@ def _add_spec_args(p: argparse.ArgumentParser) -> None:
 
 def _add_interactive_args(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("R2V 多参考素材 / 自定义参考音频 / LoRA（均可选，按命令行出现顺序生效）")
-    g.add_argument("--ref-image", dest="references", action=_RefAction, kind="image", metavar="PATH",
-                   default=argparse.SUPPRESS, help="R2V 参考图，可重复（最多 50 张；槽位 ref_N / figure_N 按出现顺序）")
-    g.add_argument("--ref-video", dest="references", action=_RefAction, kind="video", metavar="PATH",
-                   default=argparse.SUPPRESS, help="R2V 参考视频（2-30 秒，最多 10 段）；默认同时使用其自带音轨（静音则忽略）")
-    g.add_argument("--ref-video-audio", dest="references", action=_RefAction, kind="video_audio",
-                   nargs=2, metavar=("VIDEO", "AUDIO"), default=argparse.SUPPRESS,
-                   help="R2V 参考视频并显式配对另一条参考音频文件")
-    g.add_argument("--ref-audio", dest="references", action=_RefAction, kind="audio", metavar="PATH",
-                   default=argparse.SUPPRESS, help="R2V 独立参考音频（2-30 秒，最多 10 段；槽位 audio_N）")
-    g.add_argument("--no-ref-video-audio", action="store_true",
-                   help="--ref-video 不自动带入视频自带音轨")
+    r2v.add_ref_args(g)
     g.add_argument("--guide-audio", metavar="PATH", default=None,
                    help="自定义参考音频/配乐：前缀保持原声、生成画面跟随该声音（wav/flac/ogg，自动重采样 44.1k 立体声，≤31s）")
     g.add_argument("--lora", dest="loras_raw", nargs="+", action="append", metavar="ARG", default=None,
@@ -1431,11 +1373,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
         print("参数错误: --seconds 需在 (0, 30]，本开源权重按最长 30s 使用", file=sys.stderr)
         return 2
 
-    references = [dict(e) for e in getattr(args, "references", [])]
-    if getattr(args, "no_ref_video_audio", False):
-        for entry in references:
-            if entry.get("kind") == "video":
-                entry["include_audio"] = False
+    references = r2v.collect(args)
     if not args.image and not references:
         print("参数错误: 需要 --image（首帧 I2V）或至少一个 R2V 参考素材（--ref-image/--ref-video/--ref-audio）",
               file=sys.stderr)
@@ -1443,11 +1381,11 @@ def cmd_generate(args: argparse.Namespace) -> int:
     if args.image and not Path(args.image).expanduser().is_file():
         print(f"文件错误: 首帧参考图不存在: {args.image}", file=sys.stderr)
         return 2
-    for entry in references:
-        for key in ("path", "video", "audio"):
-            if key in entry and not Path(entry[key]).expanduser().is_file():
-                print(f"文件错误: R2V 参考素材不存在: {entry[key]}", file=sys.stderr)
-                return 2
+    try:
+        r2v.validate_files(references)
+    except FileNotFoundError as exc:
+        print(f"文件错误: {exc}", file=sys.stderr)
+        return 2
     if args.guide_audio and not Path(args.guide_audio).expanduser().is_file():
         print(f"文件错误: 参考音频不存在: {args.guide_audio}", file=sys.stderr)
         return 2
