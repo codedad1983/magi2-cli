@@ -1,0 +1,12 @@
+# Use ComfyUI's matching torch (2.8+) and torchvision (0.23+) builds.
+safetensors>=0.5
+pydantic>=2.8
+einops>=0.8
+numpy>=1.26
+Pillow>=10
+transformers>=5.17.0
+Jinja2>=3.1
+psutil>=5.9
+huggingface_hub>=1.0
+gguf>=0.19.0,<0.20
+triton>=3.5; sys_platform == "linux"
