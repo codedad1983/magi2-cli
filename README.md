@@ -5,7 +5,7 @@
 目录布局：
 
 - **本项目源码全部平铺在项目根目录**：`cli.py`、`cli_atomic.py`、`bench_upstreams.py`、`runner.py`、`tiering.py`、`assets.py`、`media.py`、`compat.py`、`upstream.py`；
-- **上游项目源码完整放在 `MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）、`ComfyUI-FeiHou-Easy-MAGI2/` 以 `git subtree` 引入 [`FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2`](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)（提交 `a7ca4f5b`）、`Magi2-ComfyUI-HmAI/` 以 `git subtree` 引入 [`Hearmeman24/Magi2-ComfyUI-HmAI`](https://github.com/Hearmeman24/Magi2-ComfyUI-HmAI)（提交 `09e91e2a`）、`ComfyUI-MAGI2Wrapper/` 以 `git subtree` 引入 [`mesmerlord/ComfyUI-MAGI2Wrapper`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)（提交 `5021c24d`）作为参考源码（`MAGI-2-ComfyUI/` 供 `cli.py` 直接 import，`ComfyUI-MAGI2-Atomic/` 供 `cli_atomic.py` 直接 import，其余仅作参考）；
+- **上游项目源码完整放在 `MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）、`ComfyUI-FeiHou-Easy-MAGI2/` 以 `git subtree` 引入 [`FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2`](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)（提交 `a7ca4f5b`）、`Magi2-ComfyUI-HmAI/` 以 `git subtree` 引入 [`Hearmeman24/Magi2-ComfyUI-HmAI`](https://github.com/Hearmeman24/Magi2-ComfyUI-HmAI)（提交 `09e91e2a`）、`ComfyUI-MAGI2Wrapper/` 以 `git subtree` 引入 [`mesmerlord/ComfyUI-MAGI2Wrapper`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)（提交 `5021c24d`）作为参考源码（`MAGI-2-ComfyUI/` 供 `cli.py` 直接 import，`ComfyUI-MAGI2-Atomic/` 供 `cli_atomic.py` 直接 import，其余仅作参考）；`ComfyUI/` 以 `git subtree` 引入 [`Comfy-Org/ComfyUI`](https://github.com/Comfy-Org/ComfyUI)（提交 `507b5830`）作为本地 ComfyUI 核心运行时（不使用其服务 API）；
 - 模型文件位于 `models/magi-2/` 下的实际子目录，`check` 返回 **0 / 全部就绪**。
 
 > 仅限非商业用途，遵循 MAGI Model Community License。详见 `MAGI-2-ComfyUI/LICENSE`、`MAGI-2-ComfyUI/NOTICE` 与文末“许可与来源”。
@@ -26,6 +26,7 @@ magi-2/
 ├── ComfyUI-FeiHou-Easy-MAGI2/      # 参考上游项目（FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2，subtree 引入，CLI 不依赖）
 ├── Magi2-ComfyUI-HmAI/             # 参考上游项目（Hearmeman24/Magi2-ComfyUI-HmAI，subtree 引入，CLI 不依赖）
 ├── ComfyUI-MAGI2Wrapper/           # 参考上游项目（mesmerlord/ComfyUI-MAGI2Wrapper，subtree 引入，CLI 不依赖）
+├── ComfyUI/                        # ComfyUI 核心运行时（Comfy-Org/ComfyUI，subtree 引入；不使用服务 API）
 ├── models/magi-2/
 │   ├── magi2_qtip_2bit.safetensors              137.3 GB  主扩散模型（QTIP 2-bit 专家 + W4A8 稠密层）
 │   ├── qwen3.5_27b_int8_convrot.safetensors      27.9 GB  Qwen3.5-27B INT8 ConvRot 文本编码器
@@ -43,7 +44,7 @@ magi-2/
 └── README.md
 ```
 
-版本控制：`MAGI-2-ComfyUI/`、`WF-MAGI2/`、`ComfyUI-MAGI2-Mamad/`、`ComfyUI-MAGI2-Atomic/`、`ComfyUI-FeiHou-Easy-MAGI2/`、`Magi2-ComfyUI-HmAI/`、`ComfyUI-MAGI2Wrapper/` 均以上游 `git subtree` 引入（保留完整上游提交历史）；`models/`、`outputs/`、`python`、`tools/` 不纳入仓库（见 `.gitignore`）。
+版本控制：`MAGI-2-ComfyUI/`、`WF-MAGI2/`、`ComfyUI-MAGI2-Mamad/`、`ComfyUI-MAGI2-Atomic/`、`ComfyUI-FeiHou-Easy-MAGI2/`、`Magi2-ComfyUI-HmAI/`、`ComfyUI-MAGI2Wrapper/`、`ComfyUI/` 均以上游 `git subtree` 引入（保留完整上游提交历史）；`models/`、`outputs/`、`python`、`tools/` 不纳入仓库（见 `.gitignore`）。
 
 资产扫描顺序（`assets.py`）优先匹配实际目录，同时保留兼容回退：
 
@@ -261,10 +262,10 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 | `ComfyUI-MAGI2Wrapper` | — | 不支持本地主权重格式：仅支持 INT4/NVFP4/W4A8/INT8/SN-QTIP-LDLQ，本地为 QTIP TCQ 2-bit |
 | `WF-MAGI2` | — | 不支持本地主权重格式：仅支持 BF16/INT4 ConvRot/NVFP4/W4A8/INT8 Tensorwise |
 | `Magi2-ComfyUI-HmAI` | — | 仅支持 INT4-ConvRot 权重 |
-| `ComfyUI-MAGI2-Mamad` | — | 文本编码依赖 ComfyUI 核心源码（`comfy.text_encoders.qwen35` / `comfy.ops`）；PyPI 无该核心包 |
-| `ComfyUI-FeiHou-Easy-MAGI2` | — | 文本编码与采样依赖 ComfyUI 核心源码（`comfy.sd` / `comfy.model_sampling.ModelSamplingAV` / `comfy.model_patcher`）；PyPI 无该核心包 |
+| `ComfyUI-MAGI2-Mamad` | — | 文本编码依赖 ComfyUI 核心（`comfy.text_encoders.qwen35` / `comfy.ops`），需 `ComfyUI/` 子树作本地运行时；CLI 待接入 |
+| `ComfyUI-FeiHou-Easy-MAGI2` | — | 文本编码与采样依赖 ComfyUI 核心（`comfy.sd` / `comfy.model_sampling.ModelSamplingAV` / `comfy.model_patcher`），需 `ComfyUI/` 子树作本地运行时；CLI 待接入 |
 
-> ComfyUI 核心未发布为 pip 包：PyPI 上只有 `comfyui-frontend-package`（前端）与 `comfy-runtime` 0.3.1（MIT 桩实现，缺 `qwen35` 文本编码与 `ModelSamplingAV`，无法驱动这两个项目）。在不下载 ComfyUI 源码包的前提下，Mamad 与 FeiHou 无法做 CLI 调用。
+> ComfyUI 核心源码已作为 `ComfyUI/` 子树放入本仓库（不使用服务 API），可作为 Mamad/FeiHou 无服务 CLI 的本地运行时；这两个项目的 CLI 尚未接入。
 
 `bench_upstreams.py` 用同一份提示词/首帧/尺寸/步数/缓存预算驱动已实现 CLI，并汇总报告（`--compare-only` 可从已有报告生成摘要）：
 
