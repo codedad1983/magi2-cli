@@ -1,0 +1,184 @@
+{
+  "atomic": {
+    "first": 36.61172348097898,
+    "median_2_16": 22.981003229971975,
+    "mean_2_16": 22.900728596999155,
+    "min_2_16": 22.541632386972196,
+    "max_2_16": 23.03447467199294,
+    "sum_steps": 380.1226524359663,
+    "sampler_s": 387.34462596598314,
+    "encode_s": 9.05131548200734,
+    "decode_s": 5.92501299403375,
+    "workflow_s": 403.64165626699105,
+    "remaining_s": 1.320701824966818,
+    "resources": {
+      "observations": 408,
+      "start": 1798569977.6488147,
+      "end": 1798570384.6753333,
+      "gpu_gib": 26.7158203125,
+      "process_rss_gib": 155.47007369995117,
+      "gpu_power_max_W": 407.61,
+      "temp_max_C": 71.26,
+      "max_gap_s": 1.0001552104949951
+    },
+    "sampler_clips_h": 37.176196685544355,
+    "sampler_cost_usd": 0.15625290930170987
+  },
+  "alisson": {
+    "first": 131.3,
+    "median_2_16": 115.7,
+    "mean_2_16": 115.71333333333334,
+    "min_2_16": 115.5,
+    "max_2_16": 116.0,
+    "sum_steps": 1867.0,
+    "sampler_s": 1871.6589883370325,
+    "resources": {
+      "observations": 1873,
+      "start": 1798570385.538287,
+      "end": 1798572257.6721044,
+      "gpu_gib": 18.92578125,
+      "process_rss_gib": 150.16740798950195,
+      "gpu_power_max_W": 416.61,
+      "temp_max_C": 72.11,
+      "max_gap_s": 1.000244379043579
+    },
+    "encode_s": 6.766307139012497,
+    "decode_s": 6.0116512040258385,
+    "save_s": 1.1314378330134787,
+    "stage_sum_s": 1885.5683845130843,
+    "reencoded_match": true,
+    "reencoded_max_abs": 0.0,
+    "sampler_clips_h": 7.693709211844402,
+    "sampler_cost_usd": 0.7550179931347227
+  },
+  "hourly_usd": 1.4522222222222223,
+  "speedups": {
+    "sampler_s": 4.832025186019756,
+    "median_2_16": 5.0345930872636275,
+    "sum_steps": 4.911572588572596,
+    "first": 3.586282958468611
+  },
+  "time_saved_pct": 79.30474363227147,
+  "source_revision": "1c3e9d2c3246bc332a4f85fb1e9d73ad475780c8",
+  "checks": {
+    "conditioning_sha256": "b99ee80124d40dde3f39f2f6214003bd7f8f6a63d5f0923942ee78e92a94ef4b",
+    "noise_by_seed_and_stream": true,
+    "git_python_files": 42,
+    "shards": 41,
+    "clips_per_run": 4,
+    "steps": 16,
+    "same_sampler_parameters": true
+  },
+  "expert_IO": {
+    "H2D_B": 3065898221568,
+    "direct_B": 746570907648
+  },
+  "latents": {
+    "audio_lats0": {
+      "relative_l2": 0.0664616729947432,
+      "max_abs": 0.9175801277160645,
+      "cosine": 0.9977893544364147
+    },
+    "audio_lats1": {
+      "relative_l2": 0.342965163425945,
+      "max_abs": 2.199463874101639,
+      "cosine": 0.9432795485672928
+    },
+    "audio_lats2": {
+      "relative_l2": 0.07706881244194386,
+      "max_abs": 0.9106814712285995,
+      "cosine": 0.9970346353870867
+    },
+    "audio_lats3": {
+      "relative_l2": 0.17408475049164945,
+      "max_abs": 2.5055969953536987,
+      "cosine": 0.9849143996909989
+    },
+    "video_lats0": {
+      "relative_l2": 0.258766716017659,
+      "max_abs": 5.4744040966033936,
+      "cosine": 0.9665117465853404
+    },
+    "video_lats1": {
+      "relative_l2": 0.5301902315320453,
+      "max_abs": 4.38777494430542,
+      "cosine": 0.8596303146386193
+    },
+    "video_lats2": {
+      "relative_l2": 0.32257220478441584,
+      "max_abs": 4.182961940765381,
+      "cosine": 0.9480050954274046
+    },
+    "video_lats3": {
+      "relative_l2": 0.2921854522437487,
+      "max_abs": 5.691677570343018,
+      "cosine": 0.9570793927299565
+    }
+  },
+  "clips": [
+    {
+      "name": "MAGI-2_Q3_00001_.mp4",
+      "frames": 65,
+      "fps": 12.5,
+      "audio_s": 5.2,
+      "sample_rate": 44100,
+      "channels": 2,
+      "aac_rms": 0.02324723961166383,
+      "audio_relative_l2": 0.10630125655079017,
+      "wav_cosine": 0.9943635019828512,
+      "video_psnr": 23.24227149068959,
+      "mean_ssim": 0.8453265749491178,
+      "min_ssim": 0.7439242005348206,
+      "worst_frame_0": 0,
+      "seed": 42
+    },
+    {
+      "name": "MAGI-2_Q3_00002_.mp4",
+      "frames": 65,
+      "fps": 12.5,
+      "audio_s": 5.2,
+      "sample_rate": 44100,
+      "channels": 2,
+      "aac_rms": 0.021913311958307518,
+      "audio_relative_l2": 0.2983096910956616,
+      "wav_cosine": 0.9574493439061053,
+      "video_psnr": 17.109915755363428,
+      "mean_ssim": 0.692178513453557,
+      "min_ssim": 0.6697434782981873,
+      "worst_frame_0": 23,
+      "seed": 43
+    },
+    {
+      "name": "MAGI-2_Q3_00003_.mp4",
+      "frames": 65,
+      "fps": 12.5,
+      "audio_s": 5.2,
+      "sample_rate": 44100,
+      "channels": 2,
+      "aac_rms": 0.07174323719603548,
+      "audio_relative_l2": 0.13375179023218842,
+      "wav_cosine": 0.99127856850235,
+      "video_psnr": 22.648968461038987,
+      "mean_ssim": 0.7509970013911907,
+      "min_ssim": 0.6895607709884644,
+      "worst_frame_0": 56,
+      "seed": 44
+    },
+    {
+      "name": "MAGI-2_Q3_00004_.mp4",
+      "frames": 65,
+      "fps": 12.5,
+      "audio_s": 5.2,
+      "sample_rate": 44100,
+      "channels": 2,
+      "aac_rms": 0.008887217122596231,
+      "audio_relative_l2": 0.24658825551136818,
+      "wav_cosine": 0.9712587143356134,
+      "video_psnr": 23.742919211141682,
+      "mean_ssim": 0.8723189619871287,
+      "min_ssim": 0.7242178916931152,
+      "worst_frame_0": 18,
+      "seed": 45
+    }
+  ]
+}

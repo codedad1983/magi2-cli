@@ -1,0 +1,68 @@
+{
+  "start": 1798575113.9092743,
+  "encode_s": 7.364164925995283,
+  "identical_prompts": true,
+  "embedding_file_sha256": "bc26c5542ce15903446ef2cd7a3c2a4a22cfed2371cc4785cf3e0a1f0e5f5ab2",
+  "sample_s": 157.639038377034,
+  "noise_sha256": [
+    "c9a923c09b531945a7dfe19699b64775e0eae6eb6b613c43154a5f3d4dd67201",
+    "88c07c9f9b1501cc0b6019bb7e80d5d7f4e40ae5dd87b5c23fca6967003808f8"
+  ],
+  "noise_match": true,
+  "denoise_s": 150.71039534697775,
+  "decode_s": 3.605934336024802,
+  "clips": [
+    {
+      "shape": [
+        65,
+        352,
+        640,
+        3
+      ],
+      "audio_shape": [
+        229320,
+        2
+      ],
+      "fps": 12.5,
+      "sr": 44100,
+      "rms": 0.010239123366773129,
+      "peak": 0.152231365442276
+    }
+  ],
+  "workflow_s": 168.97586843301542,
+  "end": 1798575282.885145,
+  "success": true,
+  "summary": {
+    "bits": 3,
+    "format": "W3A8",
+    "kernel": "INT8 MoE",
+    "checkpoint_bytes": 214730047936,
+    "checkpoint_revision": "2476fcfcbb61c291b21a4711d5c9f92535259917",
+    "encoding_s": 7.364164925995283,
+    "sampler_s": 157.639038377034,
+    "first_s": 28.751666074967943,
+    "median_steps_2_16_s": 8.109073112020269,
+    "sum_steps_s": 150.43688898190157,
+    "decode_s": 3.605934336024802,
+    "export_and_other_s": 0.3667307939613238,
+    "workflow_s": 168.97586843301542,
+    "cost_per_workflow_usd": 0.06816403087714543,
+    "gpu_gib": 22.7509765625,
+    "rss_gib": 155.595947265625,
+    "container_gib": 174.4770393371582,
+    "ram_cache_gib": 144,
+    "vram_cache_gib": 14,
+    "pin_cache_gib": 144,
+    "disk_experts_bytes": 746570907648,
+    "h2d_experts_bytes": 3065898221568
+  },
+  "observed": {
+    "samples": 174,
+    "peak_device_gib": 22.7509765625,
+    "peak_rss_gib": 155.595947265625,
+    "peak_cgroup_gib": 174.4770393371582,
+    "peak_watts": 402.28
+  },
+  "hourly_usd": 1.4522222222222223,
+  "mp4_sha256": "9b34ac25d970528d1cb2138c1bc7354f0133aaefb5ede6dce25eff553f1591c5"
+}

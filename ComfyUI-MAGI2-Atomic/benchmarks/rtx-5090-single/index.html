@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAGI-2 482B · Single-clip comparison · Atomic Chat</title>
+<style>
+@font-face{font-family:Uncut;src:url('assets/UncutSans-Variable.woff2') format('woff2');font-weight:100 900;font-display:swap}
+:root{color-scheme:light;--text:#121212;--bg:#fafafa;--fg:#616161;--line:#dedede;--tint:#eee;--invert:0}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--text:#fafafa;--bg:#101010;--fg:#b4b4b4;--line:#303030;--tint:#202020;--invert:1}}
+*{box-sizing:border-box}
+body{margin:auto;max-width:1550px;padding:0 clamp(16px,4vw,60px) 40px;color:var(--text);background:var(--bg);font:450 16px/1.4 Uncut,Arial,sans-serif;letter-spacing:-.014em;font-variant-numeric:tabular-nums}
+a{color:inherit;text-underline-offset:3px}
+header,.brand,.controls,.title,.card-head,.legend,.settings,footer{display:flex;align-items:center;gap:12px}
+header,.title,.card-head,footer,.legend{justify-content:space-between}
+header{height:80px;border-bottom:1px solid var(--line)}
+.brand{font-size:24px;font-weight:720;letter-spacing:-.05em;gap:7px}
+.brand img{width:37px;filter:brightness(.5) invert(var(--invert))}
+small,footer,summary,p,.card-head span,.legend{color:var(--fg)}
+small{font-size:14px}
+.title{margin:36px 0 30px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(34px,4vw,60px);letter-spacing:-.055em;font-weight:640;line-height:1.04}
+h2{font-size:24px;letter-spacing:-.03em;font-weight:650}
+p{margin-top:10px;max-width:90ch}
+button,select{font:inherit;font-size:14px;font-weight:560;letter-spacing:-.01em;line-height:1;padding:11px 15px;cursor:pointer;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:24px}
+select{appearance:none;padding:11px 13px;text-align:center}
+button:hover,select:hover{border-color:var(--fg)}
+button[aria-pressed=true],#toggle{color:var(--bg);background:var(--text);border-color:var(--text)}
+button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+button:disabled{opacity:.55}
+.settings{gap:5px;flex-shrink:0}
+.panes{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:16px}
+.card{min-width:0}
+.card video{width:100%;aspect-ratio:640/352;display:block;border-radius:12px;background:var(--tint)}
+.card-head{margin:0 0 10px 0;gap:6px;align-items:baseline}
+.card-head strong{font-weight:690;font-size:21px;letter-spacing:-.035em}
+.card-head span{font-size:14px}
+.card .legend{margin-top:9px;gap:8px;font-size:14px;flex-wrap:wrap}
+.card .legend strong{font-size:15px;color:var(--text)}
+.panes.focus{grid-template-columns:1fr;max-width:min(100%,940px);margin:auto}
+.panes.focus .card:not(.visible){display:none}
+.controls{margin:23px 0 18px;gap:8px}
+.controls input{accent-color:var(--text);cursor:pointer;min-width:65px;flex:1}
+#toggle{min-width:80px}
+#position{font-size:14px;min-width:80px;text-align:center}
+#sound{min-width:83px}
+#sound[aria-pressed=true]{background:var(--bg);color:var(--text)}
+#problem:empty{display:none}
+#problem{color:#bb4328}
+.details{padding-top:27px;border-top:1px solid var(--line)}
+.table-wrap{overflow:auto;margin:15px 0 8px}
+table{width:100%;border-spacing:0;border-collapse:collapse;white-space:nowrap;font-size:15px}
+th,td{text-align:right;border-bottom:1px solid var(--line);padding:11px 6px}
+th{font-size:14px;font-weight:500;color:var(--fg)}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th:last-child,td:last-child{padding-right:0}
+td:first-child{font-weight:620}
+td .bar{display:inline-block;background:var(--text);height:6px;margin-right:8px;border-radius:3px;vertical-align:middle}
+details{margin-top:25px;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+summary{cursor:pointer}
+footer{padding-top:24px;gap:12px;flex-wrap:wrap;font-size:14px}
+footer nav{display:flex;gap:16px;flex-wrap:wrap}
+@media(max-width:900px){
+.title{flex-direction:column;align-items:start;gap:16px;margin:20px 0}
+.panes{gap:8px}
+.card-head,.card .legend{flex-wrap:wrap;gap:2px 6px}
+.card-head strong{font-size:17px}
+.card-head span,.card .legend,.card .legend strong,small{font-size:13px}
+}
+@media(max-width:700px){
+header{height:62px}.brand{font-size:19px;gap:4px}.brand img{width:29px}header small{font-size:12px}
+body{font-size:15px}.title{margin:23px 0 15px}h1{font-size:35px}h2{font-size:20px}
+.panes{display:flex;flex-direction:column;gap:15px}
+.card-head{margin-bottom:5px}.card .legend{margin-top:4px}
+.controls{position:sticky;bottom:0;background:var(--bg);padding:10px 0;margin:6px 0 10px;flex-wrap:wrap;z-index:2;gap:6px}
+.controls input{flex:1 0 97%;order:-1}
+#position{margin-right:auto;min-width:54px}.controls button,.controls select{font-size:13px;padding:10px 9px}#speed{width:53px}#track{width:76px}
+button,select{padding:10px 12px}
+#toggle,#sound{min-width:56px}
+table{font-size:14px}td .bar{display:none}
+.settings{flex-wrap:wrap}.settings button{padding:9px 13px}
+}
+</style>
+</head>
+<body>
+<header><div class="brand"><img src="assets/atomic-logo.webp" alt="">Atomic Chat</div><small>MAGI-2 482B &nbsp;·&nbsp; RTX 5090</small></header>
+<main>
+<div class="title">
+<div><h1>A Labrador on Mars</h1><p>One prompt, seed 45, 16 steps. Switch views at the same frame and listen to each original track.</p></div>
+<nav class="settings" aria-label="View" id="views"></nav>
+</div>
+<section class="panes" id="panes" aria-label="Synchronized videos"></section>
+<div class="controls">
+<button id="toggle" type="button" disabled>Play</button>
+<input type="range" min="0" max="64" step="1" value="0" id="seek" aria-label="Frame">
+<output id="position" for="seek">01 / 65</output>
+<select aria-label="Playback speed" id="speed"><option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option></select>
+<button id="sound" aria-label="Toggle audio" aria-pressed="true">Mute</button>
+<select aria-label="Audio source" id="track"></select>
+</div>
+<p role="alert" id="problem"></p>
+<section class="details">
+<h2>Time to a 5.2-second MP4</h2>
+<p>Same host, one clip per checkpoint. 640 × 352, 12.5 fps, 44.1 kHz stereo. No LoRA.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Checkpoint</th><th>Sampler</th><th>Through MP4</th><th>Peak GPU</th><th>Peak RSS</th><th>Expert reads</th><th>Graph cost</th></tr></thead>
+<tbody id="results"></tbody>
+</table>
+</div>
+<p><small>Graph cost uses the hourly rate of USD 1.4522 with the files already on the host. Download time, traffic and setup are excluded. Peak RSS sums process memory. Routed expert reads count direct storage I/O.</small></p>
+</section>
+<details><summary>Prompt and measurement protocol</summary>
+<p>A yellow Labrador retriever wearing a tiny astronaut helmet bounds across a red Martian desert at sunset, kicking up dust, then sits and tilts its head at the camera. Low tracking shot, warm rim light, soft wind and playful breathing. No speech or music.</p>
+<p>The same machine ran each checkpoint once. The graph timer includes text encoding, sampling, video and audio decoding, MP4 export and instrumentation. We compared text conditioning and initial audio and video noise hashes before evaluating the outputs.</p>
+<p>Q3 and Q4 use INT8 experts. Q2 uses E8P and BF16 MMA. This one seed cannot establish a quality ranking. To compare frames, pause and use the arrow keys on the timeline.</p>
+</details>
+</main>
+<footer><span>Atomic MAGI-2 for ComfyUI</span><nav><a href="comparison.csv">Measurements</a><a href="steps.csv">Steps</a><a href="https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic/tree/main/benchmarks/rtx-5090-single">Protocol</a><a href="https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic">Source</a></nav></footer>
+<script>
+"use strict";
+const rows=[{"bits": 2, "format": "QuIP# E8P", "kernel": "E8P · BF16 MMA", "checkpoint_bytes": 137270254296, "checkpoint_revision": "1e5f03b659133a78b28ab007d815f47160685f46", "encoding_s": 6.466417905001435, "sampler_s": 153.0354780870257, "first_s": 21.438614371989388, "median_steps_2_16_s": 8.441530746989883, "sum_steps_s": 147.76389040291542, "decode_s": 3.308785013970919, "export_and_other_s": 0.3501150320516899, "workflow_s": 163.16079603804974, "cost_per_workflow_usd": 0.06581825938942315, "gpu_gib": 22.3330078125, "rss_gib": 116.7896728515625, "container_gib": 133.74323654174805, "ram_cache_gib": 144, "vram_cache_gib": 14, "pin_cache_gib": 144, "disk_experts_bytes": 125929783296, "h2d_experts_bytes": 1792345866240}, {"bits": 3, "format": "W3A8", "kernel": "INT8 MoE", "checkpoint_bytes": 214730047936, "checkpoint_revision": "2476fcfcbb61c291b21a4711d5c9f92535259917", "encoding_s": 7.364164925995283, "sampler_s": 157.639038377034, "first_s": 28.751666074967943, "median_steps_2_16_s": 8.109073112020269, "sum_steps_s": 150.43688898190157, "decode_s": 3.605934336024802, "export_and_other_s": 0.3667307939613238, "workflow_s": 168.97586843301542, "cost_per_workflow_usd": 0.06816403087714543, "gpu_gib": 22.7509765625, "rss_gib": 155.595947265625, "container_gib": 174.4770393371582, "ram_cache_gib": 144, "vram_cache_gib": 14, "pin_cache_gib": 144, "disk_experts_bytes": 746570907648, "h2d_experts_bytes": 3065898221568}, {"bits": 4, "format": "W4A8", "kernel": "INT8 MoE", "checkpoint_bytes": 274977045080, "checkpoint_revision": "967c6be305dabe0e4da51a7530eaaef2723e15b2", "encoding_s": 5.403535278048366, "sampler_s": 227.86785257200245, "first_s": 33.57255040400196, "median_steps_2_16_s": 12.435342983051669, "sum_steps_s": 220.7821459270781, "decode_s": 3.301375533977989, "export_and_other_s": 0.9698782539926469, "workflow_s": 237.54264163802145, "cost_per_workflow_usd": 0.0958235285866957, "gpu_gib": 22.6494140625, "rss_gib": 157.44132232666016, "container_gib": 161.5534324645996, "ram_cache_gib": 144, "vram_cache_gib": 14, "pin_cache_gib": 144, "disk_experts_bytes": 1684806303744, "h2d_experts_bytes": 3998854938624}];
+const $=id=>document.getElementById(id);
+const clock=t=>Math.floor(Math.round(t)/60)+'m '+String(Math.round(t)%60).padStart(2,'0')+'s';
+const videos=[];
+const labels=rows.map(r=>'Q'+r.bits);
+const max=Math.max(...rows.map(r=>r.workflow_s));
+const warn=()=>{$('problem').textContent='Open the extracted folder with its MP4 files and try again in a browser with H.264 and AAC support.'};
+let source=0, show=-1, audible=true, playing=false, serial=0;
+$('panes').style.setProperty('--n',rows.length);
+for (const [i,r] of rows.entries()){
+  const article=document.createElement('article');
+  article.className='card';
+  article.innerHTML='<div class="card-head"><strong>'+labels[i]+' · '+r.format+'</strong><span>'+ (r.checkpoint_bytes/1e9).toFixed(2)+' GB</span></div><video playsinline muted preload="auto" aria-label="'+labels[i]+'"></video><div class="legend"><span>'+r.kernel+'</span><strong>'+clock(r.workflow_s)+'</strong></div>';
+  $('panes').appendChild(article);
+  const v=article.querySelector('video');
+  v.src='q'+r.bits+'/labrador.mp4';v.muted=true;v.playsInline=true;
+  v.addEventListener('error',warn);
+  videos.push(v);
+  $('track').add(new Option(labels[i]+' audio',String(i)));
+  const line=$('results').insertRow();
+  const values=[labels[i]+' · '+r.format,r.sampler_s.toFixed(2)+' s',clock(r.workflow_s),r.gpu_gib.toFixed(2)+' GiB',r.rss_gib.toFixed(2)+' GiB',(r.disk_experts_bytes/1e9).toFixed(1)+' GB','$'+r.cost_per_workflow_usd.toFixed(3)];
+  values.forEach((value,k)=>{
+    const cell=line.insertCell();
+    if(k===2){
+      const bar=document.createElement('span');
+      bar.style.width=Math.round(85*r.workflow_s/max)+'px';bar.className='bar';cell.appendChild(bar);
+    }
+    const t=document.createElement(k===2?'strong':'span');t.textContent=value;cell.appendChild(t);
+  });
+}
+function sound(){
+  videos.forEach((v,i)=>{v.muted=!(audible&&i===source)});
+  $('track').value=String(source);
+  $('sound').textContent=audible?'Mute':'Unmute';
+  $('sound').setAttribute('aria-pressed',String(audible));
+}
+function select(i){
+  show=i;
+  $('panes').classList.toggle('focus',i>=0);
+  videos.forEach((v,j)=>v.parentElement.classList.toggle('visible',j===i));
+  [...$('views').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i+1)));
+  if(i>=0){source=i;sound()}
+}
+['All',...labels].forEach((name,j)=>{
+  const b=document.createElement('button');b.textContent=name;b.onclick=()=>select(j-1);$('views').appendChild(b);
+});
+function frame(value){
+  const n=Math.max(0,Math.min(64,value));
+  $('seek').value=String(n);
+  $('position').textContent=String(n+1).padStart(2,'0')+' / 65';
+}
+function seek(n){
+  n=Math.min(64,Math.max(0,n));
+  const t=(n+.1)/12.5;
+  videos.forEach(v=>v.currentTime=t);
+  frame(n);
+}
+function pause(){
+  ++serial;playing=false;
+  videos.forEach(v=>v.pause());
+  $('toggle').textContent='Play';
+}
+async function start(){
+  const stamp=++serial;
+  playing=true;$('toggle').textContent='Pause';
+  if(videos.some(v=>v.ended)||+$('seek').value>=64) seek(0);
+  sound();
+  try{
+    await Promise.all(videos.map(v=>v.play()));
+    if(stamp!==serial)return;
+    $('problem').textContent='';
+    function update(){
+      if(stamp!==serial||!playing)return;
+      const t=videos[source].currentTime;
+      frame(Math.floor(t*12.5));
+      videos.forEach((v,i)=>{if(i!==source&&!v.seeking&&Math.abs(v.currentTime-t)>.07)v.currentTime=t});
+      requestAnimationFrame(update);
+    }
+    update();
+  }catch(e){if(serial===stamp){pause();warn()}}
+}
+function toggle(){if(playing){pause();seek(+$('seek').value)}else start()}
+videos.forEach(v=>{
+  v.addEventListener('loadedmetadata',()=>{if(videos.every(x=>x.readyState>=1))$('toggle').disabled=false});
+  v.addEventListener('ended',()=>{if(playing){pause();seek(64)}});
+  v.addEventListener('click',()=>{if(!$('toggle').disabled)toggle()});
+});
+$('toggle').onclick=toggle;
+$('seek').oninput=()=>{pause();seek(+$('seek').value)};
+$('speed').onchange=()=>videos.forEach(v=>v.playbackRate=+$('speed').value);
+$('sound').onclick=()=>{audible=!audible;sound()};
+$('track').onchange=()=>{source=+$('track').value;audible=true;sound()};
+document.addEventListener('keydown',e=>{
+  if(e.target!==document.body||$('toggle').disabled)return;
+  if(e.code==='Space'){e.preventDefault();toggle()}
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();pause();seek(Math.min(64,Math.max(0,+$('seek').value+(e.key==='ArrowRight'?1:-1))))}
+});
+select(matchMedia('(max-width:700px)').matches?Math.max(0,labels.indexOf('Q3')):-1);
+sound();
+</script>
+</body>
+</html>

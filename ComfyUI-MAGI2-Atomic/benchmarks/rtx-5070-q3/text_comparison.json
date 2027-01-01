@@ -1,0 +1,11 @@
+{
+  "same_prompt": true,
+  "embedding_equal": false,
+  "rel_l2": 0.042654284827045794,
+  "cosine": 0.9990900582967752,
+  "fraction_unequal": 0.9440324519230769,
+  "shape": [
+    65,
+    5120
+  ]
+}

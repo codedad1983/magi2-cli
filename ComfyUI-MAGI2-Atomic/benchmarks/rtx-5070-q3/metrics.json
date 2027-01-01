@@ -1,0 +1,78 @@
+{
+  "render": {
+    "mp4": "red-panda.mp4",
+    "sha256": "e08d8f404eb86ce8ef4390dfae4e44da0e9bc60767d143be73ecfcaa929907da",
+    "engine": "Native / INT8 MoE (Q3, Q4)",
+    "model": "magi2_w3a8",
+    "seed": 42,
+    "steps": 16,
+    "clips": 1,
+    "prompt_features_match": false,
+    "noise_match": true,
+    "media": {
+      "shape": [
+        65,
+        352,
+        640,
+        3
+      ],
+      "audio_shape": [
+        229320,
+        2
+      ],
+      "fps": 12.5,
+      "sr": 44100,
+      "rms": 0.023924268782138824,
+      "peak": 0.2747794985771179
+    }
+  },
+  "timing_s": {
+    "workflow": 683.1991621823981,
+    "encode": 29.42296059243381,
+    "sample": 638.3117405669764,
+    "native": 634.7476627230644,
+    "steps": 634.2985747298226,
+    "first": 65.31778153497726,
+    "median_after_first": 37.94735611230135,
+    "decode": 13.766500877216458,
+    "save_and_other": 1.6979601457715034,
+    "setup": 546.8442151546478
+  },
+  "storage": {
+    "drive": "SAMSUNG MZQL27T6HBLA-00A07",
+    "direct_GB_s": [
+      6.440767831833671,
+      6.367164695170715
+    ],
+    "shards_GB_s": 6.632594190637558,
+    "steps_disk_bytes": 3106523369472,
+    "direct_bytes": 3097680150528,
+    "effective_steps_GB_s": 4.897572678285165
+  },
+  "gpu": {
+    "device": "NVIDIA GeForce RTX 5070, 250.00 W, 615.71.09, 12227 MiB, 12.0",
+    "peak_mib": 7983.0,
+    "median_busy_pct": 34.0,
+    "max_watts": 191.22,
+    "max_c": 67.0
+  },
+  "memory": {
+    "cgroup_low": 32072794112,
+    "cgroup_max": 91671756800,
+    "preparation_peak": 46628528128,
+    "cgroup_sampled_peak": 27123675136,
+    "anonymous_peak": 3333644288,
+    "file_peak": 25065754624,
+    "swap_peak": 0,
+    "sampled_rss_sum_peak": 25205018624,
+    "monitor_samples": 13758,
+    "release_checks": 0,
+    "max_gap_s": 0.053299903869628906,
+    "cache_gib": {
+      "ram_cache_gib": 12,
+      "vram_cache_gib": 0,
+      "pinned_cache_gib": 12
+    }
+  },
+  "total_rental_usd": 1.412
+}

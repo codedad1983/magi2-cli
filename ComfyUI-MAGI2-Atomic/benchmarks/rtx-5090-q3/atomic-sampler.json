@@ -1,0 +1,363 @@
+{
+  "probe_steps": 0,
+  "engine": "Native / INT8 MoE (Q3, Q4)",
+  "model": "magi2_w3a8",
+  "bits": 3,
+  "clips": 4,
+  "tokens": 60980,
+  "elapsed_s": 387.15722097898833,
+  "params": {
+    "width": 640,
+    "height": 352,
+    "fps": 12.5,
+    "seconds": 5.0,
+    "steps": 16,
+    "seed": 42,
+    "top_k": 8,
+    "cache_mode": "Off (Exact)",
+    "attention_backend": "Flash H8",
+    "sampler_name": "euler",
+    "scheduler": "magi2_shifted",
+    "video_shift": 7.0,
+    "audio_shift": 3.0
+  },
+  "lora": "Off",
+  "strength": 1.0,
+  "ram_cache_gib": 144,
+  "vram_cache_gib": 14,
+  "pinned_cache_gib": 144,
+  "events": [
+    {
+      "event": "initial_noise",
+      "sha256": [
+        "3685c9844614061301714ef905b191aea7bbf615e9ea437e1ea8dcbd105b9ab6",
+        "2f2e8f844cb104522ef65f073a2b2ec9ec09da42976802ecc0d1b75da354bb51",
+        "4a8eb974694f9ccc93fe376e8072955fd53b2e25b39b924feede99ce5f2516a3",
+        "7f4e88e0171464563df83bbb0d707602b0c256bd7c913bd5965128ca326906b3",
+        "b28b4217ec08304eab251bb5c662d2301d0867d963b99f1c52b0f28fbfdaebad",
+        "706cff501fcffea76fdb1563f49ddab75eb27b885f37072ad248cfcd944c7d89",
+        "c9a923c09b531945a7dfe19699b64775e0eae6eb6b613c43154a5f3d4dd67201",
+        "88c07c9f9b1501cc0b6019bb7e80d5d7f4e40ae5dd87b5c23fca6967003808f8"
+      ],
+      "used_gib": 1.66064453125
+    },
+    {
+      "clips": 4,
+      "event": "start",
+      "init_s": 0.1920174469705671,
+      "layers": 40,
+      "lora_modules": 0,
+      "steps": 16,
+      "used_gib": 1.66064453125
+    },
+    {
+      "event": "submitted_layer",
+      "layer": 1,
+      "used_gib": 11.20751953125,
+      "wall_s": 0.8039882960147224
+    },
+    {
+      "event": "submitted_layer",
+      "layer": 2,
+      "used_gib": 11.20751953125,
+      "wall_s": 1.0329189409967512
+    },
+    {
+      "event": "submitted_layer",
+      "layer": 3,
+      "used_gib": 26.43994140625,
+      "wall_s": 2.4799638990079984
+    },
+    {
+      "event": "submitted_layer",
+      "layer": 10,
+      "used_gib": 26.49462890625,
+      "wall_s": 9.183061429997906
+    },
+    {
+      "event": "submitted_layer",
+      "layer": 20,
+      "used_gib": 26.57275390625,
+      "wall_s": 18.650954210024793
+    },
+    {
+      "event": "submitted_layer",
+      "layer": 30,
+      "used_gib": 26.65087890625,
+      "wall_s": 28.135590601013973
+    },
+    {
+      "event": "submitted_layer",
+      "layer": 40,
+      "used_gib": 26.71533203125,
+      "wall_s": 36.3336172470008
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 3.088056581000002,
+        "cuda_experts_s": 15.372714207649231,
+        "cuda_wait_s": 5.470096415488108,
+        "direct_io_bytes": 205655113728,
+        "host_to_device_bytes": 205678706688,
+        "pinned_heads": 433,
+        "timed_heads": 576
+      },
+      "ram_heads": 433,
+      "read_bytes": 205669785600,
+      "seconds": 36.61172348097898,
+      "sections": {},
+      "step": 1,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.692445366000004,
+        "cuda_experts_s": 7.882265416145325,
+        "cuda_wait_s": 0.23870431981637374,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433,
+        "timed_heads": 576
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 22.541632386972196,
+      "sections": {},
+      "step": 2,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.7543642260000025,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 22.682356049015652,
+      "sections": {},
+      "step": 3,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.769604254999999,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 22.697088420041837,
+      "sections": {},
+      "step": 4,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.7769668649999995,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 22.82104553899262,
+      "sections": {},
+      "step": 5,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.845290279999995,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 22.92765852197772,
+      "sections": {},
+      "step": 6,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.814094695999999,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 22.879383991006762,
+      "sections": {},
+      "step": 7,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.834857330999993,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 22.90344764001202,
+      "sections": {},
+      "step": 8,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.846390351000003,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 23.023888084979262,
+      "sections": {},
+      "step": 9,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.827818880999997,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 22.981003229971975,
+      "sections": {},
+      "step": 10,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.893728163000001,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 22.983290295000188,
+      "sections": {},
+      "step": 11,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.830945650000003,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 23.013163165014703,
+      "sections": {},
+      "step": 12,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.829683931000005,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 23.03447467199294,
+      "sections": {},
+      "step": 13,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.895072819999996,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 22.996171762992162,
+      "sections": {},
+      "step": 14,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.849564172,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 22.995166498003528,
+      "sections": {},
+      "step": 15,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "step",
+      "gpu_heads": 42,
+      "profile": {
+        "cpu_future_wait_s": 6.838184933999998,
+        "direct_io_bytes": 36061052928,
+        "host_to_device_bytes": 190681300992,
+        "pinned_heads": 433
+      },
+      "ram_heads": 433,
+      "read_bytes": 36063535104,
+      "seconds": 23.03115869901376,
+      "sections": {},
+      "step": 16,
+      "used_gib": 26.71533203125
+    },
+    {
+      "event": "done",
+      "total_s": 380.32226265897043,
+      "used_gib": 26.71533203125
+    }
+  ]
+}
