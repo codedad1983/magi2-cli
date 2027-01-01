@@ -1,0 +1,24 @@
+# MAGI-2 image-to-video CLI dependencies (non-torch).
+#
+# The project environment ./python already ships CUDA PyTorch:
+#   torch 2.14.1+cu130 / torchvision 0.29.1+cu130 / Python 3.12.10 (RTX 4090, cuDNN 9.24)
+# Do NOT `pip install torch` from PyPI on Windows (it would replace the CUDA build with a CPU one).
+# If rebuilding the environment, install torch+cu130/torchvision+cu130 from the PyTorch CUDA 13.0 index first.
+#
+# Install missing packages from a domestic mirror (Aliyun) into the project environment:
+#   ./python/python.exe -m pip install --cache-dir .pip-cache -i https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt
+
+numpy>=1.26
+Pillow>=10.0.0
+safetensors>=0.4.0
+transformers>=5.17.0
+accelerate>=1.0.0
+tokenizers>=0.22.2
+diffusers>=0.31.0
+einops>=0.8.0
+soundfile>=0.12.1
+imageio-ffmpeg>=0.6.0
+scipy
+psutil
+comfy-kitchen==0.2.45
+triton-windows==3.8.0.post29 ; sys_platform == "win32"

@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "magi2-video-cli"
+version = "0.1.0"
+description = "Flat standalone MAGI-2 I2V/R2V CLI with VRAM/RAM/NVMe tiered weights, LoRA and guide audio"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "Pillow>=10.0.0",
+    "safetensors>=0.4.0",
+    "transformers>=5.17.0",
+    "accelerate>=1.0.0",
+    "tokenizers>=0.22.2",
+    "diffusers>=0.31.0",
+    "einops>=0.8.0",
+    "soundfile>=0.12.1",
+    "imageio-ffmpeg>=0.6.0",
+    "scipy",
+    "psutil",
+    "comfy-kitchen==0.2.45",
+    "triton-windows==3.8.0.post29; sys_platform == 'win32'",
+]
+
+[project.scripts]
+magi2-video = "cli:main"
+
+# Project source is flat at the repository root; the upstream MAGI-2-ComfyUI tree stays untouched
+# in its own directory and is located at runtime by upstream.py (not packaged here).
+[tool.setuptools]
+py-modules = ["cli", "runner", "tiering", "assets", "media", "compat", "upstream"]

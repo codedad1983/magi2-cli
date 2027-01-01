@@ -1,0 +1,14 @@
+# model weights, generated media and local runtime environment are never committed
+/models/
+/outputs/
+/python
+/tools/
+
+# caches, session data and temporary test inputs
+__pycache__/
+*.py[cod]
+.pip-cache/
+.test-assets/
+.smoke_tmp/
+.upstream_hold/
+.workbuddy/

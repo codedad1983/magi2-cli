@@ -1,0 +1,146 @@
+"""CLI parsing for R2V references, LoRA specs, guide audio loader and audio-path adapter."""
+
+from __future__ import annotations
+
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from cli import build_parser, parse_lora_specs  # noqa: E402
+
+
+class InteractiveCliTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="tmp_cli_", dir=str(Path(__file__).resolve().parent)))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_reference_flags_keep_command_line_order(self):
+        p = build_parser()
+        args = p.parse_args([
+            "generate", "--prompt", "p", "--output", "o.mp4",
+            "--ref-image", "first.png",
+            "--ref-video", "clip.mp4",
+            "--ref-video-audio", "clip2.mp4", "voice.wav",
+            "--ref-image", "second.jpg",
+            "--ref-audio", "music.wav",
+        ])
+        refs = args.references
+        self.assertEqual([r["kind"] for r in refs], ["image", "video", "video_audio", "image", "audio"])
+        self.assertEqual(refs[0]["path"], "first.png")
+        self.assertEqual(refs[1], {"kind": "video", "path": "clip.mp4", "include_audio": True})
+        self.assertEqual(refs[2], {"kind": "video_audio", "video": "clip2.mp4", "audio": "voice.wav"})
+        self.assertEqual(refs[4]["path"], "music.wav")
+        self.assertIsNone(args.image)
+
+    def test_image_is_optional_when_r2v_refs_exist(self):
+        p = build_parser()
+        args = p.parse_args(["generate", "--prompt", "p", "--output", "o.mp4", "--ref-image", "a.png"])
+        self.assertIsNone(args.image)
+        self.assertEqual(len(args.references), 1)
+        args2 = p.parse_args(["generate", "--prompt", "p", "--output", "o.mp4", "--image", "f.png", "--ref-image", "a.png"])
+        self.assertEqual(args2.image, "f.png")
+        self.assertEqual(len(args2.references), 1)
+
+    def test_lora_flags_and_spec_parser(self):
+        p = build_parser()
+        lora1 = self.tmp / "dmd2_v3.safetensors"
+        lora2 = self.tmp / "style.safetensors"
+        lora1.write_bytes(b"x")
+        lora2.write_bytes(b"x")
+        args = p.parse_args([
+            "generate", "--prompt", "p", "--output", "o.mp4", "--ref-image", "a.png",
+            "--lora", str(lora1), "0.8", "auto", "1", "0",
+            "--lora", str(lora2),
+        ])
+        specs = parse_lora_specs(args.loras_raw)
+        self.assertEqual(len(specs), 2)
+        self.assertEqual(specs[0]["path"], str(lora1.resolve()))
+        self.assertEqual(specs[0]["strength"], 0.8)
+        self.assertEqual(specs[0]["skip_layers"], "auto")
+        self.assertEqual(specs[0]["first_step"], 1)
+        self.assertEqual(specs[0]["last_step"], 0)
+        self.assertEqual(specs[1]["strength"], 1.0)
+        self.assertEqual(specs[1]["skip_layers"], "auto")
+
+    def test_lora_filename_resolves_under_model_root(self):
+        model_root = self.tmp / "models" / "magi-2"
+        lora = model_root / "magi2_dmd2_v3_4-6step_WIP_g0042.safetensors"
+        lora.parent.mkdir(parents=True, exist_ok=True)
+        lora.write_bytes(b"x")
+        specs = parse_lora_specs([[lora.name, "0.9"]], model_root=model_root)
+        self.assertEqual(specs[0]["path"], str(lora.resolve()))
+        self.assertEqual(specs[0]["strength"], 0.9)
+        nested = model_root / "loras" / "style.safetensors"
+        nested.parent.mkdir(parents=True, exist_ok=True)
+        nested.write_bytes(b"x")
+        self.assertEqual(parse_lora_specs([[nested.name]], model_root=model_root)[0]["path"], str(nested.resolve()))
+
+    def test_lora_spec_validation(self):
+        lora = self.tmp / "l.safetensors"
+        lora.write_bytes(b"x")
+        with self.assertRaises(ValueError):
+            parse_lora_specs([[str(self.tmp / "missing.safetensors")]])
+        with self.assertRaises(ValueError):
+            parse_lora_specs([[str(lora), "1.0", "0,40"]])
+        with self.assertRaises(ValueError):
+            parse_lora_specs([[str(lora), "nan"]])
+        with self.assertRaises(ValueError):
+            parse_lora_specs([[str(lora), "1.0", "auto", "5", "3"]])
+        good = parse_lora_specs([[str(lora), "-0.5", "0,1,38-39", "2", "8"]])
+        self.assertEqual(good[0]["skip_layers"], "0,1,38-39")
+        self.assertEqual(good[0]["first_step"], 2)
+        self.assertEqual(good[0]["last_step"], 8)
+
+    def test_guide_audio_loader_resamples_to_44k_stereo(self):
+        import numpy as np
+        import soundfile as sf
+
+        from runner import load_guide_audio_file
+
+        path = self.tmp / "guide48k.wav"
+        sr = 48000
+        t = np.arange(int(sr * 0.25), dtype=np.float32) / sr
+        wav = np.stack([0.1 * np.sin(2 * np.pi * 440 * t), 0.1 * np.sin(2 * np.pi * 220 * t)], axis=1).astype(np.float32)
+        sf.write(str(path), wav, sr, subtype="PCM_16")
+        guide = load_guide_audio_file(path)
+        self.assertEqual(guide["sample_rate"], 44100)
+        shape = tuple(guide["waveform"].shape)
+        self.assertEqual(shape[0], 1)
+        self.assertEqual(shape[1], 2)
+        self.assertAlmostEqual(shape[2], int(0.25 * 44100), delta=4)
+        self.assertTrue(bool(np.isfinite(guide["waveform"].numpy()).all()))
+
+    def test_compat_installs_telemetry_wrapper_in_pipeline(self):
+        import compat
+        from backend import pipeline, w4a8_ops
+
+        compat.install()
+        cls = w4a8_ops.StreamingMagi2Wrapper
+        self.assertTrue(getattr(cls, "_magi2_cli_tier_patched", False))
+        self.assertIs(pipeline.StreamingMagi2Wrapper, cls)
+        self.assertTrue(callable(getattr(cls, "last_tier_stats", None)) or hasattr(cls, "last_tier_stats"))
+
+    def test_audio_path_adapter_only_wraps_pyt_file(self):
+        import compat
+
+        ear = self.tmp / "ear_vae_44k.pyt"
+        ear.write_bytes(b"x")
+        ad = compat.as_audio_path(ear)
+        self.assertIsInstance(ad, compat.AudioFileAdapter)
+        self.assertFalse(ad.is_file())  # upstream keeps the adapter as audio_dir
+        self.assertEqual(str(ad), str(ear.resolve()))
+        self.assertIsInstance(compat.as_audio_path(self.tmp), Path)
+        self.assertIsInstance(compat.as_audio_path(self.tmp / "missing.pyt"), Path)
+        self.assertIsNone(compat.as_audio_path(None))
+
+
+if __name__ == "__main__":
+    unittest.main()
