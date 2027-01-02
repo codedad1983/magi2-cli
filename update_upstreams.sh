@@ -8,6 +8,7 @@
 #
 # Requires a clean tracked working tree and network access to github.com.
 set -euo pipefail
+export GIT_MERGE_AUTOEDIT=no
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
