@@ -8,9 +8,6 @@ import json
 from pathlib import Path
 
 MAIN_REPO = "Alissonerdx/MAGI-2-ComfyUI"
-QWEN_REPO = "Qwen/Qwen3.5-27B"
-TURBO_VAE_REPO = "sand-ai/MAGI-2-TurboVAED"
-EAR_VAE_REPO = "earlab/EAR_VAE"
 WAN_VAE_REPO = "Wan-AI/Wan2.2-TI2V-5B"
 
 
@@ -22,12 +19,12 @@ def _default_models_root() -> Path:
     return Path.cwd() / "models"
 
 
-FOLDERS = ("diffusion_models", "text_encoders", "vae", "vae_approx", "loras")
+FOLDERS = ("diffusion_models", "text_encoders", "vae", "audio_vae", "vae_approx", "loras")
 
 
 def _is_flat(base: Path) -> bool:
     """An earlier version of this script put everything directly in the --dir folder. Keep that, so nothing downloads twice."""
-    names = ("audio_latent_stats.safetensors", "qwen3.5_27b_w4a8_int.safetensors", "lf_progressive", "turbo_vae",
+    names = ("magi2_video_vae.safetensors", "audio_latent_stats.safetensors", "qwen3.5_27b_w4a8_int.safetensors", "lf_progressive", "turbo_vae",
              "qtip_2bit_sharded", "qtip_15_mix_sharded", "w4a8_sharded",
              "magi2_qtip_2bit.safetensors", "magi2_qtip_15_mix.safetensors", "magi2_w4a8_int.safetensors")
     return any((base / n).exists() for n in names)
@@ -53,6 +50,27 @@ def _profiles() -> dict:
     }
 
 
+def _refiner(base: Path, standard_layout: bool) -> list[dict]:
+    folder = base / "diffusion_models" if standard_layout else base
+    plan = []
+    if not (folder / "magi2_refiner" / "magi2_refiner_int8_convrot.safetensors").is_file():  # an earlier download
+        plan.append({
+            "kind": "file",
+            "label": "Refiner, INT8 (7.0 GB)",
+            "repo_id": MAIN_REPO,
+            "filename": "magi2_refiner_int8_convrot.safetensors",
+            "local_dir": folder,
+        })
+    plan.append({
+        "kind": "file",
+        "label": "One-step LoRA of the Refiner (1.18 GB)",
+        "repo_id": MAIN_REPO,
+        "filename": "loras/magi2_refiner_distill_1step_lora.safetensors",
+        "local_dir": base,  # it arrives in the folder loras
+    })
+    return plan
+
+
 def _build_plan(
     base: Path,
     standard_layout: bool,
@@ -65,14 +83,14 @@ def _build_plan(
     if standard_layout:
         diff_dir = base / "diffusion_models"
         te_dir = base / "text_encoders"
-        tok_dir = te_dir / "Qwen3.5-27B"
         vae_dir = base / "vae"
+        sound_dir = base / "audio_vae"
     else:
         # Everything directly in one folder, as earlier versions of this script did for --dir
         diff_dir = base
         te_dir = base
-        tok_dir = base / "text_encoder"
         vae_dir = base
+        sound_dir = base
 
     if quant == "qtip":
         quant = "qtip2"
@@ -149,17 +167,23 @@ def _build_plan(
                 ],
                 "local_dir": diff_dir,
             })
-    elif quant.startswith("entropack-pe-"):
+    elif quant.startswith("entropack-"):
         pe_map = {
             "entropack-pe-1.8b": ("entropack_perexpert_1.8b_sharded", "123.8 GB (115.3 GiB)"),
             "entropack-pe-2.2b": ("entropack_perexpert_2.2b_sharded", "147.0 GB (136.9 GiB)"),
             "entropack-pe-3b": ("entropack_perexpert_3b_sharded", "193.3 GB (180.1 GiB)"),
             "entropack-pe-3.4b": ("entropack_perexpert_3.4b_sharded", "216.5 GB (201.7 GiB)"),
+            "entropack-1.7b": ("entropack_1.7b_sharded", "114 GB"),
+            "entropack-2b": ("entropack_2b_sharded", "131 GB"),
+            "entropack-2.3b": ("entropack_2.3b_sharded", "149 GB"),
+            "entropack-3b": ("entropack_3b_sharded", "190 GB"),
+            "entropack-3.4b": ("entropack_3.4b_sharded", "213 GB"),
+            "entropack-8b": ("entropack_8b_sharded", "486 GB (453 GiB)"),
         }
         folder, sz = pe_map[quant]
         plan.append({
             "kind": "snapshot",
-            "label": f"MAGI-2 Per-Expert EntroPack {folder} (41 shards + index, {sz}; chunk=32, non_moe=8.0b)",
+            "label": f"MAGI-2 EntroPack {folder} (41 shards + index, {sz})",
             "repo_id": MAIN_REPO,
             "allow_patterns": [f"{folder}/**"],
             "local_dir": diff_dir,
@@ -181,14 +205,6 @@ def _build_plan(
             "local_dir": diff_dir,
         })
 
-    plan.append({
-        "kind": "file",
-        "label": "Audio latent normalization stats (672 B)",
-        "repo_id": MAIN_REPO,
-        "filename": "audio_latent_stats.safetensors",
-        "local_dir": diff_dir,
-    })
-
     if not skip_te:
         plan.append({
             "kind": "file",
@@ -199,28 +215,24 @@ def _build_plan(
         })
 
     if not skip_aux:
+        # The folders of an earlier download do the same: no second copy
+        if not (vae_dir / "turbo_vae" / "model.safetensors").is_file():
+            plan.append({
+                "kind": "file",
+                "label": "Video decoder (409 MB)",
+                "repo_id": MAIN_REPO,
+                "filename": "magi2_video_vae.safetensors",
+                "local_dir": vae_dir,
+            })
+        if not ((vae_dir / "ear_vae" / "pretrained_weight" / "ear_vae_44k.pyt").is_file() and (diff_dir / "audio_latent_stats.safetensors").is_file()):
+            plan.append({
+                "kind": "file",
+                "label": "Audio decoder (564 MB)",
+                "repo_id": MAIN_REPO,
+                "filename": "magi2_audio_vae.safetensors",
+                "local_dir": sound_dir,
+            })
         plan.extend([
-            {
-                "kind": "snapshot",
-                "label": "Qwen3.5-27B tokenizer/config JSONs only (no BF16 shards)",
-                "repo_id": QWEN_REPO,
-                "allow_patterns": ["*.jinja", "*.json", "*.txt", "tokenizer.model"],
-                "ignore_patterns": ["*.safetensors", "*.safetensors.index.json", "*.bin"],
-                "local_dir": tok_dir,
-            },
-            {
-                "kind": "snapshot",
-                "label": "TurboVAED video decoder",
-                "repo_id": TURBO_VAE_REPO,
-                "local_dir": vae_dir / "turbo_vae",
-            },
-            {
-                "kind": "snapshot",
-                "label": "EAR_VAE 44.1 kHz stereo audio decoder",
-                "repo_id": EAR_VAE_REPO,
-                "allow_patterns": ["pretrained_weight/ear_vae_44k.pyt", "*.json", "config/**"],
-                "local_dir": vae_dir / "ear_vae",
-            },
             {
                 "kind": "file",
                 "label": "Wan2.2_VAE.pth (for Image-to-Video first frame)",
@@ -239,13 +251,8 @@ def _name_in_list(quant: str, fmt: str, non_moe: str) -> str:
         if non_moe == "auto":
             non_moe = "w6a8" if quant == "lf-ternary" else "bf16"
         return f"lf_progressive/magi2_lf_non_moe_{non_moe}.safetensors"
-    if quant.startswith("entropack-pe-"):
-        return {
-            "entropack-pe-1.8b": "entropack_perexpert_1.8b_sharded",
-            "entropack-pe-2.2b": "entropack_perexpert_2.2b_sharded",
-            "entropack-pe-3b": "entropack_perexpert_3b_sharded",
-            "entropack-pe-3.4b": "entropack_perexpert_3.4b_sharded",
-        }[quant]
+    if quant.startswith("entropack-"):
+        return quant.replace("-pe-", "_perexpert_").replace("entropack-", "entropack_") + "_sharded"
     folder, single = {
         "qtip2": ("qtip_2bit_sharded", "magi2_qtip_2bit.safetensors"),
         "qtip15": ("qtip_15_mix_sharded", "magi2_qtip_15_mix.safetensors"),
@@ -286,11 +293,13 @@ def main() -> int:
         choices=[
             "qtip2", "qtip", "qtip15", "w4a8", "lf-ternary", "lf-2bit", "lf-24bit",
             "entropack-pe-1.8b", "entropack-pe-2.2b", "entropack-pe-3b", "entropack-pe-3.4b",
+            "entropack-1.7b", "entropack-2b", "entropack-2.3b", "entropack-3b", "entropack-3.4b", "entropack-8b",
         ],
         default="qtip2",
         help=(
             "Quantization variant: 'qtip2' (or 'qtip', default, 127.84 GiB), 'qtip15' (105.34 GiB, softer picture), 'w4a8' (256.09 GiB), "
             "'entropack-pe-1.8b' (123.8 GB), 'entropack-pe-2.2b' (147.0 GB), 'entropack-pe-3b' (193.3 GB), 'entropack-pe-3.4b' (216.5 GB), "
+            "'entropack-1.7b', 'entropack-2b', 'entropack-2.3b', 'entropack-3b', 'entropack-3.4b' (the same bits for every expert), 'entropack-8b' (486 GB), "
             "'lf-2bit' (2.00 bpw, ~115 GiB MoE), 'lf-24bit' (2+4-bit, ~230 GiB MoE), "
             "or legacy 'lf-ternary' (1.60 bpw, ~94 GiB MoE; the low-end PC version)."
         ),
@@ -311,12 +320,13 @@ def main() -> int:
         "--dir",
         type=Path,
         default=None,
-        help="Another models folder, for example on a faster SSD. It gets the same folders as ComfyUI/models: diffusion_models, text_encoders, vae.",
+        help="Another models folder, for example on a faster SSD. It gets the same folders as ComfyUI/models: diffusion_models, text_encoders, vae, audio_vae.",
     )
     ap.add_argument("--skip-text-encoder", action="store_true", help="Skip qwen3.5_27b_w4a8_int.safetensors.")
-    ap.add_argument("--skip-aux", action="store_true", help="Skip tokenizer JSONs, TurboVAED, EAR_VAE, and Wan2.2_VAE.pth.")
+    ap.add_argument("--skip-aux", action="store_true", help="Skip the video decoder, the audio decoder and Wan2.2_VAE.pth.")
     ap.add_argument("--preview", action="store_true", help="Only download the small decoder for the moving preview (44 MB).")
     ap.add_argument("--profiles", action="store_true", help="Only download the experts profiles, such as anime (small files, for every model except Ternary).")
+    ap.add_argument("--refiner", action="store_true", help="Only download the Refiner and its one-step LoRA (8 GB).")
     ap.add_argument("--dry-run", action="store_true", help="Show what would be downloaded without touching the network.")
     args = ap.parse_args()
     if args.quant == "qtip":
@@ -330,6 +340,8 @@ def main() -> int:
         plan = [_preview_decoder(base, standard_layout)]
     elif args.profiles:
         plan = [_profiles()]
+    elif args.refiner:
+        plan = _refiner(base, standard_layout)
 
     layout_label = "standard ComfyUI folders" if standard_layout else "all in one folder, as in your earlier download"
     print(f"MAGI-2 ({args.quant}/{args.format}) download plan ({layout_label}) -> {base}")
@@ -373,6 +385,9 @@ def main() -> int:
         return 0
     if other_drive:
         _tell_comfyui(base, flat=not standard_layout)
+    if args.refiner:
+        print("Restart ComfyUI and open examples/t2v_refiner.json.")
+        return 0
     if args.preview:
         print("The next video shows a sharp moving preview in the sampler.")
         return 0

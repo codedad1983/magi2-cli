@@ -11,9 +11,9 @@ from functools import partial
 from pathlib import Path
 
 import torch
-from safetensors import safe_open
 
 from backend.entropack_ops import EntroPackSlabReader
+from backend.pread_safetensors import open_safetensors
 from backend.w4a8_ops import _swiglu7_fast
 
 
@@ -117,7 +117,7 @@ def benchmark(args):
         for shard in sorted({reader.weight_map[k] for k in keys}):
             # Register this shard's per-slab bitrates before measuring.
             reader._open_shard(shard)
-            with safe_open(reader._base_dir / shard, framework="pt") as f:
+            with open_safetensors(reader._base_dir / shard) as f:
                 for k in keys:
                     if reader.weight_map[k] == shard:
                         data[k] = f.get_tensor(k).pin_memory()

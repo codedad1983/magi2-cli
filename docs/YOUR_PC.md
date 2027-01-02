@@ -23,7 +23,8 @@ Commands, in the folder `ComfyUI/custom_nodes/MAGI-2-ComfyUI`:
 | **EntroPack Per-Expert 1.8b**, 124 GB *(128 GB RAM)* | `python download_models.py --quant entropack-pe-1.8b` |
 | **EntroPack Per-Expert 2.2b**, 147 GB *(128–192 GB RAM)* | `python download_models.py --quant entropack-pe-2.2b` |
 | **EntroPack Per-Expert 3b**, 193 GB *(256 GB RAM)* | `python download_models.py --quant entropack-pe-3b` |
-| **EntroPack Per-Expert 3.4b**, 217 GB *(256 GB+ RAM, lowest error)* | `python download_models.py --quant entropack-pe-3.4b` |
+| **EntroPack Per-Expert 3.4b**, 217 GB *(256 GB+ RAM, lowest error we measured)* | `python download_models.py --quant entropack-pe-3.4b` |
+| EntroPack 8b, 486 GB *(workstations; no video made with it yet)* | `python download_models.py --quant entropack-8b` |
 
 On a low-end PC, take QTIP-1.5-Mix. Ternary still works, but it is the larger download of the two and has less fine detail. For **EntroPack** versions, run `python install_entropack.py` once first (NVIDIA cards only; never modifies `torch`), and on RTX 40/50 cards try `entropack_compute` → **`INT8 (Fast)`** in *Load Model*. See [docs/ENTROPACK.md](ENTROPACK.md#per-expert-entropack) for the full quality comparison.
 

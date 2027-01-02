@@ -160,6 +160,7 @@ _MMAP_PROT_WRITE = 0x2
 _MMAP_MAP_PRIVATE = 0x02
 _MMAP_MAP_ANONYMOUS = 0x20
 _MMAP_MADV_HUGEPAGE = 14
+_MMAP_MADV_DONTFORK = 10
 _MMAP_MAP_FAILED = ctypes.c_void_p(-1).value
 _LINUX_PIN_LIBS: tuple | None | bool = None
 _LINUX_PIN_LOCK = threading.Lock()
@@ -313,6 +314,9 @@ def _alloc_exact_pinned_u8(nbytes: int, pin_memory: bool = True, *, populate: bo
                     torch.cuda.current_device()
                     err = int(cudart.cudaHostRegister(ctypes.c_void_p(ptr_int), ctypes.c_size_t(alloc_bytes), 0))
                     if err == 0:
+                        # When another extension forks this process, Linux copies locked memory at once. With 50 GB of
+                        # the model in RAM this fills the computer and the system ends ComfyUI. A child does not need it.
+                        libc.madvise(ctypes.c_void_p(ptr_int), ctypes.c_size_t(alloc_bytes), ctypes.c_int(_MMAP_MADV_DONTFORK))
                         owner = _MmapPinnedOwner(libc, cudart, ptr_int, alloc_bytes, registered=True)
                         arr = np.asarray(owner)
                         return torch.from_numpy(arr)[:need]
@@ -777,7 +781,8 @@ class _SingleSafetensors:
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", UserWarning)
                     src = torch.frombuffer(self._mm, dtype=dtype, count=count, offset=offset).reshape(shape)
-                out.copy_(src)
+                with torch.inference_mode():  # ``out`` may come from another thread, and that mode belongs to one thread
+                    out.copy_(src)
                 return out
             out_u8 = out.view(-1).view(torch.uint8)[:nbytes]
             self._read_into_cpu(offset, nbytes, out_u8)
@@ -1043,3 +1048,78 @@ class PreadSafetensors:
         if key not in self:
             return None
         return json.loads(bytes(self.read_tensor(key, "cpu").tolist()))
+
+
+class _CopySlice:
+    """``get_slice`` of ``_CopyReader``, for rows only."""
+
+    def __init__(self, reader: "_CopyReader", name: str) -> None:
+        self._reader, self._name = reader, name
+
+    def get_shape(self) -> list[int]:
+        return list(self._reader._file.header[self._name]["shape"])
+
+    def __getitem__(self, rows: slice) -> torch.Tensor:
+        start, end, step = rows.indices(self.get_shape()[0])
+        if step != 1:
+            raise ValueError("Only plain row ranges can be read")
+        return self._reader._read(self._name, start, max(start, end))
+
+
+class _CopyReader:
+    """``safe_open`` without its file mapping: every tensor is read into memory of its own."""
+
+    def __init__(self, path: str | Path) -> None:
+        self._file = _SingleSafetensors(Path(path), direct_io=False)
+
+    def __enter__(self) -> "_CopyReader":
+        return self
+
+    def __exit__(self, *args) -> None:
+        self._file.close()
+
+    def keys(self) -> list[str]:
+        return list(self._file.header)
+
+    def metadata(self) -> dict[str, str]:
+        return self._file.metadata
+
+    def _read(self, name: str, start: int = 0, end: int | None = None) -> torch.Tensor:
+        """A whole tensor, or its rows from ``start`` to ``end``."""
+        info = self._file.header[name]
+        shape = list(info["shape"])
+        dtype, size = _DTYPE_MAP[info["dtype"]]
+        row = math.prod(shape[1:]) * size
+        if end is not None:
+            shape[0] = end - start
+        out = torch.empty(shape, dtype=dtype)
+        if out.numel():
+            offset = self._file.data_start + info["data_offsets"][0] + start * row
+            self._file._read_into_cpu(offset, out.numel() * size, out.view(-1).view(torch.uint8))
+        return out
+
+    def get_tensor(self, name: str) -> torch.Tensor:
+        return self._read(name)
+
+    def get_slice(self, name: str) -> _CopySlice:
+        return _CopySlice(self, name)
+
+
+def open_safetensors(path: str | Path):
+    """``safe_open(path, "pt")``. When the system cannot map the file (Windows error 1455, a small paging file), it is
+    read in the normal way instead."""
+    from safetensors import safe_open
+
+    try:
+        return safe_open(str(path), framework="pt", device="cpu")
+    except FileNotFoundError:
+        raise
+    except (OSError, RuntimeError, MemoryError) as error:
+        print(f"[MAGI2] {Path(path).name} could not be mapped ({error}). Reading it in the normal way.", flush=True)
+        return _CopyReader(path)
+
+
+def load_tensors(path: str | Path) -> dict[str, torch.Tensor]:
+    """``safetensors.torch.load_file`` with the same way out."""
+    with open_safetensors(path) as f:
+        return {name: f.get_tensor(name) for name in f.keys()}

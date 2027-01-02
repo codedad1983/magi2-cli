@@ -28,7 +28,7 @@ import torch
 from PIL import Image, ImageDraw
 
 from . import card_memory, long_video
-from .lora import for_size
+from .lora import for_size, is_active_spec, spec_strengths
 from .lora import schedule as lora_schedule
 from .paths import find_audio_stats, find_tokenizer_dir
 from .pread_safetensors import DirectRead
@@ -651,11 +651,7 @@ def encode_references(
     if audios:
         if audio_decoder_path is None:
             raise ValueError("audio_decoder_path is required to encode reference audio.")
-        from .native.ear_vae import AudioVAE
-
-        audio_dir = audio_decoder_path.parent.parent if audio_decoder_path.is_file() else audio_decoder_path
-        stats_path = find_audio_stats(audio_dir, code_dir, audio_stats_override)
-        audio_vae = AudioVAE(str(audio_dir), str(stats_path), device=device)
+        audio_vae = _audio_decoder(audio_decoder_path, audio_decoder_path, code_dir, audio_stats_override, device)
         try:
             for path, own in zip(audios, own_track):
                 check_interrupted()
@@ -865,6 +861,9 @@ def _make_checkpoint_path(
                 lpath = Path(str(item.get("path", ""))).name
                 lstr = item.get("strength", item.get("scale", 1.0))
                 h.update(f"|lora={lpath}:{float(lstr):g}".encode())
+                v_str, s_str = spec_strengths({**item, "strength": lstr})
+                if s_str != v_str:
+                    h.update(f"|lsnd={s_str:g}".encode())
             else:
                 h.update(f"|lora={item!r}".encode())
     if profile:  # steps made with another style must not be continued
@@ -1564,10 +1563,15 @@ def sample_latents(
             _attn_str = f"Spark {float(spark_keep_percent):g}% ({spark_warmup})"
         elif _attn_str == "Similar":
             _attn_str = f"Similar {float(spark_keep_percent):g}%"
+        def _fmt_lora_item(item: dict) -> str:
+            v_str, s_str = spec_strengths(item)
+            label = f"{v_str:g}, sound {s_str:g}" if s_str != v_str else f"{v_str:g}"
+            return f"{Path(item['path']).stem} ({label})"
+
         _lora_str = ", ".join(
-            f"{Path(item['path']).stem} ({float(item.get('strength', 1.0)):g})"
+            _fmt_lora_item(item)
             for item in (loras or [])
-            if isinstance(item, dict) and item.get("path") and float(item.get("strength", 1.0)) != 0.0
+            if isinstance(item, dict) and item.get("path") and is_active_spec(item)
         )
         _grow_str = f"{len(small_steps) + 1} sizes" if small_steps else ""
         _tel_obj.attention = _attn_str
@@ -1911,10 +1915,22 @@ def sample_latents(
                     ticks[0] = start_step * total_layers
                     print(f"[MAGI2-W4A8] Resuming batched run from checkpoint at step {start_step + 1}/{steps} ({ckpt_path.name})", flush=True)
 
+            clean = getattr(profile, "clean", None)  # videos an experts profile learns from
+            if clean is not None:
+                if len(clean) != batch_n or any(c.shape != v.shape for c, v in zip(clean, videos)):
+                    raise ValueError(f"The videos do not fit this run: {[tuple(c.shape) for c in clean]} for {batch_n} x {tuple(videos[0].shape)}.")
+                from .small_start import add_noise
+
+                clean, half = [c.to(videos[0]) for c in clean], batch_n // 2
+                # Both looks of a scene get the same noise: what is left to measure is the look.
+                noises = [videos[k % half] if batch_n == 2 * half else videos[k] for k in range(batch_n)]
+
             for i in range(start_step, int(steps)):
                 check_interrupted()
                 backend.set(step_backend(attention_backend, spark_warmup, sigmas_sched, step=i))
                 t_s = time.time()
+                if clean is not None:  # the model only looks at them: every step starts from the video itself, with its noise
+                    videos = [add_noise(c, n, float(video_ts[i])) for c, n in zip(clean, noises)]
                 video_t = video_ts[i].repeat(T)
                 if ff_dev is not None:
                     video_t[0] = 0
@@ -2019,7 +2035,7 @@ def sample_latents(
                 )
             if ckpt_path is not None:
                 ckpt_path.unlink(missing_ok=True)
-            video_cpus = [v.detach().cpu() for v in videos]
+            video_cpus = [v.detach().cpu() for v in (videos if clean is None else clean)]
             audio_cpus = [a.detach().cpu() for a in audios]
             del videos, audios, ropes_u, ctxs_u, trows_u, ropes, ctxs, text_rows_list
     finally:
@@ -2060,6 +2076,17 @@ def _tile_weight_1d(length: int, overlap: int, is_start: bool, is_end: bool) -> 
         if not is_end:
             w[-ov:] = ramp.flip(0)
     return w
+
+
+def _audio_decoder(path: Path, near: Path, code_dir: Path, stats_override: str, device: torch.device):
+    """The sound decoder: one file that holds everything, or the earlier download with its statistics in another file."""
+    from .native.ear_vae import AudioVAE
+
+    path = Path(path)
+    if path.is_dir():
+        path = path / "pretrained_weight" / "ear_vae_44k.pyt"
+    whole = path.suffix.lower() == ".safetensors" and not (stats_override or "").strip()
+    return AudioVAE(str(path), None if whole else str(find_audio_stats(near, code_dir, stats_override)), device=device)
 
 
 def _video_decoder(path: str | Path, device: torch.device):
@@ -2137,8 +2164,6 @@ def _decode_video_tiled(
 def encode_guide_audio(audio: dict, audio_decoder_path: Path, code_dir: Path, audio_stats_override: str = "") -> dict:
     """ComfyUI AUDIO -> latents that stay clean while the video is made, and the sound itself for the finished clip."""
     ensure_magi2_imports(code_dir)
-    from .native.ear_vae import AudioVAE
-
     wave_in = audio["waveform"]
     wave_in = (wave_in[0] if wave_in.ndim == 3 else wave_in).float().cpu()
     wave_in = wave_in[:1].repeat(2, 1) if wave_in.shape[0] == 1 else wave_in[:2]
@@ -2155,8 +2180,7 @@ def encode_guide_audio(audio: dict, audio_decoder_path: Path, code_dir: Path, au
 
     device = get_device()
     free_memory(device, unload_models=True)
-    audio_dir = audio_decoder_path.parent.parent if audio_decoder_path.is_file() else audio_decoder_path
-    vae = AudioVAE(str(audio_dir), str(find_audio_stats(audio_dir, code_dir, audio_stats_override)), device=device)
+    vae = _audio_decoder(audio_decoder_path, audio_decoder_path, code_dir, audio_stats_override, device)
     try:
         latents = vae.encode(wave_in).detach().float().cpu()
     finally:
@@ -2193,7 +2217,6 @@ def decode_samples(
     code_dir: Path = samples["code_dir"]
     ensure_magi2_imports(code_dir)
     from .native.config import load_config
-    from .native.ear_vae import AudioVAE
     from .native.sampling import tail_frames
 
     device = get_device()
@@ -2203,10 +2226,6 @@ def decode_samples(
 
     cfg = load_config(str(NATIVE_CONFIG))
     ec = cfg.evaluation_config
-    stats_path = find_audio_stats(samples["model_path"], code_dir, audio_stats_override)
-
-    # Support either EAR_VAE folder or direct .pyt file
-    audio_dir = audio_decoder_path.parent.parent if audio_decoder_path.is_file() else audio_decoder_path
     use_tile = int(samples.get("recommended_tile_size", 512)) if int(tile_size) < 0 else int(tile_size)
     fps_f = float(samples["fps"])
 
@@ -2231,7 +2250,7 @@ def decode_samples(
     if tail > 0:
         frames = torch.cat([frames, frames[-1:].repeat(tail, 1, 1, 1)], dim=0)
 
-    audio_vae = AudioVAE(str(audio_dir), str(stats_path), device=device)
+    audio_vae = _audio_decoder(audio_decoder_path, samples["model_path"], code_dir, audio_stats_override, device)
     waveform = audio_vae.decode(sel_aud.to(device)).float().cpu()  # [2, S]
     sr = int(audio_vae.sample_rate)
     stats = mem_str(device)
@@ -2257,7 +2276,6 @@ def decode_samples_batch(
     code_dir: Path = samples["code_dir"]
     ensure_magi2_imports(code_dir)
     from .native.config import load_config
-    from .native.ear_vae import AudioVAE
     from .native.sampling import tail_frames
 
     device = get_device()
@@ -2267,8 +2285,6 @@ def decode_samples_batch(
 
     cfg = load_config(str(NATIVE_CONFIG))
     ec = cfg.evaluation_config
-    stats_path = find_audio_stats(samples["model_path"], code_dir, audio_stats_override)
-    audio_dir = audio_decoder_path.parent.parent if audio_decoder_path.is_file() else audio_decoder_path
     use_tile = int(samples.get("recommended_tile_size", 512)) if int(tile_size) < 0 else int(tile_size)
     fps_f = float(samples["fps"])
     tail = tail_frames(fps_f)
@@ -2294,7 +2310,7 @@ def decode_samples_batch(
         free_memory(device, unload_models=False)
 
     audios_list: list[dict] = []
-    audio_vae = AudioVAE(str(audio_dir), str(stats_path), device=device)
+    audio_vae = _audio_decoder(audio_decoder_path, samples["model_path"], code_dir, audio_stats_override, device)
     try:
         sr = int(audio_vae.sample_rate)
         for i, alat in enumerate(aud_lats):

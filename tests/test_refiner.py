@@ -1,4 +1,5 @@
 """The refiner's block attention against the same thing written plainly, with a mask."""
+import pytest
 import torch
 from backend import refiner as R
 
@@ -87,6 +88,11 @@ def test_whole_stage(tmp_path):
                    (layers, ends), 192, 128, 7, "cpu")
     assert out["video_lat"].shape == (48, 5, 8, 12) and out["video_lat"].isfinite().all()
     assert out["fps"] == 25.0 and out["audio_lat"] == "kept" and (out["width"], out["height"]) == (192, 128)
+    bare, _ = R.load(str(tmp_path / "a.safetensors"), "", "cpu")
+    assert torch.equal(bare[0]["attention.linear_g.weight"], names["block.layers.0.attention.linear_g.weight"])
+    more = R.refine({"video_lat": clip, "fps": 12.5}, [torch.randn(5, 5120)], (layers, ends), 192, 128, 7, "cpu",
+                    steps=2, guidance=2.0, negative=torch.randn(9, 5120))["video_lat"]
+    assert more.shape == (48, 5, 8, 12) and more.isfinite().all() and not torch.equal(more, out["video_lat"])
 
 
 def test_trained_size():
@@ -251,12 +257,12 @@ def test_refine_tiled_and_flexible_fps(monkeypatch):
         {"video_lat": clip, "video_lats": [clip], "audio_lat": "kept", "fps": 25.0},
         [torch.randn(4, 5120, generator=g)],
         (layers, ends),
-        96,
-        64,
+        *R.resolve_size(96, 64, "Same size (2x FPS only)"),
         123,
         device="cpu",
         progress=lambda d, tot: calls.append((d, tot)),
     )
+    assert (out["width"], out["height"], out["audio_lat"]) == (96, 64, "kept")
     assert out["fps"] == 50.0 and out["video_lat"].shape == (48, 5, 4, 6)
     assert calls[-1] == (R.LAYERS, R.LAYERS)
 
@@ -288,3 +294,194 @@ def test_refine_tiled_and_flexible_fps(monkeypatch):
     # Whole-frame attempts exhausted all memory ways, then auto-split into 2 overlapping spatial tiles
     tiled_places = [p for shape, p in seen_places if shape != (12, 12)]
     assert len(tiled_places) == 2 and tiled_places[0] != tiled_places[1]
+
+
+def tiny(monkeypatch, tile=None):
+    """``refine`` with a stand-in for the 30 layers: the direction depends on the latent and on the text."""
+    def predict_tile(tile_x, words, ends, layer, device="cuda", way=None, tick=None, place=None):
+        if tile:
+            tile(tile_x)
+        for i in range(R.LAYERS):
+            tick(i)
+        return torch.sin(3 * tile_x) + 0.5 * tile_x + words.float().mean()
+    monkeypatch.setattr(R, "predict_tile", predict_tile)
+    clip = torch.randn(48, 2, 12, 12, generator=torch.Generator().manual_seed(4))
+    text = [torch.full((3, 5120), 0.2)]
+
+    def run(**more):
+        calls = []
+        out = R.refine({"video_lat": clip, "fps": 12.5}, text, ([], {}), 192, 192, 7, "cpu",
+                       progress=lambda d, total: calls.append((d, total)), **more)["video_lat"]
+        return out, calls
+    start = R.enlarge(clip[None], 12, 12, torch.Generator("cpu").manual_seed(7))
+    return run, start
+
+
+def official(x, direction, steps, shift):
+    """All steps in one go. The test of the solver below compares this with numbers of the official code."""
+    from backend.unipc_rf import UniPC2
+    solver, levels = UniPC2(), R.schedule(steps, shift)
+    for a, b in zip(levels, levels[1:]):
+        x = solver.advance(x, direction(x), a, b)
+    return x
+
+
+def test_automatic_settings():
+    import pytest
+    assert R.settings(True) == (1, 1.0, 5.0, [])
+    assert R.settings(False) == (5, 2.0, 5.0, [])
+    assert R.settings(False, 8, 1.0, 3.0) == (8, 1.0, 3.0, [])
+    assert "one-step LoRA" in R.settings(True, 4)[3][0] and "guidance" in R.settings(True, 1, 2.0)[3][0]
+    assert "more than 1 step" in R.settings(False, 1)[3][0]
+    for bad in ((-1, 0, 0), (0, 0.5, 0), (0, -1, 0), (0, 0, -1)):
+        with pytest.raises(ValueError, match="guidance"):
+            R.settings(False, *bad)
+
+
+def test_schedule_and_solver_match_the_official_ones():
+    # printed by FlowUniPCMultistepScheduler of SandAI-org/MAGI-2-preview (shift 5)
+    want = [0.9998, 0.952154, 0.882093, 0.768935, 0.555247, 0.0]
+    assert torch.allclose(torch.tensor(R.schedule(5, 5.0)), torch.tensor(want), atol=1e-6)
+    end = official(torch.linspace(-2, 2, 7), lambda x: torch.sin(3 * x) + 0.5 * x, 5, 5.0)
+    assert torch.allclose(end, torch.tensor([-1.718314, -1.473762, 0.148373, 0, -0.148373, 1.473762, 1.718314]), atol=2e-6)
+
+
+def test_the_default_is_the_old_single_step(monkeypatch):
+    run, x = tiny(monkeypatch)
+    want = x.clone()
+    want -= (torch.sin(3 * x) + 0.5 * x + torch.full((3, 5120), 0.2).mean()) * torch.ones(1)
+    out, calls = run()
+    assert torch.equal(out, want[0]) and calls == [(i + 1, R.LAYERS) for i in range(R.LAYERS)]
+    assert torch.equal(run(steps=1, guidance=1.0, shift=9.0)[0], out)
+
+
+def test_several_steps_and_guidance(monkeypatch):
+    import pytest
+    run, x = tiny(monkeypatch)
+    base = lambda z: torch.sin(3 * z) + 0.5 * z
+    out, calls = run(steps=4, shift=3.0)
+    assert torch.allclose(out, official(x, lambda z: base(z) + 0.2, 4, 3.0)[0], atol=1e-5)
+    assert calls == [(i + 1, 4 * R.LAYERS) for i in range(4 * R.LAYERS)]
+
+    no = torch.full((9, 5120), -0.1)   # another length than the prompt
+    out, calls = run(steps=3, guidance=2.0, negative=no)
+    assert torch.allclose(out, official(x, lambda z: base(z) + 0.5, 3, 5.0)[0], atol=1e-5)   # -0.1 + 2 * (0.2 + 0.1)
+    assert calls[-1] == (6 * R.LAYERS, 6 * R.LAYERS)
+    assert torch.allclose(run(guidance=2.0, negative=no)[0], (x - base(x) - 0.5)[0], atol=1e-5)
+    with pytest.raises(ValueError, match="negative"):
+        run(guidance=2.0)
+
+
+def test_several_steps_keep_the_tiles_found_after_an_oom(monkeypatch):
+    monkeypatch.setattr(R, "SIDE_OVERLAP", 4)
+    monkeypatch.setattr(R, "SIDE_EDGE", 1)
+    whole = []
+
+    def tile(x):
+        if x.shape[-1] == 12 and x.shape[-2] == 12:
+            whole.append(1)
+            raise torch.OutOfMemoryError("simulated")
+    run, x = tiny(monkeypatch, tile)
+    out, calls = run(steps=3, picture_parts=1)
+    assert torch.allclose(out, official(x, lambda z: torch.sin(3 * z) + 0.5 * z + 0.2, 3, 5.0)[0], atol=1e-4)
+    first = len(whole)
+    assert first == len(R.execution_ways(3 * 144, 144, float("inf"), 12))   # tried in the first step only
+    assert calls[-1] == (3 * 2 * R.LAYERS, 3 * 2 * R.LAYERS)
+
+
+def test_several_steps_can_be_stopped(monkeypatch):
+    import pytest
+    run, _ = tiny(monkeypatch)
+
+    class Stop(Exception):
+        pass
+
+    def progress(done, total):
+        if done == 2 * R.LAYERS + 5:
+            raise Stop
+    with pytest.raises(Stop):
+        R.refine({"video_lat": torch.randn(48, 2, 4, 4), "fps": 12.5}, [torch.ones(3, 5120)], ([], {}), 64, 64, 7, "cpu",
+                 progress=progress, steps=5)
+
+
+def node(monkeypatch):
+    """The node, with everything heavy replaced. Returns a function that gives what reached each stage."""
+    import importlib.util
+    import sys
+    import types
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    name = "magi2_refiner_node_test"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, root / "__init__.py", submodule_search_locations=[str(root)])
+        sys.modules[name] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sys.modules[name])
+    nodes = importlib.import_module(name + ".nodes")
+    stage, pipeline = (importlib.import_module(f"{name}.backend.{m}") for m in ("refiner", "pipeline"))
+    nothing = lambda *a, **k: None
+    mm = types.SimpleNamespace(get_torch_device=lambda: torch.device("cpu"), unload_all_models=nothing, soft_empty_cache=nothing,
+                               throw_exception_if_processing_interrupted=nothing)
+    utils = types.SimpleNamespace(ProgressBar=lambda n: types.SimpleNamespace(update_absolute=nothing))
+    for key, value in (("comfy", types.SimpleNamespace(model_management=mm, utils=utils)), ("comfy.model_management", mm), ("comfy.utils", utils)):
+        monkeypatch.setitem(sys.modules, key, value)
+    seen = {}
+    monkeypatch.setattr(nodes, "resolve_asset", lambda *a: "encoder")
+    monkeypatch.setattr(nodes, "find_magi2_code_dir", nothing)
+    monkeypatch.setattr(pipeline, "encode_plain", lambda path, prompts, code: seen.update(plain=prompts) or [f"plain {p}" for p in prompts])
+    monkeypatch.setattr(pipeline, "encode_text", lambda path, prompt, code: {"text": f"chat {prompt}"})
+    monkeypatch.setattr(stage, "where", lambda n: f"/{n}")
+    monkeypatch.setattr(stage, "load", lambda model, adapter, device: seen.update(adapter=adapter) or "weights")
+
+    def refine(samples, texts, *args, **more):
+        seen.update(texts=texts, **{k: more[k] for k in ("steps", "guidance", "shift", "negative")})
+        return {"video_lat": torch.zeros(48, 1, 2, 2), "fps": 25.0}
+    monkeypatch.setattr(stage, "refine", refine)
+
+    def run(lora, **more):
+        seen.clear()
+        nodes.MAGI2Refiner().refine({"fps": 12.5, "width": 64, "height": 64}, {"text": "chat cat", "prompt": "cat"},
+                                    "model", lora, "Exactly 2x", 1, **more)
+        return dict(seen)
+    return nodes.MAGI2Refiner, stage, run
+
+
+def test_node_without_the_lora(monkeypatch, capsys):
+    cls, stage, run = node(monkeypatch)
+    old = run("one.safetensors")
+    assert old == {"plain": ["cat"], "adapter": "/one.safetensors", "texts": ["plain cat"], "steps": 1, "guidance": 1.0, "shift": 5.0, "negative": None}
+    assert "Warning" not in capsys.readouterr().out
+    new = run("none")
+    assert new == {"plain": ["cat", stage.OFFICIAL_NEGATIVE], "adapter": "", "texts": ["plain cat"], "steps": 5, "guidance": 2.0, "shift": 5.0,
+                   "negative": f"plain {stage.OFFICIAL_NEGATIVE}"}
+    assert run("none", negative_prompt="dog", text="Same as the Sampler")["negative"] == "chat dog"
+    assert run("none", steps=8, guidance=1.0)["plain"] == ["cat"]
+    capsys.readouterr()
+    run("one.safetensors", steps=4)
+    assert "Warning: the one-step LoRA" in capsys.readouterr().out
+
+
+def test_node_keeps_its_old_fields_in_place(monkeypatch):
+    cls, stage, _ = node(monkeypatch)
+    monkeypatch.setattr(stage, "choices", lambda lora: ["a.safetensors"])
+    fields = cls.INPUT_TYPES()
+    assert list(fields["required"]) == ["samples", "positive", "refiner", "one_step_lora", "size", "seed"]
+    assert list(fields["optional"]) == ["noise", "text", "enabled", "seconds_at_once", "picture_parts",
+                                        "steps", "guidance", "shift", "negative_prompt"]
+    assert fields["required"]["one_step_lora"][0] == ["a.safetensors", "none"]   # the first one stays the default
+    assert [fields["optional"][k][1]["default"] for k in ("steps", "guidance", "shift", "negative_prompt")] == [0, 0.0, 0.0, ""]
+
+
+def test_a_workflow_may_name_another_folder(tmp_path, monkeypatch):
+    """The file directly in diffusion_models, or in the folder magi2_refiner of an earlier download: both names open both."""
+    from backend import paths
+
+    monkeypatch.setattr(paths, "_folder_roots", lambda kinds: [tmp_path])
+    name = "magi2_refiner_int8_convrot.safetensors"
+    for place in (tmp_path / name, tmp_path / "magi2_refiner" / name):
+        place.parent.mkdir(exist_ok=True)
+        place.touch()
+        for asked in (name, f"magi2_refiner/{name}"):
+            assert R.where(asked) == str(place)
+        place.unlink()
+    with pytest.raises(FileNotFoundError, match="models/diffusion_models"):
+        R.where(name)

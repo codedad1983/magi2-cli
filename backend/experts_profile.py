@@ -30,7 +30,7 @@ COLUMNS = 8  # of the router, enough to know an expert
 
 def _router_weights(model_path: str | Path):
     """{layer: a function that reads some columns of the router [heads * experts, columns]} of any MAGI-2 model."""
-    from safetensors import safe_open
+    from .pread_safetensors import PreadSafetensors
 
     path = Path(model_path)
     index = path / "model.safetensors.index.json"
@@ -42,15 +42,16 @@ def _router_weights(model_path: str | Path):
         files = sorted(path.glob("*.safetensors"))
     found = {}
     for file in files:
-        with safe_open(str(file), framework="pt") as f:
+        with PreadSafetensors(file, direct_io=False) as f:
             for key in f.keys():
                 if key.endswith(ROUTER) and "layers." in key:
                     found[int(key.split("layers.")[1].split(".")[0])] = (file, key)
 
     def read(li: int) -> Tensor:
         file, key = found[li]
-        with safe_open(str(file), framework="pt") as f:
-            return f.get_tensor(key)[:, :COLUMNS].float()
+        with PreadSafetensors(file, direct_io=False) as f:
+            # The reader releases its read-only mapping on exit, even for float32 routers.
+            return f.read_tensor(key)[:, :COLUMNS].to(dtype=torch.float32, copy=True)
 
     return sorted(found), read
 
@@ -60,9 +61,9 @@ def expert_order(model_path: str | Path) -> dict[int, Tensor] | None:
 
     Every expert has its own row in the router, and no quantization changes it much. The rows of the original model are
     in ``IDS_FILE``: the nearest one says which expert it is. So a model may keep its experts in any order."""
-    from safetensors.torch import load_file
+    from .pread_safetensors import load_tensors
 
-    ids = load_file(str(IDS_FILE))["ids"].float()  # [layer - 2, head, expert, columns]
+    ids = load_tensors(IDS_FILE)["ids"].float()  # [layer - 2, head, expert, columns]
     layers, read = _router_weights(model_path)
     if not layers:
         raise ValueError(f"Experts profiles do not work with {Path(model_path).name}: it has no router of MAGI-2.")
@@ -123,11 +124,11 @@ class ExpertsProfile:
     """Gives the neurons of a profile more or less strength."""
 
     def __init__(self, path: str | Path, strength: float, first_step: int = 1, last_step: int = 0) -> None:
-        from safetensors import safe_open
+        from .pread_safetensors import open_safetensors
 
         self.path, self.strength = Path(path), float(strength)
         self.first_step, self.last_step = int(first_step), int(last_step)  # last 0 = to the end
-        with safe_open(str(self.path), framework="pt") as f:
+        with open_safetensors(self.path) as f:
             meta = f.metadata() or {}
             if meta.get("format") != FORMAT:
                 raise ValueError(f"{self.path.name} is not a MAGI-2 experts profile.")
@@ -237,6 +238,7 @@ class ProfileRecorder:
         self.work: dict[int, Tensor] = {}
         self._card = None
         self.on_layer = None  # called with what was learned about a layer so far
+        self.clean: list[Tensor] | None = None  # the finished latent of every clip, to learn from videos that exist
 
     def begin_layer(self, li: int, device, num_experts: int, d_expert: int, heads: int = 16) -> None:
         self._li, self._head = li, None

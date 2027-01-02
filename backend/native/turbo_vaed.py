@@ -31,7 +31,7 @@ import torch.nn as nn
 from diffusers.configuration_utils import ConfigMixin, register_to_config
 from diffusers.models.modeling_utils import ModelMixin
 from einops import rearrange
-from safetensors.torch import load_file
+from ..pread_safetensors import load_tensors
 
 
 __all__ = ["TurboVAED"]
@@ -944,10 +944,16 @@ class TurboVAED(ModelMixin, ConfigMixin):
 
 
 def get_turbo_vaed(model_dir, device="cuda", weight_dtype=torch.float32) -> TurboVAED:
-    """The decoder of ``model_dir``: ``config.json`` and ``model.safetensors``."""
-    with open(os.path.join(model_dir, "config.json"), "r", encoding="utf-8") as f:
-        model = TurboVAED.from_config(json.load(f))
-    model.load_state_dict(load_file(os.path.join(model_dir, "model.safetensors")))
+    """The decoder: one file with its config inside, or a folder with ``config.json`` and ``model.safetensors``."""
+    if os.path.isfile(model_dir):
+        with open(model_dir, "rb") as f:
+            header = json.loads(f.read(int.from_bytes(f.read(8), "little")))
+        config, weights = json.loads(header["__metadata__"]["config"]), model_dir
+    else:
+        with open(os.path.join(model_dir, "config.json"), "r", encoding="utf-8") as f:
+            config, weights = json.load(f), os.path.join(model_dir, "model.safetensors")
+    model = TurboVAED.from_config(config)
+    model.load_state_dict(load_tensors(weights))
     model = model.to(device, dtype=weight_dtype)
     model.eval()
     model.requires_grad_(False)

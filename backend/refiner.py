@@ -47,6 +47,32 @@ SIZE_CHOICES = [
 ]
 
 
+NO_LORA = "none"
+# How SandAI runs the refiner without a LoRA (MAGI-2-preview: configs/magi2_refiner.json, inference_engine.py).
+OFFICIAL_STEPS, OFFICIAL_GUIDANCE, OFFICIAL_SHIFT = 5, 2.0, 5.0
+# DEFAULT_NEGATIVE_PROMPT of the same file. The official refiner compares with it, not with an empty prompt.
+OFFICIAL_NEGATIVE = (
+    "Bright tones, overexposed, static, blurred details, subtitles, style, works, paintings, images, static, "
+    "overall gray, worst quality, low quality, JPEG compression residue, ugly, incomplete, extra fingers, poorly "
+    "drawn hands, poorly drawn faces, deformed, disfigured, misshapen limbs, fused fingers, still picture, messy "
+    "background, three legs, many people in the background, walking backwards"
+    ", low quality, worst quality, poor quality, noise, background noise, hiss, hum, buzz, crackle, static, "
+    "compression artifacts, MP3 artifacts, digital clipping, distortion, muffled, muddy, unclear, echo, reverb, "
+    "room echo, over-reverberated, hollow sound, distant, washed out, harsh, shrill, piercing, grating, tinny, "
+    "thin sound, boomy, bass-heavy, flat EQ, over-compressed, abrupt cut, jarring transition, sudden silence, "
+    "looping artifact, music, instrumental, sirens, alarms, crowd noise, unrelated sound effects, chaotic, "
+    "disorganized, messy, cheap sound"
+    ", emotionless, flat delivery, deadpan, lifeless, apathetic, robotic, mechanical, monotone, flat intonation, "
+    "undynamic, boring, reading from a script, AI voice, synthetic, text-to-speech, TTS, insincere, fake emotion, "
+    "exaggerated, overly dramatic, melodramatic, cheesy, cringey, hesitant, unconfident, tired, weak voice, "
+    "stuttering, stammering, mumbling, slurred speech, mispronounced, bad articulation, lisp, vocal fry, creaky "
+    "voice, mouth clicks, lip smacks, wet mouth sounds, heavy breathing, audible inhales, plosives, p-pops, "
+    "coughing, clearing throat, sneezing, speaking too fast, rushed, speaking too slow, dragged out, unnatural "
+    "pauses, awkward silence, choppy, disconnected, multiple speakers, two voices, background talking, out of tune, "
+    "off-key, autotune artifacts"
+)
+
+
 class RefinerMemoryError(RuntimeError):
     """Raised when a tile does not fit even in the leanest memory mode."""
 
@@ -57,6 +83,30 @@ def start_noise(level: int = 220) -> tuple[float, float]:
     keep = torch.cumprod(1 - betas, 0).sqrt()
     keep = (keep - keep[-1]) * keep[0] / (keep[0] - keep[-1])
     return float(keep[level]), float((1 - keep[level] ** 2) ** 0.5)
+
+
+def settings(lora: bool, steps: int = 0, guidance: float = 0.0, shift: float = 0.0):
+    """(steps, guidance, shift, warnings), where 0 means automatic: 1 step at guidance 1 with the LoRA, and the
+    official settings without it."""
+    steps, guidance, shift = int(steps), float(guidance), float(shift)
+    if steps < 0 or shift < 0 or not (guidance == 0 or guidance >= 1):
+        raise ValueError("MAGI-2 Refiner: steps and shift cannot be negative, and guidance is 0 (automatic) or at least 1.")
+    steps = steps or (1 if lora else OFFICIAL_STEPS)
+    guidance = guidance or (1.0 if lora else OFFICIAL_GUIDANCE)
+    notes = []
+    if lora and steps > 1:
+        notes.append(f"the one-step LoRA was made for 1 step, not {steps}. Set one_step_lora to '{NO_LORA}' for more steps")
+    if lora and guidance > 1:
+        notes.append("the one-step LoRA was made for guidance 1. A higher value takes twice as long")
+    if not lora and steps == 1:
+        notes.append(f"without the one-step LoRA the refiner needs more than 1 step. The official setting is {OFFICIAL_STEPS}")
+    return steps, guidance, shift or OFFICIAL_SHIFT, notes
+
+
+def schedule(steps: int, shift: float) -> list[float]:
+    """The noise levels of the official refiner, from almost 1 to 0."""
+    t = torch.linspace(0.999, 0.0, steps + 1, dtype=torch.float64)
+    return (shift * t / (1 + (shift - 1) * t)).tolist()
 
 
 def enlarge(latent, height: int, width: int, generator=None, level: int = 220):
@@ -743,15 +793,19 @@ def load(path: str, adapter: str = "", device="cuda"):
     """Keep INT8 projections packed in host memory until their layer runs."""
     import json
     from . import refiner_quant as quant
-    from safetensors import safe_open
+    from .pread_safetensors import load_tensors, open_safetensors
 
     low = {}
     if adapter:
         if str(adapter).endswith(".safetensors"):
-            from safetensors.torch import load_file
-            low = load_file(str(adapter))
+            low = load_tensors(adapter)
         else:
-            low = torch.load(str(adapter), map_location="cpu", weights_only=True, mmap=True)
+            try:
+                low = torch.load(str(adapter), map_location="cpu", weights_only=True, mmap=True)
+            except FileNotFoundError:
+                raise
+            except (OSError, RuntimeError, MemoryError):   # no room to map it (Windows error 1455)
+                low = torch.load(str(adapter), map_location="cpu", weights_only=True)
     layers, ends, used = [{} for _ in range(LAYERS)], {}, 0
     is_cuda = torch.device(device).type == "cuda"
     can_pin = is_cuda and _free_ram_bytes() > 20e9
@@ -765,7 +819,7 @@ def load(path: str, adapter: str = "", device="cuda"):
         return t.clone()
 
     for file in _files(path):
-        with safe_open(str(file), "pt") as f:
+        with open_safetensors(file) as f:
             meta = f.metadata() or {}
             fmt = meta.get("magi2_refiner")
             if fmt and fmt != quant.FORMAT:
@@ -857,8 +911,17 @@ def refine(
     free_ram: float | None = None,
     progress=None,
     say=None,
+    steps: int = 1,
+    guidance: float = 1.0,
+    shift: float = OFFICIAL_SHIFT,
+    negative=None,
 ) -> dict:
-    """One step: a finished clip becomes larger and/or doubles FPS (e.g. 12.5 -> 25 fps). Sound is kept as-is."""
+    """A finished clip becomes larger and/or doubles FPS (e.g. 12.5 -> 25 fps). Sound is kept as-is.
+
+    One step with the LoRA, or several with the official UniPC solver. ``guidance`` above 1 needs ``negative``, the
+    encoded negative prompt, and reads the clip twice per step, one pass after the other."""
+    if guidance != 1 and negative is None:
+        raise ValueError("MAGI-2 Refiner: guidance needs an encoded negative prompt")
     layers, ends = weights
     dev = torch.device(device)
     out_fps = float(samples["fps"]) * 2.0
@@ -876,47 +939,76 @@ def refine(
         words = text[min(n, len(text) - 1)].reshape(-1, text[min(n, len(text) - 1)].shape[-1])
 
         t_spans, h_spans, w_spans = plan_cuts(t, h, w, avail_vram, avail_ram, max_frames, int(picture_parts))
-        while True:
-            t_shares = blend_shares(t_spans, edge=0)
-            h_shares = blend_shares(h_spans, edge=SIDE_EDGE)
-            w_shares = blend_shares(w_spans, edge=SIDE_EDGE)
-            todo = [
-                (ts, tw, hs, hw, ws, ww)
-                for ts, tw in zip(t_spans, t_shares)
-                for hs, hw in zip(h_spans, h_shares)
-                for ws, ww in zip(w_spans, w_shares)
-            ]
-            if say and (len(t_spans) > 1 or len(h_spans) * len(w_spans) > 1):
-                say(
-                    f"[MAGI2-Refiner] Tiled pass: {len(t_spans)} time chunk(s) x "
-                    f"{len(h_spans)}x{len(w_spans)} spatial tile(s) ({len(todo)} total)"
-                )
-            acc = x.clone()
-            total_steps = LAYERS * len(todo)
-            try:
-                for idx, ((t0, t1), wt, (h0, h1), wh, (w0, w1), ww) in enumerate(todo):
-                    def _step_tick(layer_i, tile_i=idx):
-                        if progress is not None:
-                            progress(tile_i * LAYERS + layer_i + 1, total_steps)
-                        elif tick is not None:
-                            tick(layer_i)
+        passes, done = steps * (2 if guidance != 1 else 1), 0
 
-                    tile = x[:, :, t0:t1, h0:h1, w0:w1]
-                    pred = _run_tile_with_fallback(
-                        tile, words, ends, get, dev, avail_vram,
-                        tick=_step_tick, place=(h0, w0, h, w), say=say,
+        def minus_prediction(x, words, start):
+            """``start`` minus the refiner's direction for ``x``, tile by tile. New cuts after an OOM stay."""
+            nonlocal t_spans, h_spans, w_spans, done
+            while True:
+                t_shares = blend_shares(t_spans, edge=0)
+                h_shares = blend_shares(h_spans, edge=SIDE_EDGE)
+                w_shares = blend_shares(w_spans, edge=SIDE_EDGE)
+                todo = [
+                    (ts, tw, hs, hw, ws, ww)
+                    for ts, tw in zip(t_spans, t_shares)
+                    for hs, hw in zip(h_spans, h_shares)
+                    for ws, ww in zip(w_spans, w_shares)
+                ]
+                if say and not done and (len(t_spans) > 1 or len(h_spans) * len(w_spans) > 1):
+                    say(
+                        f"[MAGI2-Refiner] Tiled pass: {len(t_spans)} time chunk(s) x "
+                        f"{len(h_spans)}x{len(w_spans)} spatial tile(s) ({len(todo)} total)"
                     )
-                    weight_3d = wt[None, None, :, None, None] * wh[None, None, None, :, None] * ww[None, None, None, None, :]
-                    acc[:, :, t0:t1, h0:h1, w0:w1] -= pred * weight_3d
-                break
-            except RefinerMemoryError:
-                cur_parts = len(h_spans) * len(w_spans)
-                next_plan = plan_cuts(t, h, w, avail_vram, avail_ram, max_frames, cur_parts + 1)
-                if len(next_plan[1]) * len(next_plan[2]) <= cur_parts:
-                    raise
-                t_spans, h_spans, w_spans = next_plan
+                acc = start.clone()
+                total_steps = LAYERS * len(todo) * passes
+                try:
+                    for idx, ((t0, t1), wt, (h0, h1), wh, (w0, w1), ww) in enumerate(todo):
+                        def _step_tick(layer_i, tile_i=idx):
+                            if progress is not None:
+                                progress((done * len(todo) + tile_i) * LAYERS + layer_i + 1, total_steps)
+                            elif tick is not None:
+                                tick(layer_i)
+
+                        tile = x[:, :, t0:t1, h0:h1, w0:w1]
+                        pred = _run_tile_with_fallback(
+                            tile, words, ends, get, dev, avail_vram,
+                            tick=_step_tick, place=(h0, w0, h, w), say=say,
+                        )
+                        weight_3d = wt[None, None, :, None, None] * wh[None, None, None, :, None] * ww[None, None, None, None, :]
+                        acc[:, :, t0:t1, h0:h1, w0:w1] -= pred * weight_3d
+                    done += 1
+                    return acc
+                except RefinerMemoryError:
+                    cur_parts = len(h_spans) * len(w_spans)
+                    next_plan = plan_cuts(t, h, w, avail_vram, avail_ram, max_frames, cur_parts + 1)
+                    if len(next_plan[1]) * len(next_plan[2]) <= cur_parts:
+                        raise
+                    t_spans, h_spans, w_spans = next_plan
+                    if say:
+                        say(f"[MAGI2-Refiner] Splitting into {len(h_spans) * len(w_spans)} spatial tiles after OOM...")
+
+        def direction(x):
+            """The direction with guidance, for several steps."""
+            zero = torch.zeros_like(x)
+            v = minus_prediction(x, words, zero).neg_()
+            if guidance != 1:
+                plain = minus_prediction(x, unwanted, zero).neg_()
+                v = plain.add_(v.sub_(plain), alpha=guidance)
+            return v
+
+        unwanted = None if negative is None else negative.reshape(-1, negative.shape[-1])
+        if passes == 1:
+            acc = minus_prediction(x, words, x)
+        elif steps == 1:
+            acc = x - direction(x)
+        else:
+            from .unipc_rf import UniPC2
+
+            solver, levels, acc = UniPC2(), schedule(steps, shift), x
+            for i in range(steps):
                 if say:
-                    say(f"[MAGI2-Refiner] Splitting into {len(h_spans) * len(w_spans)} spatial tiles after OOM...")
+                    say(f"[MAGI2-Refiner] Step {i + 1}/{steps}")
+                acc = solver.advance(acc, direction(acc), levels[i], levels[i + 1])
 
         if not acc.isfinite().all():
             raise RuntimeError("MAGI-2 Refiner produced non-finite values. Check that the refiner weights and LoRA match.")
@@ -969,11 +1061,13 @@ def choices(adapter: bool) -> list[str]:
 
 
 def where(name: str) -> str:
-    p = _found().get(name)
+    found = _found()
+    # a shared workflow may name the file with another folder: models/diffusion_models or the folder magi2_refiner in it
+    p = found.get(name) or next((p for n, p in found.items() if n.rsplit("/", 1)[-1] == name.replace("\\", "/").rsplit("/", 1)[-1]), None)
     if p is None:
         raise FileNotFoundError(
             f"{name} was not found. Download magi2_refiner_int8_convrot.safetensors (7 GB) or magi2_refiner_bf16.safetensors "
-            "(13.5 GB) from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/main/magi2_refiner into "
-            f"models/diffusion_models/{DEFAULT_MODEL}. Its one-step LoRA is loras/{DEFAULT_ADAPTER} in the same repository, "
+            "(13.5 GB) from https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/main into "
+            f"models/diffusion_models. Its one-step LoRA is loras/{DEFAULT_ADAPTER} in the same repository, "
             "to put in models/loras.")
     return str(p)

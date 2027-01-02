@@ -53,7 +53,7 @@ def main() -> int:
 
     class_map = mod.NODE_CLASS_MAPPINGS
     wf_files = sorted(EXAMPLES.glob("*.json"))
-    assert len(wf_files) == 30, f"Expected 30 example workflows, found {len(wf_files)}"
+    assert len(wf_files) == 32, f"Expected 32 example workflows, found {len(wf_files)}"
     # Audit dropdowns with the example checkpoints available even on CPU-only CI.
     paths = sys.modules[mod.__name__ + ".backend.paths"]
     discover = paths.discover_models
@@ -70,8 +70,8 @@ def main() -> int:
 
     def example_refiner_choices(is_lora):
         items = list(orig_refiner_choices(is_lora))
-        if not is_lora and "magi2_refiner/magi2_refiner_int8_convrot.safetensors" not in items:
-            items.append("magi2_refiner/magi2_refiner_int8_convrot.safetensors")
+        if not is_lora and "magi2_refiner_int8_convrot.safetensors" not in items:
+            items.append("magi2_refiner_int8_convrot.safetensors")
         return items
 
     with patch.object(paths, "discover_models", example_files), patch.object(refiner_mod, "choices", example_refiner_choices):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 
 from .backend.paths import (
     choices_for,
@@ -340,6 +341,13 @@ _MAGI2_SCHEDULERS = [
 ]
 
 
+def _schedulers() -> list[str]:
+    """Ours, then every other scheduler that this ComfyUI has, also from other extensions. Read each time the node list
+    is made, because an extension can add its schedulers after this one was loaded."""
+    native = getattr(sys.modules.get("comfy.samplers"), "SCHEDULER_NAMES", None) or []
+    return _MAGI2_SCHEDULERS + [name for name in native if name not in _MAGI2_SCHEDULERS]
+
+
 class MAGI2W4A8Sampler:
     CATEGORY = "MAGI-2/legacy"
     RETURN_TYPES = ("MAGI2_SAMPLES",)
@@ -377,7 +385,7 @@ class MAGI2W4A8Sampler:
                     "default": "euler",
                     "tooltip": "UniPC2 BH2 LogSNR is made for 8 steps or more. With few steps, such as 4, it can cause ghosting: use UniPC2 BH2 shifted or euler there. A SAMPLER wire overrides this choice.",
                 }),
-                "scheduler": (_MAGI2_SCHEDULERS, {
+                "scheduler": (_schedulers(), {
                     "default": "magi2_shifted",
                     "tooltip": "Noise schedule (ignored when a SIGMAS wire is connected). magi2_shifted is Sand AI's official shifted schedule.",
                 }),
@@ -503,10 +511,10 @@ class MAGI2W4A8Decode:
             "required": {
                 "samples": ("MAGI2_SAMPLES",),
                 "video_decoder": (choices_for("video_decoder"), {
-                    "tooltip": "turbo_vae folder inside models/vae/ (models/magi2/ also supported).",
+                    "tooltip": "auto takes magi2_video_vae.safetensors in models/vae.",
                 }),
                 "audio_decoder": (choices_for("audio_decoder"), {
-                    "tooltip": "ear_vae folder or ear_vae_44k.pyt inside models/vae/ (models/magi2/ also supported).",
+                    "tooltip": "auto takes magi2_audio_vae.safetensors in models/audio_vae.",
                 }),
                 "tile_size": ("INT", {
                     "default": -1, "min": -1, "max": 2048, "step": 1,
@@ -627,10 +635,10 @@ class MAGI2W4A8DecodeBatch:
             "required": {
                 "samples": ("MAGI2_SAMPLES",),
                 "video_decoder": (choices_for("video_decoder"), {
-                    "tooltip": "turbo_vae folder inside models/vae/ (models/magi2/ also supported).",
+                    "tooltip": "auto takes magi2_video_vae.safetensors in models/vae.",
                 }),
                 "audio_decoder": (choices_for("audio_decoder"), {
-                    "tooltip": "ear_vae folder or ear_vae_44k.pyt inside models/vae/ (models/magi2/ also supported).",
+                    "tooltip": "auto takes magi2_audio_vae.safetensors in models/audio_vae.",
                 }),
                 "tile_size": ("INT", {
                     "default": -1, "min": -1, "max": 2048, "step": 1,
@@ -766,7 +774,7 @@ class MAGI2W4A8EncodeReferences:
                     "tooltip": "Wan2.2_VAE.pth inside models/vae/ (models/magi2/ also supported) for image/video references.",
                 }),
                 "audio_decoder": (choices_for("audio_decoder"), {
-                    "tooltip": "ear_vae folder or ear_vae_44k.pyt inside models/vae/ (models/magi2/ also supported) for audio references.",
+                    "tooltip": "auto takes magi2_audio_vae.safetensors in models/audio_vae. It reads the audio references.",
                 }),
             },
             "optional": {
@@ -913,20 +921,29 @@ class MAGI2W4A8LoadLoRA:
                     "default": 0, "min": 0, "max": 64, "advanced": True,
                     "tooltip": "The last step with the LoRA. 0 = up to the end.",
                 }),
+                "sound_strength": ("STRING", {
+                    "default": "same",
+                    "advanced": True,
+                    "tooltip": "Separate strength for audio tokens (video and text follow strength). "
+                               "Write same (default) or a number such as 1. For sound-only LoRAs like "
+                               "magi2_sound_lora_v1_experimental, set strength to 0 and sound_strength to 1.",
+                }),
             },
         }
 
     def load_lora(self, model: dict, lora: str, strength: float = 1.0, lora_path_override: str = "", skip_layers: str = "auto",
-                  first_step: int = 1, last_step: int = 0):
-        from .backend.lora import parse_layers
+                  first_step: int = 1, last_step: int = 0, sound_strength: str = "same"):
+        from .backend.lora import parse_layers, parse_sound_strength
 
         if str(skip_layers).strip().lower() not in ("", "auto", "none"):
             parse_layers(skip_layers)  # a typing mistake stops here, not after the text encoder
+        parse_sound_strength(sound_strength)
         lora_path = resolve_asset("lora", lora, lora_path_override)
         out = dict(model)
         out["loras"] = [*model.get("loras", []), {
             "path": lora_path, "strength": float(strength), "skip_layers": str(skip_layers),
             "first_step": int(first_step), "last_step": int(last_step),
+            "sound_strength": str(sound_strength),
         }]
         return (out,)
 
@@ -1023,9 +1040,9 @@ class MAGI2LoadModel:
                     "tooltip": "Only for the QTIP versions, when you make several videos in a row. The experts in RAM stay there, locked, after a video: "
                                "the next one starts sooner. That RAM is not free for other programs until you make a video with this off or restart ComfyUI.",
                 }),
-                "entropack_compute": (["BF16 (Exact)", "INT8 (Fast)", "INT8 (Compact E8)"], {
+                "entropack_compute": (["BF16 (Exact)", "INT8 (Fast)", "INT8 (Compact E8)", "FP8 (SM120 E8)", "Auto"], {
                     "default": "BF16 (Exact)", "advanced": True,
-                    "tooltip": "Only for EntroPack. How the experts are computed. BF16 (Exact) = 16 bit. INT8 (Fast) = experimental, RTX 40 and 50: this part took 15 % less time at 40,000 tokens and 33 % less at 115,000 on an RTX 5090, with a difference of about 1.3 %. INT8 (Compact E8) is experimental. It preserves the INT8 rounding while using smaller temporary weights on eligible cached slabs. Cold or unsupported slabs use INT8 (Fast). Cards without INT8 support use BF16.",
+                    "tooltip": "Only for EntroPack. How the experts are computed. BF16 (Exact) = 16 bit. INT8 (Fast) = experimental, RTX 40 and 50: this part took 15 % less time at 40,000 tokens and 33 % less at 115,000 on an RTX 5090, with a difference of about 1.3 %. INT8 (Compact E8) is experimental. It preserves the INT8 rounding while using smaller temporary weights on eligible cached slabs. Cold or unsupported slabs use INT8 (Fast). FP8 (SM120 E8) = experimental, RTX 50 / RTX PRO Blackwell and newer, only for EntroPack E8. WARNING: made for cards with a lot of VRAM, such as an RTX PRO 6000 (96 GB). It is faster only when most of the experts are in VRAM. With the experts in RAM it was about 50 % slower than INT8 (Fast), so with 32 GB or less use INT8 or Auto. Less exact: a difference of about 4 % against 1.3 %. Other cards use BF16. Auto = experimental: FP8 for the layers that are completely in VRAM and INT8 (Fast) for the rest, or the best that the card supports.",
                 }),
             },
         }
@@ -1170,8 +1187,7 @@ class MAGI2EmptyLatent:
                 raise ValueError("guide_audio needs a video: set seconds above 0.")
             from .backend.pipeline import encode_guide_audio
 
-            decoders = choices_for("audio_decoder")
-            ear = resolve_asset("audio_decoder", decoders[0] if decoders else "ear_vae")
+            ear = resolve_asset("audio_decoder", "auto")
             encoded_sound = encode_guide_audio(guide_audio, ear, find_magi2_code_dir())
         encoded_ff = None
         if first_frame is not None:
@@ -1220,7 +1236,7 @@ class MAGI2Sampler:
                 "seed": ("INT", {"default": 42, "min": 0, "max": 0xFFFFFFFF}),
                 "steps": ("INT", {"default": 8, "min": 1, "max": 32, "tooltip": "Without a LoRA we suggest 16: fast movement keeps its shape better. 8 takes half the time. With the DMD2 LoRA use 8."}),
                 "sampler_name": (_MAGI2_SAMPLERS, {"default": "unipc2_bh2_logsnr", "tooltip": "UniPC2 BH2 LogSNR is made for 8 steps or more. With few steps, such as 4, it can cause ghosting: use UniPC2 BH2 shifted or euler there. Keep magi2_shifted and disconnect SIGMAS."}),
-                "scheduler": (_MAGI2_SCHEDULERS, {"default": "magi2_shifted"}),
+                "scheduler": (_schedulers(), {"default": "magi2_shifted", "tooltip": "magi2_shifted is the official schedule and the one our LoRAs are made for. The others come from ComfyUI and your extensions."}),
                 "speed_mode": (_SPEED_MODES, {
                     "default": "Exact",
                     "tooltip": "Exact = full MoE; Balanced (1.5x) = Expert Reuse keeping Attention & Audio live; Fast/Turbo = residual step cache. These three are for the W4A8, Ternary and 2-bit models; EntroPack runs them as Exact. mHC Cache approximates middle layers on alternate steps. EntroPack only, Euler or UniPC2 BH2, one clip, Grow off, no LoRA. Quality may change.",
@@ -1470,13 +1486,13 @@ class MAGI2Decode:
             },
             "optional": {
                 "vae": ("VAE", {
-                    "tooltip": "Optional native VAE wire (leave unconnected to auto-detect TurboVAED + EAR_VAE).",
+                    "tooltip": "Optional native VAE wire (leave unconnected to take the MAGI-2 decoders).",
                 }),
-                "video_decoder": (["auto", *choices_for("video_decoder")], {
+                "video_decoder": (choices_for("video_decoder"), {
                     "default": "auto", "advanced": True,
                     "tooltip": "auto takes the small, fast decoder. Wan2.2_VAE.pth is the full one: slower, with cleaner small faces.",
                 }),
-                "audio_decoder": (["auto", *choices_for("audio_decoder")], {
+                "audio_decoder": (choices_for("audio_decoder"), {
                     "default": "auto", "advanced": True,
                 }),
                 "tile_size": ("INT", {
@@ -1500,17 +1516,8 @@ class MAGI2Decode:
         from .backend.pipeline import decode_samples
         from .backend.saved_clip import rescue
 
-        sel_vid = video_decoder
-        if not sel_vid or sel_vid == "auto":
-            avail_v = choices_for("video_decoder")
-            sel_vid = avail_v[0] if avail_v else "turbo_vae"
-        sel_aud = audio_decoder
-        if not sel_aud or sel_aud == "auto":
-            avail_a = choices_for("audio_decoder")
-            sel_aud = avail_a[0] if avail_a else "ear_vae"
-
-        vid_path = resolve_asset("video_decoder", sel_vid)
-        aud_path = resolve_asset("audio_decoder", sel_aud)
+        vid_path = resolve_asset("video_decoder", video_decoder or "auto")
+        aud_path = resolve_asset("audio_decoder", audio_decoder or "auto")
         with rescue(samples):
             return decode_samples(
                 samples, vid_path, aud_path,
@@ -1526,8 +1533,22 @@ class MAGI2Refiner:
     DESCRIPTION = (
         "Optional, between the Sampler and Decode. Doubles the frame rate (e.g. 12.5 -> 25 fps or 25 -> 50 fps) "
         "and enlarges the clip (~2.1x, 2x, 1440p, 4K, or same size) in one step, with automatic RAM offload and "
-        "overlapping spatial/temporal tiling for high resolutions and smaller GPUs. The sound stays the same."
+        "overlapping spatial/temporal tiling for high resolutions and smaller GPUs. The sound stays the same. "
+        "Without the one-step LoRA it takes several steps, as the official refiner does."
     )
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, refiner=None, one_step_lora=None):
+        """Accept a workflow that names the files with another folder, as long as they are there."""
+        from .backend import refiner as stage
+
+        for name in (refiner, one_step_lora):
+            if name and name != stage.NO_LORA:
+                try:
+                    stage.where(name)
+                except FileNotFoundError as exc:
+                    return str(exc)
+        return True
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -1538,7 +1559,9 @@ class MAGI2Refiner:
                 "samples": ("MAGI2_SAMPLES",),
                 "positive": ("MAGI2_COND", {"tooltip": "The same prompt as the Sampler."}),
                 "refiner": (refiner.choices(False),),
-                "one_step_lora": (refiner.choices(True),),
+                "one_step_lora": ([*refiner.choices(True), refiner.NO_LORA], {
+                    "tooltip": "The LoRA makes the refiner finish in 1 step. 'none' runs it the official way: 5 steps with "
+                               "guidance, about 10 times slower."}),
                 "size": (refiner.SIZE_CHOICES, {
                     "tooltip": (
                         "Trained size (~2.1x, best from 896x512 -> 1920x1088), Exactly 2x (720p -> 1440p), "
@@ -1558,6 +1581,14 @@ class MAGI2Refiner:
                                               "tooltip": "0 = Auto (split long clips into overlapping time chunks when needed). Set > 0 to cap output seconds per chunk."}),
                 "picture_parts": ("INT", {"default": 0, "min": 0, "max": 16, "advanced": True,
                                           "tooltip": "0 = Auto (whole frame up to 1088p; automatic overlapping spatial tiles at 1440p/4K when memory is tight). 1 = force whole frame; 2+ = split into overlapping tiles."}),
+                "steps": ("INT", {"default": 0, "min": 0, "max": 50, "advanced": True,
+                                  "tooltip": "0 = Auto: 1 with the one-step LoRA, 5 without it (official). The LoRA was made for 1 step only."}),
+                "guidance": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 10.0, "step": 0.1, "advanced": True,
+                                       "tooltip": "How strongly the prompt is followed. 0 = Auto: 1 with the LoRA, 2 without it (official). Above 1, every step takes twice as long. Values between 0 and 1 are not allowed."}),
+                "shift": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 20.0, "step": 0.1, "advanced": True,
+                                    "tooltip": "Only for 2 steps or more. Higher spends more steps on shapes, lower on fine detail. 0 = Auto: 5 (official)."}),
+                "negative_prompt": ("STRING", {"default": "", "multiline": True, "advanced": True,
+                                               "tooltip": "What to avoid. Only used when guidance is above 1. Empty = the official negative prompt."}),
             },
         }
 
@@ -1574,6 +1605,10 @@ class MAGI2Refiner:
         enabled=True,
         seconds_at_once=0.0,
         picture_parts=0,
+        steps=0,
+        guidance=0.0,
+        shift=0.0,
+        negative_prompt="",
     ):
         import time
 
@@ -1587,6 +1622,11 @@ class MAGI2Refiner:
             print("[MAGI2-Refiner] Bypassed (enabled=False).", flush=True)
             return (samples,)
 
+        has_lora = one_step_lora != stage.NO_LORA
+        steps, guidance, shift, notes = stage.settings(has_lora, steps, guidance, shift)
+        for note in notes:
+            print(f"[MAGI2-Refiner] Warning: {note}.", flush=True)
+
         in_fps = float(samples["fps"])
         if abs(in_fps - 12.5) > 1e-3:
             print(
@@ -1598,17 +1638,25 @@ class MAGI2Refiner:
         device = mm.get_torch_device()
         width, height = stage.resolve_size(samples["width"], samples["height"], size)
         texts = positive.get("texts") or [positive["text"]]
+        avoid, negative = (negative_prompt or "").strip() or stage.OFFICIAL_NEGATIVE, None
         if text == "Plain prompt":
             from .backend.pipeline import encode_plain
 
             prompts = positive.get("prompts") or [positive["prompt"]]
-            texts = encode_plain(resolve_asset("text_encoder", "auto"), prompts, find_magi2_code_dir())
+            extra = [avoid] if guidance != 1 else []
+            texts = encode_plain(resolve_asset("text_encoder", "auto"), [*prompts, *extra], find_magi2_code_dir())
+            if extra:
+                negative = texts.pop()
+        elif guidance != 1:  # in the same form as the prompt
+            from .backend.pipeline import encode_text
+
+            negative = encode_text(resolve_asset("text_encoder", "auto"), avoid, find_magi2_code_dir())["text"]
         mm.unload_all_models()
         mm.soft_empty_cache()
         if device.type == "cuda":
             torch.cuda.reset_peak_memory_stats(device)
         start = time.perf_counter()
-        weights = stage.load(stage.where(refiner), stage.where(one_step_lora), device)
+        weights = stage.load(stage.where(refiner), stage.where(one_step_lora) if has_lora else "", device)
         ready = time.perf_counter()
         bar = comfy.utils.ProgressBar(stage.LAYERS)
 
@@ -1630,6 +1678,10 @@ class MAGI2Refiner:
                 picture_parts=int(picture_parts),
                 progress=on_progress,
                 say=lambda msg: print(msg, flush=True),
+                steps=steps,
+                guidance=guidance,
+                shift=shift,
+                negative=negative,
             )
         finally:
             del weights
@@ -1637,7 +1689,7 @@ class MAGI2Refiner:
         shape = out["video_lat"].shape
         peak = torch.cuda.max_memory_allocated(device) / 2**30 if device.type == "cuda" else 0
         print(
-            f"[MAGI2-W4A8] Refiner: {width}x{height} at {out['fps']:g} fps, {shape[-3] * shape[-2] * shape[-1]:,} tokens in "
+            f"[MAGI2-W4A8] Refiner: {width}x{height} at {out['fps']:g} fps, {steps} step{'s' if steps > 1 else ''}, {shape[-3] * shape[-2] * shape[-1]:,} tokens in "
             f"{time.perf_counter() - ready:.1f}s, after {ready - start:.1f}s of loading | peak VRAM {peak:.1f} GiB",
             flush=True,
         )
@@ -2082,6 +2134,111 @@ class MAGI2CreateExpertsProfile:
         return {"ui": {"text": [summary]}, "result": (samples, summary)}
 
 
+class MAGI2CreateExpertsProfileFromVideos:
+    CATEGORY = "MAGI-2"
+    RETURN_TYPES = ("MAGI2_SAMPLES", "STRING")
+    RETURN_NAMES = ("samples", "summary")
+    OUTPUT_TOOLTIPS = (
+        "The clips of the last run: first yours, as the model saw them, then the ones they were compared with. Connect to MAGI-2 · Decode Batch.",
+        "Where the profile was saved, its size and the time.",
+    )
+    FUNCTION = "create"
+    OUTPUT_NODE = True
+    DESCRIPTION = (
+        "Makes an experts profile from your own videos or pictures. The model looks at them and at the same scenes in another "
+        "look, and the profile keeps which neurons work more in yours. Experimental. Works with every model except Ternary."
+    )
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        words = MAGI2CreateExpertsProfile.INPUT_TYPES()["required"]
+        return {
+            "required": {
+                "model": words["model"],
+                "text_encoder": words["text_encoder"],
+                "vae": (choices_for("vae"), {"tooltip": "Wan2.2_VAE.pth, the one for a first frame. It turns your videos into what the model reads."}),
+                "file_name": words["file_name"],
+                "folder": ("STRING", {"default": "", "tooltip": "Full path of a folder with 2 or more videos or pictures in ONE look and with different scenes. One second from the middle of every video is used, cut to 16:9. With a picture in the folder, every file counts as one picture. 4 to 8 are a good start."}),
+                "descriptions": ("STRING", {
+                    "default": "", "multiline": True,
+                    "tooltip": "Leave it empty when every file has a text file with the same name beside it: 1.png and 1.txt, 2.mp4 and 2.txt. Or write here what every file shows, in the order of the file names, with a line with only --- between them. No words about style.",
+                }),
+                "look": ("STRING", {"default": "", "tooltip": "A few words that name the look of your files, for example: 2D anime, clean line art. Without them people can stay realistic. Only how things are drawn: a person or an object named here can show up in every video."}),
+                "compare_with": words["compare_with"],
+                "steps": words["steps"],
+                "seed": words["seed"],
+            },
+            "optional": {
+                "compare_folder": ("STRING", {"default": "", "tooltip": "Optional. A folder with as many files in the other look, ideally the same scenes. They replace the clips made from compare_with, which saves about half of the time."}),
+            },
+            "hidden": {"unique_id": "UNIQUE_ID"},
+        }
+
+    def create(self, model: dict, text_encoder: str, vae: str, file_name: str, folder: str, descriptions: str,
+               look: str, compare_with: str, steps: int = 8, seed: int = 42, compare_folder: str = "", unique_id=None):
+        from .backend.experts_profile import ProfileRecorder
+        from .backend.monitor import notify
+        from .backend.paths import new_profile_path
+        from .backend.pipeline import encode_text_batch
+        from .backend.profile_videos import encode_clips, find_videos, length
+
+        _not_ternary(model)
+        path = new_profile_path(file_name)
+        mine = find_videos(folder, descriptions)
+        texts = [text for _, text in mine]
+        others = []
+        if compare_folder.strip():
+            others = find_videos(compare_folder, default=texts)
+            if len(others) != len(mine):
+                raise ValueError(f"Both folders need the same number of files: {len(mine)} and {len(others)}.")
+        elif not compare_with.strip():
+            raise ValueError("Describe the other look in compare_with, or give a compare_folder.")
+        look, other_look = look.strip().rstrip("."), compare_with.strip().rstrip(".")
+        if look and not other_look:
+            raise ValueError("With words in look, describe the other look in compare_with too.")
+        encoder, code_dir = resolve_asset("text_encoder", text_encoder), find_magi2_code_dir()
+        width, height = 1280, 720
+        seconds, frames = length([p for p, _ in mine + others])
+        latent = {"width": width, "height": height, "seconds": seconds, "fps": 12.5, "batch_size": 1}
+        clips = encode_clips(resolve_asset("vae", vae), [p for p, _ in mine + others], width, height, frames, code_dir)
+        clean, clean_others = clips[: len(mine)], clips[len(mine) :]
+        settings = dict(steps=steps, unique_id=unique_id, sampler_name="unipc2_bh2_logsnr", scheduler="magi2_shifted", speed_mode="Exact")
+        recorder = ProfileRecorder([])
+        notify(unique_id, profile={"reset": True})
+        recorder.on_layer = lambda learned: notify(unique_id, profile=learned)
+        # Never one video alone in a run: the last run takes two when one would be left.
+        starts = [i for i in range(0, len(mine), 4)]
+        if len(mine) - starts[-1] == 1:
+            starts[-1] -= 1
+        for n, (lo, hi) in enumerate(zip(starts, starts[1:] + [len(mine)])):
+            run_seed = (seed + n * 1000) % 2**64
+            label = f"Run {n + 1} of {len(starts)}"
+            if others:
+                other_texts, other_clean = [text for _, text in others[lo:hi]], clean_others[lo:hi]
+            else:
+                notify(unique_id, run=f"{label}: clips to compare with")
+                positive = encode_text_batch(encoder, [f"{other_look}. {text}" for text in texts[lo:hi]], code_dir)
+                plain = {k: v for k, v in model.items() if k != "experts_profile"}
+                made, _ = MAGI2Sampler().sample(plain, positive, latent, seed=run_seed, **settings)
+                other_texts, other_clean = texts[lo:hi], made["video_lats"]
+            notify(unique_id, run=f"{label}: looks at your videos")
+            print(f"[MAGI2-Profile] {label}: looks at {hi - lo} file(s) in both looks", flush=True)
+            my_texts = texts[lo:hi]
+            if look:  # the words of both looks, as in the profiles made from text
+                my_texts, other_texts = [f"{look}. {t}" for t in my_texts], [f"{other_look}. {t}" for t in other_texts]
+            positive = encode_text_batch(encoder, my_texts + other_texts, code_dir)
+            recorder.groups = [1] * (hi - lo) + [0] * (hi - lo)
+            recorder.clean = clean[lo:hi] + list(other_clean)
+            # Evenly spread noise: with the usual shift most steps are nearly pure noise, where both looks are the same.
+            samples, report = MAGI2Sampler().sample({**model, "experts_profile": recorder}, positive, latent, seed=run_seed, video_shift=1.0,
+                                                    audio_shift=1.0, **settings)
+        recorder.save(path, {"style": look or ("from pictures" if frames == 1 else "from videos"), "compared_with": "files" if others else compare_with.strip(), "scenes": texts,
+                             "steps": int(steps), "seed": int(seed), "model": os.path.basename(str(model["model_path"]))})
+        summary = f"Profile saved: {path.name} ({path.stat().st_size / 1e6:.0f} MB). Press R and choose it in MAGI-2 · Use Experts Profile.\n{report}"
+        print(f"[MAGI2-Profile] {summary}", flush=True)
+        return {"ui": {"text": [summary]}, "result": (samples, summary)}
+
+
 _REGISTRY = [
     # Clean V2 workflow nodes
     (MAGI2HardwareAdvisor, "MAGI-2 · Hardware Advisor"),
@@ -2104,6 +2261,7 @@ _REGISTRY = [
     (MAGI2SmallStart, "MAGI-2 · Grow: Own Sizes (Experimental)"),
     (MAGI2UseExpertsProfile, "MAGI-2 · Use Experts Profile"),
     (MAGI2CreateExpertsProfile, "MAGI-2 · Create Experts Profile"),
+    (MAGI2CreateExpertsProfileFromVideos, "MAGI-2 · Create Experts Profile from Videos or Pictures"),
     # Legacy V1 nodes kept for 100% backward compatibility with saved workflows
     (MAGI2W4A8BlockSwap, "MAGI-2 · Memory & Swap (Legacy)"),
     (MAGI2W4A8ModelLoader, "MAGI-2 · Load Model (Legacy)"),

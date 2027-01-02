@@ -107,10 +107,10 @@ def _tiny_decoder(device: torch.device):
         return None
     if _TINY is None or _TINY[0] != path:
         from comfy.taesd.taehv import TAEHV  # type: ignore
-        from safetensors.torch import load_file
+        from .pread_safetensors import load_tensors
 
         model = TAEHV(48)
-        model.load_state_dict(load_file(str(path)))
+        model.load_state_dict(load_tensors(path))
         _TINY = (path, model.eval().requires_grad_(False))
     return _TINY[1].to(device, torch.float16 if device.type == "cuda" else torch.float32)
 

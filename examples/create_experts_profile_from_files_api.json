@@ -1,0 +1,82 @@
+{
+  "1": {
+    "class_type": "MAGI2LoadModel",
+    "inputs": {
+      "model": "entropack_2b_unified.safetensors",
+      "ram_gb": 0.0,
+      "vram_preset": "Auto (Detect GPU)",
+      "vram_cache_gb": 0.0,
+      "experts_per_batch": 64,
+      "token_chunk": 1024,
+      "prefetch": true,
+      "fast_grouped_mm": true,
+      "direct_io": true,
+      "model_path_override": "",
+      "progressive_experts_dir": "Auto",
+      "progressive_bpw": "Auto",
+      "keep_in_ram": false,
+      "entropack_compute": "BF16 (Exact)"
+    }
+  },
+  "4": {
+    "class_type": "MAGI2CreateExpertsProfileFromVideos",
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "text_encoder": "auto",
+      "vae": "Wan2.2_VAE.pth",
+      "file_name": "my_look",
+      "folder": "",
+      "descriptions": "An old man repairs a wooden chair in a workshop.\n---\nA small dog plays with a ball in a green garden.\n---\nA city street at night in the rain, cars pass.\n---\nA horse runs through shallow sea water at the beach.",
+      "look": "2D anime, clean line art, cel shading, painted background",
+      "compare_with": "realistic live-action film, real people, real places, natural light",
+      "steps": 8,
+      "seed": 42,
+      "compare_folder": ""
+    }
+  },
+  "5": {
+    "class_type": "MAGI2W4A8DecodeBatch",
+    "inputs": {
+      "samples": [
+        "4",
+        0
+      ],
+      "video_decoder": "auto",
+      "audio_decoder": "auto",
+      "tile_size": -1,
+      "audio_stats_override": ""
+    }
+  },
+  "6": {
+    "class_type": "CreateVideo",
+    "inputs": {
+      "images": [
+        "5",
+        0
+      ],
+      "audio": [
+        "5",
+        1
+      ],
+      "fps": [
+        "5",
+        2
+      ]
+    }
+  },
+  "7": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "video": [
+        "6",
+        0
+      ],
+      "filename_prefix": "video/MAGI-2/profile_clips",
+      "format": "mp4",
+      "codec": "auto"
+    }
+  }
+}

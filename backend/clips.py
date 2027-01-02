@@ -48,12 +48,18 @@ class JoinedClips:
         ctx = joined_context(ctxs, self.device)
         rope = torch.cat([r.to(self.device) for r in ropes])
         state = self.buffer(rope.shape[0], hiddens[0].shape[1])
+        # A pass that ran out of memory can still be writing this pinned RAM when the step starts again.
+        if self.device.type == "cuda" and state.device.type == "cpu":
+            torch.cuda.current_stream(self.device).synchronize()
         at = 0
         for b, lo, n in ctx.rows:
             state[at : at + n].copy_(hiddens[b][lo : lo + n])
             at += n
         for layer in self.model.block.layers:
             state = layer(state, rope, ctx)
+        # The last layer can still be writing pinned RAM when the CPU starts splitting clips.
+        if self.device.type == "cuda" and state.device.type == "cpu":
+            torch.cuda.current_stream(self.device).synchronize()
         at = 0
         for b, lo, n in ctx.rows:
             hiddens[b][lo : lo + n].copy_(state[at : at + n], non_blocking=True)

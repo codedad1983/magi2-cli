@@ -6,11 +6,37 @@ import torch
 
 @unittest.skipUnless(torch.cuda.is_available(), "CUDA required")
 class ClipsTests(unittest.TestCase):
+    def test_wait_for_pinned_state_before_split(self):
+        from types import SimpleNamespace
+        from backend.clips import JoinedClips
+
+        device = torch.device("cuda")
+        state = torch.empty((6, 8), pin_memory=True)
+        hidden = [torch.zeros_like(state[:3]) for _ in range(2)]
+        ctx = SimpleNamespace(perm=torch.arange(3, device=device), valid=3, sizes=[2, 1])
+        values = torch.ones_like(state, device=device)
+
+        def last_layer(x, rope, ctx):
+            torch.cuda._sleep(10_000_000)
+            return x.copy_(values, non_blocking=True)
+
+        runner = SimpleNamespace(device=device, buffer=lambda *args: state,
+                                 model=SimpleNamespace(block=SimpleNamespace(layers=[last_layer])))
+        result = JoinedClips.__call__(runner, hidden, [values[:3]] * 2, [ctx] * 2)
+        for clip in result:
+            self.assertTrue(torch.all(clip == 1))
+
     @torch.no_grad()
     def test_same_as_alone(self):
         from backend import pipeline
         from backend.clips import JoinedClips
 
+        # Different batch sizes can select different BF16 split-K reductions.
+        # Use FP32 accumulation for this comparison and restore the caller's setting.
+        matmul = torch.backends.cuda.matmul
+        self.addCleanup(setattr, matmul, "allow_bf16_reduced_precision_reduction",
+                        matmul.allow_bf16_reduced_precision_reduction)
+        matmul.allow_bf16_reduced_precision_reduction = False
         pipeline.ensure_magi2_imports(None)
         from backend.native import transformer as T
         from backend.native.config import load_config
