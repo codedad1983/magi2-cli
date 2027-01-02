@@ -16,7 +16,7 @@ from types import SimpleNamespace
 import torch
 
 from . import fewer, lora, nearby, precision, references as R, settings as S, when
-from . import cancel as C
+from . import cancel as C, order as places
 from .layout import LAYERS, lengths, token_count
 from .loader import UNIT, Plan, make_plan
 from .model import HEADS, Clip, Model
@@ -155,7 +155,7 @@ class Worker:
 
 class Seat:
     """What a sampler finds in the place of its Session. run() takes the same settings and gives the same result."""
-    reports, many = (), 1                                            # many: generations of the run
+    reports, many, numbers = (), 1, None                             # many: generations of the run. numbers: no single clip can be stopped here
 
     def __init__(self, worker):
         self.worker, self.bar, self.notes = worker, (0, 1), []
@@ -508,6 +508,7 @@ def _setup(session, requests, exact, at_once, extra, say, check, device):
         c.ram_gb, c.stay = c.ram_gb - less, c.stay - less
     c.file, c.index, c.device, c.disk, c.slow, c.options, c.tokens, c.exact, c.passed = file, index, device, disk, slow, options, tokens, exact, 0
     c.disk_day, c.doubt = None if pc.get("ssd_gb_s") else S.speed_day(index), None
+    c.from_ssd = []                                                  # here every layer that is not on the card waits in RAM
     c.key = str(pc["experts"]), str(pc["trunk"]), c.ram_gb, pc.get("ssd_gb_s"), sessions._device(device), sessions.weights(file, index), c.together, lora.size_gb(loras, True), tuple(c.away)
     session.match(c.key, c.card_gb)
     if session.loader is None:
@@ -661,7 +662,7 @@ def _run(home, session, crew, jobs, exact, at_once, node_id, check, progress, ex
         if here:
             model, here = here.again(c.file, check, always, c.top_k), None
         else:
-            model = Model(c.file, device, check, session.trunk, always, **fewer.given(c), **({"top_k": c.top_k} if c.top_k != 8 else {}))
+            model = Model(c.file, device, check, session.trunk, always, **fewer.given(c), **places.given(c.index, c.file), **({"top_k": c.top_k} if c.top_k != 8 else {}))
         model.sets = sets
         model.project(*(t for g in requests for t in g.request.texts))
         model.look = spare = S.Spare(device, c.options["keep_free_gb"], max(c.tokens))
