@@ -1,0 +1,5 @@
+# Left out of the Comfy registry package. Everything stays on GitHub.
+.github/
+tests/
+tools/
+cli_test.py

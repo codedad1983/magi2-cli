@@ -285,3 +285,23 @@ def test_the_sampler_finds_everything_it_asks_of_a_profile(tmp_path):
     for profile in (sp.ExpertsProfile(recorded(tmp_path), 1.0), sp.ProfileRecorder([0, 1])):
         assert not [name for name in asked if not hasattr(profile, name)]
         assert profile.summary()
+
+
+def test_router_without_file_mapping(tmp_path, monkeypatch):
+    from safetensors.torch import save_file
+    from backend import pread_safetensors
+
+    path = tmp_path / "model.safetensors"
+    weights = torch.randn(16, 32)
+    save_file({f"block.layers.2.{sp.ROUTER}": weights}, str(path))
+
+    def fail_mapping(*args, **kwargs):
+        raise OSError(1455, "paging file too small")
+
+    monkeypatch.setattr(pread_safetensors.mmap, "mmap", fail_mapping)
+    # Exercise the Windows seek/readinto fallback even on Linux.
+    monkeypatch.delattr(pread_safetensors.os, "pread", raising=False)
+    monkeypatch.delattr(pread_safetensors.os, "preadv", raising=False)
+    layers, read = sp._router_weights(path)
+    assert layers == [2]
+    assert torch.equal(read(2), weights[:, :sp.COLUMNS])

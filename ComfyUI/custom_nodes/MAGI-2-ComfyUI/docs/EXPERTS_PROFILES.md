@@ -33,7 +33,9 @@ An experts profile is a small file that pushes MAGI-2 toward a style, such as an
    | --- | --- |
    | `anime_v2.safetensors` | 2D anime, flatter colors and firmer lines than `anime`. **Set `last_step` to 4** (of 8): with all steps, one of our scenes got small colored dots. Made from 8 scenes, tested on 4 short scenes and one of 15 seconds with Per-Expert 1.8b and the DMD2 LoRA, not yet on other models. Known problem: a seagull had three wings in one test. In a second test with 4 seeds the big seagull was right in all 4 with this profile, and wrong in 1 of 4 without a profile but with anime words in the prompt. Lowering `strength` to 0.7 did not help the small birds. If something has a wrong shape, try another seed |
    | `anime.safetensors` | 2D anime with clean lines, the first version |
-   | `realism.safetensors` | Live-action film. It is the same measurement as `anime`, the other way around: the same as `anime` at strength −1 |
+   | `realism_v2.safetensors` | Sharp live-action footage with fine detail. **Set `last_step` to 4** (of 8). Tested with Per-Expert 1.8b and the DMD2 LoRA, one seed each: 4 short scenes with the profile in all steps, and one of 15 seconds with `last_step` 4. It helps most when a video comes out like an illustration: a harbor that looked painted became a photo. In the 15 second flight the mountains and the mist looked more natural and the feathers stayed clean. Where the prompt already gives a realistic video, the change is small |
+   | `cartoon_3d.safetensors` | 3D animated film. **Experimental. Set `last_step` to 4** (of 8). Tested on 4 short scenes and on one scene with 4 seeds, same model and LoRA, not yet on long scenes. People and animals change the most; a dark sword fight changed little. Known problems: a fighter held two swords at once, and in 1 of 4 seeds a small bird in the background lost its shape at the end. If something has a wrong shape, try another seed |
+   | `realism.safetensors` | Live-action film. The first version. It is the same measurement as `anime`, the other way around: the same as `anime` at strength −1 |
 
    > **Update to 0.2.27 or newer.** Making a profile stopped with an error from 0.2.22 to 0.2.26. Older versions could smear feathers, rock and clouds with `realism` (before 0.2.21) or made styles too weak (0.2.21 to 0.2.24). Now the experts may share the work in another way while every point of the picture keeps its total. In our four short scenes `anime` at `strength` 1 is strong again. **`realism` is still weak in one case:** in a 15 second scene whose prompt already asked for a realistic look, the stains were gone but feathers became softer than without a profile. Use `realism` for prompts that come out too much like a drawing, not for scenes that are already realistic. For cleaner texture set `last_step` to 4 of 8 steps.
 
@@ -133,7 +135,32 @@ Tips for a good profile:
 
 - **Mix the scenes**: people, action, animals and places. With faces only, the style can be weak in a landscape.
 - **Keep style words out of the scenes.** Put them in `style`.
+- **In `style`, write only how things are drawn.** Do not name people, body parts or objects. With "big expressive eyes" in the style, our first 3D profile put a person who was not in the prompt into a harbor. Without these words that did not happen in 5 clips. A horror style with blood in its words did not add blood either: write such things in your prompt.
 - **More scenes take longer.** 2 is the minimum and there is no maximum. Every 4 scenes are one more run.
+
+### From your own pictures or videos
+
+Needs version 0.2.33 or newer and `Wan2.2_VAE.pth` in `ComfyUI/models/vae`. Instead of making clips in your style, the model looks at yours.
+
+1. Put **4 to 8 pictures or videos in one look** in a folder, with different things in them: a person, an animal, action, a place.
+2. Open [`create_experts_profile_from_files.json`](../examples/create_experts_profile_from_files.json), choose your model and write the full path of the folder in `folder`.
+3. Beside every file put a text file **with the same name** that says what it shows: `1.png` and `1.txt`, `2.mp4` and `2.txt`. Leave `descriptions` empty. Or write the texts in `descriptions`, in the order of the file names, separated by a line with `---`. **The texts must match the files.**
+4. In `look`, name the look in a few words, for example `2D anime, clean line art`. Write only how things are drawn.
+5. Queue. Then look at the clips: first your files as the model saw them, then the ones they were compared with.
+6. In *Use Experts Profile*, choose the file and set `last_step` to 4.
+
+One second from the middle of every video is used. If one file is a picture, every file counts as one picture. Everything is cut to 16:9.
+
+What we saw with 8 anime pictures, on the same four scenes and one seed (Per-Expert 1.8b with the DMD2 LoRA):
+
+| Scene | Only the pictures | Pictures and words in `look` |
+| --- | --- | --- |
+| Fox | Anime | Anime, but with two tails for a moment at the start |
+| Harbor | Drawing | Drawing |
+| Sword fight | Almost a photo | Anime |
+| Old man | Still realistic | Anime |
+
+> **Early test.** Our pictures were made with MAGI-2 itself, which is the easy case. We have not tried drawings or films from elsewhere, and do not know how closely a profile follows a special look. It cannot teach the model a look it does not know; a LoRA can. Use files that you have the right to use.
 
 ## Time and size
 
@@ -143,6 +170,7 @@ Measured on an RTX 5090 with 78 GB of RAM and EntroPack 3.4b:
 | --- | --- |
 | Make a profile, 4 scenes, 8 steps | 23 minutes |
 | Size of the file | 38 MB |
+| From 4 pictures, 8 pictures or 4 videos, Per-Expert 1.8b with the DMD2 LoRA | 10, 18 or 21 minutes |
 | Clips it makes meanwhile | 8 clips of 1 second at 1280×720 |
 
 How many scenes? 4 were enough for the anime style in all 5 scenes we tried. We suggest 8 to 12 for a profile you want to share, but have not measured how much better it gets.
@@ -182,7 +210,7 @@ Giving some neurons more strength to steer a model is a known idea from language
 | | Experts profile | LoRA | Embedding |
 | --- | --- | --- | --- |
 | What it changes | The strength of neurons in the experts, while the video is made | The weights of the model | The text that goes into the model |
-| Needs a dataset | No, only words | Yes | Yes |
+| Needs a dataset | No, words or a few pictures | Yes | Yes |
 | What it takes to make one | A calibration, once per style | A training | A training |
 | Needs a word in the prompt | No | Sometimes | Yes |
 | Can teach something new | **No**, it uses only what MAGI-2 already knows | Yes | Very little |

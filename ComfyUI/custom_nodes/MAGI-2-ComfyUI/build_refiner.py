@@ -5,10 +5,10 @@ from pathlib import Path
 import tempfile
 
 import torch
-from safetensors import safe_open
 from safetensors.torch import save_file
 
 from backend import refiner_quant as quant
+from backend.pread_safetensors import open_safetensors
 
 
 def build(source, target, device, int8):
@@ -19,7 +19,7 @@ def build(source, target, device, int8):
     for shard in sorted(set(index.values())):
         if Path(shard).name != shard:
             raise ValueError("Invalid shard name")
-        with safe_open(source / shard, framework="pt") as f:
+        with open_safetensors(source / shard) as f:
             for name in f.keys():
                 if index.get(name) != shard or name in tensors:
                     raise ValueError(f"Unexpected or duplicate tensor {name}")

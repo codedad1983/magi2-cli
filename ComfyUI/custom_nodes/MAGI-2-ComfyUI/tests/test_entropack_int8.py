@@ -32,7 +32,7 @@ def test_load_model_exposes_entropack_compute_advanced_option():
     # Must remain at the end so saved ComfyUI workflows do not shift widget indices
     assert list(opt.keys())[-1] == "entropack_compute"
     choices, cfg = opt["entropack_compute"]
-    assert choices == ["BF16 (Exact)", "INT8 (Fast)", "INT8 (Compact E8)"]
+    assert choices == ["BF16 (Exact)", "INT8 (Fast)", "INT8 (Compact E8)", "FP8 (SM120 E8)", "Auto"]
     assert cfg["default"] == "BF16 (Exact)"
     assert cfg["advanced"] is True
 
@@ -67,6 +67,8 @@ def test_perexpert_tiers_in_advisor_and_downloader(tmp_path):
         "entropack-pe-2.2b": "entropack_perexpert_2.2b_sharded",
         "entropack-pe-3b": "entropack_perexpert_3b_sharded",
         "entropack-pe-3.4b": "entropack_perexpert_3.4b_sharded",
+        "entropack-3.4b": "entropack_3.4b_sharded",
+        "entropack-8b": "entropack_8b_sharded",
     }
     catalog_folders = {v["folder"] for v in advisor._QUANT_INFO.values()}
     for label in (
@@ -74,6 +76,7 @@ def test_perexpert_tiers_in_advisor_and_downloader(tmp_path):
         "EntroPack Per-Expert 2.2b (~147 GB)",
         "EntroPack Per-Expert 3b (~193 GB)",
         "EntroPack Per-Expert 3.4b (~217 GB)",
+        "EntroPack 8b (~486 GB, exp)",
     ):
         assert label in advisor.MODEL_CHOICES
         assert label in advisor._QUANT_INFO

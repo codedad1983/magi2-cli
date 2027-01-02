@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .paths import choices_for
+from .paths import choices_for, discover_models
 
 GOALS = [
     "Balanced (Recommended)",
@@ -34,9 +34,16 @@ MODEL_CHOICES = [
     "EntroPack 2.3b (~148 GB, exp)",
     "EntroPack 2b (~131 GB, exp)",
     "EntroPack 1.7b (~113 GB, exp)",
+    "EntroPack 8b (~486 GB, exp)",
 ]
 
 _QUANT_INFO = {
+    "EntroPack 8b (~486 GB, exp)": {
+        "key": "entropack_8b",
+        "folder": "entropack_8b_sharded",
+        "size_gb": 486.2,
+        "download_cmd": "python download_models.py --quant entropack-8b",
+    },
     "QTIP 2-bit (~128 GB)": {
         "key": "qtip2",
         "folder": "qtip_2bit_sharded",
@@ -265,8 +272,8 @@ def detect_hardware() -> dict[str, Any]:
     installed_models = _safe_choices("model")
     installed_loras = _safe_choices("lora")
     has_qwen = bool(_safe_choices("text_encoder"))
-    has_turbo_vae = bool(_safe_choices("video_decoder"))
-    has_ear_vae = bool(_safe_choices("audio_decoder"))
+    has_turbo_vae = bool(discover_models("video_decoder"))
+    has_ear_vae = bool(discover_models("audio_decoder"))
 
     return {
         "gpu_name": gpu_name,
@@ -304,6 +311,7 @@ def _pick_quant(hw: dict[str, Any], goal: str, model_choice: str) -> str:
         "EntroPack 2.3b (~148 GB, exp)",
         "EntroPack 2b (~131 GB, exp)",
         "EntroPack 1.7b (~113 GB, exp)",
+        "EntroPack 8b (~486 GB, exp)",
     ]
     # Never Ternary: QTIP-1.5-Mix is smaller and keeps more detail. It can still be chosen by hand.
     for name in order:
@@ -407,7 +415,7 @@ def recommend_config(
     if not hw.get("has_qwen", True):
         warnings.append("Missing Qwen3.5-27B text encoder in models/text_encoders/.")
     if not hw.get("has_turbo_vae", True) or not hw.get("has_ear_vae", True):
-        warnings.append("Missing TurboVAED and/or EAR_VAE in models/vae/.")
+        warnings.append("Missing magi2_video_vae.safetensors in models/vae/ or magi2_audio_vae.safetensors in models/audio_vae/.")
     if 0.0 < disk_free < q_size_gb + 20.0 and not model_installed:
         warnings.append(f"Low free disk ({disk_free:.0f} GiB) for {picked_quant} + ~20 GiB aux models.")
 

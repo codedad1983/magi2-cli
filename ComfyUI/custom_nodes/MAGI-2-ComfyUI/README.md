@@ -25,12 +25,24 @@ Make video **with sound** with Sand.ai's 482B [MAGI-2](https://huggingface.co/sa
 
 **It finds which parts of the experts work more for each style, and turns them up.** The result is a 38 MB file that you can share. It is not a LoRA and not an embedding: your prompt and the model files stay the same.
 
-- **Use one:** run `python download_models.py --profiles` to get [`anime`, `anime_v2` and `realism`](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/main/magi2-profiles), then open [this workflow](examples/t2v_experts_profile.json)
+- **Use one:** run `python download_models.py --profiles` to get [`anime_v2`, `realism_v2`, `cartoon_3d` and the first versions](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/main/magi2-profiles), then open [this workflow](examples/t2v_experts_profile.json)
 - **Update to 0.2.27 or newer.** Making a profile stopped with an error from 0.2.22 to 0.2.26. Older versions could smear feathers, rock and clouds with `realism` (before 0.2.21) or made styles too weak (0.2.21 to 0.2.24). Now the experts may share the work in another way while every point of the picture keeps its total. In our four short scenes `anime` at `strength` 1 is strong again. **`realism` is still weak in one case:** in a 15 second scene whose prompt already asked for a realistic look, the stains were gone but feathers became softer than without a profile. Use `realism` for prompts that come out too much like a drawing, not for scenes that are already realistic. For cleaner texture set `last_step` to 4 of 8 steps.
 - **Make your own from words:** [this workflow](examples/create_experts_profile.json). It needs one calibration per style, which can take a while: 23 minutes on an RTX 5090 with EntroPack 3.4b, longer on a slower PC
+- **Make your own from pictures or videos (early test):** [this workflow](examples/create_experts_profile_from_files.json) learns from 4 to 8 files in one look, 10 to 21 minutes on an RTX 5090. Needs version 0.2.33
 - **How it works:** [the guide](docs/EXPERTS_PROFILES.md)
 
 Experimental. The same file works with **EntroPack, QTIP and W4A8** (W4A8 not tested in a video yet), not with Ternary. QTIP and W4A8 need version 0.2.20 of the nodes or newer.
+
+> **Changed in 0.2.40: one file in each ComfyUI folder.** You already have the files? **Keep them where they are.** Nothing to move or download again, and your saved workflows still open.
+>
+> For a new download, update the nodes first, then:
+>
+> | Before | Now |
+> | --- | --- |
+> | `vae/turbo_vae/` (folder) | `vae/magi2_video_vae.safetensors` |
+> | `vae/ear_vae/` (folder) | `audio_vae/magi2_audio_vae.safetensors` |
+> | `audio_latent_stats.safetensors` | not needed, it is inside the audio file |
+> | `text_encoders/Qwen3.5-27B/` (tokenizer) | not needed, it comes with the nodes |
 
 ## Start in 3 steps
 
@@ -77,8 +89,10 @@ python install_entropack.py
 | **Per-Expert `3.4b`** | `217 GB` | **`0.0114`** | **`0.0038`** | **`0.9993`** | `python download_models.py --quant entropack-pe-3.4b` |
 | *Uniform EntroPack `2.3b`* | *`149 GB`* | *`0.1065`* | *`0.1065`* | *`0.9698`* | `python download_models.py --quant entropack-2.3b` |
 | *Uniform EntroPack `3.4b`* | *`213 GB`* | *`0.0228`* | *`0.0228`* | *`0.9936`* | `python download_models.py --quant entropack-3.4b` |
+| *EntroPack `8b`* | *`486 GB`* | `0.00005` | `0.00005` | `0.99999` | `python download_models.py --quant entropack-8b` |
 | *Ref: `W4A8` (`gs=64`)* | *`256 GB`* | *`0.0222`* | *`0.0225`* | *`0.9942`* | `python download_models.py --quant w4a8` |
 
+- **EntroPack `8b` is new and very large.** It is almost the original model in our 4-layer test, but we have not made a video with it yet. Unpacking it takes about 20 seconds per step on an RTX 5090, against 8 for Per-Expert `3.4b`. Without about 500 GB of RAM, most of it is read from the SSD in every step. For most people Per-Expert `3.4b` is the better choice.
 - **Same footprint, much lower error:** Per-Expert `2.2b` (`147 GB`) cuts video error by **41%** and audio error by **7×** vs Uniform `2.3b` (`149 GB`); Per-Expert `3.4b` (`217 GB`) cuts video error in **half** and audio error by **6×** vs Uniform `3.4b` and `W4A8` (`256 GB`). Existing uniform EntroPack checkpoints keep working unchanged.
 - **Optional `INT8 (Fast)` MoE (`MAGI2LoadModel` → `entropack_compute`):** runs EntroPack experts on INT8 Tensor Cores on RTX 40/50 cards.
 - **`Mamad Attention` (new default):** bundles native precompiled CUDA INT8 attention kernels with exact learned sinks from [ComfyUI-MAGI2-Mamad](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad) (`~2.6–2.9×` faster attention on RTX 30/40/50 & A100, Linux & Windows, zero extra installs; auto-falls back to `Flash H8` on other cards). Details, study & benchmarks: [Quantization Study](docs/QUANTIZATION_STUDY.md#per-expert-entropack-4-layer-exp-9-l02-l10-l20-l36-vs-bf16) · [EntroPack Guide](docs/ENTROPACK.md#per-expert-entropack) · [Attention Options](ATTENTION.md).
@@ -128,7 +142,7 @@ For one clip with 8 or more steps, try **mHC Cache (EntroPack, experimental)** i
 | start from my picture | [`i2v_low_vram.json`](examples/i2v_low_vram.json) |
 | use people or things from my pictures | [`r2v_low_vram.json`](examples/r2v_low_vram.json) |
 | make a video for my own voice or music | [`t2v_your_sound.json`](examples/t2v_your_sound.json) |
-| make a clip larger and smoother after sampling | [`t2v_refiner.json`](examples/t2v_refiner.json) · [Refiner files](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/main/magi2_refiner) · [Setup and LoRA](docs/NODES.md#refiner) |
+| make a clip larger and smoother after sampling | [`t2v_refiner.json`](examples/t2v_refiner.json) · [Refiner files](https://huggingface.co/Alissonerdx/MAGI-2-ComfyUI/tree/main) · [Setup and LoRA](docs/NODES.md#refiner) |
 | make videos from several prompts at once | [`t2v_multi_prompt_batch.json`](examples/t2v_multi_prompt_batch.json) |
 | generate two seeds in one EntroPack pass | [Two-clip workflow](examples/t2v_entropack_batch2.json) · [RTX 4090 measurements](docs/BENCHMARKS.md#two-seeds-in-one-pass-on-an-rtx-4090) |
 | use EntroPack + Mixed-BPP Builder (8 steps) | [`t2v_entropack_builder_6step.json`](examples/t2v_entropack_builder_6step.json) *(run `python install_entropack.py` first)* |
@@ -166,6 +180,7 @@ Still stuck? [Open an issue](https://github.com/alisson-anjos/MAGI-2-ComfyUI/iss
 - [Your PC](docs/YOUR_PC.md): what to download for your card and RAM, and times
 - [Setup guide](SETUP_GUIDE.md): other model versions, low-end PCs, folders, memory
 - [How to write prompts](docs/PROMPTS.md)
+- [Make your own EntroPack version](docs/MAKE_ENTROPACK.md): choose the bits, and measure the quality
 - [Every node](docs/NODES.md) and [attention options](ATTENTION.md)
 - [Samples](SAMPLES.md) and [benchmarks](docs/BENCHMARKS.md)
 - Experiments: [attention](docs/ATTENTION_STUDY.md), [quantization](docs/QUANTIZATION_STUDY.md), and [EntroPack](docs/ENTROPACK.md) *(optional runtime: `python install_entropack.py`, never modifies `torch`)*

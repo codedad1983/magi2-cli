@@ -64,6 +64,14 @@ function readPlan(node) {
         modelNode = upstreamNode(modelNode, "model");
         guard += 1;
     }
+    if (node.comfyClass === "MAGI2CreateExpertsProfileFromVideos") {
+        const told = String(widgetValue(node, "descriptions", "")).split("---").filter((s) => s.trim()).length;
+        return {
+            width: 1280, height: 720, seconds: 1, fps: 12.5, batch: 2 * Math.min(4, Math.max(2, told || 4)),
+            steps: Math.max(1, Number(widgetValue(node, "steps", 8)) || 8), speedMode: "Exact", vShift: 7, aShift: 3,
+            modelName: String(widgetValue(modelNode, "model", "") || "").split(/[\\/]/).pop(),
+        };
+    }
     if (node.comfyClass === "MAGI2CreateExpertsProfile") {  // it makes its own clips: up to 4 scenes in both looks at a time
         const scenes = String(widgetValue(node, "scenes", "")).split("---").filter((s) => s.trim()).length;
         const fromFile = String(widgetValue(node, "scenes_file", "")).trim();
@@ -368,9 +376,10 @@ function createPanel(node) {
 
         const labelMap = {
             "Current (live)": "Now",
-            "EntroPack 2.3b": "2.3b",
-            "EntroPack 2b": "2b",
-            "All experts in RAM": "RAM",
+            "With Per-Expert 3b": "PE 3b",
+            "With Per-Expert 2.2b": "PE 2.2b",
+            "With Per-Expert 1.8b": "PE 1.8b",
+            "With all experts in RAM": "RAM",
         };
         const sims = data.sims || [];
         simPoints = [];
@@ -763,14 +772,15 @@ function createPanel(node) {
 app.registerExtension({
     name: "MAGI2.LiveMonitor",
     beforeRegisterNodeDef(type, data) {
-        if (data.name !== "MAGI2Sampler" && data.name !== "MAGI2CreateExpertsProfile") return;
+        const makesProfile = data.name.startsWith("MAGI2CreateExpertsProfile");
+        if (data.name !== "MAGI2Sampler" && !makesProfile) return;
         const origCreated = type.prototype.onNodeCreated;
         type.prototype.onNodeCreated = function () {
             const res = origCreated ? origCreated.apply(this, arguments) : undefined;
             const toggle = data.name === "MAGI2Sampler" ? this.widgets?.find((w) => w.name === "live_metrics") : { value: true };
             const simToggle = this.widgets?.find((w) => w.name === "show_simulations");
             if (!toggle) return res;
-            const roomy = data.name === "MAGI2CreateExpertsProfile";  // long text fields: leave them room to read
+            const roomy = makesProfile;  // long text fields: leave them room to read
 
             const panel = createPanel(this);
             const height = () => (toggle.value ? PANEL_HEIGHT + panel.filmHeight() + panel.simHeight() + panel.profileHeight() : 0);
