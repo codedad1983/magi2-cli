@@ -275,5 +275,21 @@ class UnifiedOptionSetTests(unittest.TestCase):
             self.assertIn(opt, base)
 
 
+class UpstreamLayoutTests(unittest.TestCase):
+    def test_upstream_backend_imports_from_flat_layout(self):
+        import cli_alisson as cli
+
+        self.assertEqual(cli.UPSTREAM_DIR, (ROOT / "ComfyUI" / "custom_nodes" / "MAGI-2-ComfyUI").resolve())
+        if str(cli.UPSTREAM_DIR) not in sys.path:
+            sys.path.insert(0, str(cli.UPSTREAM_DIR))
+        from backend import pipeline, w4a8_ops
+        from backend.native import ear_vae, vae2_2
+
+        self.assertTrue(hasattr(pipeline, "sample_latents"))
+        self.assertTrue(hasattr(w4a8_ops, "StreamingMagi2Wrapper"))
+        self.assertTrue(hasattr(ear_vae, "AudioVAE"))
+        self.assertTrue(hasattr(vae2_2, "Wan2_2_VAE"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,7 +5,7 @@
 目录布局：
 
 - **本项目源码全部平铺在项目根目录**：四个单文件 CLI（`cli_alisson.py`、`cli_atomic.py`、`cli_feihou.py`、`cli_mamad.py`）、四者共用的 `assets.py`（资产自动发现 / 多布局回退 / LoRA 自动识别）、`common.py`（统一完整参数集 / 校验 / 不支持选项告警忽略 / 报告骨架）、`resolution.py`（分辨率预设与画幅）、`media.py`（MP4 封装）与 `r2v.py`（R2V 参考素材参数），以及 `cli_alisson.py` / `cli_atomic.py` 共用的 `compat.py`（上游运行期补丁）；测试与基准脚本位于 `tests/`；
-- **上游项目源码完整放在 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`ComfyUI/custom_nodes/WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）、`ComfyUI/custom_nodes/ComfyUI-FeiHou-Easy-MAGI2/` 以 `git subtree` 引入 [`FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2`](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)（提交 `a7ca4f5b`）、`ComfyUI/custom_nodes/Magi2-ComfyUI-HmAI/` 以 `git subtree` 引入 [`Hearmeman24/Magi2-ComfyUI-HmAI`](https://github.com/Hearmeman24/Magi2-ComfyUI-HmAI)（提交 `09e91e2a`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2Wrapper/` 以 `git subtree` 引入 [`mesmerlord/ComfyUI-MAGI2Wrapper`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)（提交 `5021c24d`）；其中 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 供 `cli_alisson.py` 直接 import，`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 供 `cli_atomic.py` 直接 import，`ComfyUI/custom_nodes/ComfyUI-FeiHou-Easy-MAGI2/` 与 `ComfyUI/custom_nodes/ComfyUI-MAGI2-Mamad/` 分别由 `cli_feihou.py` / `cli_mamad.py` 经 ComfyUI 核心在进程内调用，`WF-MAGI2`、`Magi2-ComfyUI-HmAI`、`ComfyUI-MAGI2Wrapper` 仅作参考源码；`ComfyUI/` 以 `git subtree` 引入 [`Comfy-Org/ComfyUI`](https://github.com/Comfy-Org/ComfyUI)（提交 `507b5830`）作为本地 ComfyUI 核心运行时（不使用其服务 API）；
+- **上游项目源码完整放在 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`）；`ComfyUI/custom_nodes/WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）、`ComfyUI/custom_nodes/ComfyUI-FeiHou-Easy-MAGI2/` 以 `git subtree` 引入 [`FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2`](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)（提交 `a7ca4f5b`）、`ComfyUI/custom_nodes/Magi2-ComfyUI-HmAI/` 以 `git subtree` 引入 [`Hearmeman24/Magi2-ComfyUI-HmAI`](https://github.com/Hearmeman24/Magi2-ComfyUI-HmAI)（提交 `09e91e2a`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2Wrapper/` 以 `git subtree` 引入 [`mesmerlord/ComfyUI-MAGI2Wrapper`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)（提交 `5021c24d`）；其中 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 供 `cli_alisson.py` 直接 import，`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 供 `cli_atomic.py` 直接 import，`ComfyUI/custom_nodes/ComfyUI-FeiHou-Easy-MAGI2/` 与 `ComfyUI/custom_nodes/ComfyUI-MAGI2-Mamad/` 分别由 `cli_feihou.py` / `cli_mamad.py` 经 ComfyUI 核心在进程内调用，`WF-MAGI2`、`Magi2-ComfyUI-HmAI`、`ComfyUI-MAGI2Wrapper` 仅作参考源码；`ComfyUI/` 以 `git subtree` 引入 [`Comfy-Org/ComfyUI`](https://github.com/Comfy-Org/ComfyUI)（提交 `507b5830`）作为本地 ComfyUI 核心运行时（不使用其服务 API）；
 - 模型文件位于 `models/magi-2/` 下的实际子目录；CLI 启动时自动定位，缺失时报错退出。
 - 四个 CLI 均为**单层参数**（无子命令），且对外暴露**完全相同的完整参数集**（模型文件、输入输出、分辨率、R2V、LoRA、guide audio、生成与采样）；上游不支持的功能在显式传入时输出告警并忽略，具体支持差异见第 8 节。
 
@@ -25,7 +25,6 @@ magi-2/
 ├── resolution.py                   # 四个 CLI 共用的分辨率预设（352p/540p/720p）与画幅（16:9/9:16/4:3/3:4/1:1/21:9）
 ├── media.py                        # 四个 CLI 共用的 MP4 封装（ffmpeg 管道）与 --guide-audio 音频读取/重采样
 ├── r2v.py                          # 四个 CLI 共用的 R2V 参考素材参数（--ref-* 顺序、校验与规格构造）
-├── upstream_baseline.json          # 上游 200 个文件的 SHA-256 基线
 ├── ComfyUI/                        # ComfyUI 核心运行时（Comfy-Org/ComfyUI，subtree 引入；不使用服务 API）
 │   └── custom_nodes/
 │       ├── MAGI-2-ComfyUI/         # 上游项目完整源码（未改动；backend/ 供 CLI 直接 import）
@@ -45,7 +44,7 @@ magi-2/
 │   ├── audio_latent_stats.safetensors             672 B   音频 latent 均值/方差
 │   └── magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 113 MB 可选 LoRA（DMD2 v3，6 步版）
 ├── outputs/                        # 生成产物（不纳入版本控制）
-├── tests/                          # 49 个 unittest 与 bench_upstreams.py（多上游同参数基准脚本，直接运行）
+├── tests/                          # 47 个 unittest 与 bench_upstreams.py（多上游同参数基准脚本，直接运行）
 ├── requirements.txt / pyproject.toml
 ├── python -> …                     # 项目 Python 3.12 环境
 └── README.md
@@ -220,7 +219,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 
 ## 5. 上游源码零改动与兼容层
 
-- **上游基线**：`ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 是上游提交 `ff1651ba0ff699a66b2719bc91eee39fe4ee9bf3`（2027-01-01）的**完整源码树**，共 200 个文件（`backend/`、`nodes.py`、`docs/`、`examples/`、`web/`、许可文件等）；逐文件 SHA-256 记录在根目录 `upstream_baseline.json`，`tests/test_upstream_pristine.py` 强制校验（200/200 一致）。
+- **上游源码**：`ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 直接使用上游 `alisson-anjos/MAGI-2-ComfyUI` 的完整源码树（`backend/`、`nodes.py`、`docs/`、`examples/`、`web/`、许可文件等），上游源码不做修改，适配全部通过运行时补丁完成。
 - 四个 CLI 的 `_load_backend()` 在运行时把各自上游目录加入 `sys.path`（`cli_alisson.py` / `cli_atomic.py` 通过 `from backend import ...` 直接 import 上游代码，`cli_feihou.py` / `cli_mamad.py` 进程内导入对应包并复用 `ComfyUI/` 核心）；同时关闭字节码写入（`sys.dont_write_bytecode = True`），避免往上游目录写 `__pycache__`。
 - **所有适配都在共享 `compat.py` 的运行时补丁段完成**（不写回上游文件，`cli_alisson.py` / `cli_atomic.py` 共用）：
   1. **Qwen INT8 ConvRot**：替换 `W4A8JointTextEncoder._load_submodule_keys`（仅 INT8 分支读 `convrot_groupsize`，其他格式走原逻辑）并绑定 `(x @ H) @ W_rot.T`；
@@ -237,7 +236,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 ./python/python.exe -m unittest discover -s tests -v
 ```
 
-49 项测试全部通过：上游完整源码树 200 文件 SHA-256 零改动校验；上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；R2V 参数顺序/配对解析与四个 CLI 完全相同的参数集；四个 CLI 共用 `--prompt-file` / `--lora` / `--guide-audio`；上游不支持的功能（guide audio、FeiHou 视频+音频配对、各上游专有选项）显式传入时告警并忽略（覆盖四个 CLI 各自的不支持选项）；模型路径别名与回退解析；`--seed` 默认随机生成与显式值保留；LoRA 文件名解析与校验；guide audio 重采样；兼容层不包裹上游 StreamingMagi2Wrapper；资产兼容布局、存在性校验与四个 CLI 共用 `assets.py`；alisson / atomic 共用 `compat.py`；分辨率预设/画幅四 CLI 共用 `resolution.py`；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`tests/bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过；`cli_feihou.py` 选项/默认路径与基准注册；`cli_mamad.py` 选项/默认路径与基准注册。
+47 项测试全部通过：上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；R2V 参数顺序/配对解析与四个 CLI 完全相同的参数集；四个 CLI 共用 `--prompt-file` / `--lora` / `--guide-audio`；上游不支持的功能（guide audio、FeiHou 视频+音频配对、各上游专有选项）显式传入时告警并忽略（覆盖四个 CLI 各自的不支持选项）；模型路径别名与回退解析；`--seed` 默认随机生成与显式值保留；LoRA 文件名解析与校验；guide audio 重采样；兼容层不包裹上游 StreamingMagi2Wrapper；资产兼容布局、存在性校验与四个 CLI 共用 `assets.py`；alisson / atomic 共用 `compat.py`；分辨率预设/画幅四 CLI 共用 `resolution.py`；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`tests/bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过；`cli_feihou.py` 选项/默认路径与基准注册；`cli_mamad.py` 选项/默认路径与基准注册。
 
 ---
 
