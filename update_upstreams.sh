@@ -15,6 +15,7 @@ cd "$ROOT_DIR"
 
 # key|prefix|repo|branch
 UPSTREAMS=(
+  "magi2|MAGI-2|SandAI-org/MAGI-2|main"
   "comfyui|ComfyUI|Comfy-Org/ComfyUI|master"
   "alisson|ComfyUI/custom_nodes/MAGI-2-ComfyUI|alisson-anjos/MAGI-2-ComfyUI|main"
   "wf|ComfyUI/custom_nodes/WF-MAGI2|Work-Fisher/WF-MAGI2|main"
