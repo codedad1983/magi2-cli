@@ -199,7 +199,11 @@ def _generate(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
     ref_latents = None
     if reference_spec is not None:
         t0 = time.time()
-        ref_latents, = nodes["MAGI2HomeEncodeReferences"]().encode(references=reference_spec, vae=vae)
+        # pictures_after=0.1 is the node's UI default: the first step does not see reference pictures,
+        # so the clip does not begin with one of them (the Python default 0. keeps old workflows).
+        ref_latents, = nodes["MAGI2HomeEncodeReferences"]().encode(
+            references=reference_spec, vae=vae, pictures_after=0.1
+        )
         t_refs = time.time() - t0
 
     # ---- 3. first frame ----
