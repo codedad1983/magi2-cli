@@ -42,7 +42,7 @@ class UpstreamPristineTests(unittest.TestCase):
     def test_upstream_backend_imports_from_flat_layout(self):
         import cli_alisson as cli
 
-        self.assertEqual(cli.UPSTREAM_ROOT, UPSTREAM.resolve())
+        self.assertEqual(cli.UPSTREAM_DIR, UPSTREAM.resolve())
         from backend import pipeline, w4a8_ops
         from backend.native import ear_vae, vae2_2
 

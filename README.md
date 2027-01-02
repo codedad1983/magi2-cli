@@ -4,10 +4,10 @@
 
 目录布局：
 
-- **本项目源码全部平铺在项目根目录**：四个单文件 CLI（`cli_alisson.py`、`cli_atomic.py`、`cli_feihou.py`、`cli_mamad.py`）、四者共用的 `assets.py`（资产自动发现 / 多布局回退 / LoRA 自动识别）、`resolution.py`（分辨率预设与画幅）、`media.py`（MP4 封装）与 `r2v.py`（R2V 参考素材参数），以及 `cli_alisson.py` / `cli_atomic.py` 共用的 `compat.py`（上游运行期补丁）、基准脚本 `bench_upstreams.py`；
+- **本项目源码全部平铺在项目根目录**：四个单文件 CLI（`cli_alisson.py`、`cli_atomic.py`、`cli_feihou.py`、`cli_mamad.py`）、四者共用的 `assets.py`（资产自动发现 / 多布局回退 / LoRA 自动识别）、`common.py`（统一完整参数集 / 校验 / 不支持选项告警忽略 / 报告骨架）、`resolution.py`（分辨率预设与画幅）、`media.py`（MP4 封装）与 `r2v.py`（R2V 参考素材参数），以及 `cli_alisson.py` / `cli_atomic.py` 共用的 `compat.py`（上游运行期补丁）、基准脚本 `bench_upstreams.py`；
 - **上游项目源码完整放在 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/`**（`alisson-anjos/MAGI-2-ComfyUI` 提交 `ff1651b`，200 个文件，**零改动**，SHA-256 基线见 `upstream_baseline.json`）；`ComfyUI/custom_nodes/WF-MAGI2/` 以 `git subtree` 引入 [`Work-Fisher/WF-MAGI2`](https://github.com/Work-Fisher/WF-MAGI2)（提交 `d9bd40f0`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Mamad/` 以 `git subtree` 引入 [`mamad8c/ComfyUI-MAGI2-Mamad`](https://github.com/mamad8c/ComfyUI-MAGI2-Mamad)（提交 `3d935c91`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 以 `git subtree` 引入 [`AtomicBot-ai/ComfyUI-MAGI2-Atomic`](https://github.com/AtomicBot-ai/ComfyUI-MAGI2-Atomic)（提交 `b0d7d29b`）、`ComfyUI/custom_nodes/ComfyUI-FeiHou-Easy-MAGI2/` 以 `git subtree` 引入 [`FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2`](https://github.com/FX-FeiHou/ComfyUI-FeiHou-Easy-MAGI2)（提交 `a7ca4f5b`）、`ComfyUI/custom_nodes/Magi2-ComfyUI-HmAI/` 以 `git subtree` 引入 [`Hearmeman24/Magi2-ComfyUI-HmAI`](https://github.com/Hearmeman24/Magi2-ComfyUI-HmAI)（提交 `09e91e2a`）、`ComfyUI/custom_nodes/ComfyUI-MAGI2Wrapper/` 以 `git subtree` 引入 [`mesmerlord/ComfyUI-MAGI2Wrapper`](https://github.com/mesmerlord/ComfyUI-MAGI2Wrapper)（提交 `5021c24d`）；其中 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/` 供 `cli_alisson.py` 直接 import，`ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic/` 供 `cli_atomic.py` 直接 import，`ComfyUI/custom_nodes/ComfyUI-FeiHou-Easy-MAGI2/` 与 `ComfyUI/custom_nodes/ComfyUI-MAGI2-Mamad/` 分别由 `cli_feihou.py` / `cli_mamad.py` 经 ComfyUI 核心在进程内调用，`WF-MAGI2`、`Magi2-ComfyUI-HmAI`、`ComfyUI-MAGI2Wrapper` 仅作参考源码；`ComfyUI/` 以 `git subtree` 引入 [`Comfy-Org/ComfyUI`](https://github.com/Comfy-Org/ComfyUI)（提交 `507b5830`）作为本地 ComfyUI 核心运行时（不使用其服务 API）；
 - 模型文件位于 `models/magi-2/` 下的实际子目录；CLI 启动时自动定位，缺失时报错退出。
-- 四个 CLI 均为**单层参数**（无子命令），共用的输入参数：`--prompt` / `--prompt-file`、`--lora`、`--guide-audio`（上游支持情况见第 3 节）、`--preset` / `--aspect-ratio` / `--width` / `--height`、`--ref-*`。
+- 四个 CLI 均为**单层参数**（无子命令），且对外暴露**完全相同的完整参数集**（模型文件、输入输出、分辨率、R2V、LoRA、guide audio、生成与采样）；上游不支持的功能在显式传入时输出告警并忽略，具体支持差异见第 8 节。
 
 > 仅限非商业用途，遵循 MAGI Model Community License。详见 `ComfyUI/custom_nodes/MAGI-2-ComfyUI/LICENSE`、`ComfyUI/custom_nodes/MAGI-2-ComfyUI/NOTICE` 与文末“许可与来源”。
 
@@ -20,6 +20,7 @@ magi-2/
 ├── cli_alisson.py                  # 主 CLI（MAGI-2-ComfyUI；单文件：上游定位 / 生成编排；资产发现与补丁由 assets.py / compat.py 提供）
 ├── cli_atomic.py / cli_feihou.py / cli_mamad.py   # 其他上游独立 CLI（均单文件自包含）
 ├── assets.py                       # 四个 CLI 共用的资产自动发现（多布局回退）、可选 LoRA 自动识别与 --lora 解析
+├── common.py                       # 四个 CLI 共用的完整参数集、提示词/素材校验、告警忽略与报告写出骨架
 ├── compat.py                       # cli_alisson / cli_atomic 共用的上游运行期补丁（ConvRot、ear_vae 单文件、Wan VAE safetensors 等）
 ├── resolution.py                   # 四个 CLI 共用的分辨率预设（352p/540p/720p）与画幅（16:9/9:16/4:3/3:4/1:1/21:9）
 ├── media.py                        # 四个 CLI 共用的 MP4 封装（ffmpeg 管道）与 --guide-audio 音频读取/重采样
@@ -45,7 +46,7 @@ magi-2/
 │   ├── audio_latent_stats.safetensors             672 B   音频 latent 均值/方差
 │   └── magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 113 MB 可选 LoRA（DMD2 v3，6 步版）
 ├── outputs/                        # 生成产物（不纳入版本控制）
-├── tests/                          # 43 个 unittest
+├── tests/                          # 49 个 unittest
 ├── requirements.txt / pyproject.toml
 ├── python -> …                     # 项目 Python 3.12 环境
 └── README.md
@@ -107,9 +108,9 @@ magi-2/
   --preset 352p --seconds 5 --output outputs/i2v_plus_r2v.mp4
 ```
 
-### `cli_alisson.py` 主要参数（默认值即推荐起点）
+### 通用参数（四个 CLI 参数集完全相同，默认值以 `cli_alisson.py` 为例）
 
-四个 CLI 共用基础参数（提示词、分辨率、R2V、LoRA、guide、输出等）；采样器/注意力/内存等专有参数与实现差异见第 8 节。
+四个 CLI 由共用 `common.py` 注册同一套完整参数（模型文件、输入输出、分辨率、R2V、LoRA、guide、生成与采样）；下表为 `cli_alisson.py` 的默认值，其他 CLI 的默认值差异与上游支持情况见第 8 节。上游不支持的选项仅在显式传入时告警（stderr）并忽略。
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
@@ -118,14 +119,22 @@ magi-2/
 | `--output` | 必填 | 输出 `.mp4`（H.264 + AAC 44.1 kHz 立体声） |
 | `--preset` / `--aspect-ratio` | `352p` / `16:9` | `352p`: 640×352，`540p`: 896×512，`720p`: 1280×720；另有 `9:16`、`4:3`、`3:4`、`1:1`、`21:9`；四个 CLI 共用同一组参数与默认值 |
 | `--width` / `--height` | 无 | 自定义尺寸，必须同时给出且均为 16 的倍数（覆盖 preset） |
-| `--fps` | `12.5` | `12.5` 或 `25` |
-| `--seconds` | `5.0` | (0, 30] |
-| `--steps` | `8` | 官方建议 8 或 16；不建议 4 步（易重影） |
-| `--sampler` | `unipc2_bh2_logsnr` | 可选 `unipc2_bh2_shifted`、`euler`；scheduler 固定 `magi2_shifted`，shift=7/3 |
-| `--attention-backend` | `Auto` | RTX 30/40/50、A100/H100 等用 `Mamad Attention`，否则 `Default`；也可指定 `Kitchen Attention` / `Spark` / `Similar` |
-| `--cache-mode` | `Off (Exact)` | `Fast (1.5x)` / `Turbo (1.9x)` 更快但可能损失快速运动细节 |
-| `--seed` / `--tile-size` | `42` / `0`（不分块） | 随机种子 / TurboVAED 解码分块（显存紧时可设 256/512） |
-| `--report-json` | 无 | 写出模式、参考摘要、LoRA、运行时内存参数、耗时、峰值显存等 |
+| `--model-root` / `--main-model` / `--qwen` / `--tokenizer` / `--wan-vae` / `--turbo-vae` / `--ear-vae` / `--audio-stats` | 自动发现 | 对应 `assets.py` 的 7 类模型路径，默认在 `models/magi-2` 查找；`--model`、`--qwen-tokenizer`、`--vae`、`--audio-decoder` 为别名。各 CLI 只使用自己上游支持的路径，其余显式传入时告警忽略 |
+| `--fps` | `12.5` | 可设 `12.5` 或 `25` |
+| `--seconds` | `5.0`（其余 CLI 为 `1.0`） | (0, 30] |
+| `--steps` | `8`（其余 CLI 为 `2`） | 官方建议 8 或 16；不建议 4 步（易重影） |
+| `--top-k` | `8` | MoE 每 token 激活专家数（alisson / atomic 支持，其余告警忽略） |
+| `--sampler` | `unipc2_bh2_logsnr`（其余 CLI 为 `euler`） | alisson 可选 `unipc2_bh2_shifted`、`euler`；feihou 为 ComfyUI 采样器名；mamad 固定 `euler`（传入其它值告警忽略） |
+| `--scheduler` | `magi2_shifted`（feihou/mamad 为 `simple`） | alisson / atomic 支持；mamad 固定 `simple`（传入其它值告警忽略） |
+| `--attention-backend` | `Auto`（atomic 为 `Default`） | alisson：RTX 30/40/50、A100/H100 等用 `Mamad Attention`，否则 `Default`，也可指定 `Kitchen Attention` / `Spark` / `Similar`；feihou / mamad 告警忽略 |
+| `--cache-mode` | `Off (Exact)` | `Fast (1.5x)` / `Turbo (1.9x)` 更快但可能损失快速运动细节（alisson / atomic 支持） |
+| `--video-shift` / `--audio-shift` | `7.0` / `3.0` | alisson / atomic / mamad 支持；feihou 告警忽略 |
+| `--quality` / `--bits` | `balanced` / `auto` | Mamad 量化档位与自定义精度；其余 CLI 告警忽略 |
+| `--tier-mode` / `--vram-gb` / `--ram-gb` | `自动分层（推荐）` / `0.0` / `0.0` | feihou 分层模式与显存/内存预留、mamad `ram_gb`（0=自动）；其余 CLI 告警忽略 |
+| `--trunk-layers` | `-1`（自动） | Mamad trunk 层数；其余 CLI 告警忽略 |
+| `--seed` | 自动随机 | 未指定时每次运行随机生成（日志 `[seed]` 与 `--report-json` 写出实际值）；需要复现时显式指定，例如 `--seed 42` |
+| `--tile-size` | `0`（不分块） | 视频解码分块（alisson / atomic 支持，显存紧时可设 256/512） |
+| `--report-json` | 无 | 写出模式/参考摘要/LoRA/采样参数/耗时/峰值显存等 |
 
 ### 三级权重分层（上游自动）
 
@@ -137,7 +146,7 @@ magi-2/
 
 ### 3.1 R2V 参考素材参数
 
-**四个 CLI 都支持**同一组 `--ref-*` 参数（参数定义、顺序与校验由共用模块 `r2v.py` 提供）：`cli_alisson.py`、`cli_atomic.py`、`cli_mamad.py` 按命令行出现顺序分配全局槽位 `ref_1, ref_2, ...`（各模态内另行编号 `figure_N`、`video_N`、`audio_N`）；`cli_feihou.py` 沿用其上游素材卡片的编号模型，按「图 → 视频 → 音频」排槽位，且不支持 `--ref-video-audio` 显式配对（只支持视频自带音轨或独立音频）。所有 `--ref-*` 参数可重复：
+**四个 CLI 都支持**同一组 `--ref-*` 参数（参数定义、顺序与校验由共用模块 `r2v.py` 提供）：`cli_alisson.py`、`cli_atomic.py`、`cli_mamad.py` 按命令行出现顺序分配全局槽位 `ref_1, ref_2, ...`（各模态内另行编号 `figure_N`、`video_N`、`audio_N`）；`cli_feihou.py` 沿用其上游素材卡片的编号模型，按「图 → 视频 → 音频」排槽位；它不支持 `--ref-video-audio` 显式配对，传入时告警并将该组合拆分为独立的视频参考与音频参考。所有 `--ref-*` 参数可重复：
 
 | 参数 | 语义 |
 |---|---|
@@ -153,7 +162,7 @@ magi-2/
 
 ### 3.2 自定义参考音频（`--guide-audio`）
 
-- 四个 CLI 都有 `--guide-audio PATH` 参数；上游支持情况：`cli_alisson.py`（`encode_guide_audio`）与 `cli_mamad.py`（`MAGI-2 Home Empty Latent` 的 `guide_audio` 输入）可用；`cli_atomic.py` 与 `cli_feihou.py` 的上游没有 guide audio 条件通道，传入时明确报错退出（退出码 2）。
+- 四个 CLI 都有 `--guide-audio PATH` 参数；上游支持情况：`cli_alisson.py`（`encode_guide_audio`）与 `cli_mamad.py`（`MAGI-2 Home Empty Latent` 的 `guide_audio` 输入）可用；`cli_atomic.py` 与 `cli_feihou.py` 的上游没有 guide audio 条件通道，传入时输出告警并忽略（按普通生成继续执行）。
 - 语义：前缀保持原声，**画面动作跟随该声音**。
 - 支持 `soundfile` 可解码格式（wav/flac/ogg 等）；单声道自动复制为双声道、多声道取前两路、自动重采样到 44.1 kHz 立体声、最长 31 秒；mp3/m4a 若读不了请先转 wav。
 - 与 `--ref-audio` 不同：`--ref-audio` 是 R2V 参考槽位；`--guide-audio` 是要跟随的声轨（前缀原声 + 画面卡点）。两者可同时使用。
@@ -229,15 +238,15 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 ./python/python.exe -m unittest discover -s tests -v
 ```
 
-43 项测试全部通过：上游完整源码树 200 文件 SHA-256 零改动校验；上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；R2V 参数顺序/配对解析与四个 CLI 的同名参数一致性；四个 CLI 共用 `--prompt-file` / `--lora` / `--guide-audio` 参数与不支持时报错；LoRA 文件名解析与校验；guide audio 重采样；兼容层不包裹上游 StreamingMagi2Wrapper；资产兼容布局、存在性校验与四个 CLI 共用 `assets.py`；alisson / atomic 共用 `compat.py`；分辨率预设/画幅四 CLI 共用 `resolution.py`；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过；`cli_feihou.py` 选项/默认路径与基准注册；`cli_mamad.py` 选项/默认路径与基准注册。
+49 项测试全部通过：上游完整源码树 200 文件 SHA-256 零改动校验；上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；R2V 参数顺序/配对解析与四个 CLI 完全相同的参数集；四个 CLI 共用 `--prompt-file` / `--lora` / `--guide-audio`；上游不支持的功能（guide audio、FeiHou 视频+音频配对、各上游专有选项）显式传入时告警并忽略（覆盖四个 CLI 各自的不支持选项）；模型路径别名与回退解析；`--seed` 默认随机生成与显式值保留；LoRA 文件名解析与校验；guide audio 重采样；兼容层不包裹上游 StreamingMagi2Wrapper；资产兼容布局、存在性校验与四个 CLI 共用 `assets.py`；alisson / atomic 共用 `compat.py`；分辨率预设/画幅四 CLI 共用 `resolution.py`；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过；`cli_feihou.py` 选项/默认路径与基准注册；`cli_mamad.py` 选项/默认路径与基准注册。
 
 ---
 
 ## 7. 已知限制
 
-- 四个 CLI 均为单层参数，均支持 I2V、R2V（图/视频/音频，`cli_feihou.py` 不支持 `--ref-video-audio` 显式配对）、`--prompt` / `--prompt-file`、`--lora`、`--guide-audio`（`cli_atomic.py` / `cli_feihou.py` 上游不支持 guide audio，传入会报错退出）、分辨率预设与画幅；`cli_alisson.py` 额外暴露采样/注意力/缓存/解码分块参数；显存 / 内存 / NVMe 分层均由上游自动决定；未接入的高级节点能力：多提示词批量、Refiner 超分、Experts Profile、EntroPack/渐进专家、Grow/步间重用、mHC Cache、自动 prompt enhancement。
+- 四个 CLI 均为单层参数，且对外暴露完全相同的完整参数集；不支持的功能在显式传入时告警并忽略：`cli_atomic.py` / `cli_feihou.py` 忽略 `--guide-audio`，`cli_feihou.py` 将 `--ref-video-audio` 拆分为独立视频与音频参考，各上游忽略自己不支持的模型/采样选项。均支持 I2V、R2V、`--prompt` / `--prompt-file`、`--lora`、分辨率预设与画幅；显存 / 内存 / NVMe 分层均由上游自动决定；未接入的高级节点能力：多提示词批量、Refiner 超分、Experts Profile、EntroPack/渐进专家、Grow/步间重用、mHC Cache、自动 prompt enhancement。
 - 参考素材限制由上游决定：图片 ≤50 张；参考视频/独立参考音频单段 2–30 秒、各 ≤10 段、各自总时长 ≤60 秒。
-- `--guide-audio` 直接支持 `soundfile` 可解码格式；mp3/m4a 等请先转 wav（`cli_atomic.py` / `cli_feihou.py` 因上游不支持该功能会直接报错）。
+- `--guide-audio` 直接支持 `soundfile` 可解码格式；mp3/m4a 等请先转 wav（`cli_atomic.py` / `cli_feihou.py` 因上游不支持该功能会告警忽略）。
 - 三次烟测为 2 步/1 秒/352p 的链路验证（输入为合成素材），不代表 8 步/5 秒成片质量；8 步 R2V/LoRA/guide 成片尚未在本机运行。
 - 仅在本机 Windows + RTX 4090 48 GB + 256 GB RAM + 项目 Python 3.12 环境实测；其他硬件请先用 `--preset 352p --seconds 1 --steps 2` 小烟测。
 - 文本编码器支持 `qwen3.5_27b_int8_convrot.safetensors` 与上游 W4A8 权重；BF16 原版 Qwen 目录未接入。
@@ -251,22 +260,22 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 | 上游项目 | CLI | 本地状态 |
 |---|---|---|
 | `MAGI-2-ComfyUI`（Alisson） | `cli_alisson.py`（单层参数：I2V/R2V/LoRA/guide/prompt-file，三级分层走上游自动） | 可运行 |
-| `ComfyUI-MAGI2-Atomic` | `cli_atomic.py`（I2V、R2V、LoRA（PATH/STRENGTH）、prompt-file；内存走上游 `cache_plan` 自动；共享 ConvRot/Wan VAE/单文件 ear_vae 与视觉 rotary 运行期适配） | 可运行 |
+| `ComfyUI-MAGI2-Atomic` | `cli_atomic.py`（完整统一参数集：I2V/R2V/LoRA（PATH/STRENGTH）/prompt-file，guide audio 告警忽略；内存走上游 `cache_plan` 自动；共享 ConvRot/Wan VAE/单文件 ear_vae 与视觉 rotary 运行期适配） | 可运行 |
 | `ComfyUI-MAGI2Wrapper` | — | 不支持本地主权重格式：仅支持 INT4/NVFP4/W4A8/INT8/SN-QTIP-LDLQ，本地为 QTIP TCQ 2-bit |
 | `WF-MAGI2` | — | 不支持本地主权重格式：仅支持 BF16/INT4 ConvRot/NVFP4/W4A8/INT8 Tensorwise |
 | `Magi2-ComfyUI-HmAI` | — | 仅支持 INT4-ConvRot 权重 |
-| `ComfyUI-MAGI2-Mamad` | `cli_mamad.py`（I2V/T2V/R2V、LoRA、prompt-file、guide audio；`folder_paths` 映射 `models/magi-2`，按需建 `ear_vae.pyt` 链接，自动分层；R2V / guide audio 走「MAGI-2 Home Empty Latent → Sampler (Advanced)」；进程内调用 Mamad 节点类，不使用服务进程/API） | 可运行 |
-| `ComfyUI-FeiHou-Easy-MAGI2` | `cli_feihou.py`（I2V/T2V/R2V（不含 `--ref-video-audio` 显式配对）、LoRA（PATH/STRENGTH）、prompt-file、tiering=自动、euler/simple；在进程内导入 `ComfyUI/` 核心，不使用服务进程/API） | 可运行 |
+| `ComfyUI-MAGI2-Mamad` | `cli_mamad.py`（完整统一参数集：I2V/T2V/R2V、LoRA、prompt-file、guide audio、quality/bits/shift/ram/trunk；`folder_paths` 映射 `models/magi-2`，按需建 `ear_vae.pyt` 链接，自动分层；R2V / guide audio 走「MAGI-2 Home Empty Latent → Sampler (Advanced)」；进程内调用 Mamad 节点类，不使用服务进程/API） | 可运行 |
+| `ComfyUI-FeiHou-Easy-MAGI2` | `cli_feihou.py`（完整统一参数集：I2V/T2V/R2V、LoRA（PATH/STRENGTH）、prompt-file、tier-mode/vram/ram，guide audio 告警忽略、`--ref-video-audio` 告警拆分；在进程内导入 `ComfyUI/` 核心，不使用服务进程/API） | 可运行 |
 
 > ComfyUI 核心源码已作为 `ComfyUI/` 子树放入本仓库；`cli_feihou.py` 与 `cli_mamad.py` 均在当前进程内 import 使用它（不启动 ComfyUI 服务、不调用服务 API）。
 
 四个 CLI 的共同能力与差异：
 
-- 共同：单层参数、默认 `352p / 16:9`、分辨率预设与画幅、I2V、R2V、`--prompt` / `--prompt-file`、`--lora`、`--guide-audio`、`--report-json`；显存 / 内存 / NVMe 分层均交给各自上游自动决定。
-- `--guide-audio`：`cli_alisson.py` 与 `cli_mamad.py` 可用；`cli_atomic.py` 与 `cli_feihou.py` 的上游没有 guide audio 条件通道，传入会直接报错退出。
+- 共同：单层参数、**完全相同的参数集**（`common.py` 统一注册）、默认 `352p / 16:9`、分辨率预设与画幅、I2V、R2V、`--prompt` / `--prompt-file`、`--lora`、`--guide-audio`、`--report-json`；显存 / 内存 / NVMe 分层均交给各自上游自动决定；上游不支持的选项仅在显式传入时输出告警并忽略。
+- `--guide-audio`：`cli_alisson.py` 与 `cli_mamad.py` 可用；`cli_atomic.py` 与 `cli_feihou.py` 的上游没有 guide audio 条件通道，告警后忽略。
 - `--lora`：`cli_alisson.py` 与 `cli_mamad.py` 使用完整参数；`cli_atomic.py` 与 `cli_feihou.py` 的上游加载器只使用 PATH 与 STRENGTH，其余参数提示后忽略。
-- R2V：`cli_feihou.py` 不支持 `--ref-video-audio` 显式配对，并按 图→视频→音频 排槽位；其余三个 CLI 支持四种形式并按命令行顺序分配槽位。
-- 采样/内存专有参数：`cli_alisson.py` 暴露 sampler/attention-backend/cache-mode/top-k/shift/tile-size；`cli_atomic.py` 暴露 sampler/scheduler/attention-backend/cache-mode/top-k/tile-size；`cli_feihou.py` 暴露 sampler/scheduler/`--tier-mode`；`cli_mamad.py` 暴露 quality/bits/video-shift/audio-shift/ram-gb/trunk-layers。
+- R2V：`cli_feihou.py` 按 图→视频→音频 排槽位，`--ref-video-audio` 告警后拆分为独立的视频与音频参考；其余三个 CLI 按命令行顺序分配槽位并支持四种形式。
+- 生成/采样选项支持：`cli_alisson.py` 支持 sampler/scheduler/attention-backend/cache-mode/top-k/shift/tile-size；`cli_atomic.py` 支持同类选项（attention 默认 `Default`）；`cli_feihou.py` 支持 sampler/scheduler/tier-mode/vram-gb/ram-gb；`cli_mamad.py` 支持 quality/bits/video-shift/audio-shift/ram-gb/trunk-layers（sampler/scheduler 固定 euler/simple）。其余组合显式传入时告警忽略。
 
 `bench_upstreams.py` 用同一份提示词/首帧/尺寸/步数驱动已实现 CLI，并汇总报告（`--compare-only` 可从已有报告生成摘要；四种 CLI 均走上游/自带自动分层）：
 
@@ -277,16 +286,16 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 
 ### 8.2 本机实测（RTX 4090 48 GB / 256 GB RAM / Windows / 项目 Python 3.12）
 
-统一设置：640×352、12.5 fps、1 秒、2 步、seed 42、euler（alisson/atomic 为 magi2_shifted，feihou 为 simple，mamad 固定 euler/simple）、同一首帧图 `outputs/bench/ref.png` 与提示词、`cache_mode=Off (Exact)`；四种 CLI 均使用各自上游自动分层。
+统一设置：640×352、12.5 fps、1 秒、2 步、`--seed 42`（由 `bench_upstreams.py` 显式传给四个 CLI，CLI 自身默认每次随机生成）、euler（alisson/atomic 为 magi2_shifted，feihou 为 simple，mamad 固定 euler/simple）、同一首帧图 `outputs/bench/ref.png` 与提示词、`cache_mode=Off (Exact)`；四种 CLI 均使用各自上游自动分层。首帧图按提示词“A red fox runs across fresh snow at sunrise, cinematic wide shot…”生成（雪地奔跑的红狐日出画面，裁剪缩放为 640×352，原始文件 `outputs/bench/bench_ref_fox.png`），与提示词内容匹配。
 
-| 项目 | 文本 | 首帧 | 去噪（首步 / 热步） | 解码 | 总耗时 | 峰值显存 |
-|---|---|---|---|---|---|---|
-| **ComfyUI-MAGI2-Mamad**（`cli_mamad.py`，自动分层，输出 15 帧/1.20s） | 17.3s | 0.0s | 94.3s | 4.9s | **120.1s** | 41.53 GiB |
-| `MAGI-2-ComfyUI`（`cli_alisson.py`，上游自动分层，Auto→Mamad Attention） | 35.3s | 2.1s | 105.6s | 11.8s | 159.2s | 32.51 GiB |
-| `ComfyUI-FeiHou-Easy-MAGI2`（`cli_feihou.py`，默认自动分层，euler/simple） | 39.2s | 5.7s | 121.4s | 8.1s | 174.9s | 41.22 GiB |
-| `ComfyUI-MAGI2-Atomic`（`cli_atomic.py`，默认 Default，上游自动分层） | 17.5s | 1.9s | 132.3s | 26.5s | 178.9s | 29.10 GiB |
+| 项目 | 文本 | 首帧 | 去噪 | 解码 | 封装 | 总耗时 | 峰值显存 |
+|---|---|---|---|---|---|---|---|
+| **ComfyUI-MAGI2-Mamad**（`cli_mamad.py`，自动分层，输出 15 帧/1.20s） | 17.5s | 0.0s | 95.6s | 6.1s | 0.9s | **136.6s** | 41.65 GiB |
+| `ComfyUI-MAGI2-Atomic`（`cli_atomic.py`，默认 Default，上游自动分层） | 19.3s | 1.9s | 115.6s | 15.4s | 0.4s | 163.4s | 29.10 GiB |
+| `ComfyUI-FeiHou-Easy-MAGI2`（`cli_feihou.py`，默认自动分层，euler/simple） | 39.5s | 5.4s | 116.3s | 7.1s | 0.5s | 181.5s | 41.22 GiB |
+| `MAGI-2-ComfyUI`（`cli_alisson.py`，上游自动分层，Auto→Mamad Attention） | 51.9s | 2.2s | 112.5s | 11.2s | 0.4s | 182.2s | 32.51 GiB |
 
-结论：本机本地权重下 **`ComfyUI-MAGI2-Mamad` 总耗时最短（120.1s）**——其文本编码 17.3s、去噪 94.3s、解码 4.9s 均快，但输出为 15 帧/1.20s（其余为 13 帧/1.04s），且走 Mamad 自动分层；`MAGI-2-ComfyUI`（Alisson）159.2s，`ComfyUI-FeiHou-Easy-MAGI2` 174.9s，`ComfyUI-MAGI2-Atomic` 178.9s。Atomic 报告自动缓存参数 `vram_cache_gb=24 / ram_cache_gb=201`（由上游 `cache_plan` 计算）。文本编码耗时受系统文件缓存影响（首轮冷读较长，后续命中热缓存更快），单次结果有数秒波动。相比 Atomic fork：Alisson 总耗时快约 11%；Atomic 的差异来自其快照较旧且未包含“公共权重常驻显存”缓存策略，其 C++/CUDA 原生采样器不适用于本地 QTIP 2-bit 权重；`cli_atomic.py` 对本地权重的适配包含 Qwen `int8_tensorwise` + ConvRot 运行时补丁，数值上与 `cli_alisson.py` 文本特征余弦 0.9995。产物与原始 JSON 报告在 `outputs/bench/`。
+结论：本机本地权重下 **`ComfyUI-MAGI2-Mamad` 总耗时最短（136.6s）**——其去噪 95.6s、解码 6.1s、文本 17.5s 均快，但输出为 15 帧/1.20s（其余为 13 帧/1.04s），且走 Mamad 自动分层；`ComfyUI-MAGI2-Atomic` 163.4s，`ComfyUI-FeiHou-Easy-MAGI2` 181.5s，`MAGI-2-ComfyUI`（Alisson）182.2s。四种 CLI 的 `total` 统一从后端加载前开始计时（含进程内导入/初始化），因此大于表中各阶段之和；文本编码耗时在不同轮次会波动数秒到数十秒（来自磁盘/系统负载、进程初始化与逐层解量化，而非 CLI 缓存策略；Alisson 的 Qwen 权重由上游 `PreadSafetensors` 以 O_DIRECT / NO_BUFFERING 直读，不经系统文件缓存）。Atomic 报告自动缓存参数 `vram_cache_gb=24 / ram_cache_gb=208`（由上游 `cache_plan` 计算）；其快照较旧且未包含“公共权重常驻显存”缓存策略，C++/CUDA 原生采样器不适用于本地 QTIP 2-bit 权重；`cli_atomic.py` 对本地权重的适配包含 Qwen `int8_tensorwise` + ConvRot 运行时补丁，数值上与 `cli_alisson.py` 文本特征余弦 0.9995。产物与原始 JSON 报告在 `outputs/bench/`。
 
 ---
 

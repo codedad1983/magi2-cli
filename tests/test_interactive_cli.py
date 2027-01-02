@@ -165,7 +165,7 @@ class InteractiveCliTests(unittest.TestCase):
             specs = parse_lora_specs(args.loras_raw)
             self.assertEqual(specs[0]["strength"], 0.7)
 
-    def test_unsupported_guide_audio_is_rejected_before_loading(self):
+    def test_unsupported_guide_audio_is_warned_and_ignored(self):
         import contextlib
         import io
 
@@ -173,65 +173,199 @@ class InteractiveCliTests(unittest.TestCase):
         import cli_feihou
 
         for mod in (cli_atomic, cli_feihou):
+            args = mod.build_parser().parse_args(
+                ["--prompt", "p", "--output", "o.mp4", "--guide-audio", "g.wav"]
+            )
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
-                rc = mod.main(["--prompt", "p", "--output", "o.mp4", "--guide-audio", "g.wav"])
-            self.assertEqual(rc, 2)
-            self.assertIn("guide-audio", err.getvalue())
+                mod._validate_args(args)
+            self.assertIsNone(args.guide_audio)
+            self.assertIn("告警", err.getvalue())
+            self.assertIn("--guide-audio", err.getvalue())
 
-    def test_read_prompt_accepts_prompt_or_prompt_file(self):
-        import cli_atomic
+    def test_feihou_video_audio_pair_is_split_with_warning(self):
+        import contextlib
+        import io
+
         import cli_feihou
+
+        v = self.tmp / "v.mp4"
+        a = self.tmp / "a.wav"
+        v.write_bytes(b"x")
+        a.write_bytes(b"x")
+        args = cli_feihou.build_parser().parse_args(
+            ["--prompt", "p", "--output", "o.mp4", "--ref-video-audio", str(v), str(a)]
+        )
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            cfg = cli_feihou._validate_args(args)
+        self.assertIn("--ref-video-audio", err.getvalue())
+        self.assertEqual([e["kind"] for e in cfg["references"]], ["video", "audio"])
+        self.assertEqual(cfg["references"][0]["path"], str(v))
+        self.assertFalse(cfg["references"][0]["include_audio"])
+        self.assertEqual(cfg["references"][1]["path"], str(a))
+
+    def test_ignored_backend_options_warn_only_when_given(self):
+        import contextlib
+        import io
+
+        import cli_alisson
         import cli_mamad
 
-        prompt_file = self.tmp / "p.txt"
-        prompt_file.write_text("  from file\n", encoding="utf-8")
-        for mod in (cli_atomic, cli_feihou, cli_mamad):
-            self.assertEqual(mod._read_prompt(argparse_ns(prompt="hi")), "hi")
-            self.assertEqual(mod._read_prompt(argparse_ns(prompt_file=str(prompt_file))), "from file")
-            with self.assertRaises(ValueError):
-                mod._read_prompt(argparse_ns(prompt="x", prompt_file=str(prompt_file)))
-            with self.assertRaises(ValueError):
-                mod._read_prompt(argparse_ns(prompt="   "))
+        img = self.tmp / "f.png"
+        img.write_bytes(b"x")
+        args = cli_alisson.build_parser().parse_args(
+            ["--image", str(img), "--prompt", "p", "--output", "o.mp4", "--quality", "best"]
+        )
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            cli_alisson._validate_args(args)
+        self.assertIn("--quality", err.getvalue())
+        self.assertIn("不受支持", err.getvalue())
 
-    def test_all_clis_accept_prompt_file_lora_and_guide_audio(self):
+        args = cli_alisson.build_parser().parse_args(
+            ["--image", str(img), "--prompt", "p", "--output", "o.mp4"]
+        )
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            cli_alisson._validate_args(args)
+        self.assertEqual(err.getvalue(), "")
+
+        # Mamad supports --quality/--bits, so no warning for those values.
+        args = cli_mamad.build_parser().parse_args(
+            ["--prompt", "p", "--output", "o.mp4", "--quality", "fast", "--bits", "2"]
+        )
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            cli_mamad._validate_args(args)
+        self.assertEqual(err.getvalue(), "")
+
+
+    def test_model_option_aliases_and_path_fallback(self):
+        import common
+        import cli_alisson
+
+        args = cli_alisson.build_parser().parse_args([
+            "--prompt", "p", "--output", "o.mp4",
+            "--model", "m.safetensors",
+            "--qwen-tokenizer", "tok",
+            "--vae", "w.safetensors",
+            "--audio-decoder", "ear.pyt",
+            "--model-root", "roots",
+        ])
+        self.assertEqual(args.main_model, "m.safetensors")
+        self.assertEqual(args.tokenizer, "tok")
+        self.assertEqual(args.wan_vae, "w.safetensors")
+        self.assertEqual(args.ear_vae, "ear.pyt")
+        self.assertEqual(args.model_root, "roots")
+        paths = common.resolve_model_paths(args, cli_alisson.DEFAULTS)
+        self.assertEqual(paths["main_model"], "m.safetensors")
+        self.assertEqual(paths["tokenizer"], "tok")
+        self.assertEqual(paths["qwen"], str(cli_alisson.DEFAULTS["qwen"]))
+        self.assertEqual(paths["turbo_vae"], str(cli_alisson.DEFAULTS["turbo_vae"]))
+
+    def test_each_cli_warns_for_its_unsupported_options(self):
+        import contextlib
+        import io
+
         import cli_alisson
         import cli_atomic
         import cli_feihou
         import cli_mamad
 
-        lora = self.tmp / "l.safetensors"
-        lora.write_bytes(b"x")
-        prompt_file = self.tmp / "prompt.txt"
-        prompt_file.write_text("a fox", encoding="utf-8")
-        common = ["--prompt-file", str(prompt_file), "--output", "o.mp4",
-                  "--lora", str(lora), "0.7", "--guide-audio", str(self.tmp / "g.wav")]
-        a = cli_alisson.build_parser().parse_args(common)
-        self.assertEqual(a.prompt_file, str(prompt_file))
-        self.assertEqual(a.guide_audio, str(self.tmp / "g.wav"))
-        self.assertEqual(parse_lora_specs(a.loras_raw)[0]["strength"], 0.7)
-        for mod in (cli_atomic, cli_feihou, cli_mamad):
-            args = mod.build_parser().parse_args(common)
-            self.assertEqual(args.prompt_file, str(prompt_file))
-            self.assertEqual(args.guide_audio, str(self.tmp / "g.wav"))
-            self.assertEqual(args.loras_raw, [[str(lora), "0.7"]])
-            self.assertIsNone(args.prompt)
-            specs = parse_lora_specs(args.loras_raw)
-            self.assertEqual(specs[0]["strength"], 0.7)
+        img = self.tmp / "f.png"
+        img.write_bytes(b"x")
+        cases = [
+            (cli_alisson, ["--image", str(img), "--prompt", "p", "--output", "o.mp4", "--tier-mode", "x"], "--tier-mode"),
+            (cli_atomic, ["--prompt", "p", "--output", "o.mp4", "--quality", "best"], "--quality"),
+            (cli_feihou, ["--prompt", "p", "--output", "o.mp4", "--tile-size", "256"], "--tile-size"),
+            (cli_mamad, ["--prompt", "p", "--output", "o.mp4", "--tier-mode", "x"], "--tier-mode"),
+        ]
+        for mod, argv, option in cases:
+            args = mod.build_parser().parse_args(argv)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                mod._validate_args(args)
+            self.assertIn(option, err.getvalue(), mod.__name__)
+            self.assertIn("不受支持", err.getvalue(), mod.__name__)
+            self.assertIn("已忽略", err.getvalue(), mod.__name__)
 
-    def test_unsupported_guide_audio_is_rejected_before_loading(self):
+
+    def test_model_option_aliases_and_path_fallback(self):
+        import common
+        import cli_alisson
+
+        args = cli_alisson.build_parser().parse_args([
+            "--prompt", "p", "--output", "o.mp4",
+            "--model", "m.safetensors",
+            "--qwen-tokenizer", "tok",
+            "--vae", "w.safetensors",
+            "--audio-decoder", "ear.pyt",
+            "--model-root", "roots",
+        ])
+        self.assertEqual(args.main_model, "m.safetensors")
+        self.assertEqual(args.tokenizer, "tok")
+        self.assertEqual(args.wan_vae, "w.safetensors")
+        self.assertEqual(args.ear_vae, "ear.pyt")
+        self.assertEqual(args.model_root, "roots")
+        paths = common.resolve_model_paths(args, cli_alisson.DEFAULTS)
+        self.assertEqual(paths["main_model"], "m.safetensors")
+        self.assertEqual(paths["tokenizer"], "tok")
+        self.assertEqual(paths["qwen"], str(cli_alisson.DEFAULTS["qwen"]))
+        self.assertEqual(paths["turbo_vae"], str(cli_alisson.DEFAULTS["turbo_vae"]))
+
+    def test_each_cli_warns_for_its_unsupported_options(self):
         import contextlib
         import io
 
+        import cli_alisson
         import cli_atomic
         import cli_feihou
+        import cli_mamad
 
-        for mod in (cli_atomic, cli_feihou):
+        img = self.tmp / "f.png"
+        img.write_bytes(b"x")
+        cases = [
+            (cli_alisson, ["--image", str(img), "--prompt", "p", "--output", "o.mp4", "--tier-mode", "x"], "--tier-mode"),
+            (cli_atomic, ["--prompt", "p", "--output", "o.mp4", "--quality", "best"], "--quality"),
+            (cli_feihou, ["--prompt", "p", "--output", "o.mp4", "--tile-size", "256"], "--tile-size"),
+            (cli_mamad, ["--prompt", "p", "--output", "o.mp4", "--tier-mode", "x"], "--tier-mode"),
+        ]
+        for mod, argv, option in cases:
+            args = mod.build_parser().parse_args(argv)
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
-                rc = mod.main(["--prompt", "p", "--output", "o.mp4", "--guide-audio", "g.wav"])
-            self.assertEqual(rc, 2)
-            self.assertIn("guide-audio", err.getvalue())
+                mod._validate_args(args)
+            self.assertIn(option, err.getvalue(), mod.__name__)
+            self.assertIn("不受支持", err.getvalue(), mod.__name__)
+            self.assertIn("已忽略", err.getvalue(), mod.__name__)
+
+
+    def test_seed_is_random_when_unset_and_explicit_value_is_kept(self):
+        import contextlib
+        import io
+
+        import cli_alisson
+        import common
+
+        img = self.tmp / "f.png"
+        img.write_bytes(b"x")
+        parser = cli_alisson.build_parser()
+        args = parser.parse_args(["--image", str(img), "--prompt", "p", "--output", "o.mp4"])
+        self.assertIsNone(args.seed)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            common.resolve_common_args(args)
+        self.assertIsInstance(args.seed, int)
+        self.assertTrue(0 <= args.seed < 2 ** 31)
+        self.assertIn(str(args.seed), out.getvalue())
+
+        args = parser.parse_args(["--image", str(img), "--prompt", "p", "--output", "o.mp4", "--seed", "123"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            common.resolve_common_args(args)
+        self.assertEqual(args.seed, 123)
+        self.assertEqual(out.getvalue(), "")
 
     def test_read_prompt_accepts_prompt_or_prompt_file(self):
         import cli_atomic

@@ -21,10 +21,6 @@ import resolution  # noqa: E402
 import cli_atomic  # noqa: E402
 import cli_feihou  # noqa: E402
 import cli_mamad  # noqa: E402
-import cli_mamad  # noqa: E402
-import cli_feihou  # noqa: E402
-import cli_mamad  # noqa: E402
-import cli_mamad  # noqa: E402
 
 
 def _markers(path: Path) -> dict[str, str]:
@@ -57,18 +53,18 @@ class AtomicCliSurfaceTests(unittest.TestCase):
     def test_parser_defaults_match_benchmark_settings(self):
         a = cli_atomic.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
         self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
-        self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, 42))
+        self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, None))
         self.assertEqual((a.sampler, a.scheduler, a.attention_backend), ("euler", "magi2_shifted", "Default"))
-        self.assertFalse(hasattr(a, "vram_gb"))
-        self.assertFalse(hasattr(a, "ram_gb"))
+        self.assertEqual((a.vram_gb, a.ram_gb, a.trunk_layers), (0.0, 0.0, -1))
         self.assertIsNone(a.prompt_file)
         self.assertIsNone(a.loras_raw)
         self.assertIsNone(a.guide_audio)
         self.assertIsNone(a.image)
         self.assertIsNone(a.report_json)
+        self.assertIsNone(a.main_model)  # model paths fall back to DEFAULTS when unset
 
     def test_default_asset_paths_and_upstreams_exist(self):
-        self.assertTrue(cli_atomic.ATOMIC_ROOT.is_dir())
+        self.assertTrue(cli_atomic.UPSTREAM_DIR.is_dir())
         for key, path in cli_atomic.DEFAULTS.items():
             self.assertTrue(Path(path).exists(), f"{key} default path missing: {path}")
 
@@ -88,8 +84,8 @@ class AtomicCliSurfaceTests(unittest.TestCase):
         sample = json.loads(next(iter(qmarkers.values())))
         self.assertEqual(sample.get("format"), "int8_tensorwise")
         self.assertTrue(sample.get("convrot"))
-        self.assertIn("int8_tensorwise", (cli_atomic.ATOMIC_ROOT / "backend" / "qwen_w4a8.py").read_text(encoding="utf-8"))
-        self.assertIn("qtip_tcq_2bit", (cli_atomic.ATOMIC_ROOT / "backend" / "w4a8_ops.py").read_text(encoding="utf-8"))
+        self.assertIn("int8_tensorwise", (cli_atomic.UPSTREAM_DIR / "backend" / "qwen_w4a8.py").read_text(encoding="utf-8"))
+        self.assertIn("qtip_tcq_2bit", (cli_atomic.UPSTREAM_DIR / "backend" / "w4a8_ops.py").read_text(encoding="utf-8"))
         # Wrapper's format list has no QTIP-TCQ reader, which is why it is reported as blocked.
         wrapper_weights = (ROOT / "ComfyUI" / "custom_nodes" / "ComfyUI-MAGI2Wrapper" / "backend" / "weights.py").read_text(encoding="utf-8")
         self.assertNotIn("qtip_tcq_2bit", wrapper_weights)
@@ -188,34 +184,9 @@ class FeiHouCliSurfaceTests(unittest.TestCase):
     def test_parser_defaults_and_paths(self):
         a = cli_feihou.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
         self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
-        self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, 42))
+        self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, None))
         self.assertEqual((a.sampler, a.scheduler), ("euler", "simple"))
-        self.assertTrue(cli_feihou.FEIHOU_ROOT.is_dir())
-        self.assertTrue((cli_feihou.COMFY_ROOT / "comfy").is_dir())
-        for key, path in cli_feihou.DEFAULTS.items():
-            self.assertTrue(Path(path).exists(), f"{key} default path missing: {path}")
-        self.assertEqual(bench_upstreams.PROJECTS["feihou"]["script"], "cli_feihou.py")
-        self.assertNotIn("feihou", bench_upstreams.BLOCKED)
-
-
-class FeiHouCliSurfaceTests(unittest.TestCase):
-    def test_help_lists_core_options(self):
-        r = subprocess.run(
-            [sys.executable, str(ROOT / "cli_feihou.py"), "--help"],
-            capture_output=True, text=True,
-        )
-        self.assertEqual(r.returncode, 0, r.stderr)
-        for opt in ("--prompt", "--prompt-file", "--image", "--preset", "--aspect-ratio",
-                    "--width", "--height", "--seconds", "--steps", "--seed", "--sampler",
-                    "--scheduler", "--tier-mode", "--lora", "--guide-audio", "--output", "--report-json"):
-            self.assertIn(opt, r.stdout)
-
-    def test_parser_defaults_and_paths(self):
-        a = cli_feihou.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
-        self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
-        self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, 42))
-        self.assertEqual((a.sampler, a.scheduler), ("euler", "simple"))
-        self.assertTrue(cli_feihou.FEIHOU_ROOT.is_dir())
+        self.assertTrue(cli_feihou.UPSTREAM_DIR.is_dir())
         self.assertTrue((cli_feihou.COMFY_ROOT / "comfy").is_dir())
         for key, path in cli_feihou.DEFAULTS.items():
             self.assertTrue(Path(path).exists(), f"{key} default path missing: {path}")
@@ -238,34 +209,9 @@ class MamadCliSurfaceTests(unittest.TestCase):
     def test_parser_defaults_paths_and_bench_registration(self):
         a = cli_mamad.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
         self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
-        self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, 42))
+        self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, None))
         self.assertEqual((a.quality, a.bits, a.ram_gb, a.trunk_layers), ("balanced", "auto", 0, -1))
-        self.assertTrue(cli_mamad.MAMAD_ROOT.is_dir())
-        self.assertTrue((cli_mamad.COMFY_ROOT / "comfy").is_dir())
-        for key, path in cli_mamad.DEFAULTS.items():
-            self.assertTrue(Path(path).exists(), f"{key} default path missing: {path}")
-        self.assertEqual(bench_upstreams.PROJECTS["mamad"]["script"], "cli_mamad.py")
-        self.assertNotIn("mamad", bench_upstreams.BLOCKED)
-
-
-class MamadCliSurfaceTests(unittest.TestCase):
-    def test_help_lists_core_options(self):
-        r = subprocess.run(
-            [sys.executable, str(ROOT / "cli_mamad.py"), "--help"],
-            capture_output=True, text=True,
-        )
-        self.assertEqual(r.returncode, 0, r.stderr)
-        for opt in ("--prompt", "--prompt-file", "--image", "--preset", "--aspect-ratio",
-                    "--width", "--height", "--seconds", "--steps", "--seed", "--quality",
-                    "--bits", "--ram-gb", "--lora", "--guide-audio", "--output", "--report-json"):
-            self.assertIn(opt, r.stdout)
-
-    def test_parser_defaults_paths_and_bench_registration(self):
-        a = cli_mamad.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
-        self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
-        self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, 42))
-        self.assertEqual((a.quality, a.bits, a.ram_gb, a.trunk_layers), ("balanced", "auto", 0, -1))
-        self.assertTrue(cli_mamad.MAMAD_ROOT.is_dir())
+        self.assertTrue(cli_mamad.UPSTREAM_DIR.is_dir())
         self.assertTrue((cli_mamad.COMFY_ROOT / "comfy").is_dir())
         for key, path in cli_mamad.DEFAULTS.items():
             self.assertTrue(Path(path).exists(), f"{key} default path missing: {path}")
@@ -305,6 +251,26 @@ class ResolutionPresetTests(unittest.TestCase):
             args = mod.build_parser().parse_args(["--prompt", "p", "--output", "o.mp4",
                                                   "--preset", "540p", "--aspect-ratio", "1:1"])
             self.assertEqual(resolution.resolve_dimensions(args.preset, args.aspect_ratio, args.width, args.height), (672, 672))
+
+
+class UnifiedOptionSetTests(unittest.TestCase):
+    def test_all_four_clis_expose_the_same_option_set(self):
+        import cli_alisson
+
+        def options(mod):
+            p = mod.build_parser()
+            return {opt for a in p._actions if a.dest != "help" for opt in a.option_strings}
+
+        base = options(cli_alisson)
+        for mod in (cli_atomic, cli_feihou, cli_mamad):
+            self.assertEqual(options(mod), base)
+        for opt in ("--model-root", "--main-model", "--model", "--qwen", "--tokenizer",
+                    "--qwen-tokenizer", "--wan-vae", "--vae", "--turbo-vae", "--ear-vae",
+                    "--audio-decoder", "--audio-stats", "--fps", "--seconds", "--steps",
+                    "--top-k", "--sampler", "--scheduler", "--attention-backend", "--cache-mode",
+                    "--video-shift", "--audio-shift", "--tile-size", "--quality", "--bits",
+                    "--tier-mode", "--vram-gb", "--ram-gb", "--trunk-layers"):
+            self.assertIn(opt, base)
 
 
 if __name__ == "__main__":

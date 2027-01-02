@@ -1,16 +1,14 @@
 """Standalone CLI for the ComfyUI-MAGI2-Atomic upstream (AtomicBot-ai/ComfyUI-MAGI2-Atomic).
 
-Drives Atomic's own backend/ pipeline + nodes' call pattern without ComfyUI or a server.
-Runtime-only shims from the shared ``compat.py`` for the checkpoints available in this project
-(never edits upstream files):
-  - Qwen3.5-27B ``int8_tensorwise`` + ConvRot text encoder (Atomic's binder ignores the convrot flag);
-  - Wan2.2 VAE ``.safetensors`` file;
-  - single-file ``ear_vae_44k.pyt``;
-  - Qwen3.5 vision ``rotary_emb`` rebuild on newer transformers.
+Flow: parse flat arguments -> validate -> prepare upstream backend -> encode text/references
+-> first frame -> denoise -> decode + mux -> JSON report.
 
-Examples:
-  python cli_atomic.py --prompt "..." --width 640 --height 352 --seconds 1 --steps 2 --output out.mp4
-  python cli_atomic.py --image ref.png --prompt "..." --output out.mp4 --report-json out.json
+Upstream loading:
+  - Adds ComfyUI/custom_nodes/ComfyUI-MAGI2-Atomic to sys.path and imports backend.pipeline directly.
+  - Runtime-only shims come from shared compat.py (Qwen INT8 ConvRot, single-file ear_vae,
+    Wan2.2 VAE safetensors + Qwen vision rotary); upstream source files stay byte-identical.
+  - Memory tiering is fully delegated to the upstream backend (runner.cache_plan auto values).
+  - Upstream has no guide-audio channel; --guide-audio is warned and ignored. LoRA uses PATH + STRENGTH only.
 """
 
 from __future__ import annotations
@@ -21,165 +19,151 @@ import math
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
-from assets import asset_defaults, default_model_root, parse_lora_specs
+from assets import asset_defaults, default_model_root
+import common
 import compat
-import resolution
+import media
 import r2v
 
-ROOT = Path(__file__).resolve().parent
-ATOMIC_ROOT = ROOT / "ComfyUI" / "custom_nodes" / "ComfyUI-MAGI2-Atomic"
-MODELS = default_model_root()
-DEFAULTS = asset_defaults(MODELS)
+sys.dont_write_bytecode = True
+
+# --------------------------------------------------------------------------------------
+# Constants
+# --------------------------------------------------------------------------------------
+
+PROJECT_NAME = "ComfyUI-MAGI2-Atomic"
+PROJECT_ROOT = Path(__file__).resolve().parent
+COMFY_ROOT = PROJECT_ROOT / "ComfyUI"
+UPSTREAM_DIR = COMFY_ROOT / "custom_nodes" / "ComfyUI-MAGI2-Atomic"
+MODEL_ROOT = default_model_root()
+DEFAULTS = asset_defaults(MODEL_ROOT)
+GIB = common.GIB
+
+GEN_DEFAULTS = {
+    **common.COMMON_DEFAULTS,
+    "seconds": 1.0,
+    "steps": 2,
+    "sampler": "euler",
+    "scheduler": "magi2_shifted",
+    "attention_backend": "Default",
+}
+IGNORED_OPTIONS = ("model_root", "quality", "bits", "tier_mode", "vram_gb", "ram_gb", "trunk_layers")
 
 
-def _import_atomic():
-    if str(ATOMIC_ROOT) not in sys.path:
-        sys.path.insert(0, str(ATOMIC_ROOT))
+# --------------------------------------------------------------------------------------
+# Backend loading
+# --------------------------------------------------------------------------------------
+
+def _load_backend():
+    """Import the pristine Atomic backend and apply shared runtime shims."""
+    if str(UPSTREAM_DIR) not in sys.path:
+        sys.path.insert(0, str(UPSTREAM_DIR))
     import torch
 
     torch.backends.cudnn.benchmark = False
     from backend import paths, pipeline
 
+    compat.install_compat(visual_rotary=True)
     return paths, pipeline
 
 
+def _read_prompt(args: argparse.Namespace) -> str:
+    return common.read_prompt(args)
+
+
 # --------------------------------------------------------------------------------------
-# CLI
+# Command line interface
 # --------------------------------------------------------------------------------------
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="cli_atomic.py",
         description="ComfyUI-MAGI2-Atomic 独立命令行（不使用 ComfyUI 服务；调用其 backend 管线）",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "示例:\n"
+            "  python cli_atomic.py --image ref.png --prompt \"...\" --preset 352p --output out.mp4\n"
+            "  python cli_atomic.py --image ref.png --prompt \"...\" --lora magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 0.8 --output out.mp4\n"
+        ),
     )
-    p.add_argument("--prompt", default=None, help="提示词；也可用 --prompt-file")
-    p.add_argument("--prompt-file", default=None, help="提示词文本文件（UTF-8）")
-    p.add_argument("--image", default=None, help="可选首帧图（I2V）")
-    _g = p.add_argument_group("R2V 多参考素材（可选，按命令行顺序分配 ref_N 槽位）")
-    r2v.add_ref_args(_g)
-    _l = p.add_argument_group("LoRA / 自定义参考音频（可选）")
-    _l.add_argument("--lora", dest="loras_raw", nargs="+", action="append", metavar="ARG", default=None,
-                    help="加载并叠加 LoRA：PATH [STRENGTH=1.0 [SKIP_LAYERS=auto [FIRST_STEP=1 [LAST_STEP=0]]]]；"
-                         "上游 Atomic LoRA 加载器只使用 PATH 与 STRENGTH；可重复多次")
-    _l.add_argument("--guide-audio", metavar="PATH", default=None,
-                    help="自定义参考音频（本上游不支持，传入会报错）")
-    _res = p.add_argument_group("分辨率")
-    resolution.add_preset_args(_res, default_preset="352p")
-    p.add_argument("--fps", type=float, default=12.5)
-    p.add_argument("--seconds", type=float, default=1.0)
-    p.add_argument("--steps", type=int, default=2)
-    p.add_argument("--seed", type=int, default=42)
-    p.add_argument("--top-k", type=int, default=8)
-    p.add_argument("--sampler", default="euler")
-    p.add_argument("--scheduler", default="magi2_shifted")
-    p.add_argument("--attention-backend", default="Default")
-    p.add_argument("--cache-mode", default="Off (Exact)")
-    p.add_argument("--tile-size", type=int, default=0)
-    p.add_argument("--output", required=True)
-    p.add_argument("--report-json", default=None)
-    p.add_argument("--main-model", default=str(DEFAULTS["main_model"]))
-    p.add_argument("--qwen", default=str(DEFAULTS["qwen"]))
-    p.add_argument("--tokenizer", default=str(DEFAULTS["tokenizer"]))
-    p.add_argument("--wan-vae", default=str(DEFAULTS["wan_vae"]))
-    p.add_argument("--turbo-vae", default=str(DEFAULTS["turbo_vae"]))
-    p.add_argument("--ear-vae", default=str(DEFAULTS["ear_vae"]))
-    p.add_argument("--audio-stats", default=str(DEFAULTS["audio_stats"]))
-    p.add_argument("--crf", type=int, default=18)
-    p.add_argument("--audio-bitrate", default="192k")
+    common.add_common_args(
+        p, defaults=GEN_DEFAULTS, lora_note="上游 Atomic LoRA 加载器只使用 PATH 与 STRENGTH"
+    )
     return p
 
 
-def _read_prompt(args: argparse.Namespace) -> str:
-    if args.prompt and args.prompt_file:
-        raise ValueError("--prompt 与 --prompt-file 只能给一个")
-    if args.prompt_file:
-        try:
-            prompt = Path(args.prompt_file).expanduser().read_text(encoding="utf-8").strip()
-        except OSError as exc:
-            raise ValueError(f"读取提示词文件失败: {exc}") from None
-    else:
-        prompt = (args.prompt or "").strip()
-    if not prompt:
-        raise ValueError("需要非空 --prompt 或 --prompt-file")
-    return prompt
+# --------------------------------------------------------------------------------------
+# Validation / generation
+# --------------------------------------------------------------------------------------
 
-
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    try:
-        width, height = resolution.resolve_dimensions(args.preset, args.aspect_ratio, args.width, args.height)
-        prompt = _read_prompt(args)
-    except ValueError as exc:
-        print(f"参数错误: {exc}", file=sys.stderr)
-        return 2
+def _validate_args(args: argparse.Namespace) -> dict[str, Any]:
+    common.warn_ignored_options(args, PROJECT_NAME, IGNORED_OPTIONS)
     if args.guide_audio:
-        print("参数错误: ComfyUI-MAGI2-Atomic 上游不支持 --guide-audio（无 guide audio 条件通道）", file=sys.stderr)
-        return 2
-    try:
-        lora_specs = parse_lora_specs(args.loras_raw, model_root=default_model_root())
-    except ValueError as exc:
-        print(f"参数错误: {exc}", file=sys.stderr)
-        return 2
-    for i, spec in enumerate(lora_specs, 1):
-        if str(spec["skip_layers"]).lower() not in ("", "auto", "none") or spec["first_step"] != 1 or spec["last_step"]:
-            print(f"提示: 第 {i} 个 LoRA 的 SKIP_LAYERS/步数范围在 Atomic 上游不受支持，仅应用 PATH 与 STRENGTH",
-                  file=sys.stderr)
-    paths, pipeline = _import_atomic()
-    compat.install_compat(visual_rotary=True)
+        common.warn_unsupported("--guide-audio", PROJECT_NAME)
+        args.guide_audio = None
+    cfg = common.resolve_common_args(args)
+    common.warn_ignored_lora_fields(cfg["lora_specs"], PROJECT_NAME)
+    return cfg
+
+
+def _generate(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
+    """Run full generation (I2V / R2V, optional LoRA). Returns the report."""
+    t_all = time.time()
+    width, height = cfg["width"], cfg["height"]
+    prompt = cfg["prompt"]
+    references = cfg["references"]
+    lora_specs = cfg["lora_specs"]
+
+    paths, pipeline = _load_backend()
+    model_paths = common.resolve_model_paths(args, DEFAULTS)
     import torch
     from PIL import Image
     from backend import w4a8_ops
     import runner
 
-    sys.path.insert(0, str(ROOT))
-    import media
-
     torch.cuda.reset_peak_memory_stats() if torch.cuda.is_available() else None
     code_dir = paths.find_magi2_code_dir()
-    timings = {}
-    t_all = time.time()
 
-    references = r2v.collect(args)
-    try:
-        r2v.validate_files(references)
-    except FileNotFoundError as exc:
-        print(f"文件错误: {exc}", file=sys.stderr)
-        return 2
-    reference_spec = None
+    # ---- 0. reference spec ----
+    reference_spec = r2v.chain_spec(references, pipeline.build_reference_spec) if references else None
     ref_latents = None
-    if references:
-        reference_spec = r2v.chain_spec(references, pipeline.build_reference_spec)
 
+    # ---- 1. text encoder ----
     t0 = time.time()
     if reference_spec is not None:
         cond = pipeline.encode_text(
-            Path(args.qwen), prompt, code_dir, tokenizer_override=args.tokenizer,
+            Path(model_paths["qwen"]), prompt, code_dir, tokenizer_override=model_paths["tokenizer"],
             reference_groups=reference_spec["groups"],
         )
     else:
         cond = pipeline.encode_text_batch(
-            Path(args.qwen), [prompt], code_dir, tokenizer_override=args.tokenizer
+            Path(model_paths["qwen"]), [prompt], code_dir, tokenizer_override=model_paths["tokenizer"]
         )
-    timings["text_sec"] = round(time.time() - t0, 2)
+    t_text = time.time() - t0
 
+    # ---- 2. reference latents ----
+    t_refs = 0.0
     if reference_spec is not None:
         t0 = time.time()
         ref_latents = pipeline.encode_references(
-            reference_spec, vae_path=Path(args.wan_vae), audio_decoder_path=Path(args.ear_vae),
-            code_dir=code_dir, audio_stats_override=args.audio_stats,
+            reference_spec, vae_path=Path(model_paths["wan_vae"]), audio_decoder_path=Path(model_paths["ear_vae"]),
+            code_dir=code_dir, audio_stats_override=model_paths["audio_stats"],
         )
-        timings["references_sec"] = round(time.time() - t0, 2)
+        t_refs = time.time() - t0
 
+    # ---- 3. first frame ----
+    t_frame = 0.0
     first_frame = None
     t0 = time.time()
     if args.image:
         first_frame = pipeline.encode_first_frame(
-            Path(args.wan_vae), Image.open(args.image).convert("RGB"), width, height, code_dir
+            Path(model_paths["wan_vae"]), Image.open(args.image).convert("RGB"), width, height, code_dir
         )
-    timings["first_frame_sec"] = round(time.time() - t0, 2)
+    t_frame = time.time() - t0
 
-    # 内存分层交给上游 Atomic 自己的自动规划（与上游节点默认 ram_cache_gib=-1 / vram_cache_gib=-1 一致）。
+    # ---- 4. memory plan (upstream automatic values) ----
     device = pipeline.get_device()
     texts = cond.get("texts") or [cond["text"]]
     tail = int(float(args.fps) == 25.0)
@@ -198,10 +182,11 @@ def main(argv: list[str] | None = None) -> int:
         vram_cache_gb=vram_gb,
         direct_io=True,
     )
-    bundle = {"model_path": Path(args.main_model), "code_dir": code_dir, "swap": swap, "pinned_cache_gib": 0}
+    bundle = {"model_path": Path(model_paths["main_model"]), "code_dir": code_dir, "swap": swap, "pinned_cache_gib": 0}
     if lora_specs:
         bundle["loras"] = [{"path": s["path"], "strength": float(s["strength"])} for s in lora_specs]
 
+    # ---- 5. denoise ----
     t0 = time.time()
     samples = pipeline.sample_latents(
         bundle,
@@ -217,34 +202,35 @@ def main(argv: list[str] | None = None) -> int:
         ref_latents=ref_latents,
         sampler_name=args.sampler,
         scheduler=args.scheduler,
-        video_shift=7.0,
-        audio_shift=3.0,
+        video_shift=args.video_shift,
+        audio_shift=args.audio_shift,
         attention_backend=args.attention_backend,
         cache_mode=args.cache_mode,
     )
-    timings["denoise_sec"] = round(time.time() - t0, 2)
-    peak_vram = torch.cuda.max_memory_allocated() / 2**30 if torch.cuda.is_available() else 0.0
+    t_denoise = time.time() - t0
+    peak_vram = torch.cuda.max_memory_allocated() / GIB if torch.cuda.is_available() else 0.0
 
+    # ---- 6. decode + mux ----
     t0 = time.time()
-    images, audio, fps = pipeline.decode_samples(
+    images, audio, out_fps = pipeline.decode_samples(
         samples,
-        Path(args.turbo_vae),
-        Path(args.ear_vae),
+        Path(model_paths["turbo_vae"]),
+        Path(model_paths["ear_vae"]),
         tile_size=args.tile_size,
-        audio_stats_override=args.audio_stats,
+        audio_stats_override=model_paths["audio_stats"],
     )
-    timings["decode_sec"] = round(time.time() - t0, 2)
-
-    out = Path(args.output)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    waveform = audio["waveform"][0].float().cpu().numpy().T
-    media.save_mp4(images, waveform, int(audio["sample_rate"]), float(fps), out,
+    t_decode = time.time() - t0
+    t0 = time.time()
+    out_path = Path(args.output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    wave = audio["waveform"][0].float().cpu().numpy().T
+    media.save_mp4(images, wave, int(audio["sample_rate"]), float(out_fps), out_path,
                    crf=args.crf, audio_bitrate=args.audio_bitrate)
-    timings["total_sec"] = round(time.time() - t_all, 2)
+    t_mux = time.time() - t0
 
+    # ---- 7. report ----
     report = {
-        "project": "ComfyUI-MAGI2-Atomic",
-        "upstream_commit": "b0d7d29b",
+        "project": PROJECT_NAME,
         "prompt": prompt,
         "image": args.image,
         "references": r2v.counts(references),
@@ -253,12 +239,43 @@ def main(argv: list[str] | None = None) -> int:
         "attention_backend": args.attention_backend, "cache_mode": args.cache_mode,
         "vram_cache_gb": round(vram_gb, 1), "ram_cache_gb": round(ram_gb, 1),
         "loras": [{"path": s["path"], "strength": s["strength"]} for s in lora_specs] or None,
-        "timings_sec": timings, "peak_vram_gib": round(peak_vram, 2),
-        "output": str(out.resolve()),
+        "timings_sec": {
+            "text_sec": round(t_text, 2),
+            "references_sec": round(t_refs, 2),
+            "first_frame_sec": round(t_frame, 2),
+            "denoise_sec": round(t_denoise, 2),
+            "decode_sec": round(t_decode, 2),
+            "mux_sec": round(t_mux, 2),
+            "total_sec": round(time.time() - t_all, 2),
+        },
+        "peak_vram_gib": round(peak_vram, 2),
+        "output": str(out_path.resolve()),
     }
-    if args.report_json:
-        Path(args.report_json).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"project": report["project"], "timings_sec": timings, "peak_vram_gib": report["peak_vram_gib"]}, ensure_ascii=False))
+    print(json.dumps({"project": report["project"], "timings_sec": report["timings_sec"],
+                      "peak_vram_gib": report["peak_vram_gib"]}, ensure_ascii=False))
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        cfg = _validate_args(args)
+        report = _generate(args, cfg)
+    except FileNotFoundError as exc:
+        print(f"文件错误: {exc}", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(f"参数错误: {exc}", file=sys.stderr)
+        return 2
+    except RuntimeError as exc:
+        print(f"运行失败: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\n已中断。", file=sys.stderr)
+        return 130
+    report_path = common.write_report(report, args.report_json)
+    if report_path is not None:
+        print(f"[report] {report_path}")
     return 0
 
 
