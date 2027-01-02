@@ -112,4 +112,4 @@ fi
 echo
 echo "Done: ${pulled[*]:-nothing}"
 echo "Next: run ./python/python.exe -m unittest discover -s tests -q"
-echo "Note: if MAGI-2-ComfyUI was updated, review CLI compatibility and its commit reference in README."
+echo "Note: for every updated upstream, review CLI compatibility and refresh its commit reference in README."
