@@ -82,7 +82,7 @@ def _read_prompt(args: argparse.Namespace) -> str:
 # Command line interface
 # --------------------------------------------------------------------------------------
 
-def build_parser() -> argparse.ArgumentParser:
+def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="cli_feihou.py",
         description="FeiHou Easy MAGI-2 独立命令行（进程内使用仓库内 ComfyUI 核心，不启动服务/API）",
@@ -263,7 +263,7 @@ def _generate(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    args = _build_parser().parse_args(argv)
     try:
         cfg = _validate_args(args)
         report = _generate(args, cfg)

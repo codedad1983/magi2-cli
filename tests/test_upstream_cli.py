@@ -13,8 +13,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+TESTS_DIR = Path(__file__).resolve().parent
+for _p in (ROOT, TESTS_DIR):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 
 import bench_upstreams  # noqa: E402
 import resolution  # noqa: E402
@@ -51,7 +53,7 @@ class AtomicCliSurfaceTests(unittest.TestCase):
             self.assertIn(opt, r.stdout)
 
     def test_parser_defaults_match_benchmark_settings(self):
-        a = cli_atomic.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
+        a = cli_atomic._build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
         self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
         self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, None))
         self.assertEqual((a.sampler, a.scheduler, a.attention_backend), ("euler", "magi2_shifted", "Default"))
@@ -182,7 +184,7 @@ class FeiHouCliSurfaceTests(unittest.TestCase):
             self.assertIn(opt, r.stdout)
 
     def test_parser_defaults_and_paths(self):
-        a = cli_feihou.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
+        a = cli_feihou._build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
         self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
         self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, None))
         self.assertEqual((a.sampler, a.scheduler), ("euler", "simple"))
@@ -207,7 +209,7 @@ class MamadCliSurfaceTests(unittest.TestCase):
             self.assertIn(opt, r.stdout)
 
     def test_parser_defaults_paths_and_bench_registration(self):
-        a = cli_mamad.build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
+        a = cli_mamad._build_parser().parse_args(["--prompt", "x", "--output", "o.mp4"])
         self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
         self.assertEqual((resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), a.fps, a.seconds, a.steps, a.seed), ((640, 352), 12.5, 1.0, 2, None))
         self.assertEqual((a.quality, a.bits, a.ram_gb, a.trunk_layers), ("balanced", "auto", 0, -1))
@@ -236,7 +238,7 @@ class ResolutionPresetTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolution.resolve_dimensions("540p", "16:9", 650, 352)
 
-        p = cli_alisson.build_parser()
+        p = cli_alisson._build_parser()
         a = p.parse_args(["--prompt", "p", "--output", "o.mp4"])
         self.assertEqual((a.preset, a.aspect_ratio), ("352p", "16:9"))
         self.assertEqual(resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), (640, 352))
@@ -245,10 +247,10 @@ class ResolutionPresetTests(unittest.TestCase):
         self.assertEqual(resolution.resolve_dimensions(a.preset, a.aspect_ratio, a.width, a.height), (512, 896))
 
         for mod in (cli_atomic, cli_feihou, cli_mamad):
-            args = mod.build_parser().parse_args(["--prompt", "p", "--output", "o.mp4"])
+            args = mod._build_parser().parse_args(["--prompt", "p", "--output", "o.mp4"])
             self.assertEqual((args.preset, args.aspect_ratio), ("352p", "16:9"))
             self.assertEqual(resolution.resolve_dimensions(args.preset, args.aspect_ratio, args.width, args.height), (640, 352))
-            args = mod.build_parser().parse_args(["--prompt", "p", "--output", "o.mp4",
+            args = mod._build_parser().parse_args(["--prompt", "p", "--output", "o.mp4",
                                                   "--preset", "540p", "--aspect-ratio", "1:1"])
             self.assertEqual(resolution.resolve_dimensions(args.preset, args.aspect_ratio, args.width, args.height), (672, 672))
 
@@ -258,7 +260,7 @@ class UnifiedOptionSetTests(unittest.TestCase):
         import cli_alisson
 
         def options(mod):
-            p = mod.build_parser()
+            p = mod._build_parser()
             return {opt for a in p._actions if a.dest != "help" for opt in a.option_strings}
 
         base = options(cli_alisson)

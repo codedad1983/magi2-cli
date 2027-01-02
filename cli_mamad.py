@@ -98,7 +98,7 @@ def _read_prompt(args: argparse.Namespace) -> str:
 # Command line interface
 # --------------------------------------------------------------------------------------
 
-def build_parser() -> argparse.ArgumentParser:
+def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="cli_mamad.py",
         description="ComfyUI-MAGI2-Mamad 独立命令行（进程内调用 ComfyUI 核心与 Mamad 节点，不启动服务）",
@@ -279,7 +279,7 @@ def _generate(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    args = _build_parser().parse_args(argv)
     try:
         cfg = _validate_args(args)
         report = _generate(args, cfg)

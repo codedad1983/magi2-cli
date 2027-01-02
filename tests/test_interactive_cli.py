@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from cli_alisson import build_parser, parse_lora_specs  # noqa: E402
+from cli_alisson import _build_parser, parse_lora_specs  # noqa: E402
 
 
 class InteractiveCliTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class InteractiveCliTests(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_reference_flags_keep_command_line_order(self):
-        p = build_parser()
+        p = _build_parser()
         args = p.parse_args([
             "--prompt", "p", "--output", "o.mp4",
             "--ref-image", "first.png",
@@ -41,7 +41,7 @@ class InteractiveCliTests(unittest.TestCase):
         self.assertIsNone(args.image)
 
     def test_image_is_optional_when_r2v_refs_exist(self):
-        p = build_parser()
+        p = _build_parser()
         args = p.parse_args(["--prompt", "p", "--output", "o.mp4", "--ref-image", "a.png"])
         self.assertIsNone(args.image)
         self.assertEqual(len(args.references), 1)
@@ -50,7 +50,7 @@ class InteractiveCliTests(unittest.TestCase):
         self.assertEqual(len(args2.references), 1)
 
     def test_lora_flags_and_spec_parser(self):
-        p = build_parser()
+        p = _build_parser()
         lora1 = self.tmp / "dmd2_v3.safetensors"
         lora2 = self.tmp / "style.safetensors"
         lora1.write_bytes(b"x")
@@ -120,9 +120,13 @@ class InteractiveCliTests(unittest.TestCase):
 
     def test_compat_leaves_streaming_wrapper_untouched(self):
         import cli_alisson as cli
+        import compat
+
+        if str(cli.UPSTREAM_DIR) not in sys.path:
+            sys.path.insert(0, str(cli.UPSTREAM_DIR))
         from backend import pipeline, w4a8_ops
 
-        cli.install_compat()
+        compat.install_compat()
         cls = w4a8_ops.StreamingMagi2Wrapper
         self.assertFalse(getattr(cls, "_magi2_cli_tier_patched", False))
         self.assertIs(pipeline.StreamingMagi2Wrapper, cls)
@@ -152,12 +156,12 @@ class InteractiveCliTests(unittest.TestCase):
         prompt_file.write_text("a fox", encoding="utf-8")
         common = ["--prompt-file", str(prompt_file), "--output", "o.mp4",
                   "--lora", str(lora), "0.7", "--guide-audio", str(self.tmp / "g.wav")]
-        a = cli_alisson.build_parser().parse_args(common)
+        a = cli_alisson._build_parser().parse_args(common)
         self.assertEqual(a.prompt_file, str(prompt_file))
         self.assertEqual(a.guide_audio, str(self.tmp / "g.wav"))
         self.assertEqual(parse_lora_specs(a.loras_raw)[0]["strength"], 0.7)
         for mod in (cli_atomic, cli_feihou, cli_mamad):
-            args = mod.build_parser().parse_args(common)
+            args = mod._build_parser().parse_args(common)
             self.assertEqual(args.prompt_file, str(prompt_file))
             self.assertEqual(args.guide_audio, str(self.tmp / "g.wav"))
             self.assertEqual(args.loras_raw, [[str(lora), "0.7"]])
@@ -173,7 +177,7 @@ class InteractiveCliTests(unittest.TestCase):
         import cli_feihou
 
         for mod in (cli_atomic, cli_feihou):
-            args = mod.build_parser().parse_args(
+            args = mod._build_parser().parse_args(
                 ["--prompt", "p", "--output", "o.mp4", "--guide-audio", "g.wav"]
             )
             err = io.StringIO()
@@ -193,7 +197,7 @@ class InteractiveCliTests(unittest.TestCase):
         a = self.tmp / "a.wav"
         v.write_bytes(b"x")
         a.write_bytes(b"x")
-        args = cli_feihou.build_parser().parse_args(
+        args = cli_feihou._build_parser().parse_args(
             ["--prompt", "p", "--output", "o.mp4", "--ref-video-audio", str(v), str(a)]
         )
         err = io.StringIO()
@@ -214,7 +218,7 @@ class InteractiveCliTests(unittest.TestCase):
 
         img = self.tmp / "f.png"
         img.write_bytes(b"x")
-        args = cli_alisson.build_parser().parse_args(
+        args = cli_alisson._build_parser().parse_args(
             ["--image", str(img), "--prompt", "p", "--output", "o.mp4", "--quality", "best"]
         )
         err = io.StringIO()
@@ -223,7 +227,7 @@ class InteractiveCliTests(unittest.TestCase):
         self.assertIn("--quality", err.getvalue())
         self.assertIn("不受支持", err.getvalue())
 
-        args = cli_alisson.build_parser().parse_args(
+        args = cli_alisson._build_parser().parse_args(
             ["--image", str(img), "--prompt", "p", "--output", "o.mp4"]
         )
         err = io.StringIO()
@@ -232,7 +236,7 @@ class InteractiveCliTests(unittest.TestCase):
         self.assertEqual(err.getvalue(), "")
 
         # Mamad supports --quality/--bits, so no warning for those values.
-        args = cli_mamad.build_parser().parse_args(
+        args = cli_mamad._build_parser().parse_args(
             ["--prompt", "p", "--output", "o.mp4", "--quality", "fast", "--bits", "2"]
         )
         err = io.StringIO()
@@ -245,7 +249,7 @@ class InteractiveCliTests(unittest.TestCase):
         import common
         import cli_alisson
 
-        args = cli_alisson.build_parser().parse_args([
+        args = cli_alisson._build_parser().parse_args([
             "--prompt", "p", "--output", "o.mp4",
             "--model", "m.safetensors",
             "--qwen-tokenizer", "tok",
@@ -282,7 +286,7 @@ class InteractiveCliTests(unittest.TestCase):
             (cli_mamad, ["--prompt", "p", "--output", "o.mp4", "--tier-mode", "x"], "--tier-mode"),
         ]
         for mod, argv, option in cases:
-            args = mod.build_parser().parse_args(argv)
+            args = mod._build_parser().parse_args(argv)
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
                 mod._validate_args(args)
@@ -295,7 +299,7 @@ class InteractiveCliTests(unittest.TestCase):
         import common
         import cli_alisson
 
-        args = cli_alisson.build_parser().parse_args([
+        args = cli_alisson._build_parser().parse_args([
             "--prompt", "p", "--output", "o.mp4",
             "--model", "m.safetensors",
             "--qwen-tokenizer", "tok",
@@ -332,7 +336,7 @@ class InteractiveCliTests(unittest.TestCase):
             (cli_mamad, ["--prompt", "p", "--output", "o.mp4", "--tier-mode", "x"], "--tier-mode"),
         ]
         for mod, argv, option in cases:
-            args = mod.build_parser().parse_args(argv)
+            args = mod._build_parser().parse_args(argv)
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
                 mod._validate_args(args)
@@ -350,7 +354,7 @@ class InteractiveCliTests(unittest.TestCase):
 
         img = self.tmp / "f.png"
         img.write_bytes(b"x")
-        parser = cli_alisson.build_parser()
+        parser = cli_alisson._build_parser()
         args = parser.parse_args(["--image", str(img), "--prompt", "p", "--output", "o.mp4"])
         self.assertIsNone(args.seed)
         out = io.StringIO()

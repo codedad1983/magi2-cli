@@ -70,18 +70,18 @@ class R2vSharedTests(unittest.TestCase):
         import cli_mamad
 
         flags = ["--ref-image", "a.png", "--ref-video", "v.mp4", "--ref-audio", "x.wav"]
-        p = cli_alisson.build_parser()
+        p = cli_alisson._build_parser()
         a = p.parse_args(["--prompt", "p", "--output", "o.mp4", *flags])
         self.assertEqual([e["kind"] for e in a.references], ["image", "video", "audio"])
         for mod in (cli_atomic, cli_feihou, cli_mamad):
-            args = mod.build_parser().parse_args(["--prompt", "p", "--output", "o.mp4", *flags])
+            args = mod._build_parser().parse_args(["--prompt", "p", "--output", "o.mp4", *flags])
             self.assertEqual([e["kind"] for e in args.references], ["image", "video", "audio"])
             self.assertEqual(args.references[1], {"kind": "video", "path": "v.mp4", "include_audio": True})
 
     def test_collect_applies_no_ref_video_audio(self):
         import cli_atomic
 
-        args = cli_atomic.build_parser().parse_args([
+        args = cli_atomic._build_parser().parse_args([
             "--prompt", "p", "--output", "o.mp4",
             "--ref-video", "v.mp4", "--ref-video-audio", "v2.mp4", "a.wav", "--no-ref-video-audio",
         ])

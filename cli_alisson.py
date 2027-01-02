@@ -39,12 +39,7 @@ sys.dont_write_bytecode = True
 PROJECT_NAME = "MAGI-2-ComfyUI"
 PROJECT_ROOT = Path(__file__).resolve().parent
 COMFY_ROOT = PROJECT_ROOT / "ComfyUI"
-_env_upstream = os.environ.get("MAGI2_UPSTREAM_ROOT")
-UPSTREAM_DIR = (
-    Path(_env_upstream).expanduser().resolve()
-    if _env_upstream
-    else (COMFY_ROOT / "custom_nodes" / "MAGI-2-ComfyUI").resolve()
-)
+UPSTREAM_DIR = COMFY_ROOT / "custom_nodes" / "MAGI-2-ComfyUI"
 MODEL_ROOT = default_model_root()
 DEFAULTS = asset_defaults(MODEL_ROOT)
 GIB = common.GIB
@@ -65,34 +60,14 @@ IGNORED_OPTIONS = ("quality", "bits", "tier_mode", "vram_gb", "ram_gb", "trunk_l
 # Backend loading / runtime shims
 # --------------------------------------------------------------------------------------
 
-def ensure_upstream_path() -> Path:
-    """Validate the upstream checkout and put it on sys.path for ``import backend``."""
-    backend_dir = UPSTREAM_DIR / "backend"
-    if not (backend_dir / "pipeline.py").is_file():
-        raise FileNotFoundError(
-            f"找不到上游项目 backend：{backend_dir}。请把 MAGI-2-ComfyUI 上游源码放在 "
-            "ComfyUI/custom_nodes/MAGI-2-ComfyUI/ 下，或用环境变量 MAGI2_UPSTREAM_ROOT 指定位置。"
-        )
-    root = str(UPSTREAM_DIR)
-    if root not in sys.path:
-        sys.path.insert(0, root)
-    return UPSTREAM_DIR
-
-
-UPSTREAM_DIR = ensure_upstream_path()
-
-
-def install_compat() -> None:
-    """Apply all runtime shims once (shared ``compat.py``). Upstream source files stay byte-identical."""
-    compat.install_compat()
-
-
 def _load_backend():
     """Import the pristine backend pipeline, prepare its native code and install shared shims."""
+    if str(UPSTREAM_DIR) not in sys.path:
+        sys.path.insert(0, str(UPSTREAM_DIR))
     from backend import pipeline as pipe
 
     pipe.ensure_magi2_imports(pipe.NATIVE_CONFIG.parent)
-    install_compat()
+    compat.install_compat()
     return pipe
 
 
@@ -150,7 +125,7 @@ def _triton_available() -> bool:
 # Command line interface
 # --------------------------------------------------------------------------------------
 
-def build_parser() -> argparse.ArgumentParser:
+def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="cli_alisson.py",
         description="MAGI-2 独立图生视频 / R2V 多参考素材 CLI（不依赖 ComfyUI；显存 / 内存 / NVMe 三级权重分层）",
@@ -418,7 +393,7 @@ def _generate(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    args = _build_parser().parse_args(argv)
     try:
         cfg = _validate_args(args)
         report = _generate(args, cfg)

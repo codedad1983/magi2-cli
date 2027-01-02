@@ -9,8 +9,8 @@ Implemented and runnable with the checkpoints in ``models/magi-2``:
 Use ``--compare-only`` to merge already-written report JSON files without re-running.
 
 Example:
-  python bench_upstreams.py --projects alisson,atomic
-  python bench_upstreams.py --compare-only --reports outputs/bench/alisson.json outputs/bench/atomic.json
+  python tests/bench_upstreams.py --projects alisson,atomic
+  python tests/bench_upstreams.py --compare-only --reports outputs/bench/alisson_report.json outputs/bench/atomic_report.json
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 PY = str(ROOT / "python" / "python.exe")
 if not Path(PY).is_file():
     PY = sys.executable

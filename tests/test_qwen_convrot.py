@@ -11,16 +11,24 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
+def _alisson():
+    import cli_alisson as cli
+    if str(cli.UPSTREAM_DIR) not in sys.path:
+        sys.path.insert(0, str(cli.UPSTREAM_DIR))
+    import compat
+    compat.install_compat()
+    return cli
+
+
 class ConvRotInt8Tests(unittest.TestCase):
     def test_convrot_online_rotation_matches_unrotated_reference(self):
         import torch
         from torch import nn
         import torch.nn.functional as F
 
-        import cli_alisson as cli
+        cli = _alisson()
         from backend.w4a8_ops import rotate_groups
 
-        cli.install_compat()
         torch.manual_seed(0)
         for group in (16, 64, 256):
             out_f, in_f = 12, 2 * group
@@ -46,9 +54,8 @@ class ConvRotInt8Tests(unittest.TestCase):
         from torch import nn
         import torch.nn.functional as F
 
-        import cli_alisson as cli
+        cli = _alisson()
 
-        cli.install_compat()
         torch.manual_seed(1)
         w = torch.randn(8, 32)
         scale = w.abs().amax(dim=1, keepdim=True) / 127.0
@@ -65,7 +72,7 @@ class ConvRotInt8Tests(unittest.TestCase):
         import torch
         from torch import nn
 
-        import cli_alisson as cli
+        cli = _alisson()
 
         q = torch.zeros(4, 30, dtype=torch.int8)
         scale = torch.ones(4, 1)
@@ -73,10 +80,9 @@ class ConvRotInt8Tests(unittest.TestCase):
             cli.bind_int8_tensorwise(nn.Linear(30, 4, bias=False), q, scale, None, convrot_groupsize=16)
 
     def test_upstream_qwen_binding_is_replaced_by_compat_only(self):
-        import cli_alisson as cli
+        cli = _alisson()
         from backend import qwen_w4a8
 
-        cli.install_compat()
         bound = qwen_w4a8._MetaLinearW4A8.bind_int8_tensorwise
         # Staticmethod on the class: it resolves to the shim installed by shared compat.py, not upstream's.
         self.assertEqual(getattr(bound, "__module__", ""), "compat")

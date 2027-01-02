@@ -43,6 +43,10 @@ class UpstreamPristineTests(unittest.TestCase):
         import cli_alisson as cli
 
         self.assertEqual(cli.UPSTREAM_DIR, UPSTREAM.resolve())
+        import sys
+
+        if str(cli.UPSTREAM_DIR) not in sys.path:
+            sys.path.insert(0, str(cli.UPSTREAM_DIR))
         from backend import pipeline, w4a8_ops
         from backend.native import ear_vae, vae2_2
 
