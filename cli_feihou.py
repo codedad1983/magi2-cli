@@ -49,9 +49,13 @@ GEN_DEFAULTS = {
     "scheduler": "simple",
 }
 IGNORED_OPTIONS = (
-    "model_root", "tokenizer", "turbo_vae", "top_k", "attention_backend", "cache_mode",
+    "model_root", "tokenizer", "turbo_vae", "top_k", "cache_mode",
     "video_shift", "audio_shift", "tile_size", "quality", "bits", "trunk_layers",
 )
+ATTENTION_MODES = {
+    "Default": "pytorch attention",
+    "ComfyKitchen": "comfy kitchen attention",
+}
 
 
 # --------------------------------------------------------------------------------------
@@ -94,7 +98,8 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     common.add_common_args(
-        p, defaults=GEN_DEFAULTS, lora_note="上游 FeiHou LoRA 加载器只使用 PATH 与 STRENGTH"
+        p, defaults=GEN_DEFAULTS, lora_note="上游 FeiHou LoRA 加载器只使用 PATH 与 STRENGTH",
+        attention_modes=ATTENTION_MODES,
     )
     return p
 
@@ -108,6 +113,7 @@ def _validate_args(args: argparse.Namespace) -> dict[str, Any]:
     if args.guide_audio:
         common.warn_unsupported("--guide-audio", PROJECT_NAME)
         args.guide_audio = None
+    args.attention_backend = common.resolve_attention_backend(args.attention_backend, PROJECT_NAME, ATTENTION_MODES)
     cfg = common.resolve_common_args(args)
     references: list[dict[str, Any]] = []
     for entry in cfg["references"]:
@@ -200,6 +206,10 @@ def _generate(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
 
     # ---- 4. denoise ----
     model = nodes.make_model(engine)
+    if args.attention_backend == "Default":
+        # Select ComfyUI's PyTorch attention instead of FeiHou's default comfy_kitchen INT8 path.
+        from comfy.ldm.modules import attention as comfy_attention
+        model.set_model_optimized_attention(comfy_attention.attention_pytorch)
     frames, sounds = sequence.latent_lengths(args.seconds, args.fps)
     latent = fh_native.make_latent((frames, height // 16, width // 16), sounds, first_frame)
     positive = [[cond[None], {"magi2": {"fps": args.fps, "refs": ref_latents}}]]
@@ -244,7 +254,7 @@ def _generate(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
         "references": r2v.counts(references),
         "width": width, "height": height, "fps": args.fps, "seconds": args.seconds,
         "steps": args.steps, "seed": args.seed, "sampler": args.sampler, "scheduler": args.scheduler,
-        "tier_mode": args.tier_mode, "attention_backend": "ComfyUI default",
+        "tier_mode": args.tier_mode, "attention_backend": args.attention_backend,
         "timings_sec": {
             "text_sec": round(t_text, 2),
             "references_sec": round(t_refs, 2),

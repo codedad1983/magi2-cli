@@ -51,9 +51,17 @@ GEN_DEFAULTS = {
     "steps": 8,
     "sampler": "unipc2_bh2_logsnr",
     "scheduler": "magi2_shifted",
-    "attention_backend": "Auto",
 }
 IGNORED_OPTIONS = ("quality", "bits", "tier_mode", "vram_gb", "ram_gb", "trunk_layers")
+ATTENTION_MODES = {
+    "Default": "Default",
+    "Flash": "Flash H8",
+    "SageAttention": "SageAttention",
+    "ComfyKitchen": "Kitchen Attention",
+    "Sol Sparse": "Sol Sparse",
+    "Spark": "Spark",
+    "Mamad": "Mamad Attention",
+}
 
 
 # --------------------------------------------------------------------------------------
@@ -79,25 +87,6 @@ def _prep_environment() -> None:
     os.environ.setdefault("PYTORCH_ALLOC_CONF", "expandable_segments:True")
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     os.environ.setdefault("TORCH_COMPILE_DISABLE", "1")
-
-
-def _choose_attention_backend(requested: str = "Auto") -> str:
-    if requested and requested != "Auto":
-        return requested
-    g = ""
-    try:
-        import torch
-
-        if torch.cuda.is_available():
-            g = torch.cuda.get_device_name(0).lower()
-    except Exception:
-        pass
-    if any(tok in g for tok in (
-        "rtx 30", "rtx 40", "rtx 50", "a100", "h100", "h200", "b100", "b200",
-        "l40", "rtx a", "rtx 6000 ada", "rtx pro 6000", "rtx 5000 ada", "rtx 4000 ada",
-    )):
-        return "Mamad Attention"
-    return "Default"
 
 
 def _reference_summary(ref_spec: dict | None, ref_latents: dict | None) -> dict[str, Any]:
@@ -137,7 +126,7 @@ def _build_parser() -> argparse.ArgumentParser:
             "  python cli_alisson.py --image ref.png --prompt \"...\" --lora magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 1.0 auto 1 0 --output out.mp4\n"
         ),
     )
-    common.add_common_args(p, defaults=GEN_DEFAULTS)
+    common.add_common_args(p, defaults=GEN_DEFAULTS, attention_modes=ATTENTION_MODES)
     return p
 
 
@@ -147,6 +136,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _validate_args(args: argparse.Namespace) -> dict[str, Any]:
     common.warn_ignored_options(args, PROJECT_NAME, IGNORED_OPTIONS)
+    args.attention_backend = common.resolve_attention_backend(args.attention_backend, PROJECT_NAME, ATTENTION_MODES)
     cfg = common.resolve_common_args(args, model_root=args.model_root)
     if args.steps < 1 or args.steps > 100:
         raise ValueError("--steps 需在 1..100")
@@ -203,7 +193,7 @@ def _generate(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
     audio_arg = as_audio_path(paths.ear_vae)
     from backend.advisor import automatic_ram_gb
 
-    attention = _choose_attention_backend(args.attention_backend)
+    attention = ATTENTION_MODES[args.attention_backend]
     modes = (["i2v"] if image_path is not None else []) + (["r2v"] if references else [])
     extras = (["lora"] if lora_specs else []) + (["guide_audio"] if guide_audio else [])
     print(
@@ -362,7 +352,7 @@ def _generate(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
         "steps": int(args.steps),
         "seed": int(args.seed),
         "sampler": args.sampler,
-        "attention_backend": attention,
+        "attention_backend": args.attention_backend,
         "cache_mode": args.cache_mode,
         "frames": int(images.shape[0]),
         "audio_samples": int(wave.shape[-1]),

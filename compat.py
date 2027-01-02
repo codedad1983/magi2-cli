@@ -221,7 +221,10 @@ def patch_audio_vae_direct_file() -> None:
         self.vae = emod.EAR_VAE()
         self.vae.load_state_dict(torch.load(str(found), map_location="cpu", weights_only=False))
         self.vae.to(device).eval().requires_grad_(False)
-        stats = emod.load_file(stats_path)
+        loader = getattr(emod, "load_tensors", None) or getattr(emod, "load_file", None)
+        if loader is None:
+            from safetensors.torch import load_file as loader
+        stats = loader(stats_path)
         self.mean = stats["mean"].float().to(device).view(1, -1, 1)
         self.std = stats["std"].float().to(device).view(1, -1, 1)
 

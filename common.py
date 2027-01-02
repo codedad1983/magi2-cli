@@ -111,9 +111,11 @@ def add_common_args(
     *,
     defaults: dict[str, Any] | None = None,
     lora_note: str = "",
+    attention_modes: dict[str, str] | None = None,
 ) -> None:
     """Add the full argument set shared by every CLI (identical names and groups everywhere)."""
     d = {**COMMON_DEFAULTS, **(defaults or {})}
+    modes = tuple(attention_modes) if attention_modes else ATTENTION_MODES
 
     g_io = parser.add_argument_group("输入输出")
     g_io.add_argument("--image", default=None, help="首帧参考图路径（I2V，可选；与 R2V 参考素材可同时使用）")
@@ -160,7 +162,9 @@ def add_common_args(
     g_gen.add_argument("--top-k", type=int, **_opt(f"MoE 每 token 激活专家数（默认 {d['top_k']}）", d["top_k"]))
     g_gen.add_argument("--sampler", **_opt(f"采样器名称（默认 {d['sampler']}）", d["sampler"]))
     g_gen.add_argument("--scheduler", **_opt(f"调度器名称（默认 {d['scheduler']}）", d["scheduler"]))
-    g_gen.add_argument("--attention-backend", **_opt(f"注意力后端（默认 {d['attention_backend']}）", d["attention_backend"]))
+    g_gen.add_argument("--attention-backend", **_opt(
+        f"注意力后端（默认 {d['attention_backend']}；可选: {' / '.join(modes)}；不支持的模式直接报错）",
+        d["attention_backend"]))
     g_gen.add_argument("--cache-mode", **_opt(f"步间缓存（默认 {d['cache_mode']}）", d["cache_mode"]))
     g_gen.add_argument("--video-shift", type=float, **_opt(f"视频 shift（默认 {d['video_shift']}）", d["video_shift"]))
     g_gen.add_argument("--audio-shift", type=float, **_opt(f"音频 shift（默认 {d['audio_shift']}）", d["audio_shift"]))
@@ -171,6 +175,47 @@ def add_common_args(
     g_gen.add_argument("--vram-gb", type=float, **_opt(f"额外显存预留 GiB（默认 {d['vram_gb']}）", d["vram_gb"]))
     g_gen.add_argument("--ram-gb", type=float, **_opt(f"额外内存预留 GiB / Mamad ram_gb（0=自动，默认 {d['ram_gb']}）", d["ram_gb"]))
     g_gen.add_argument("--trunk-layers", type=int, **_opt(f"Mamad trunk 层数（-1=自动，默认 {d['trunk_layers']}）", d["trunk_layers"]))
+
+
+# Canonical attention modes shared by all four CLIs.  ``Default`` is the only one every upstream
+# implements natively (exact full attention); the rest are mapped per CLI and rejected by CLIs
+# whose upstream lacks them.
+ATTENTION_MODES = ("Default", "Flash", "SageAttention", "ComfyKitchen", "Sol Sparse", "Spark", "Mamad")
+
+ATTENTION_ALIASES: dict[str, str] = {
+    "default": "Default", "comfydefault": "Default", "pytorch": "Default",
+    "pytorchattention": "Default", "full": "Default",
+    "flash": "Flash", "flashh8": "Flash", "flashexact": "Flash",
+    "sage": "SageAttention", "sageattention": "SageAttention",
+    "sageattention2": "SageAttention", "sageattention28bit": "SageAttention",
+    "comfykitchen": "ComfyKitchen", "kitchen": "ComfyKitchen", "kitchenattention": "ComfyKitchen",
+    "comfykitchenattention": "ComfyKitchen", "comfykitchenint8": "ComfyKitchen",
+    "kitchen8bit": "ComfyKitchen", "ck": "ComfyKitchen",
+    "sol": "Sol Sparse", "solsparse": "Sol Sparse", "solattn": "Sol Sparse",
+    "spark": "Spark", "sparkattn": "Spark",
+    "mamad": "Mamad", "mamadattention": "Mamad", "mamadattn": "Mamad",
+}
+
+
+def canonical_attention_backend(value: str | None) -> str:
+    """Fold a spelling (``kitchen (8-bit)``, ``Mamad Attention``, ...) to the shared canonical name."""
+    key = "".join(ch for ch in str(value or "").lower() if ch.isalnum())
+    name = ATTENTION_ALIASES.get(key)
+    if name is None:
+        raise ValueError(f"未知注意力模式 {value!r}；可选: {', '.join(ATTENTION_MODES)}")
+    return name
+
+
+def resolve_attention_backend(value: str | None, project_name: str, modes: dict[str, str]) -> str:
+    """Return the canonical mode after checking that ``project_name`` natively supports it.
+
+    ``modes`` maps each supported canonical name to the upstream's own mode token; unsupported
+    modes raise ``ValueError`` (no silent fallback).
+    """
+    canonical = canonical_attention_backend(value)
+    if canonical not in modes:
+        raise ValueError(f"{project_name} 不支持注意力模式 {canonical}（支持: {', '.join(modes)}）")
+    return canonical
 
 
 def warn_unsupported(option: str, project_name: str, detail: str = "") -> None:

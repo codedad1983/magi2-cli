@@ -12,3 +12,4 @@ __pycache__/
 .smoke_tmp/
 .upstream_hold/
 .workbuddy/
+/git_local/

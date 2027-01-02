@@ -44,7 +44,7 @@ magi-2/
 │   ├── audio_latent_stats.safetensors             672 B   音频 latent 均值/方差
 │   └── magi2_dmd2_v3_4-6step_WIP_g0042.safetensors 113 MB 可选 LoRA（DMD2 v3，6 步版）
 ├── outputs/                        # 生成产物（不纳入版本控制）
-├── tests/                          # 47 个 unittest 与 bench_upstreams.py（多上游同参数基准脚本，直接运行）
+├── tests/                          # 48 个 unittest 与 bench_upstreams.py（多上游同参数基准脚本，直接运行）
 ├── requirements.txt / pyproject.toml
 ├── python -> …                     # 项目 Python 3.12 环境
 └── README.md
@@ -124,7 +124,7 @@ magi-2/
 | `--top-k` | `8` | MoE 每 token 激活专家数（alisson / atomic 支持，其余告警忽略） |
 | `--sampler` | `unipc2_bh2_logsnr`（其余 CLI 为 `euler`） | alisson 可选 `unipc2_bh2_shifted`、`euler`；feihou 为 ComfyUI 采样器名；mamad 固定 `euler`（传入其它值告警忽略） |
 | `--scheduler` | `magi2_shifted`（feihou/mamad 为 `simple`） | alisson / atomic 支持；mamad 固定 `simple`（传入其它值告警忽略） |
-| `--attention-backend` | `Auto`（atomic 为 `Default`） | alisson：RTX 30/40/50、A100/H100 等用 `Mamad Attention`，否则 `Default`，也可指定 `Kitchen Attention` / `Spark` / `Similar`；feihou / mamad 告警忽略 |
+| `--attention-backend` | `Default` | 四个 CLI 共用同一套规范名，默认 `Default`（各上游原生精确全注意力，四家都支持）。可选 `Default` / `Flash` / `SageAttention` / `ComfyKitchen` / `Sol Sparse` / `Spark` / `Mamad`（别名 `kitchen` / `Kitchen Attention` / `kitchen (8-bit)` → `ComfyKitchen`，`Flash H8` / `flash (exact)` → `Flash`，`Mamad Attention` → `Mamad` 等）。按上游映射：alisson 支持全部 7 种（`Default` / `Flash H8` / `SageAttention` / `Kitchen Attention` / `Sol Sparse` / `Spark` / `Mamad Attention`）；atomic 支持 `Default` / `Flash H8` / `SageAttention` / `Sol Sparse` / `Spark`；feihou 支持 `Default`（PyTorch 注意力）/ `ComfyKitchen`（默认 comfy_kitchen INT8）；mamad 支持全部 7 种（`full` / `flash (exact)` / `sageattention 2 (8-bit)` / `kitchen (8-bit)` / `sol` / `spark` / `mamad`）。`Mamad` 在 alisson 与 mamad 上游实际实现不同，但共用同一个参数名。当前上游不支持的模式**直接报错**（不告警回退） |
 | `--cache-mode` | `Off (Exact)` | `Fast (1.5x)` / `Turbo (1.9x)` 更快但可能损失快速运动细节（alisson / atomic 支持） |
 | `--video-shift` / `--audio-shift` | `7.0` / `3.0` | alisson / atomic / mamad 支持；feihou 告警忽略 |
 | `--quality` / `--bits` | `balanced` / `auto` | Mamad 量化档位与自定义精度；其余 CLI 告警忽略 |
@@ -226,7 +226,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
   2. **单文件 `ear_vae/ear_vae_44k.pyt`**：`AudioFileAdapter` 让上游 `audio_dir` 推导把 `.pyt` 路径原样传递，`AudioVAE.__init__` 运行时补丁只在参数为文件时直读；
   3. **Wan2.2 VAE `.safetensors`**：运行时替换 `native.vae2_2._video_vae`，仅对 `.safetensors` 用 `safetensors.torch.load_file`；
   4. **Qwen 视觉塔 `rotary_emb`**（仅 `cli_atomic.py`）：为旧版上游重建新版 transformers 的视觉旋转嵌入；
-- **直接使用的上游能力**：`build_reference_spec` / `encode_references` / `encode_text(reference_groups=...)` / `encode_guide_audio` / `encode_first_frame` / `sample_latents(ref_latents=, guide_audio=, loras=)` / `decode_samples`、`lora.py`、`native/references.py`、Mamad/Kitchen 注意力、TurboVAED 等。
+- **直接使用的上游能力**：`build_reference_spec` / `encode_references` / `encode_text(reference_groups=...)` / `encode_guide_audio` / `encode_first_frame` / `sample_latents(ref_latents=, guide_audio=, loras=)` / `decode_samples`、`lora.py`、`native/references.py`、各上游原生注意力后端（`Default` / `Flash` / `SageAttention` / `ComfyKitchen` / `Sol Sparse` / `Spark` / `Mamad`）、TurboVAED 等。
 
 ---
 
@@ -236,7 +236,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 ./python/python.exe -m unittest discover -s tests -v
 ```
 
-47 项测试全部通过：上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；R2V 参数顺序/配对解析与四个 CLI 完全相同的参数集；四个 CLI 共用 `--prompt-file` / `--lora` / `--guide-audio`；上游不支持的功能（guide audio、FeiHou 视频+音频配对、各上游专有选项）显式传入时告警并忽略（覆盖四个 CLI 各自的不支持选项）；模型路径别名与回退解析；`--seed` 默认随机生成与显式值保留；LoRA 文件名解析与校验；guide audio 重采样；兼容层不包裹上游 StreamingMagi2Wrapper；资产兼容布局、存在性校验与四个 CLI 共用 `assets.py`；alisson / atomic 共用 `compat.py`；分辨率预设/画幅四 CLI 共用 `resolution.py`；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`tests/bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过；`cli_feihou.py` 选项/默认路径与基准注册；`cli_mamad.py` 选项/默认路径与基准注册。
+48 项测试全部通过：上游 backend 在平铺布局下可 import；`models/magi-2` 目录完整性（分词器、TurboVAED、`ear_vae/`、LoRA 发现）；Qwen ConvRot 数值一致性；R2V 参数顺序/配对解析与四个 CLI 完全相同的参数集；四个 CLI 共用 `--prompt-file` / `--lora` / `--guide-audio`；上游不支持的功能（guide audio、FeiHou 视频+音频配对、各上游专有选项）显式传入时告警并忽略（覆盖四个 CLI 各自的不支持选项）；模型路径别名与回退解析；`--seed` 默认随机生成与显式值保留；统一注意力模式表（默认 `Default`、`Mamad` 双上游同名、别名归一化、上游不支持直接报错）；LoRA 文件名解析与校验；guide audio 重采样；兼容层不包裹上游 StreamingMagi2Wrapper；资产兼容布局、存在性校验与四个 CLI 共用 `assets.py`；alisson / atomic 共用 `compat.py`；分辨率预设/画幅四 CLI 共用 `resolution.py`；`cli_atomic.py` 选项/默认路径/本地权重格式判定；`tests/bench_upstreams.py` 报告归一化、排序汇总与受阻项目跳过；`cli_feihou.py` 选项/默认路径与基准注册；`cli_mamad.py` 选项/默认路径与基准注册。
 
 ---
 
@@ -273,7 +273,7 @@ NVMe（冷）        两级都放不下的专家层：每步直接从 safetensor
 - `--guide-audio`：`cli_alisson.py` 与 `cli_mamad.py` 可用；`cli_atomic.py` 与 `cli_feihou.py` 的上游没有 guide audio 条件通道，告警后忽略。
 - `--lora`：`cli_alisson.py` 与 `cli_mamad.py` 使用完整参数；`cli_atomic.py` 与 `cli_feihou.py` 的上游加载器只使用 PATH 与 STRENGTH，其余参数提示后忽略。
 - R2V：`cli_feihou.py` 按 图→视频→音频 排槽位，`--ref-video-audio` 告警后拆分为独立的视频与音频参考；其余三个 CLI 按命令行顺序分配槽位并支持四种形式。
-- 生成/采样选项支持：`cli_alisson.py` 支持 sampler/scheduler/attention-backend/cache-mode/top-k/shift/tile-size；`cli_atomic.py` 支持同类选项（attention 默认 `Default`）；`cli_feihou.py` 支持 sampler/scheduler/tier-mode/vram-gb/ram-gb；`cli_mamad.py` 支持 quality/bits/video-shift/audio-shift/ram-gb/trunk-layers（sampler/scheduler 固定 euler/simple）。其余组合显式传入时告警忽略。
+- 生成/采样选项支持：`cli_alisson.py` 支持 sampler/scheduler/attention-backend/cache-mode/top-k/shift/tile-size；`cli_atomic.py` 支持同类选项（attention 支持 `Default` / `Flash` / `SageAttention` / `Sol Sparse` / `Spark`）；`cli_feihou.py` 支持 sampler/scheduler/tier-mode/vram-gb/ram-gb（attention 支持 `Default` / `ComfyKitchen`）；`cli_mamad.py` 支持 quality/bits/video-shift/audio-shift/ram-gb/trunk-layers（attention 支持全部 7 种规范名；sampler/scheduler 固定 euler/simple）。其余组合显式传入时告警忽略；`--attention-backend` 不受当前上游支持时直接报错。
 
 `tests/bench_upstreams.py` 用同一份提示词/首帧/尺寸/步数驱动已实现 CLI，并汇总报告（`--compare-only` 可从已有报告生成摘要；四种 CLI 均走上游/自带自动分层）：
 

@@ -371,6 +371,50 @@ class InteractiveCliTests(unittest.TestCase):
         self.assertEqual(args.seed, 123)
         self.assertEqual(out.getvalue(), "")
 
+    def test_attention_modes_are_unified_and_strict(self):
+        import contextlib
+        import io
+
+        import cli_alisson
+        import cli_atomic
+        import cli_feihou
+        import cli_mamad
+        import common
+
+        self.assertEqual(common.canonical_attention_backend("comfy_kitchen"), "ComfyKitchen")
+        self.assertEqual(common.canonical_attention_backend("Kitchen Attention"), "ComfyKitchen")
+        self.assertEqual(common.canonical_attention_backend("kitchen (8-bit)"), "ComfyKitchen")
+        self.assertEqual(common.canonical_attention_backend("Default"), "Default")
+        self.assertEqual(common.canonical_attention_backend("Spark"), "Spark")
+        self.assertEqual(common.canonical_attention_backend("Mamad Attention"), "Mamad")
+        self.assertEqual(common.canonical_attention_backend("mamad"), "Mamad")
+        with self.assertRaises(ValueError):
+            common.canonical_attention_backend("Similar")
+        for mod in (cli_alisson, cli_atomic, cli_feihou, cli_mamad):
+            args = mod._build_parser().parse_args(["--prompt", "p", "--output", "o.mp4"])
+            self.assertEqual(args.attention_backend, "Default", mod.__name__)
+
+        # Both upstream Mamad modes (Alisson's exact CUDA INT8 attention and Mamad's Mamad-Attn) share one name.
+        self.assertEqual(cli_alisson.ATTENTION_MODES["Mamad"], "Mamad Attention")
+        self.assertEqual(cli_mamad.ATTENTION_MODES["Mamad"], "mamad")
+        self.assertEqual(cli_feihou.ATTENTION_MODES["Default"], "pytorch attention")
+        self.assertEqual(cli_mamad.ATTENTION_MODES["Default"], "full")
+
+        args = cli_atomic._build_parser().parse_args(
+            ["--prompt", "p", "--output", "o.mp4", "--attention-backend", "Spark"])
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_atomic._validate_args(args)
+        self.assertEqual(args.attention_backend, "Spark")
+
+        # Unsupported modes raise instead of silently falling back.
+        cases = ((cli_alisson, "Similar"), (cli_atomic, "ComfyKitchen"), (cli_atomic, "Mamad"),
+                 (cli_feihou, "Spark"), (cli_feihou, "Mamad"), (cli_mamad, "Similar"))
+        for mod, mode in cases:
+            args = mod._build_parser().parse_args(
+                ["--prompt", "p", "--output", "o.mp4", "--attention-backend", mode])
+            with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
+                mod._validate_args(args)
+
     def test_read_prompt_accepts_prompt_or_prompt_file(self):
         import cli_atomic
         import cli_feihou

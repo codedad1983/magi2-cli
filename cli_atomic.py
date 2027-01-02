@@ -47,9 +47,15 @@ GEN_DEFAULTS = {
     "steps": 2,
     "sampler": "euler",
     "scheduler": "magi2_shifted",
-    "attention_backend": "Default",
 }
 IGNORED_OPTIONS = ("model_root", "quality", "bits", "tier_mode", "vram_gb", "ram_gb", "trunk_layers")
+ATTENTION_MODES = {
+    "Default": "Default",
+    "Flash": "Flash H8",
+    "SageAttention": "SageAttention",
+    "Sol Sparse": "Sol Sparse",
+    "Spark": "Spark",
+}
 
 
 # --------------------------------------------------------------------------------------
@@ -89,7 +95,8 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     common.add_common_args(
-        p, defaults=GEN_DEFAULTS, lora_note="上游 Atomic LoRA 加载器只使用 PATH 与 STRENGTH"
+        p, defaults=GEN_DEFAULTS, lora_note="上游 Atomic LoRA 加载器只使用 PATH 与 STRENGTH",
+        attention_modes=ATTENTION_MODES,
     )
     return p
 
@@ -103,6 +110,7 @@ def _validate_args(args: argparse.Namespace) -> dict[str, Any]:
     if args.guide_audio:
         common.warn_unsupported("--guide-audio", PROJECT_NAME)
         args.guide_audio = None
+    args.attention_backend = common.resolve_attention_backend(args.attention_backend, PROJECT_NAME, ATTENTION_MODES)
     cfg = common.resolve_common_args(args)
     common.warn_ignored_lora_fields(cfg["lora_specs"], PROJECT_NAME)
     return cfg
@@ -204,7 +212,7 @@ def _generate(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
         scheduler=args.scheduler,
         video_shift=args.video_shift,
         audio_shift=args.audio_shift,
-        attention_backend=args.attention_backend,
+        attention_backend=ATTENTION_MODES[args.attention_backend],
         cache_mode=args.cache_mode,
     )
     t_denoise = time.time() - t0

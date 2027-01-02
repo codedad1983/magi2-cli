@@ -52,8 +52,17 @@ GEN_DEFAULTS = {
 }
 IGNORED_OPTIONS = (
     "model_root", "tokenizer", "turbo_vae", "ear_vae", "audio_stats", "top_k", "sampler",
-    "scheduler", "attention_backend", "cache_mode", "tile_size", "tier_mode", "vram_gb",
+    "scheduler", "cache_mode", "tile_size", "tier_mode", "vram_gb",
 )
+ATTENTION_MODES = {
+    "Default": "full",
+    "Flash": "flash (exact)",
+    "SageAttention": "sageattention 2 (8-bit)",
+    "ComfyKitchen": "kitchen (8-bit)",
+    "Sol Sparse": "sol",
+    "Spark": "spark",
+    "Mamad": "mamad",
+}
 
 
 # --------------------------------------------------------------------------------------
@@ -109,7 +118,7 @@ def _build_parser() -> argparse.ArgumentParser:
             "  python cli_mamad.py --image ref.png --prompt \"...\" --guide-audio beat.wav --output out.mp4\n"
         ),
     )
-    common.add_common_args(p, defaults=GEN_DEFAULTS)
+    common.add_common_args(p, defaults=GEN_DEFAULTS, attention_modes=ATTENTION_MODES)
     return p
 
 
@@ -119,6 +128,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _validate_args(args: argparse.Namespace) -> dict[str, Any]:
     common.warn_ignored_options(args, PROJECT_NAME, IGNORED_OPTIONS)
+    args.attention_backend = common.resolve_attention_backend(args.attention_backend, PROJECT_NAME, ATTENTION_MODES)
     cfg = common.resolve_common_args(args)
     if args.guide_audio and not Path(args.guide_audio).expanduser().is_file():
         raise FileNotFoundError(f"参考音频不存在: {args.guide_audio}")
@@ -170,6 +180,13 @@ def _generate(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
                 steps["last"] = spec["last_step"]
             added_specs += mamad_lora.specs_of(path, float(spec["strength"]), "same", layers, 0.0, 1.0, **steps)
         model = dict(model, loras=[*model.get("loras", ()), *added_specs])
+    attention_method = ATTENTION_MODES[args.attention_backend]
+    if attention_method != "full":
+        # MAGI-2 Home Attention node selects the upstream method (kitchen (8-bit), mamad, sol, ...).
+        model = nodes["MAGI2HomeAttention"]().set(
+            model, method=attention_method, tau=0.0, tau_noise=-1.0, keep=0.0,
+            extra_tokens="auto", first_step=0, last_step=10000, full_layers="auto", nearby_seconds=0.0,
+        )[0]
 
     text, = nodes["MAGI2HomeTextEncode"]().encode(
         text_encoder=Path(model_paths["qwen"]).name, prompt=prompt, references=reference_spec,
@@ -260,7 +277,7 @@ def _generate(args: argparse.Namespace, cfg: dict[str, Any]) -> dict[str, Any]:
         "ram_gb": args.ram_gb, "trunk_layers": args.trunk_layers,
         "guide_audio": str(Path(args.guide_audio).expanduser().resolve()) if args.guide_audio else None,
         "loras": [{"path": s["path"], "strength": s["strength"]} for s in lora_specs] or None,
-        "attention_backend": "Mamad built-in",
+        "attention_backend": args.attention_backend,
         "timings_sec": {
             "text_sec": round(t_text, 2),
             "references_sec": round(t_refs, 2),

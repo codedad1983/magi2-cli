@@ -22,3 +22,8 @@ scipy
 psutil
 comfy-kitchen==0.2.45
 triton-windows==3.8.0.post29 ; sys_platform == "win32"
+
+# SageAttention (optional attention backend, not the default) is NOT on PyPI as 2.x; install the Windows wheel matching
+# torch 2.14+cu130 (woct0rdho/SageAttention release v2.2.0-windows.post6):
+#   sageattention-2.2.0+cu130torch2.10.0andhigher.post6-cp310-abi3-win_amd64.whl
+# (already installed in ./python; PyPI sageattention 1.0.6 lacks return_lse / SageAttention 2 API)
